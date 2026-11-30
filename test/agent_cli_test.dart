@@ -1001,6 +1001,61 @@ void main() {
     expect((call!['result'] as Map)['isError'], false);
   });
 
+  test('review: MCP distinguishes plan file writes from reads', () async {
+    final server = McpServer(environment: env, profile: 'default');
+    final list = await server.handle(
+      jsonEncode({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}),
+    );
+    final annotations = {
+      for (final t in (list!['result'] as Map)['tools'] as List)
+        t['name']: t['annotations'],
+    };
+    expect(annotations['purchases_plan']['readOnlyHint'], isFalse);
+    expect(annotations['purchases_plan']['idempotentHint'], isFalse);
+    expect(annotations['purchases_plan']['destructiveHint'], isTrue);
+    expect(annotations['context']['readOnlyHint'], isTrue);
+  });
+
+  test('review: product text carries the same rev as JSON', () async {
+    await setUpAgent();
+    final added = await json([
+      'food',
+      'add',
+      '--name',
+      'Milk',
+      '--expiry',
+      '2026-12-01',
+    ]);
+    final id = added['affected'][0]['id'] as String;
+    final product =
+        ((await json(["products", "list"]))["products"] as List).single;
+    for (final args in [
+      ['products', 'list'],
+      ['products', 'search', 'Milk'],
+      ['products', 'show', product['id'] as String],
+      ['food', 'show', id],
+    ]) {
+      final (code, out) = await cli(args);
+      expect(code, 0, reason: out);
+      expect(out, contains('rev ${product['rev']}'), reason: '$args');
+    }
+  });
+
+  test('review: food show JSON has structured contents', () async {
+    await setUpAgent();
+    final added = await json([
+      'food',
+      'add',
+      '--name',
+      'Milk',
+      '--expiry',
+      '2026-12-01',
+    ]);
+    final id = added['affected'][0]['id'] as String;
+    final shown = await json(['food', 'show', id]);
+    expect(shown['contents'], {'numerator': 1, 'denominator': 1, 'unit': null});
+  });
+
   Future<Map<String, dynamic>> planned(List<String> args) async {
     final dry = await json([...args, '--dry-run']);
     expect(dry['planHash'], isNotNull, reason: '$dry');
@@ -2520,7 +2575,7 @@ void main() {
   });
 
   test(
-    'purchases plan names the product a receipt line most likely is',
+    'review: purchases plan names the product a receipt line most likely is',
     () async {
       await setUpAgent();
       for (final (name, brand, size) in [
@@ -2534,6 +2589,12 @@ void main() {
         ('Strawberry', '', ''),
         ('Banana', '', ''),
         ('Tomatoes', '', ''),
+        ('Mac and Cheese', '', ''),
+        ('Cereal 100 cal', '', ''),
+        ('7 Up', '', ''),
+        ('Jalapeño', '', ''),
+        ('Loaf', '', ''),
+        ('Disposable Cups', '', ''),
       ]) {
         final added = await json([
           'food',
@@ -2569,6 +2630,16 @@ void main() {
             line('Paper Towels', 'Great Value'),
             line('Tomato'),
             line('Salted Butter', 'Great Value'),
+            line('Salt and Pepper'),
+            line('100 ct Cups'),
+            line('7 Up'),
+            line('Jalapeno'),
+            line('Jalapen\u0303o'),
+            line('Loaves'),
+            line('100'),
+            line('Up'),
+            line('100 cal'),
+            line('Bread with Salt'),
           ]),
         );
       final plan = await json(['purchases', 'plan', lines.path]);
@@ -2589,6 +2660,16 @@ void main() {
       expect(likely.containsKey(6), isFalse);
       expect(likely[7], ['Tomatoes']);
       expect(likely[8], ['Butter', 'Peanut Butter']);
+      expect(likely[9], isNull);
+      expect(likely[10], ['Disposable Cups']);
+      expect(likely[11], ['7 Up']);
+      expect(likely[12], ['Jalapeño']);
+      expect(likely[13], ['Jalapeño']);
+      expect(likely[14], ['Loaf']);
+      expect(likely[15], isNull);
+      expect(likely[16], isNull);
+      expect(likely[17], isNull);
+      expect(likely[18], ['Whole Wheat Bread']);
     },
   );
 

@@ -147,10 +147,15 @@ entity, with writer names), and `verify` (the Settings integrity audit, read-onl
   and `9b2d40aa Milk · Great Value · 1 gal ×2 · exp Nov 3 · Fridge`. The first
   line states the view, filters and count; the last line gives `next:` when more
   rows exist.
-- **Reads never write.** `init` is the only command that joins the workspace (one
+- **Reads never write to the workspace.** `init` is the only command that joins the workspace (one
   standalone installation record). `WorkspaceSession` needs a read-only open
   mode (new): reads skip open-time maintenance writes such as the occurrence-date
   migration, and the next write performs them, as the app's open would.
+  `purchases plan` opens the workspace read-only but writes its external plan
+  file (and can replace it with `--force`), so MCP does not mark it read-only.
+- **Container contents.** `food show --format json` reports `contents` as
+  `{numerator, denominator, unit}`, with a reduced fraction and a null unit
+  for a fraction of the container.
 
 ## 6. Write interface
 
@@ -218,10 +223,12 @@ the CLI's own next start compares and cleans, as the app does.
    v1. For lines without a product ID, it lists likely existing products, so the
    agent links "GV Whole Milk 1 gal" to the existing Milk product instead of
    minting a near-duplicate. Up to three, best first; a product qualifies only
-   when its name shares a word with the line's name (singular or plural), so a
-   shared brand alone never does. More shared name words rank first, then a
+   by a shared meaningful name word (ignoring case and common Latin accents,
+   with common singular/plural forms treated alike), or by the same full token
+   sequence for short names such as "7 Up". Connectors, pack numbers, units and
+   brand alone do not qualify. More shared name words rank first, then a
    product name the line covers more of, then a matching brand, then more
-  containers, then name.
+   containers, then name.
 2. `purchases import plan.json --dry-run` gives the per-line report: product,
    purchase new or present, hand entries matched, Inbox containers to create.
 3. `purchases import plan.json --expect-plan <hash>` commits one action with

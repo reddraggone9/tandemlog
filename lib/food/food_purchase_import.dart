@@ -9,8 +9,8 @@ import 'inventory.dart';
 
 /// Existing products a receipt line without a product ID most likely is, best
 /// first (design/agent-interface.md, purchase import step 1). A product
-/// qualifies only when its name shares a word with the line's name, singular
-/// or plural, so a shared brand alone never makes it likely. More shared name
+/// qualifies by a shared meaningful name word (singular or plural) or the
+/// exact tokens of a short name. A shared brand alone never qualifies. More shared name
 /// words rank higher, then a product name the line covers more of, then a
 /// matching brand, then more containers.
 List<FoodProductSummary> likelyFoodProducts(
@@ -19,19 +19,27 @@ List<FoodProductSummary> likelyFoodProducts(
   String brand = '',
   int limit = 3,
 }) {
-  final words = _foodWords(name), all = _foodWords('$name $brand');
+  final tokens = _foodTokens(name), words = _nameWords(tokens);
+  final all = _foodTokens('$name $brand').toSet();
+  final exact = tokens.join(' ');
   bool has(Set<String> line, String word) =>
       line.any((w) => _sameFoodWord(w, word));
   final ranked = <(FoodProductSummary, int, double, bool)>[];
   for (final p in state.products.values) {
-    final own = _foodWords(p.name);
+    final ownTokens = _foodTokens(p.name), own = _nameWords(ownTokens);
     final shared = own.where((w) => has(words, w)).length;
-    if (shared == 0) continue;
-    final brandWords = _foodWords(p.brand);
+    // For names such as "7 Up", require all normalized tokens; "Up" or a
+    // pack count alone is not evidence that the line is this product.
+    final shortMatch =
+        own.isEmpty &&
+        exact == ownTokens.join(' ') &&
+        ownTokens.any(_isNameWord);
+    if (shared == 0 && !shortMatch) continue;
+    final brandWords = _foodTokens(p.brand).where((w) => w.length > 2);
     ranked.add((
       p,
       shared,
-      shared / own.length,
+      shortMatch ? 1.0 : shared / own.length,
       brandWords.isNotEmpty && brandWords.every((w) => has(all, w)),
     ));
   }
@@ -51,19 +59,85 @@ List<FoodProductSummary> likelyFoodProducts(
   return [for (final r in ranked.take(limit)) r.$1];
 }
 
-Set<String> _foodWords(String text) => {
-  for (final w in text.toLowerCase().split(
-    RegExp(r'[^\p{L}\p{N}]+', unicode: true),
-  ))
-    if (w.length > 2) w,
+const _foodConnectors = {
+  'a',
+  'an',
+  'and',
+  'de',
+  'for',
+  'in',
+  'of',
+  'or',
+  'the',
+  'with',
+};
+const _packUnits = {
+  'cal',
+  'count',
+  'ct',
+  'fl',
+  'g',
+  'gal',
+  'kg',
+  'lb',
+  'lbs',
+  'ml',
+  'oz',
+  'pack',
+  'pk',
+};
+
+final _foodTokenPattern = RegExp(
+  r'[\p{L}\p{N}][\p{L}\p{N}\p{M}]*',
+  unicode: true,
+);
+final _foodLetters = RegExp(r'^\p{L}[\p{L}\p{M}]*$', unicode: true);
+final _latinMarks = RegExp(r'([a-z])\p{M}+', unicode: true);
+const _accentGroups = {
+  'a': 'àáâãäåāăą',
+  'c': 'çćč',
+  'e': 'èéêëēėęě',
+  'i': 'ìíîïīį',
+  'n': 'ñńň',
+  'o': 'òóôõöōő',
+  's': 'śšş',
+  'u': 'ùúûüūůű',
+  'y': 'ýÿ',
+  'z': 'źżž',
+};
+final _foodAccents = {
+  for (final entry in _accentGroups.entries)
+    for (final accent in entry.value.split('')) accent: entry.key,
+};
+final _foodAccentPattern = RegExp('[${_foodAccents.keys.join()}]');
+
+List<String> _foodTokens(String text) {
+  final folded = text
+      .toLowerCase()
+      .replaceAllMapped(_foodAccentPattern, (m) => _foodAccents[m[0]]!)
+      .replaceAllMapped(_latinMarks, (m) => m[1]!);
+  return [for (final match in _foodTokenPattern.allMatches(folded)) match[0]!];
+}
+
+bool _isNameWord(String w) =>
+    _foodLetters.hasMatch(w) &&
+    !_foodConnectors.contains(w) &&
+    !_packUnits.contains(w);
+
+Set<String> _nameWords(List<String> tokens) => {
+  for (final w in tokens)
+    if (w.length > 2 && _isNameWord(w)) w,
 };
 
 /// Equal, or one is the other's plural: banana/bananas, tomato/tomatoes,
-/// strawberry/strawberries.
+/// strawberry/strawberries, loaf/loaves, knife/knives.
 bool _sameFoodWord(String a, String b) {
   bool plural(String one, String many) =>
       many == '${one}s' ||
       many == '${one}es' ||
+      (one.endsWith('f') && many == '${one.substring(0, one.length - 1)}ves') ||
+      (one.endsWith('fe') &&
+          many == '${one.substring(0, one.length - 2)}ves') ||
       (one.endsWith('y') && many == '${one.substring(0, one.length - 1)}ies');
   return a == b || plural(a, b) || plural(b, a);
 }

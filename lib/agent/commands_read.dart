@@ -396,6 +396,7 @@ String productLine(dynamic p) => [
   if (p.runningLow == true) 'running low',
   if (p.keepsFor != null) 'keeps ${p.keepsFor.label}',
   if ((p.links as List).isNotEmpty) (p.links as List).first,
+  'rev ${productRev(p)}',
 ].join(' · ');
 
 String _eventTime(BigInt clock) {
@@ -591,7 +592,7 @@ List<AgentCommand> readCommands() => [
         'id': c.id,
         'rev': foodRev(c),
         'details': c.details.toJson(),
-        'contents': c.contents.toString(),
+        'contents': c.contents.toJson(),
         'deleted': c.deleted,
         'product': product == null ? null : productJson(product),
       };

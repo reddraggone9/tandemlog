@@ -1317,6 +1317,8 @@ List<AgentCommand> moreCommands() => [
         ].join('\n'),
       );
     },
+    writesFile: true,
+    destructive: true,
   ),
   AgentCommand(
     'purchases import',

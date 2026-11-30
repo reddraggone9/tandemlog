@@ -138,6 +138,7 @@ class AgentCommand {
     this.requiresPlan = false,
     this.planWhen,
     this.destructive = false,
+    this.writesFile = false,
     this.planCheckedInAppend = false,
   });
   final String name, summary;
@@ -153,6 +154,11 @@ class AgentCommand {
 
   /// Deletes, removes or merges (MCP `destructiveHint`).
   final bool destructive;
+
+  /// Writes outside the workspace even when opened in read mode.
+  final bool writesFile;
+
+  bool get mcpReadOnly => kind == CommandKind.read && !writesFile;
 
   /// Its one append checks [AgentCall.commitGuard] (so the plan) inside the
   /// append before reserving anything (crash-tail cleanup of the own log may

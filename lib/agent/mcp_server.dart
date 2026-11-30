@@ -92,9 +92,9 @@ class McpServer {
                 'description': c.summary,
                 'inputSchema': c.inputSchema,
                 'annotations': {
-                  'readOnlyHint': c.kind == CommandKind.read,
+                  'readOnlyHint': c.mcpReadOnly,
                   'destructiveHint': c.destructive,
-                  'idempotentHint': c.kind == CommandKind.read,
+                  'idempotentHint': c.mcpReadOnly,
                 },
               },
           ],
