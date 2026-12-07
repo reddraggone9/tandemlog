@@ -1,0 +1,155 @@
+{
+  "case": "from-stable127",
+  "candidate": {
+    "source": "966d8553919b98b08cb52e52175ce6ced7975e3a",
+    "candidate_run": "47883878261",
+    "version": "2026.12.0-rc.1",
+    "build": 128,
+    "apk_sha256": "aba9767e61212d57a1ad368cf6b7830165a80de2fa56f4bfabf882bd069ef74d",
+    "flatpak_sha256": "c5a86528df5d2cf416ebb7aa5f2fe3aba468897a47853c92446fc649823b9f87"
+  },
+  "baseline": {
+    "android": [
+      127,
+      "2026.11.5"
+    ],
+    "gtk": "2026.11.5",
+    "labBytes": "exact public 127 APK/Flatpak (sha checked) as installed by stable127 acceptance"
+  },
+  "note": "Run in two parts: part 1 (from-stable127.log) installed the exact candidate and passed three usable Android launches, then stopped at the CLI step because the lab agent profile rc126-cli refers to a writer log the stable127 lab restore removed (history_damaged, lab artifact). Part 2 uses a fresh agent profile rc128-cli.",
+  "identity": {
+    "userId": "10168",
+    "firstInstallTime": "2026-09-30 17:04:11"
+  },
+  "installUnchangedCanonical": {
+    "android": 3,
+    "gtk": 3
+  },
+  "installedIntegrity": [
+    "android-profile/files/local.sqlite",
+    "gtk/local.sqlite"
+  ],
+  "android": [
+    "launch",
+    "cold-reopen1",
+    "cold-reopen2"
+  ],
+  "cli": {
+    "init": "done in attempt 1 of part 2 (profile rc128-cli created, joined lab shared-data)",
+    "firstWrite": {
+      "v": 1,
+      "refreshed": true,
+      "records": 72,
+      "ms": 21
+    },
+    "tasksList": 2,
+    "foodList": 12,
+    "readsLeftProfileIdentical": true,
+    "foodShow": {
+      "v": 1,
+      "id": "b7972bb3-5f4e-56b0-84e1-1aec725be4c3",
+      "rev": "a61efc11",
+      "details": {
+        "name": "RC117 transformed soup",
+        "brand": "",
+        "expiry": "2026-11-15",
+        "estimated": false,
+        "retention": "",
+        "location": "RC117 kitchen",
+        "size": ""
+      },
+      "contents": {
+        "numerator": 1,
+        "denominator": 1,
+        "unit": null
+      },
+      "deleted": false,
+      "product": {
+        "id": "1ffc71d5-1dff-5c2e-a5ef-ec127bc97c10",
+        "name": "RC117 transformed soup",
+        "brand": "",
+        "size": "",
+        "links": [],
+        "minimum": null,
+        "keepsFor": "2 days",
+        "onHand": 2,
+        "containers": 2,
+        "runningLow": false,
+        "rev": "3d1d8c41",
+        "lastPurchase": {
+          "date": "2026-11-13",
+          "store": "RC117 Synthetic Store",
+          "amount": 499,
+          "currency": "USD",
+          "quantity": 1
+        }
+      }
+    },
+    "productText": "dc7f6119 RC117 Kefir \u00b7 on hand 4 \u00b7 rev 79ebdfc0\nid dc7f6119-9d9f-5e9d-8281-9e5a5876645a\n2026-11-13 RC117 Synthetic Store 1\u00d7 3.99 USD\n2026-11-13 RC117 Synthetic Store 1\u00d7 4.99 USD\n2026-11-13 RC117 Synthetic Store 1\u00d7 4.99 USD\n2026-11-13 RC117 Synthetic Store 1\u00d7 3.99 USD\n",
+    "plan": {
+      "v": 1,
+      "plan": "/home/nibbler/tandemlog-rc124-native/home/.var/app/com.reddraggone9.tandemlog/data/rc128-lines.json.plan.json",
+      "planHash": "aebdead6ad8e2026b1b60287afc7aa97e1af6ae95bec85306ba29ed45d151452",
+      "lines": 4,
+      "suggestions": [
+        {
+          "line": 1,
+          "likely": [
+            {
+              "product": "dc7f6119-9d9f-5e9d-8281-9e5a5876645a",
+              "name": "RC117 Kefir",
+              "brand": "",
+              "size": ""
+            }
+          ]
+        }
+      ]
+    },
+    "likely": {
+      "1": [
+        "RC117 Kefir"
+      ]
+    },
+    "tasksAdd": {
+      "v": 1,
+      "actions": [
+        "5d166ce4-0f5d-4ab4-8c80-857b2979efd0:3"
+      ],
+      "affected": [
+        {
+          "id": "e8e47915-c8cd-4d0d-992b-75e4c1286c87",
+          "rev": "c875f0a4"
+        }
+      ]
+    },
+    "verify": {
+      "v": 1,
+      "passed": true,
+      "logs": 3,
+      "records": 73,
+      "bytes": 145388
+    }
+  },
+  "gtk": [
+    {
+      "coldReopen": 1,
+      "window": "2097157",
+      "normalExitStatus": 0
+    },
+    {
+      "coldReopen": 2,
+      "window": "2097156",
+      "normalExitStatus": 0
+    }
+  ],
+  "afterUsePrefixPreserved": {
+    "android": 3,
+    "gtk": 3
+  },
+  "sqliteIntegrity": [
+    "android-profile/files/local.sqlite",
+    "gtk/local.sqlite"
+  ],
+  "result": "PASS",
+  "finished": "2026-12-07T12:25:34-0600"
+}

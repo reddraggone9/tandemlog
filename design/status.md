@@ -41,7 +41,9 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-None open. 2026.11.5-rc.1/build126 was promoted to stable 2026.11.5 and remains an unchanged prerelease.
+[2026.12.0-rc.1/build128](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.0-rc.1),
+published 2026-12-07 from 966d8553 (prerelease, not Latest), in Lee's trial.
+[Evidence](../evidence/prerelease-2026.12.0-rc.1/README.md).
 
 ## Current release line
 
@@ -53,16 +55,9 @@ saves normalize Repeat separators. Signed candidate, scripted exact Android/GTK
 upgrades from RC126 and stable125 and anonymous public checks passed.
 [Evidence](../evidence/stable-2026.11.5/README.md).
 
-## Unreleased since 2026.11.5
+## Unreleased since 2026.12.0-rc.1
 
-In preparation as 2026.12.0-rc.1/build128: saves held for a related change from folder sync say to
-wait (app and agent `write_pending`) instead of asking to recover; agent
-`tasks add` no longer reports unsaved tasks as added; agent reads and dry runs
-open the real profile in scratch mode (no temporary copy) and a new
-`tandemlog-cli refresh` command warms the agent cache; `purchases plan`
-suggestion rules; `food show` JSON contents; product `rev` in text output; MCP
-read-only/destructive hints; serde_json 1.0.157 (RUSTSEC-2026-0649/0650);
-Kotlin 2.5.0, AGP 9.4.1, Gradle 9.8.1.
+Nothing yet.
 
 ## Commands
 
