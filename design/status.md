@@ -1,14 +1,14 @@
 # Development status
 
-Current state only (checked 2026-11-23 against release receipts and source).
+Current state only (checked 2026-12-07 against release receipts and source).
 The dated log of every earlier build, trial and checkpoint is in
 [archive/status-history.md](archive/status-history.md); per-release receipts are in
 [releases.md](releases.md) and `evidence/`.
 
 ## Released
 
-Stable **2026.11.5 / build 127** is Latest, published 2026-11-23 from `ef94d788`
-(promotion of Lee-accepted 2026.11.5-rc.1/build126). [Receipts](../evidence/stable-2026.11.5/README.md).
+Stable **2026.12.0 / build 129** is Latest, published 2026-12-07 from `f4be8389`
+(promotion of Lee-accepted 2026.12.0-rc.1/build128). [Receipts](../evidence/stable-2026.12.0/README.md).
 It contains, at feature level (first stable release in brackets):
 
 - **Tasks:** quick capture into Inbox, one or several at a time; tags; separate
@@ -26,7 +26,7 @@ It contains, at feature level (first stable release in brackets):
   into the Inbox (2026.10.9, [food-products.md](food-products.md)); row selection,
   bulk editing and Move some (2026.10.10, [batch-selection.md](batch-selection.md)).
 - **Agent interface** (2026.10.10): desktop `tandemlog-cli` and its MCP server for
-  Tasks and Food ([agent-interface.md](agent-interface.md), install in
+  Tasks and Food; `refresh` and copy-free reads (2026.12.0) ([agent-interface.md](agent-interface.md), install in
   [packaging/README.md](../packaging/README.md#agent-cli-tandemlog-cli)).
 - **Activity log** (2026.10.11, redesigned in 2026.11.0): read-only cross-device
   history with values, day headings and details; 2026.11.1 groups multi-item
@@ -41,21 +41,19 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-[2026.12.0-rc.1/build128](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.0-rc.1),
-published 2026-12-07 from 966d8553 (prerelease, not Latest), in Lee's trial.
-[Evidence](../evidence/prerelease-2026.12.0-rc.1/README.md).
+None open. 2026.12.0-rc.1/build128 was promoted to stable 2026.12.0 and remains an unchanged prerelease.
 
 ## Current release line
 
-2026.11.5 promotes accepted RC126 without application changes. Since stable125:
-agent `purchases plan` suggests existing products only on a shared name word
-(singular or plural, closest first), agent `food add-another` dates new containers
-as the app does (today plus Keeps for, or blank) with blank retention, and text-edit
-saves normalize Repeat separators. Signed candidate, scripted exact Android/GTK
-upgrades from RC126 and stable125 and anonymous public checks passed.
-[Evidence](../evidence/stable-2026.11.5/README.md).
+2026.12.0 promotes accepted RC128 without application changes. Since stable127:
+saves held for a peer's not-yet-synced change say to wait for sync; agent `tasks add`
+no longer reports unsaved tasks; agent reads and dry runs no longer copy the profile;
+new `tandemlog-cli refresh`; agent `purchases plan` suggestion fixes; `food show` JSON
+contents and product text `rev`; serde_json, KGP/AGP/Gradle updates. Signed candidate,
+scripted exact Android/GTK upgrades from RC128 and stable127 and anonymous public
+checks passed. [Evidence](../evidence/stable-2026.12.0/README.md).
 
-## Unreleased since 2026.12.0-rc.1
+## Unreleased since 2026.12.0
 
 Nothing yet.
 

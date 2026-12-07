@@ -1,0 +1,33 @@
+{
+  "phase": "published",
+  "tag": "v2026.12.0",
+  "prerelease": false,
+  "source": "f4be8389690a2c145245bf4ac93073baa3c116d6",
+  "dispatchRevision": "fc65851ee765912d31fc121918f79f0dff8ad101",
+  "candidateRun": "47919278320",
+  "androidVerifiedSHA256": "80a9799af10fd358a8e352091603b2ed867b128d73c3752cfbb639d7c96b9816",
+  "notesSHA256": "6b16330a07bcb52a4d8e9d889edf8ea3a805d2c10edff97a2da06d7082c93178",
+  "assets": {
+    "tandemlog-2026.12.0-windows-x64-setup.exe": {
+      "sha256": "d931ff460c6da746367fa07c9c75c18f1bd39243865b80bfaedf6eca3dc140b4",
+      "size": 16674828
+    },
+    "tandemlog-2026.12.0-android.apk": {
+      "sha256": "80a9799af10fd358a8e352091603b2ed867b128d73c3752cfbb639d7c96b9816",
+      "size": 70137193
+    },
+    "tandemlog-2026.12.0-windows-x64-portable.zip": {
+      "sha256": "c9beb686d48edfe0d0051b86054905f1ab8e9e6d9e74b6141d24972d3025c3c1",
+      "size": 20331816
+    },
+    "tandemlog-2026.12.0-linux-x64.flatpak": {
+      "sha256": "1984facb6e933a6b22a1bc0e7d11093e8bd2bbc9582a6348334ffa21371cfcb8",
+      "size": 11948096
+    }
+  },
+  "releaseId": 472940676,
+  "draftUrl": "https://github.com/reddraggone9/tandemlog/releases/tag/untagged-2a4ff4d2d13faae9f52e",
+  "mainAtPublish": "fc65851ee765912d31fc121918f79f0dff8ad101",
+  "publishedAt": "2026-12-07T21:55:26Z",
+  "url": "https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.0"
+}
