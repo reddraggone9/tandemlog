@@ -458,6 +458,19 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
    slower than the copy. Transactions whose body can only throw (the text
    validation that is always rolled back) and the stores' named savepoints are
    real savepoints; both are short.
+
+   *Refresh.* Because a read keeps nothing, it re-admits everything that
+   arrived since the agent's profile was last written: on Vex's profile two
+   days after its last write a `tasks list` took about 2.8 s against 0.5 s on
+   a fresh cache (most of it the refresh of history and projections), and
+   same-identity calls wait for each other meanwhile. `refresh` (a setup
+   command, not an MCP tool) opens the workspace read-only exactly as a read
+   does, but opens the profile normally, so the refreshed cache is committed
+   and sealed at close; it writes only the agent's own profile and reports the
+   record count and its time. On that profile: refresh 2.6 s once, then reads
+   about 0.53 s; a refresh of an already fresh cache about 0.5 s and 0.24 MB
+   written. Hosts run it on a timer (Vex on Bender: every 15 minutes, skipped
+   when no workspace file changed since the last refresh).
 4. *Text Undo.* As proven: one deterministic Undo allocation per agent writer
    and field context; the native document is rebuilt from the canonical lineage
    with own edits as owned receipts, peer packets as remote updates and own
@@ -476,8 +489,12 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
    Food `remove`/`restore`/`changeDetails`). A dry run executes the command
    against the profile opened in scratch mode (item 3) and a copy-on-write view
    of the workspace (only the files the command writes are copied, into a
-   private temporary directory) and reports the effects: changed fields, task moves (with the task each now
-   precedes), product changes including merges (`mergedInto`), and purchases.
+   private folder inside the agent profile, `dry-run/`) and reports the
+   effects: changed fields, task moves (with the task each now precedes),
+   product changes including merges (`mergedInto`), and purchases.
+   Only the holder of the identity lock uses `dry-run/`, and taking the lock
+   removes one a killed dry run left, so its copies never outlive the next
+   call; it is removed before the lock is released.
    `planHash` binds command, arguments and effects without clock readings; purchase imports also bind exact plan-file bytes, read once for the preview and commit.
    Bulk edit/move/delete, multi-container Food edit/remove/restore,
    product-changing Food edits, merges and purchase imports re-run the dry run
@@ -514,8 +531,8 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
 **Differences from sections 4–7.**
 - MCP opens the workspace for each tool call and closes it, instead of keeping
   it open for 60 s: simpler, no idle work, peer arrivals admitted per call.
-- `tasks bulk-move`, `people add` and `products search` exist in addition to the
-  listed commands; device name stays a device setting (`init --name`).
+- `tasks bulk-move`, `people add`, `products search` and `refresh` (item 3)
+  exist in addition to the listed commands; device name stays a device setting (`init --name`).
 - `food move-some` names the row by any of its containers (`--if-rev` of that
   container) and moves the row's first `--count` current containers, as the
   page does at Move time. It always needs `--expect-plan`, because the command

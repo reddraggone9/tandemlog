@@ -68,6 +68,7 @@ class AgentWorkspace {
     LogFolder Function(String location)? folderFor,
     bool disposable = false,
     void Function()? afterSnapshot,
+    bool keepCache = false,
   }) async {
     await agent.requireAgentProfile();
     // A caller already holding the identity lock keeps ownership of it. The
@@ -79,7 +80,9 @@ class AgentWorkspace {
     final memorySnapshot = afterSnapshot != null;
     final lock = memorySnapshot ? null : held ?? await agent.lock(wait);
     final owned = held == null && !memorySnapshot;
-    final scratch = readOnly || disposable || memorySnapshot;
+    // [keepCache] (`refresh`): the workspace stays read-only, but the
+    // profile opens normally so the refreshed cache is committed and sealed.
+    final scratch = (readOnly && !keepCache) || disposable || memorySnapshot;
     LocalProfileDatabase? profile;
     NativeTextEngine? engine;
     try {

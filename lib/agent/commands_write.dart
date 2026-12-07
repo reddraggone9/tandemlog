@@ -938,8 +938,11 @@ Future<AgentResult> dryRunWrite(
 }) async {
   await profile.requireAgentProfile();
   final lock = held ?? await profile.lock(options.wait);
-  final scratch = await Directory.systemTemp.createTemp('tandemlog-cli-plan-');
+  // The identity's own scratch folder: taking the lock swept any stale one,
+  // so a killed dry run's copies last only until the next call.
+  final scratch = profile.scratch;
   try {
+    await scratch.create();
     // Copy-on-write: only files the command writes are copied. The profile
     // keeps the real workspace location, so its warm cache applies.
     final shadow = Directory('${scratch.path}/workspace');
@@ -957,8 +960,12 @@ Future<AgentResult> dryRunWrite(
         : await _plan(command, args, options, profile, shadow.path, lock);
     return AgentResult(plan.data, plan.text);
   } finally {
-    if (held == null) await lock.close();
-    await scratch.delete(recursive: true);
+    // Remove it while still holding the lock, so it never meets another call.
+    try {
+      if (await scratch.exists()) await scratch.delete(recursive: true);
+    } finally {
+      if (held == null) await lock.close();
+    }
   }
 }
 
@@ -1286,6 +1293,38 @@ List<Map<String, Object?>> _orderEffects(
         },
   ];
 }
+
+/// `refresh`: bring this agent's private cache up to date with the
+/// workspace and keep it, so later reads start from it. The workspace opens
+/// read-only, as for a read (anything that would need to write it fails as
+/// `write_pending`); only the agent's own profile is written. Host
+/// maintenance, run on a timer; not an MCP tool.
+AgentCommand refreshCommand() => AgentCommand(
+  'refresh',
+  'Bring this agent\'s private cache up to date so later reads start fast; writes only the agent\'s own profile.',
+  CommandKind.setup,
+  const [],
+  (call) async {
+    final watch = Stopwatch()..start();
+    final ws = await AgentWorkspace.open(
+      call.profile!,
+      readOnly: true,
+      keepCache: true,
+      wait: call.options.wait,
+    );
+    final records = ws.session.history.snapshot.records.length;
+    try {
+      await ws.close();
+    } catch (e) {
+      throw AgentWorkspace.translate(e);
+    }
+    return AgentResult({
+      'refreshed': true,
+      'records': records,
+      'ms': watch.elapsedMilliseconds,
+    }, 'Cache refreshed: $records records in ${watch.elapsedMilliseconds} ms.');
+  },
+);
 
 /// `init`: create this agent's private profile and join the workspace.
 AgentCommand initCommand() => AgentCommand(

@@ -394,6 +394,90 @@ void main() {
     expect(completed['total'], 1, reason: '$completed');
   });
 
+  test('a killed dry run or read leaves nothing past the next call', () async {
+    await setUpAgent();
+    await cli(['people', 'add', 'Lee']);
+    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Lee']);
+    final task = (added['affected'] as List).single as Map;
+    final agent = AgentProfile.resolve(selection: 'default', environment: env);
+    // A dry run works in the identity's own scratch folder, not in temp.
+    final scratch = Directory('${agent.root}/${AgentProfile.scratchName}');
+    final seen = <bool>[];
+    debugAgentWorkspaceOpened = (ws) =>
+        seen.add(Directory('${scratch.path}/workspace').existsSync());
+    addTearDown(() => debugAgentWorkspaceOpened = null);
+    final dry = await json([
+      'tasks',
+      'complete',
+      task['id'] as String,
+      '--if-rev',
+      task['rev'] as String,
+      '--dry-run',
+    ]);
+    expect(dry['dryRun'], true, reason: '$dry');
+    expect(seen, [true]);
+    expect(scratch.existsSync(), isFalse);
+    debugAgentWorkspaceOpened = null;
+    // What a killed dry run and a killed read leave behind: the workspace
+    // files the plan touched, and SQLite's empty WAL.
+    final leftover = File('${scratch.path}/workspace/x.applog')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('stale');
+    final wal = File('${agent.root}/local.sqlite-wal')..writeAsBytesSync([]);
+    expect((await cli(['tasks', 'list'])).$1, 0);
+    expect(leftover.existsSync(), isFalse);
+    expect(scratch.existsSync(), isFalse);
+    expect(wal.existsSync(), isFalse);
+  });
+
+  test(
+    'refresh brings the private cache up to date and nothing else',
+    () async {
+      await setUpAgent();
+      await setUpAgent(profile: 'peer', create: false);
+      await cli(['people', 'add', 'Lee'], profile: 'peer');
+      for (var i = 0; i < 3; i++) {
+        await cli([
+          'tasks',
+          'add',
+          'Peer task $i',
+          '--for',
+          'Lee',
+        ], profile: 'peer');
+      }
+      final reuses = <int>[];
+      debugAgentWorkspaceOpened = (ws) =>
+          reuses.add(ws.session.history.decodedCacheReuses);
+      addTearDown(() => debugAgentWorkspaceOpened = null);
+      // The peer's records are not in this agent's cache yet: a read admits
+      // them and, being a read, keeps none of it.
+      expect((await cli(['tasks', 'list'])).$1, 0);
+      expect((await cli(['tasks', 'list'])).$1, 0);
+      expect(reuses[0], reuses[1]);
+      final stale = reuses[0];
+      final canonical = await bytes(canonicalOnly: true);
+      final (code, out) = await cli(['refresh']);
+      expect(code, 0, reason: out);
+      // Only the agent's own profile changed.
+      expect(await bytes(canonicalOnly: true), canonical);
+      reuses.clear();
+      final list = await json(['tasks', 'list']);
+      expect(list['total'], 3, reason: '$list');
+      // The next read starts from the refreshed cache.
+      expect(reuses.single, greaterThan(stale));
+      final before = await bytes();
+      expect((await cli(['tasks', 'list'])).$1, 0);
+      expect(await bytes(), before);
+      // Refresh is host maintenance, not an MCP tool, and never joins.
+      expect(
+        registry.singleWhere((c) => c.name == 'refresh').kind,
+        CommandKind.setup,
+      );
+      final (missing, _) = await cli(['refresh'], profile: 'absent');
+      expect(missing, isNot(0));
+    },
+  );
+
   test('dry run appends nothing and reports a stable plan', () async {
     await setUpAgent();
     await cli(['people', 'add', 'Lee']);
@@ -1031,7 +1115,7 @@ void main() {
         .toSet();
     expect(names, {
       for (final c in registry)
-        if (c.name != 'init') c.toolName,
+        if (c.kind != CommandKind.setup) c.toolName,
     });
     final call = await server.handle(
       jsonEncode({

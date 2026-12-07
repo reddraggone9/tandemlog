@@ -39,9 +39,15 @@ class AgentProfile {
   final String root;
   static const markerName = 'tandemlog-agent-profile.json';
   static const lockName = 'agent.lock';
+
+  /// A dry run's private working folder (the copy-on-write workspace files
+  /// it touches). Only the identity lock's holder uses it, so whoever takes
+  /// the lock removes any found there: it was left by a killed call.
+  static const scratchName = 'dry-run';
   static const _marker = '{"role":"agent","v":1}';
 
   File get _markerFile => File('$root/$markerName');
+  Directory get scratch => Directory('$root/$scratchName');
 
   /// `TANDEMLOG_CLI_PROFILE` selects a profile by path or by name under the
   /// platform agent root. `TANDEMLOG_PROFILE` (the app's) is never consulted.
@@ -133,16 +139,26 @@ class AgentProfile {
   }
 
   /// Same-identity calls serialize on one OS lock; parallel agent calls wait
-  /// up to [wait] and then fail with `profile_in_use`.
+  /// up to [wait] and then fail with `profile_in_use`. Taking the lock of an
+  /// agent profile sweeps a [scratch] folder a killed dry run left.
   Future<ProfileLock> lock(Duration wait) async {
     final deadline = DateTime.now().add(wait);
     while (true) {
       try {
-        return await ProfileLock.acquire(
+        final lock = await ProfileLock.acquire(
           root,
           fileName: lockName,
           message: 'Agent profile $root is in use.',
         );
+        try {
+          if (await _markerFile.exists() && await scratch.exists()) {
+            await scratch.delete(recursive: true);
+          }
+        } catch (_) {
+          await lock.close();
+          rethrow;
+        }
+        return lock;
       } on ProfileInUse catch (e) {
         if (DateTime.now().isAfter(deadline)) {
           throw AgentFailure('profile_in_use', e.message);

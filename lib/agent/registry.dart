@@ -7,6 +7,7 @@ import 'commands_write.dart';
 /// from this list.
 final List<AgentCommand> registry = List.unmodifiable([
   initCommand(),
+  refreshCommand(),
   ...readCommands(),
   ...writeCommands(),
   ...moreCommands(),

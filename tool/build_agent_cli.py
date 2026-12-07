@@ -108,6 +108,9 @@ def smoke(cli):
         moved = run(cli, [*split, '--expect-plan', plan['planHash']], env)
         if len(moved.get('actions', [])) != 1:
             raise SystemExit(f'Planned commit failed: {moved}')
+        refreshed = run(cli, ['refresh'], env)
+        if refreshed.get('refreshed') is not True:
+            raise SystemExit(f'Refresh failed: {refreshed}')
         # No --tz: the host zone path (Linux tzdata, Windows
         # GetDynamicTimeZoneInformation + ICU) must resolve on its own.
         context = run(cli, ['context'], env)
