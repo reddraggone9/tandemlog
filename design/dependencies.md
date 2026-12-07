@@ -131,9 +131,9 @@ SDK constraints differ: manifest Dart `>=3.9.0 <4.0.0`; resolved graph Dart `>=3
 | Flutter | 3.47.5 stable | `.github/actions/setup-flutter/action.yml` clones official `flutter/flutter` tag and checks exact commit `6a19cca56475dbfba1478ee68d7bd0c2ef891da1` |
 | Flutter engine | `af7e796e161ae0bb1ff0758c71a7105418bd9ded` | `bin/internal/engine.version` in pinned SDK; observed engine artifact hash `ab598368592da0064197e2bc15c7f5b0a2c6bb1f` |
 | Dart / DevTools | 3.13.4 / 2.60.0 | Bundled with pinned Flutter; SDK packages' 0.0.0 lock values are placeholders |
-| Gradle wrapper | 9.4.1 `all.zip` | `android/gradle/wrapper/gradle-wrapper.properties` with official `distributionSha256Sum` `708d2c6e…` |
-| Android Gradle Plugin | 9.2.1 | `android/settings.gradle.kts`; Google/MavenCentral/Gradle plugin repositories, no committed Gradle dependency lock or verification metadata found |
-| Kotlin Android plugin | 2.4.20 | Same settings file; explicit declaration (application uses Flutter Gradle plugin rather than applying Kotlin plugin directly) |
+| Gradle wrapper | 9.8.1 `all.zip` | `android/gradle/wrapper/gradle-wrapper.properties` with official `distributionSha256Sum` `5ceda8d2…` |
+| Android Gradle Plugin | 9.4.1 | `android/settings.gradle.kts`; Google/MavenCentral/Gradle plugin repositories, no committed Gradle dependency lock or verification metadata found |
+| Kotlin Android plugin | 2.5.0 | Same settings file; explicit declaration (application uses Flutter Gradle plugin rather than applying Kotlin plugin directly) |
 | Flutter Gradle loader/plugin | loader 1.0.0; implementation from SDK | Included build at pinned SDK `packages/flutter_tools/gradle` |
 | Android SDK | compile 36 / target 36 / min 24 | Inherited from pinned `FlutterExtension.kt`; app does not hardcode these |
 | Android NDK | 28.2.13676358 (r28c) | Inherited from pinned `FlutterExtension.kt`; local SDK source.properties matches |
@@ -213,7 +213,7 @@ Primary reference checks (2026-10-04): [Dependabot ecosystem support](https://do
 The [isolated Yrs experiment](archive/text-merge-prototype.md) preceded the authorized
 [production text bridge](decisions/0010-collaborative-text-adoption.md).
 One implementation now lives in `native/text_engine`; experiment wrappers include
-it rather than maintain a second engine. Rust1.99.0, Yrs0.28.0, serde_json1.0.154
+it rather than maintain a second engine. Rust1.99.0, Yrs0.28.0, serde_json1.0.157
 and base640.22.1 are pinned by the canonical Cargo.lock. Its46 registry pins,
 checksums and dependency notices are recorded in
 [`THIRD_PARTY_NOTICES.txt`](../native/text_engine/THIRD_PARTY_NOTICES.txt). The
@@ -366,7 +366,7 @@ The preceding host-install policy is historical and superseded by this bounded c
 
 The receipt records the unchanged package URLs/hashes, actual AppStream1.0.2 runtime and ELF dependencies; each AppStream/XMLB/Snowball dependency must resolve to the extracted closure before CLI acceptance. The bundle build prints this receipt instead of claiming installed host-library versions match the tools. No app, sandbox permissions, runtime version, storage/metadata source, signing or publication policy changes are introduced. [Failure attribution, tests-first correction and evidence](../evidence/flatpak-2026.10.4-rc.2/tool-acquisition-correction/README.md) distinguish local extracted-tool checks from the still-required new combined candidate and installed Flatpak lifecycle gates.
 
-## Selective serde_json patch — 2026-10-12 (merged, 1.0.154 is the current pin)
+## Selective serde_json patch — 2026-10-12 (merged; superseded by 1.0.157, 2026-12-07)
 
 Production native serde_json1.0.151→1.0.154 has exact archive/VCS/signature/runtime-source/build-hook/license and resolved-feature review. Only its lock version/checksum and notice identifiers change; all46 other package records/edges/checksums remain unchanged, especially base64=0.22.1. base640.23.1 stays held for its new default unsafe SIMD and API changes. Defaults/std only are active; optional preserve_order/foldhash/arbitrary_precision/raw_value changes are excluded. No material user-facing or canonical-data change is identified. [Source audit and focused validation](../evidence/dependency-serde-json-2026-10-12/README.md) record actual Rust/native/parser/stable-v3/text/Undo/compatibility passes and required-CI boundary. Current advisory data identifies inherited informational smallstr unmaintained debt through Yrs, with owner/revisit/exit recorded there; no serde_json advisory or additional dependency update is included. Draft proposal only; no merge, publication, admission/signing policy change or production data operation.
 
@@ -432,3 +432,11 @@ Microsoft installer. No new child-process, network or eval use in changed shippe
 code; no install hooks. The Temurin path is unchanged. Clearance covers
 prebundled action usage only. Hosted exact-pin Android validation remains a
 release gate.
+
+## serde_json 1.0.157 and Kotlin 2.5.0 Android tuple — 2026-12-07
+
+Branch `vex/deps-20261207` from main `545c7b43`; into the next release, no separate RC.
+
+- serde_json 1.0.154→1.0.157 (RUSTSEC-2026-0649/0650: RawValue-from-Map validation skip and stack-depth bypass via the `$serde_json::private::RawValue` key). Reach is low: the bridge parses only requests from the app's own Dart layer, uses no RawValue, and user text arrives as string values, not keys. `cargo update -p serde_json --precise 1.0.157` with Rust1.99.0 changes only that lock record and checksum (`debc07d7…`, matching the downloaded crates.io archive); the other 46 records are unchanged. VCS stamp `fb0e0849` is the official signed "Release 1.0.157" commit that tag v1.0.157 points to. Source diff: parser fixes in `de.rs`/`read.rs`/`raw.rs` (a raw-value skip path behind the disabled `raw_value` feature, nested-RawValue rejection), error codes, number/value adjustments. `build.rs` now also writes two version-suffixed private-module files into `OUT_DIR` (no network, no other file access). License texts are byte-identical; notices change only the id/version/checksum lines.
+- Android: KGP2.4.20→2.5.0, AGP9.2.1→9.4.1 (Dependabot #1), Gradle wrapper9.4.1→9.8.1 with the official checksum (#2 proposed 9.8.0). Kotlin2.5.0's documented matrix covers Gradle8.14–9.8.1 and AGP8.8.2–9.4.1, so the tuple is fully supported and the hold on #1/#2 is lifted. Gradle9.8.1 also fixes the three advisories noted in [ADR0020](decisions/0020-build-dependency-repository-routing.md). The repository policy now requires Gradle9.8.1; its reflection target (`PluginArtifactRepository.delegate`) is unchanged in 9.8.1. Flutter3.47.5's `gradle_utils` known maximums (AGP9.2, Gradle9.3.1, KGP2.4.0) are older; as before, this is not a build error. The Flutter included build keeps its own older Kotlin/AGP scopes.
+- Local checks (Bender, pinned Flutter3.47.5, JDK21): text_engine `cargo test --locked` 7/7, notice-graph checks 4/4, native gate and repository-policy tool tests; full `flutter test` against the rebuilt production Linux library (1953 passed); `flutter build apk --debug` with the policy installed in a fresh Gradle home succeeds and resolves AGP9.4.1/KGP2.5.0 on Gradle9.8.1; `native_build_gates.py verify_payload --platform android` passes on that APK. Hosted CI is the next gate; the signed release build and Android runtime checks run with the release that includes this branch.
