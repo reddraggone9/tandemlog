@@ -125,9 +125,20 @@ class AgentWorkspace {
       debugAgentWorkspaceOpened?.call(workspace);
       return workspace;
     } catch (e) {
-      await profile?.close();
-      engine?.dispose();
-      if (owned) await lock?.close();
+      // Release in nested finally blocks, as close() does: a failing profile
+      // close must not leave the identity lock held (a long-running MCP
+      // server would then refuse every later call as profile_in_use).
+      try {
+        await profile?.close();
+      } catch (_) {
+        // The original failure is the one to report.
+      } finally {
+        try {
+          engine?.dispose();
+        } finally {
+          if (owned) await lock?.close();
+        }
+      }
       throw translate(e);
     }
   }

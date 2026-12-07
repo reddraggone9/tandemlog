@@ -335,7 +335,7 @@ that audit exclusion only; cross-writer Undo remains excluded.
   - A newer-format fixture gives `update_required` with unchanged bytes.
   - A crash mid-append recovers.
   - Reads leave the workspace and the profile byte-identical, open the real
-    profile (no copy) and create no file.
+    profile (no copy) and keep no file.
   - An MCP `initialize` / `tools/list` / `tools/call` smoke test.
 - **Future CI/native acceptance.** Build and smoke-test on hosted Linux and
   Windows runners (mandatory correctness). Exercise the packaged Flatpak second
@@ -432,8 +432,9 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
    the identity lock, held until the read closes, and open the workspace
    through a folder that refuses every write; anything that would need to write
    fails as `write_pending`. Reads leave the workspace and the profile
-   byte-identical (tested), make no copy of the profile and create no file, so
-   a killed read leaves nothing behind. Reads skip shared-text initialization
+   byte-identical (tested), make no copy of the profile and keep no file
+   (SQLite's empty `-wal` is removed at close; one a killed read leaves is
+   removed by the next open). Reads skip shared-text initialization
    and the occurrence migration; the next write runs them, as the app's open
    does. Refused writes leave canonical bytes unchanged.
 

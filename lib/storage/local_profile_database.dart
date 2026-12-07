@@ -41,7 +41,7 @@ class LocalProfileDatabase {
   /// A scratch open found a profile in the old rollback-journal mode, where
   /// even uncommitted changes would write a journal file beside it.
   static const scratchNeedsWrite =
-      'This profile has not been opened for writing yet. Run a write command first.';
+      'This profile has not been opened for writing yet. Run `tandemlog-cli refresh` or a write command first.';
 
   /// SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE.
   static const _noCheckpointOnClose = 1006;

@@ -1312,11 +1312,15 @@ AgentCommand refreshCommand() => AgentCommand(
       keepCache: true,
       wait: call.options.wait,
     );
-    final records = ws.session.history.snapshot.records.length;
+    final int records;
     try {
-      await ws.close();
-    } catch (e) {
-      throw AgentWorkspace.translate(e);
+      records = ws.session.history.snapshot.records.length;
+    } finally {
+      try {
+        await ws.close();
+      } catch (e) {
+        throw AgentWorkspace.translate(e);
+      }
     }
     return AgentResult({
       'refreshed': true,

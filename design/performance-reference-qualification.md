@@ -712,6 +712,8 @@ the next boot. Its `arc_os.c` differs from 2.4.4's only by
 `current_is_kswapd()`. The controller therefore accepts exactly these two module
 versions and requires every installed `arc_os.c` to have one of the two reviewed
 hashes (2.4.4 `903cc02a…` from upstream eb011f2aff, 2.4.5 `90aea5bd…`).
+The loaded version is not tied to its own source hash (2.4.4 is loaded while
+only the 2.4.5 tree is on disk); any other loaded version is still refused.
 `zfs_arc_pc_percent=0`, zero extra ARC credit, thresholds and every bound are
 unchanged. New registered SHA256 `ce07993d13b38b4de9c5ac34f473ed257ce41b8e30e18ed6312bb1243ef4dde5`; prior controller and receipts
 are retained.

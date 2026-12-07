@@ -55,7 +55,14 @@ upgrades from RC126 and stable125 and anonymous public checks passed.
 
 ## Unreleased since 2026.11.5
 
-Nothing yet.
+In preparation as 2026.12.0-rc.1/build128: saves held for a related change from folder sync say to
+wait (app and agent `write_pending`) instead of asking to recover; agent
+`tasks add` no longer reports unsaved tasks as added; agent reads and dry runs
+open the real profile in scratch mode (no temporary copy) and a new
+`tandemlog-cli refresh` command warms the agent cache; `purchases plan`
+suggestion rules; `food show` JSON contents; product `rev` in text output; MCP
+read-only/destructive hints; serde_json 1.0.157 (RUSTSEC-2026-0649/0650);
+Kotlin 2.5.0, AGP 9.4.1, Gradle 9.8.1.
 
 ## Commands
 
