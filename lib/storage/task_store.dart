@@ -4990,8 +4990,8 @@ class TaskStore {
   }
 
   /// [sealCache] false skips re-sealing the warm Task cache proof; for
-  /// sessions whose profile is a disposable copy (agent reads and dry runs),
-  /// where the seal would be written and deleted unused.
+  /// sessions on a scratch profile open (agent reads and dry runs), where
+  /// the seal would be written and rolled back unused.
   Future<void> close({bool sealCache = true}) {
     _closed = true;
     return _closing ??= _queue.then((_) async {

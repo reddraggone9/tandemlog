@@ -339,7 +339,7 @@ Eight additive `agent.*` labels cover the headless agent CLI
 `agent-cli` family gives every repetition a fresh sealed fixture copy, joined
 outside timers by `init` with a fresh agent profile (its own writer). Each label
 times one whole in-process `runCli` call, as an agent's tool call experiences it:
-argument parsing, the profile lock (reads: a disposable profile copy),
+argument parsing, the profile lock (reads: a scratch open of the profile; until 2026-12 a disposable profile copy),
 `WorkspaceSession.open` (read-only folder for reads; write mode with open-time
 occurrence migration otherwise), the registry command, close and JSON rendering.
 Targets are imported scalar Tasks3/6/9/18 and the imported Food1000 product for

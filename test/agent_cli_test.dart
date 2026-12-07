@@ -351,6 +351,49 @@ void main() {
     },
   );
 
+  test('reads and dry runs open the real profile, never a copy', () async {
+    // A copy in temp costs the whole profile per call and outlives a killed
+    // call; the real profile is opened instead and left byte-identical.
+    await setUpAgent();
+    await cli(['people', 'add', 'Lee']);
+    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Lee']);
+    final task = (added['affected'] as List).single as Map;
+    final agent = AgentProfile.resolve(selection: 'default', environment: env);
+    final real = await Directory(agent.root).resolveSymbolicLinks();
+    final opened = <(String, bool)>[];
+    debugAgentWorkspaceOpened = (ws) =>
+        opened.add((ws.profile.root, ws.disposable));
+    addTearDown(() => debugAgentWorkspaceOpened = null);
+    final before = await bytes();
+    expect((await cli(['tasks', 'list'])).$1, 0);
+    final complete = [
+      'tasks',
+      'complete',
+      task['id'] as String,
+      '--if-rev',
+      task['rev'] as String,
+    ];
+    final dry = await json([...complete, '--dry-run']);
+    expect(dry['dryRun'], true, reason: '$dry');
+    final server = McpServer(environment: env, profile: 'default');
+    final call = await server.handle(
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'tools/call',
+        'params': {'name': 'context', 'arguments': {}},
+      }),
+    );
+    expect((call!['result'] as Map)['isError'], false);
+    expect(opened, [(real, true), (real, true), (real, true)]);
+    expect(await bytes(), before);
+    // Writes still persist on the same profile, and a later read sees them.
+    final done = await json(complete);
+    expect(done['affected'], hasLength(1), reason: '$done');
+    final completed = await json(['tasks', 'list', '--status', 'completed']);
+    expect(completed['total'], 1, reason: '$completed');
+  });
+
   test('dry run appends nothing and reports a stable plan', () async {
     await setUpAgent();
     await cli(['people', 'add', 'Lee']);

@@ -494,7 +494,7 @@
     },
     {
       "interaction": "Headless agent CLI tool call (tandemlog-cli / MCP): cold open + tasks list or food list; task complete with rev; title edit and whole-action Undo; two-task bulk-edit dry run; two-line purchase import dry run and commit",
-      "productionAPI": "lib/agent/cli.dart runCli -> execute -> AgentWorkspace.open (AgentProfile lock/readCopy, LocalProfileDatabase, WorkspaceSession.open) -> registry command -> close -> renderResult; dry runs via dryRunWrite (profile copy + OverlayLogFolder copy-on-write) or the import's own dryRunPurchaseImport",
+      "productionAPI": "lib/agent/cli.dart runCli -> execute -> AgentWorkspace.open (AgentProfile lock, LocalProfileDatabase: reads and dry runs open the real profile in scratch mode, a planned commit's plan an in-memory snapshot on a worker isolate; WorkspaceSession.open) -> registry command -> close -> renderResult; dry runs via dryRunWrite (scratch profile + OverlayLogFolder copy-on-write) or the import's own dryRunPurchaseImport",
       "actualUIPath": "No app UI; bin/tandemlog_cli.dart and lib/agent/mcp_server.dart call the same execute()",
       "boundary": "agent.* labels time one whole in-process runCli call per action (parse, lock/copy, open, command, close, JSON render) on a fresh per-repetition agent profile joined to a fresh fixture copy by init. Prospective budgets in limits-v1.json prospectiveAgentCliBudgets; startup class growth rule because every call contains a workspace open.",
       "gaps": [

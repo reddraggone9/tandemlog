@@ -152,19 +152,6 @@ class AgentProfile {
     }
   }
 
-  /// Read commands work on a disposable copy so the durable profile stays
-  /// byte-identical; the caller holds [lock] while copying.
-  Future<Directory> readCopy() async {
-    final copy = await Directory.systemTemp.createTemp('tandemlog-cli-read-');
-    if (!Platform.isWindows) await Process.run('chmod', ['700', copy.path]);
-    await for (final entry in Directory(root).list(followLinks: false)) {
-      final name = entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
-      if (name == lockName || entry is! File) continue;
-      await entry.copy('${copy.path}${Platform.pathSeparator}$name');
-    }
-    return copy;
-  }
-
   static Map<String, Object?> describe(LocalProfileDatabase profile) => {
     'root': profile.root,
     'schema': LocalProfileDatabase.schemaVersion,

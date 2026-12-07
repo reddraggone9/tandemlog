@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
 import 'package:tandemlog/storage/profile_lock.dart';
+import 'package:tandemlog/storage/scratch_database.dart';
 
 void main() {
   late Directory root;
@@ -16,6 +17,182 @@ void main() {
     await profile?.close();
     profile = null;
     await root.delete(recursive: true);
+  });
+
+  test('a scratch open sees its own changes and persists nothing', () async {
+    profile = await LocalProfileDatabase.open(root.path);
+    profile!.transaction(
+      () => profile!.database.execute(
+        "INSERT INTO profile_metadata VALUES ('kept','1')",
+      ),
+    );
+    await profile!.close();
+    profile = null;
+    Map<String, String> files() => {
+      for (final f in root.listSync())
+        f.uri.pathSegments.last: base64.encode((f as File).readAsBytesSync()),
+    };
+    final before = files();
+    profile = await LocalProfileDatabase.open(root.path, scratch: true);
+    final db = profile!.database;
+    List<Object?> keys() => db
+        .select('SELECT key FROM profile_metadata ORDER BY key')
+        .map((r) => r['key'])
+        .toList();
+    expect(db.autocommit, isTrue);
+    profile!.transaction(
+      () => db.execute("INSERT INTO profile_metadata VALUES ('scratch','1')"),
+    );
+    expect(keys(), containsAll(['kept', 'scratch']));
+    // A transaction that fails before changing anything is rolled back
+    // exactly and the session goes on.
+    expect(
+      () => profile!.transaction<void>(() => throw StateError('refused')),
+      throwsStateError,
+    );
+    expect(keys(), contains('scratch'));
+    // Stores' own BEGIN/COMMIT keep their meaning on the connection, and
+    // their named savepoints work inside.
+    db.execute('BEGIN IMMEDIATE');
+    expect(db.autocommit, isFalse);
+    expect(
+      () => db.execute('BEGIN IMMEDIATE'),
+      throwsA(isA<SqliteException>()),
+    );
+    db.execute("INSERT INTO profile_metadata VALUES ('own','1')");
+    db.execute('SAVEPOINT inner_check');
+    db.execute("INSERT INTO profile_metadata VALUES ('undone','1')");
+    db.execute('ROLLBACK TO inner_check');
+    db.execute('RELEASE inner_check');
+    db.execute('COMMIT');
+    expect(db.autocommit, isTrue);
+    expect(keys(), containsAll(['kept', 'scratch', 'own']));
+    expect(keys(), isNot(contains('undone')));
+    // A transaction that can only throw (a validation) is rolled back
+    // exactly, changes included, and the session goes on.
+    expect(
+      () => profile!.transaction<Never>(() {
+        db.execute("INSERT INTO profile_metadata VALUES ('checked','1')");
+        expect(db.autocommit, isFalse);
+        throw StateError('validated');
+      }),
+      throwsStateError,
+    );
+    expect(keys(), isNot(contains('checked')));
+    expect(keys(), contains('own'));
+    // A statement outside any transaction cannot commit either.
+    db.execute("INSERT INTO profile_metadata VALUES ('loose','1')");
+    expect(keys(), contains('loose'));
+    await profile!.close();
+    profile = null;
+    expect(files(), before);
+    profile = await LocalProfileDatabase.open(root.path);
+    final kept = profile!.database
+        .select('SELECT key FROM profile_metadata ORDER BY key')
+        .map((r) => r['key'])
+        .toList();
+    expect(kept, containsAll(['kept', 'schema']));
+    expect(kept, isNot(contains('scratch')));
+    expect(kept, isNot(contains('own')));
+    expect(kept, isNot(contains('loose')));
+  });
+
+  test(
+    'a scratch rollback that would undo changes stops the session',
+    () async {
+      profile = await LocalProfileDatabase.open(root.path);
+      await profile!.close();
+      final file = File('${root.path}/${LocalProfileDatabase.fileName}');
+      final before = file.readAsBytesSync();
+      profile = await LocalProfileDatabase.open(root.path, scratch: true);
+      final db = profile!.database;
+      // The failure being reported propagates unchanged...
+      expect(
+        () => profile!.transaction<void>(() {
+          db.execute("INSERT INTO profile_metadata VALUES ('partial','1')");
+          throw StateError('refused');
+        }),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'message', 'refused'),
+        ),
+      );
+      // ...and nothing later runs on the half-rolled-back view.
+      expect(
+        () => db.select('SELECT key FROM profile_metadata'),
+        throwsA(isA<ScratchRollbackUnavailable>()),
+      );
+      expect(
+        () => db.execute("INSERT INTO profile_metadata VALUES ('next','1')"),
+        throwsA(isA<ScratchRollbackUnavailable>()),
+      );
+      await profile!.close();
+      profile = null;
+      expect(file.readAsBytesSync(), before);
+      expect(root.listSync(), hasLength(1));
+    },
+  );
+
+  test('a memory snapshot releases the file and persists nothing', () async {
+    profile = await LocalProfileDatabase.open(root.path);
+    profile!.transaction(
+      () => profile!.database.execute(
+        "INSERT INTO profile_metadata VALUES ('kept','1')",
+      ),
+    );
+    await profile!.close();
+    profile = null;
+    Map<String, String> files() => {
+      for (final f in root.listSync())
+        f.uri.pathSegments.last: base64.encode((f as File).readAsBytesSync()),
+    };
+    final before = files();
+    final snapshot = await LocalProfileDatabase.openMemorySnapshot(root.path);
+    expect(snapshot.snapshot, isTrue);
+    // The file is free: the real profile opens beside the snapshot.
+    profile = await LocalProfileDatabase.open(root.path);
+    snapshot.transaction(
+      () => snapshot.database.execute(
+        "INSERT INTO profile_metadata VALUES ('planned','1')",
+      ),
+    );
+    List<Object?> keys(LocalProfileDatabase p) => p.database
+        .select('SELECT key FROM profile_metadata ORDER BY key')
+        .map((r) => r['key'])
+        .toList();
+    expect(keys(snapshot), containsAll(['kept', 'planned']));
+    expect(keys(profile!), isNot(contains('planned')));
+    await snapshot.close();
+    // Closing the snapshot keeps the real open's same-process guard.
+    await expectLater(
+      LocalProfileDatabase.open(root.path),
+      throwsA(isA<ProfileInUse>()),
+    );
+    await profile!.close();
+    profile = null;
+    expect(files(), before);
+  });
+
+  test('a scratch open clears an empty WAL a killed read left', () async {
+    profile = await LocalProfileDatabase.open(root.path);
+    await profile!.close();
+    profile = null;
+    final file = File('${root.path}/${LocalProfileDatabase.fileName}');
+    final before = file.readAsBytesSync();
+    // What a killed read leaves: SQLite's empty WAL, no frames.
+    File('${file.path}-wal').writeAsBytesSync(const []);
+    profile = await LocalProfileDatabase.open(root.path, scratch: true);
+    await profile!.close();
+    profile = null;
+    expect(File('${file.path}-wal').existsSync(), isFalse);
+    expect(file.readAsBytesSync(), before);
+  });
+
+  test('a scratch open never creates a profile', () async {
+    await expectLater(
+      LocalProfileDatabase.open(root.path, scratch: true),
+      throwsA(anything),
+    );
+    expect(root.listSync(), isEmpty);
   });
 
   test(

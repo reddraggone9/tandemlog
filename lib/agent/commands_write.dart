@@ -914,34 +914,34 @@ bool Function() _undoGuard(
   );
 }
 
-/// Dry run: perform the command on disposable copies of the profile and the
-/// workspace, report the resulting typed effects and a planHash, discard.
+/// Dry run: perform the command on the real profile opened in scratch mode
+/// (every profile change is rolled back at close) and a copy-on-write view of
+/// the workspace, report the resulting typed effects and a planHash, discard.
 /// `inputHash` identifies the observed state the plan was computed from; a
 /// planned commit appends only while the workspace still has that state.
+/// The identity lock is held throughout ([held] if the caller has it).
 ///
-/// [isolated] runs the plan (its own full open of the profile copy, the
-/// command and both observations) on a worker isolate, so a planned commit's
-/// real workspace open, started by [afterCopy] on this isolate, proceeds in
-/// parallel instead of interleaving with it. The copy is made here first.
+/// [isolated] runs the plan (its own full open, the command and both
+/// observations) on a worker isolate, so a planned commit's real workspace
+/// open, started by [afterRelease] on this isolate, proceeds in parallel
+/// instead of after it. Two opens cannot share the profile's exclusive lease,
+/// so the worker plans on a private in-memory snapshot of the profile and
+/// [afterRelease] runs once the snapshot has released the file.
 Future<AgentResult> dryRunWrite(
   AgentCommand command,
   Map<String, Object?> args,
   AgentOptions options,
   AgentProfile profile, {
   ProfileLock? held,
-  void Function()? afterCopy,
+  void Function()? afterRelease,
   bool isolated = false,
 }) async {
   await profile.requireAgentProfile();
   final lock = held ?? await profile.lock(options.wait);
   final scratch = await Directory.systemTemp.createTemp('tandemlog-cli-plan-');
-  Directory? copy;
   try {
-    copy = await profile.readCopy();
-    // Nothing may open the real profile before this copy is complete.
-    afterCopy?.call();
     // Copy-on-write: only files the command writes are copied. The profile
-    // copy keeps the real workspace location, so its warm cache applies.
+    // keeps the real workspace location, so its warm cache applies.
     final shadow = Directory('${scratch.path}/workspace');
     await shadow.create();
     final plan = isolated
@@ -949,31 +949,62 @@ Future<AgentResult> dryRunWrite(
             command.name,
             args,
             options,
-            copy.path,
+            profile.root,
             shadow.path,
             agentTextEngine,
+            afterRelease,
           )
-        : await _plan(command, args, options, copy.path, shadow.path);
+        : await _plan(command, args, options, profile, shadow.path, lock);
     return AgentResult(plan.data, plan.text);
   } finally {
     if (held == null) await lock.close();
     await scratch.delete(recursive: true);
-    await copy?.delete(recursive: true);
   }
 }
 
-// Separate lexical scope: the worker receives only plain values (no lock,
-// open file, database or pending Future). Its globals start fresh, so the
-// text engine factory is handed over; registry commands are looked up there.
-// Failures are translated to their stable kinds inside the worker, so even a
-// storage error that could not cross the isolate boundary keeps its kind.
+/// Plan on a worker isolate; [afterRelease] runs here once the worker's
+/// snapshot has released the profile file (or its open failed). A worker
+/// that never signals leaves [afterRelease] unrun.
 Future<({Map<String, Object?> data, String text})> _planOffThread(
   String name,
   Map<String, Object?> args,
   AgentOptions options,
-  String copy,
+  String root,
   String shadow,
   NativeTextEngine Function() engine,
+  void Function()? afterRelease,
+) async {
+  final released = ReceivePort();
+  released.first.then((_) => afterRelease?.call(), onError: (_) {}).ignore();
+  try {
+    return await _runPlanWorker(
+      name,
+      args,
+      options,
+      root,
+      shadow,
+      engine,
+      released.sendPort,
+    );
+  } finally {
+    released.close();
+  }
+}
+
+// Separate lexical scope: the worker receives only plain values (no lock,
+// open file, database, callback or pending Future). Its globals start fresh,
+// so the text engine factory is handed over; registry commands are looked up
+// there. Failures are translated to their stable kinds inside the worker, so
+// even a storage error that could not cross the isolate boundary keeps its
+// kind.
+Future<({Map<String, Object?> data, String text})> _runPlanWorker(
+  String name,
+  Map<String, Object?> args,
+  AgentOptions options,
+  String root,
+  String shadow,
+  NativeTextEngine Function() engine,
+  SendPort released,
 ) => Isolate.run(() async {
   agentTextEngine = engine;
   try {
@@ -981,27 +1012,38 @@ Future<({Map<String, Object?> data, String text})> _planOffThread(
       registry.singleWhere((c) => c.name == name),
       args,
       options,
-      copy,
+      AgentProfile(root),
       shadow,
+      null,
+      released: () => released.send(null),
     );
   } catch (e) {
     throw AgentWorkspace.translate(e);
+  } finally {
+    released.send(null);
   }
 }, debugName: 'tandemlog-cli-plan');
 
+/// [lock] is the identity lock held on this isolate; without it ([released]
+/// given, on the worker) the plan opens an in-memory snapshot and calls
+/// [released] once the profile file is free.
 Future<({Map<String, Object?> data, String text})> _plan(
   AgentCommand command,
   Map<String, Object?> args,
   AgentOptions options,
-  String copy,
+  AgentProfile profile,
   String shadow,
-) async {
+  ProfileLock? lock, {
+  void Function()? released,
+}) async {
   final before = await AgentWorkspace.open(
-    AgentProfile(copy),
+    profile,
     readOnly: false,
     wait: options.wait,
+    held: lock,
     folderFor: (location) => OverlayLogFolder(shadow, location),
     disposable: true,
+    afterSnapshot: released,
   );
   final _Observed beforeState;
   AgentResult result;

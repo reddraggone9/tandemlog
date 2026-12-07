@@ -182,8 +182,8 @@ class WorkspaceSession {
     }
   }
 
-  /// [sealCache] false is for sessions on a disposable profile copy: the
-  /// warm Task cache seal would be discarded with the copy.
+  /// [sealCache] false is for sessions on a scratch profile open: the warm
+  /// Task cache seal would be rolled back with everything else.
   Future<void> close({bool sealCache = true}) async {
     try {
       await food.close();

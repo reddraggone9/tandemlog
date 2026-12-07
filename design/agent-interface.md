@@ -334,7 +334,8 @@ that audit exclusion only; cross-writer Undo remains excluded.
     parallel calls serialize or fail without chain/text-actor collisions.
   - A newer-format fixture gives `update_required` with unchanged bytes.
   - A crash mid-append recovers.
-  - Reads leave the workspace and the profile byte-identical.
+  - Reads leave the workspace and the profile byte-identical, open the real
+    profile (no copy) and create no file.
   - An MCP `initialize` / `tools/list` / `tools/call` smoke test.
 - **Future CI/native acceptance.** Build and smoke-test on hosted Linux and
   Windows runners (mandatory correctness). Exercise the packaged Flatpak second
@@ -427,13 +428,36 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
    identity; if it fails before its join is written it removes only the files
    it created, and once joined the profile is kept.
    An OS lock (`agent.lock`) serializes one identity; `--wait` (default 30 s).
-3. *Read-only open.* Reads copy the private profile to a temporary directory
-   under the identity lock and open the workspace through a folder that refuses
-   every write; anything that would need to write fails as `write_pending`.
-   Reads leave the workspace and the profile byte-identical (tested). Reads skip
-   shared-text initialization and the occurrence migration; the next write runs
-   them, as the app's open does. Refused writes leave canonical bytes unchanged;
-   the agent's own disposable caches may refresh.
+3. *Read-only open.* Reads open the real private profile in scratch mode under
+   the identity lock, held until the read closes, and open the workspace
+   through a folder that refuses every write; anything that would need to write
+   fails as `write_pending`. Reads leave the workspace and the profile
+   byte-identical (tested), make no copy of the profile and create no file, so
+   a killed read leaves nothing behind. Reads skip shared-text initialization
+   and the occurrence migration; the next write runs them, as the app's open
+   does. Refused writes leave canonical bytes unchanged.
+
+   A read cannot simply open the profile's SQLite file read-only: the profile
+   is the agent's warm projection cache, and opening a session refreshes it
+   (observed workspace heads, history records and Task/Food projections
+   admitted since the last write, clean-cache markers) and then queries those
+   tables. Scratch mode (`LocalProfileDatabase.open(scratch: true)`) lets the
+   refresh happen without persisting it: the file is opened without create,
+   one outer transaction holds every change, dirty pages stay in memory
+   (`cache_spill=OFF`, in-memory temp storage), the connection's commit hook
+   refuses every commit as a backstop, and close rolls everything back. A
+   non-empty WAL left by an interrupted writer is left as found (no checkpoint
+   at close); the empty WAL a killed read leaves is removed by the next open. A
+   profile still in rollback-journal mode is refused as `write_pending`. The
+   stores' own `BEGIN`/`COMMIT` become bookkeeping inside the outer transaction
+   (`ScratchDatabase`): a `ROLLBACK` with nothing to undo is exact, and one that
+   would have to undo changes stops the session (every later statement fails)
+   rather than continue on a half-rolled-back view. SQLite savepoints per store
+   transaction were tried and rejected: every statement walks the in-memory
+   journal of pages changed so far, which made a large refresh about 2.4 times
+   slower than the copy. Transactions whose body can only throw (the text
+   validation that is always rolled back) and the stores' named savepoints are
+   real savepoints; both are short.
 4. *Text Undo.* As proven: one deterministic Undo allocation per agent writer
    and field context; the native document is rebuilt from the canonical lineage
    with own edits as owned receipts, peer packets as remote updates and own
@@ -450,13 +474,21 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
    admission (`canCommit` on Task `complete`/`reopen`/`command`/bulk/move,
    `addChecklistItem` (parent and anchor), Task and Food `undoOperations`, and
    Food `remove`/`restore`/`changeDetails`). A dry run executes the command
-   against a copy of the profile and a copy-on-write view of the workspace and
-   reports the effects: changed fields, task moves (with the task each now
+   against the profile opened in scratch mode (item 3) and a copy-on-write view
+   of the workspace (only the files the command writes are copied, into a
+   private temporary directory) and reports the effects: changed fields, task moves (with the task each now
    precedes), product changes including merges (`mergedInto`), and purchases.
    `planHash` binds command, arguments and effects without clock readings; purchase imports also bind exact plan-file bytes, read once for the preview and commit.
    Bulk edit/move/delete, multi-container Food edit/remove/restore,
    product-changing Food edits, merges and purchase imports re-run the dry run
    under the held identity lock and commit only on a matching `--expect-plan`.
+   That re-run plans on a worker isolate beside the real open (see the
+   performance gate's planned-commit note); two connections cannot share the
+   profile's exclusive lease, so the worker plans on a private in-memory
+   snapshot of the profile (SQLite backup API, no file; about 15–40 ms for a
+   26 MB profile) and the real open starts as soon as the snapshot has released
+   the file. This is the one remaining copy of the profile, in memory and only
+   for planned commits; nothing outlives the process.
    The commit then appends only while the workspace still has exactly the
    observed state the plan was computed from (tasks, order, containers,
    products, purchases, manifest, writer and canonical history heads), checked again inside the append; any change in

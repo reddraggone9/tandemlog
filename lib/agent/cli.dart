@@ -207,9 +207,10 @@ Future<AgentResult> execute(
   // the plan was computed from; that check repeats inside the append.
   await profile.requireAgentProfile();
   final lock = await profile.lock(options.wait);
-  // The real workspace opens here while the dry run runs on its profile copy
-  // on a worker isolate (it starts once the copy exists); the command runs
-  // only after the plan check.
+  // The real workspace opens here while the dry run plans on a worker isolate
+  // on an in-memory snapshot of the profile (the open starts once the
+  // snapshot has released the file); the command runs only after the plan
+  // check.
   Future<AgentWorkspace>? opening;
   var handedOver = false;
   try {
@@ -219,7 +220,7 @@ Future<AgentResult> execute(
       options,
       profile,
       held: lock,
-      afterCopy: () => opening = AgentWorkspace.open(
+      afterRelease: () => opening = AgentWorkspace.open(
         profile,
         readOnly: false,
         wait: options.wait,

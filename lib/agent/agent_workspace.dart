@@ -7,6 +7,7 @@ import '../storage/local_profile_database.dart';
 import '../storage/local_settings.dart';
 import '../storage/log_folder.dart';
 import '../storage/profile_lock.dart';
+import '../storage/scratch_database.dart' show ScratchRollbackUnavailable;
 import '../storage/task_store.dart' show HeldForSyncFailure, StaleTaskSnapshot;
 import '../text/native_text_engine.dart';
 import 'agent_profile.dart';
@@ -28,9 +29,10 @@ String packagedTextLibrary() {
 /// Test hook: observes each opened agent workspace (cache reuse, mode).
 void Function(AgentWorkspace workspace)? debugAgentWorkspaceOpened;
 
-/// An open agent workspace for one command (or one MCP call). Reads run on a
-/// disposable profile copy and a write-refusing folder; writes use the real
-/// profile under the identity lock.
+/// An open agent workspace for one command (or one MCP call), under the
+/// identity lock. Reads open the real profile in scratch mode (nothing it
+/// changes is kept) and the workspace through a write-refusing folder; writes
+/// use the real profile normally.
 class AgentWorkspace {
   AgentWorkspace._(
     this.profile,
@@ -38,7 +40,6 @@ class AgentWorkspace {
     this.session,
     this._lock,
     this._engine,
-    this._copy,
     this.readOnly,
     this.disposable,
   );
@@ -47,10 +48,12 @@ class AgentWorkspace {
   final WorkspaceSession session;
   final ProfileLock? _lock;
   final NativeTextEngine _engine;
-  final Directory? _copy;
   final bool readOnly;
 
-  /// The profile is a copy discarded after the call (reads and dry runs).
+  /// Profile changes are discarded at close (reads and dry runs): the real
+  /// profile is opened in scratch mode (see [LocalProfileDatabase.open]), or
+  /// a planned commit's plan runs on an in-memory snapshot
+  /// ([LocalProfileDatabase.openMemorySnapshot]).
   final bool disposable;
 
   String get writer => settings.writer;
@@ -64,21 +67,31 @@ class AgentWorkspace {
     ProfileLock? held,
     LogFolder Function(String location)? folderFor,
     bool disposable = false,
+    void Function()? afterSnapshot,
   }) async {
     await agent.requireAgentProfile();
-    // A caller already holding the identity lock keeps ownership of it.
-    ProfileLock? lock = held ?? await agent.lock(wait);
-    final owned = held == null;
-    Directory? copy;
+    // A caller already holding the identity lock keeps ownership of it. The
+    // lock is held until close: a scratch open holds the profile's exclusive
+    // database lease just as a write does. With [afterSnapshot] the profile is
+    // an in-memory snapshot, opened on a worker isolate while the calling
+    // isolate holds the lock; [afterSnapshot] runs as soon as the profile
+    // file is free again (or the snapshot failed).
+    final memorySnapshot = afterSnapshot != null;
+    final lock = memorySnapshot ? null : held ?? await agent.lock(wait);
+    final owned = held == null && !memorySnapshot;
+    final scratch = readOnly || disposable || memorySnapshot;
     LocalProfileDatabase? profile;
     NativeTextEngine? engine;
     try {
-      if (readOnly) {
-        copy = await agent.readCopy();
-        if (owned) await lock.close();
-        lock = null;
+      if (afterSnapshot != null) {
+        try {
+          profile = await LocalProfileDatabase.openMemorySnapshot(agent.root);
+        } finally {
+          afterSnapshot();
+        }
+      } else {
+        profile = await LocalProfileDatabase.open(agent.root, scratch: scratch);
       }
-      profile = await LocalProfileDatabase.open(copy?.path ?? agent.root);
       final settings = LocalSettings(profile.root, profileDatabase: profile);
       await settings.load();
       final location = settings.folder;
@@ -103,9 +116,8 @@ class AgentWorkspace {
         session!,
         owned ? lock : null,
         engine,
-        copy,
         readOnly,
-        readOnly || disposable,
+        scratch,
       );
       debugAgentWorkspaceOpened?.call(workspace);
       return workspace;
@@ -113,23 +125,24 @@ class AgentWorkspace {
       await profile?.close();
       engine?.dispose();
       if (owned) await lock?.close();
-      await copy?.delete(recursive: true);
       throw translate(e);
     }
   }
 
-  /// A session on a disposable profile copy (reads, dry runs) does not seal
-  /// the warm Task cache; the copy is deleted right after.
+  /// A scratch session (reads, dry runs) does not seal the warm Task cache:
+  /// the seal would be rolled back with everything else.
   Future<void> close() async {
     try {
       await session.close(sealCache: !disposable);
+    } on ScratchRollbackUnavailable {
+      // The failure that stopped this scratch session is already reported;
+      // its view is discarded anyway.
     } finally {
       try {
         await profile.close();
       } finally {
         _engine.dispose();
         await _lock?.close();
-        await _copy?.delete(recursive: true);
       }
     }
   }
@@ -150,6 +163,10 @@ class AgentWorkspace {
         'stale',
         'The item changed before the write. Read it again.',
       );
+    }
+    if (e is LocalDatabaseFailure &&
+        e.message == LocalProfileDatabase.scratchNeedsWrite) {
+      return AgentFailure('write_pending', e.message);
     }
     if (e is LocalDatabaseFailure &&
         e.message.startsWith('Unsupported local database')) {
