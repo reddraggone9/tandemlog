@@ -23,7 +23,7 @@
       "findmnt -n -o FSTYPE -T measurement-path"
     ]
   },
-  "controllerSHA256": "d3a975d2e91c4ef2c78db59ee420d848940322e923bc79f267321a26d01b6ef6",
+  "controllerSHA256": "ce07993d13b38b4de9c5ac34f473ed257ce41b8e30e18ed6312bb1243ef4dde5",
   "resourceBounds": {
     "memory.max": "6442450944",
     "memory.swap.max": "0",
@@ -127,16 +127,16 @@
   "toolHashes": {
     "/bin/dart": "327991241585ee23f10d8b239a3f8484cb55e5060c665700d19d7e01e62ec94a",
     "/bin/utils/gen_snapshot": "85d0beecbf834cc6e617dd5adb1b28008292ddd1198d7c476bf751c1460fcb7c",
-    "/libtandemlog_text.so": "c9b95caeec732950a32d1c241e1ddb8298f1aaf1f3ee85742c3f1fbed1e789b2",
+    "/libtandemlog_text.so": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201",
     "/libsqlite3.so": "0a65852703763619a7a34633b4959b3b86c4103804a4dfe4e8b27b5de1c0647b",
     "/tool/performance/limits-v1.json": "6045b956a7cc2392716da847927ddc3213a9fa8723f0a8a48b3f09a3a2eb90fc"
   },
   "libraryReregistration": {
-    "reason": "Reviewed crypto 3.0.8 and sqlite3 3.9.1 dependency refresh; SQLite engine remains 3.54.1; production text engine unchanged",
-    "collectedUTC": "2026-11-15T15:45:40.725770Z",
-    "libtandemlog_text.so": "Existing /home/nibbler/rf20261110-libtandemlog_text.so matches prior registered SHA256 c9b95caeec732950a32d1c241e1ddb8298f1aaf1f3ee85742c3f1fbed1e789b2",
-    "libsqlite3.so": "Reviewed sqlite3 3.9.1 exact Linux release asset; package asset table and release API SHA256 verified (SQLITE.md); SQLite 3.54.1 source id/options unchanged",
-    "inventory": "run_gate.py create_owned_source_fork plus SDK pins and reference_receipt.py compiled_inventory; isolated compile-only preparation, no workload/qualification; 5290 files; package contract and names unchanged",
-    "evidence": "/home/lee/vex/workspace/investigations/tandemlog-housekeeping-20261115/REGISTRATION.md"
+    "reason": "Reviewed serde_json 1.0.157 (RUSTSEC-2026-0649/0650) in the production text engine; SQLite library, lockfile and compiled Dart inventory unchanged",
+    "collectedUTC": "2026-12-07T16:35:00Z",
+    "libtandemlog_text.so": "Built by tool/build_text_engine.py --platform linux with Rust 1.99.0 and cargo --locked from native/ at 3249b042 (Cargo.lock sha256 5c98bc38...; only serde_json 1.0.154->1.0.157 changed); /home/nibbler/rc128-reference-libraries/libtandemlog_text.so",
+    "libsqlite3.so": "Unchanged since 2026-11-15: reviewed sqlite3 3.9.1 exact Linux release asset, SQLite 3.54.1",
+    "inventory": "Unchanged since 2026-11-15 (pubspec.lock unchanged); 5290 files",
+    "evidence": "design/performance-reference-qualification.md#text-engine-and-arc-accounting-refresh-2026-12-07"
   }
 }

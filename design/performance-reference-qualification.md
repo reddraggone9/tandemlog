@@ -39,7 +39,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   inventory. A native or dependency change needs new provenance review and
   re-registration before a request. Do not modify binaries or package roots to get a pass.
 - **Controller:** r8, SHA-256
-  `d3a975d2e91c4ef2c78db59ee420d848940322e923bc79f267321a26d01b6ef6`, with its pressure
+  `ce07993d13b38b4de9c5ac34f473ed257ce41b8e30e18ed6312bb1243ef4dde5`, with its pressure
   module `f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10`. The
   controller source is private; only its hash is published. r8 admits the household's
   idle `vex-adb.service` ADB server, so qualification does not stop it
@@ -693,6 +693,35 @@ are unchanged. The revision changes only that literal; zero extra ARC credit,
 thresholds and every bound stay as before. New registered SHA256
 `d3a975d2e91c4ef2c78db59ee420d848940322e923bc79f267321a26d01b6ef6`; the prior controller and receipts are retained.
 As in 2026-11-14, a kernel change needs fresh qualification, not calibration.
+
+### Text engine and ARC accounting refresh (2026-12-07)
+
+**Kernel 7.3.5-arch1-1 → 7.3.6-arch1-2.** The kernel.org incremental patch
+7.3.5→7.3.6 (sha256 `f9738464…34de5`, autosigner signature verified) leaves
+`mm/show_mem.c`, `fs/proc/meminfo.c`, `mm/vmstat.c` and `kernel/sched/psi.c`
+untouched. Its `mm/` changes are fixes (hugetlb PMD sharing, shmem swapoff
+eviction hold, slub freepointer init, GUP/mlock/mprotect/VMA flag cleanup), not
+counter or watermark semantics; the cgroup change makes the offline-css drain
+interruptible. The Arch delta is the same three commits as 7.3.5-arch1; `-2` is a
+package rebuild.
+
+**ZFS.** The loaded module is still 2.4.4.r10.geb011f2aff-1, while the installed
+DKMS package (and the only source tree on disk) is 2.4.5.r0.g443d76f014-2, loaded at
+the next boot. Its `arc_os.c` differs from 2.4.4's only by
+`current_is_kswapd()` → `current_is_reclaim_thread()`, which on Linux returns
+`current_is_kswapd()`. The controller therefore accepts exactly these two module
+versions and requires every installed `arc_os.c` to have one of the two reviewed
+hashes (2.4.4 `903cc02a…` from upstream eb011f2aff, 2.4.5 `90aea5bd…`).
+`zfs_arc_pc_percent=0`, zero extra ARC credit, thresholds and every bound are
+unchanged. New registered SHA256 `ce07993d13b38b4de9c5ac34f473ed257ce41b8e30e18ed6312bb1243ef4dde5`; prior controller and receipts
+are retained.
+
+**Text engine.** serde_json 1.0.154 → 1.0.157 (RUSTSEC-2026-0649/0650, reviewed in
+[dependencies](dependencies.md)) changes the production `libtandemlog_text.so`.
+The library rebuilt with `tool/build_text_engine.py` (Rust 1.99.0, `--locked`) is
+registered as `073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201`. Dart, gen_snapshot, SQLite, lockfile,
+compiled inventory, package contract, budgets and caps are unchanged. Registration
+is not a qualification; the release source is qualified afresh.
 
 ### Dependency registration refresh (2026-11-15)
 
