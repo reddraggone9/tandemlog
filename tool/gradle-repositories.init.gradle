@@ -3,8 +3,8 @@ import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.artifacts.DependencyResolutionListener
 import org.gradle.api.artifacts.ResolvableDependencies
 
-if (gradle.gradleVersion != '9.4.1') {
-    throw new GradleException('Tandemlog repository policy requires reviewed Gradle 9.4.1')
+if (gradle.gradleVersion != '9.8.1') {
+    throw new GradleException('Tandemlog repository policy requires reviewed Gradle 9.8.1')
 }
 
 // No external init-script classpath: enforce before any settings/plugin lookup.
@@ -12,7 +12,7 @@ def googleGroups = 'com\\.android(\\..*)?|androidx(\\..*)?|com\\.google\\.(andro
 def portalGroups = 'org\\.gradle\\.kotlin(\\..*)?'
 def flutterGroups = 'io\\.flutter(\\..*)?'
 def guardedRepositories = Collections.synchronizedMap(new IdentityHashMap())
-// Gradle 9.4.1 copies protected plugin repositories into this internal wrapper.
+// Gradle 9.4.1 and 9.8.1 copy protected plugin repositories into this internal wrapper.
 // Accept only a wrapper whose delegate was already protected before settings.
 def originalRepository = { repo ->
     if (repo.class.name == 'org.gradle.plugin.use.internal.PluginArtifactRepository') {

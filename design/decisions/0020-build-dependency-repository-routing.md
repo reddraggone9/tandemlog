@@ -19,7 +19,8 @@ closed. Complement exclusions prevent later content inclusions from widening
 the routing. The policy covers settings plugins, included builds, buildscript
 classpath, normal and detached configurations, and dynamically added repositories.
 It uses no external init-script dependencies and is explicitly pinned to the
-reviewed Gradle9.4.1 internal plugin-wrapper ABI.
+reviewed Gradle internal plugin-wrapper ABI (9.4.1; moved to 9.8.1 on 2026-12-07,
+`PluginArtifactRepository.delegate` unchanged; see design/dependencies.md).
 
 CI installs the policy into a fresh job-temporary Gradle home before any Android
 Gradle invocation. Owner signing verifies the installed bytes before writing its
@@ -30,7 +31,7 @@ same policy first and use a trusted, unshared host.
 Alternative: Gradle9.8.1 fixes all three advisories, but also changes embedded
 Kotlin and many bundled libraries. The pinned Flutter included build compiles
 with Kotlin2.2.20; KGP2.4.20's documented fully supported maximum is Gradle9.7.
-That larger toolchain audit and compatibility qualification is deferred. Partial
+That larger toolchain audit and compatibility qualification is deferred. (Taken up 2026-12-07 with KGP2.5.0 and AGP9.4.1; see design/dependencies.md.) Partial
 root-only filters, warning suppression and runner isolation alone were rejected.
 
 Consequences: resolution fails when a dependency is absent from its assigned
