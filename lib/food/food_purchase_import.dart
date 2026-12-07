@@ -9,37 +9,55 @@ import 'inventory.dart';
 
 /// Existing products a receipt line without a product ID most likely is, best
 /// first (design/agent-interface.md, purchase import step 1). A product
-/// qualifies by a shared meaningful name word (singular or plural) or the
-/// exact tokens of a short name. A shared brand alone never qualifies. More shared name
-/// words rank higher, then a product name the line covers more of, then a
-/// matching brand, then more containers.
+/// qualifies by a shared name word (singular or plural), or, when its name has
+/// no name word ("7 Up", "V8", "M&M's"), by the line containing its whole
+/// name. A shared brand alone never qualifies. More shared name words rank
+/// higher, then a product name the line covers more closely, then a matching
+/// brand, then more containers.
 List<FoodProductSummary> likelyFoodProducts(
   FoodState state, {
   required String name,
   String brand = '',
   int limit = 3,
 }) {
-  final tokens = _foodTokens(name), words = _nameWords(tokens);
+  final tokens = _nameTokens(name), words = _nameWords(tokens);
   final all = _foodTokens('$name $brand').toSet();
-  final exact = tokens.join(' ');
   bool has(Set<String> line, String word) =>
       line.any((w) => _sameFoodWord(w, word));
+  // How closely the line's best word matches a product word: 1 when equal,
+  // less when its plural rewrites the stem (half/halves vs pecan/pecans).
+  double closeness(String word) {
+    var best = 0.0;
+    for (final w in words) {
+      if (_sameFoodWord(w, word)) {
+        var common = 0;
+        while (common < w.length &&
+            common < word.length &&
+            w[common] == word[common]) {
+          common++;
+        }
+        final c = common / (w.length > word.length ? w.length : word.length);
+        if (c > best) best = c;
+      }
+    }
+    return best;
+  }
+
   final ranked = <(FoodProductSummary, int, double, bool)>[];
   for (final p in state.products.values) {
-    final ownTokens = _foodTokens(p.name), own = _nameWords(ownTokens);
+    final ownTokens = _nameTokens(p.name), own = _nameWords(ownTokens);
     final shared = own.where((w) => has(words, w)).length;
-    // For names such as "7 Up", require all normalized tokens; "Up" or a
-    // pack count alone is not evidence that the line is this product.
-    final shortMatch =
-        own.isEmpty &&
-        exact == ownTokens.join(' ') &&
-        ownTokens.any(_isNameWord);
+    // A name without a name word must appear whole in the line, spaced or
+    // not: "7 Up 12 pk" and "7up" are 7 Up; "Up" or "12" alone is not.
+    final shortMatch = own.isEmpty && _containsName(tokens, ownTokens);
     if (shared == 0 && !shortMatch) continue;
     final brandWords = _foodTokens(p.brand).where((w) => w.length > 2);
     ranked.add((
       p,
-      shared,
-      shortMatch ? 1.0 : shared / own.length,
+      shortMatch ? 1 : shared,
+      shortMatch
+          ? 1.0
+          : own.map(closeness).fold<double>(0, (a, b) => a + b) / own.length,
       brandWords.isNotEmpty && brandWords.every((w) => has(all, w)),
     ));
   }
@@ -111,23 +129,75 @@ final _foodAccents = {
 };
 final _foodAccentPattern = RegExp('[${_foodAccents.keys.join()}]');
 
-List<String> _foodTokens(String text) {
-  final folded = text
-      .toLowerCase()
-      .replaceAllMapped(_foodAccentPattern, (m) => _foodAccents[m[0]]!)
-      .replaceAllMapped(_latinMarks, (m) => m[1]!);
-  return [for (final match in _foodTokenPattern.allMatches(folded)) match[0]!];
+String _foldFood(String text) => text
+    .toLowerCase()
+    .replaceAllMapped(_foodAccentPattern, (m) => _foodAccents[m[0]]!)
+    .replaceAllMapped(_latinMarks, (m) => m[1]!);
+
+List<String> _foodTokens(String text) => [
+  for (final match in _foodTokenPattern.allMatches(_foldFood(text))) match[0]!,
+];
+
+final _digits = RegExp(r'^\p{N}+$', unicode: true);
+final _upperInitial = RegExp(r'^\p{Lu}', unicode: true);
+final _lowerInitial = RegExp(r'^\p{Ll}', unicode: true);
+final _space = RegExp(r'^\s+$');
+final _anyLetter = RegExp(r'\p{L}', unicode: true);
+
+/// A folded token, and whether its place in the name rules it out as name
+/// evidence.
+typedef _NameToken = ({String word, bool incidental});
+
+/// Tokens of [text] in order. A word directly after a number ("2 Liter",
+/// "16 Ounce", "1 Dozen") is a size, and a lower-case word between two
+/// capitalized ones ("Chile con Queso") joins a name; neither identifies a
+/// product, whatever the word.
+List<_NameToken> _nameTokens(String text) {
+  final matches = _foodTokenPattern.allMatches(text).toList();
+  bool capitalized(int i) =>
+      i >= 0 && i < matches.length && _upperInitial.hasMatch(matches[i][0]!);
+  return [
+    for (var i = 0; i < matches.length; i++)
+      (
+        word: _foldFood(matches[i][0]!),
+        incidental:
+            (i > 0 &&
+                _digits.hasMatch(matches[i - 1][0]!) &&
+                _space.hasMatch(
+                  text.substring(matches[i - 1].end, matches[i].start),
+                )) ||
+            (_lowerInitial.hasMatch(matches[i][0]!) &&
+                capitalized(i - 1) &&
+                capitalized(i + 1)),
+      ),
+  ];
 }
 
-bool _isNameWord(String w) =>
-    _foodLetters.hasMatch(w) &&
-    !_foodConnectors.contains(w) &&
-    !_packUnits.contains(w);
-
-Set<String> _nameWords(List<String> tokens) => {
-  for (final w in tokens)
-    if (w.length > 2 && _isNameWord(w)) w,
+Set<String> _nameWords(List<_NameToken> tokens) => {
+  for (final t in tokens)
+    if (!t.incidental &&
+        t.word.length > 2 &&
+        _foodLetters.hasMatch(t.word) &&
+        !_foodConnectors.contains(t.word) &&
+        !_packUnits.contains(t.word))
+      t.word,
 };
+
+/// Whether consecutive [line] tokens spell all of [name]'s tokens, ignoring
+/// the spaces and punctuation between them. The name must contain a letter,
+/// so a bare number never qualifies.
+bool _containsName(List<_NameToken> line, List<_NameToken> name) {
+  final target = name.map((t) => t.word).join();
+  if (!_anyLetter.hasMatch(target)) return false;
+  for (var i = 0; i < line.length; i++) {
+    final run = StringBuffer();
+    for (var j = i; j < line.length && run.length < target.length; j++) {
+      run.write(line[j].word);
+      if (run.toString() == target) return true;
+    }
+  }
+  return false;
+}
 
 /// Equal, or one is the other's plural: banana/bananas, tomato/tomatoes,
 /// strawberry/strawberries, loaf/loaves, knife/knives.

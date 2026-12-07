@@ -1014,7 +1014,122 @@ void main() {
     expect(annotations['purchases_plan']['idempotentHint'], isFalse);
     expect(annotations['purchases_plan']['destructiveHint'], isTrue);
     expect(annotations['context']['readOnlyHint'], isTrue);
+    // food_edit may merge products; undo may remove an import's containers.
+    expect(annotations['food_edit']['destructiveHint'], isTrue);
+    expect(annotations['undo']['destructiveHint'], isTrue);
   });
+
+  test(
+    'review: writes while a peer action waits for sync are retryable, never reported done',
+    () async {
+      // a and b share ws; c has a copy that receives b's action before the
+      // record of a's that it depends on.
+      await setUpAgent(profile: 'a');
+      await setUpAgent(profile: 'b', create: false);
+      expect((await cli(['people', 'add', 'Lee'], profile: 'a')).$1, 0);
+      final control = await json([
+        'tasks',
+        'add',
+        'control capture',
+        '--for',
+        'Lee',
+      ], profile: 'a');
+      expect(control['error'], isNull, reason: '$control');
+      final ws = Directory('${root.path}/ws');
+      final ws2 = await Directory('${root.path}/ws2').create();
+      Future<void> copyAll(Directory from, Directory to) async {
+        await for (final e in from.list()) {
+          final name = e.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+          if (e is File) {
+            await e.copy('${to.path}/$name');
+          } else if (e is Directory) {
+            await copyAll(e, await Directory('${to.path}/$name').create());
+          }
+        }
+      }
+
+      await copyAll(ws, ws2);
+      final init = await cli([
+        'init',
+        '--workspace',
+        ws2.path,
+        '--name',
+        'Vex-c',
+      ], profile: 'c');
+      expect(init.$1, 0, reason: init.$2);
+      Future<String> self(String profile) async =>
+          ((await json(['context'], profile: profile))['writers'] as List)
+                  .firstWhere((w) => w['self'] == true)['id']
+              as String;
+      final a = await self('a'), b = await self('b');
+      final parent = await json([
+        'tasks',
+        'add',
+        'dep-parent',
+        '--for',
+        'Lee',
+      ], profile: 'a');
+      final id = parent['affected'][0]['id'] as String;
+      final rev = (await json(['tasks', 'show', id], profile: 'b'))['rev'];
+      final edited = await json([
+        'tasks',
+        'edit',
+        id,
+        '--if-rev',
+        rev as String,
+        '--notes',
+        'edited by b',
+      ], profile: 'b');
+      expect(edited['error'], isNull, reason: '$edited');
+      await File('${ws.path}/$b.applog').copy('${ws2.path}/$b.applog');
+      final old =
+          ((await json([
+                    'tasks',
+                    'search',
+                    'control capture',
+                  ], profile: 'c'))['tasks']
+                  as List)
+              .single;
+
+      for (final args in [
+        ['tasks', 'add', 'held-time capture', '--for', 'Lee'],
+        ['tasks', 'edit', old['id'], '--if-rev', old['rev'], '--notes', 'x'],
+        ['people', 'add', 'Hester'],
+      ]) {
+        final held = await json(args.cast<String>(), profile: 'c');
+        expect(held['exit'], 7, reason: '$args $held');
+        expect(held['error']['kind'], 'write_pending', reason: '$args');
+        expect(
+          held['error']['message'],
+          contains('Waiting for related changes from folder sync'),
+          reason: '$args',
+        );
+      }
+      final (code, text) = await cli([
+        'tasks',
+        'add',
+        'held-time capture 2',
+        '--for',
+        'Lee',
+      ], profile: 'c');
+      expect(code, 7, reason: text);
+      expect(text, isNot(contains('Added')));
+
+      await File('${ws.path}/$a.applog').copy('${ws2.path}/$a.applog');
+      final search = await json(['tasks', 'search', 'held-time'], profile: 'c');
+      expect(search['total'], 0, reason: '$search');
+      final after = await json([
+        'tasks',
+        'add',
+        'after arrival',
+        '--for',
+        'Lee',
+      ], profile: 'c');
+      expect(after['error'], isNull, reason: '$after');
+      expect(after['actions'], hasLength(1));
+      expect((await json(['verify'], profile: 'c'))['error'], isNull);
+    },
+  );
 
   test('review: product text carries the same rev as JSON', () async {
     await setUpAgent();
@@ -2670,6 +2785,118 @@ void main() {
       expect(likely[16], isNull);
       expect(likely[17], isNull);
       expect(likely[18], ['Whole Wheat Bread']);
+    },
+  );
+
+  test(
+    'review: purchase suggestions decide name evidence by rule, not word lists',
+    () async {
+      await setUpAgent();
+      for (final name in [
+        '7UP',
+        '7 Up',
+        'V8',
+        'A1',
+        "M&M's",
+        'Hi-C',
+        "Reese's Peanut Butter Cups",
+        'Sugar-Free Yogurt',
+        'Pecans',
+        'Peach',
+        'Half and Half',
+        'Coke 2 Liter',
+        'Salsa 16 Ounce',
+        'Ground Beef 1 Pound',
+        'Eggs 1 Dozen',
+        'Chile con Queso',
+        'Pound Cake',
+        'Milk',
+      ]) {
+        final added = await json([
+          'food',
+          'add',
+          '--name',
+          name,
+          '--expiry',
+          '2026-12-01',
+        ]);
+        expect(added['error'], isNull, reason: '$added');
+      }
+      final names = [
+        '7UP',
+        'V8',
+        'V8 Juice',
+        'A1 Steak Sauce',
+        '7 Up 12 pk',
+        '7 Up Zero Sugar',
+        'M&Ms',
+        "M&M's Peanut",
+        'Hi C Fruit Punch',
+        'Pecan Halves',
+        'Peach Halves',
+        'Sprite 2 Liter',
+        'Queso 16 Ounce',
+        'Butter 1 Pound',
+        'Donuts 1 Dozen',
+        'Arroz con Pollo',
+        'Pound Cake',
+        'Up',
+        '7up',
+        '2% Milk',
+        'Half and Half',
+      ];
+      var key = 0;
+      final lines = File('${root.path}/lines.json')
+        ..writeAsStringSync(
+          jsonEncode([
+            for (final name in names)
+              {
+                'source': {'kind': 'test', 'key': 'r#${++key}'},
+                'date': '2026-11-22',
+                'store': 'Walmart',
+                'amount': 100,
+                'quantity': 1,
+                'name': name,
+              },
+          ]),
+        );
+      final plan = await json(['purchases', 'plan', lines.path]);
+      expect(plan['error'], isNull, reason: '$plan');
+      final byLine = {
+        for (final s in plan['suggestions'] as List)
+          (s as Map)['line']: [
+            for (final p in s['likely'] as List) (p as Map)['name'],
+          ],
+      };
+      List<Object?>? likely(String name) => byLine[names.indexOf(name) + 1];
+      const sevenUp = {'7 Up', '7UP'};
+      // A short name's full token sequence anywhere in the line, spaced or
+      // not, is evidence, including one-token names with digits.
+      expect(likely('7UP')?.toSet(), sevenUp);
+      expect(likely('7up')?.toSet(), sevenUp);
+      expect(likely('7 Up 12 pk')?.toSet(), sevenUp);
+      expect(likely('7 Up Zero Sugar')?.take(2).toSet(), sevenUp);
+      expect(likely('V8'), ['V8']);
+      expect(likely('V8 Juice'), ['V8']);
+      expect(likely('A1 Steak Sauce'), ['A1']);
+      expect(likely('M&Ms'), ["M&M's"]);
+      expect(likely("M&M's Peanut")?.first, "M&M's");
+      expect(likely('Hi C Fruit Punch'), ['Hi-C']);
+      expect(likely('Up'), isNull);
+      // A plural that rewrites the stem (half/halves) is weaker evidence
+      // than one that keeps it (pecan/pecans) or an exact word.
+      expect(likely('Pecan Halves')?.first, 'Pecans');
+      expect(likely('Peach Halves')?.first, 'Peach');
+      expect(likely('Half and Half'), ['Half and Half']);
+      // A word right after a number is a size, not a name; elsewhere it is.
+      expect(likely('Sprite 2 Liter'), isNull);
+      expect(likely('Queso 16 Ounce'), ['Chile con Queso']);
+      expect(likely('Butter 1 Pound'), ["Reese's Peanut Butter Cups"]);
+      expect(likely('Donuts 1 Dozen'), isNull);
+      expect(likely('Pound Cake'), ['Pound Cake']);
+      expect(likely('2% Milk'), ['Milk']);
+      // A lower-case word between capitalized ones joins a name.
+      expect(likely('Arroz con Pollo'), isNull);
     },
   );
 

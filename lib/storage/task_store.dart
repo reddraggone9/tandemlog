@@ -211,7 +211,9 @@ class TaskStore {
 
   RecurringTextInput? _canonicalTextInput;
   static const _textTypes = nativeTextIntentTypes;
-  bool _writerHasPendingAppend = false;
+  bool _writerOwnPendingAppend = false, _writerHeldForSync = false;
+  bool get _writerHasPendingAppend =>
+      _writerOwnPendingAppend || _writerHeldForSync;
   final DateTime Function() now;
   static const materialClockSkew = Duration(minutes: 5);
   String? clockWarning;
@@ -1550,14 +1552,15 @@ class TaskStore {
 
   void Function() _stageUnifiedProjectionIndexed(UnifiedSnapshot snapshot) {
     if (_unifiedTaskRevision != null && identical(snapshot, _stagedSnapshot)) {
-      final pending =
-          unified!.hasPendingAfter(snapshot) || snapshot.pendingEffects;
+      final pending = unified!.hasPendingAfter(snapshot);
+      final held = snapshot.pendingEffects;
       final oldWarning = clockWarning;
       _updateClockWarning(_stagedMaximumClock, _nowNs());
       final warning = clockWarning;
       clockWarning = oldWarning;
       return () {
-        _writerHasPendingAppend = pending;
+        _writerOwnPendingAppend = pending;
+        _writerHeldForSync = held;
         clockWarning = warning;
       };
     }
@@ -1565,8 +1568,8 @@ class TaskStore {
     if (_unifiedTaskRevision != null &&
         validatedKey != null &&
         validatedKey == _unifiedTaskRevision) {
-      final pending =
-          unified!.hasPendingAfter(snapshot) || snapshot.pendingEffects;
+      final pending = unified!.hasPendingAfter(snapshot);
+      final held = snapshot.pendingEffects;
       final maximum = snapshot.maximumClock;
       final oldWarning = clockWarning;
       _updateClockWarning(maximum, _nowNs());
@@ -1575,7 +1578,8 @@ class TaskStore {
       return () {
         _stagedSnapshot = snapshot;
         _stagedMaximumClock = maximum;
-        _writerHasPendingAppend = pending;
+        _writerOwnPendingAppend = pending;
+        _writerHeldForSync = held;
         clockWarning = warning;
       };
     }
@@ -1672,8 +1676,8 @@ class TaskStore {
         textWriteBlocked = oldBlocked;
       }
     }
-    final pending =
-        unified!.hasPendingAfter(snapshot) || snapshot.pendingEffects;
+    final pending = unified!.hasPendingAfter(snapshot);
+    final held = snapshot.pendingEffects;
     final candidateView = revision == _unifiedTaskRevision
         ? _currentView
         : _nextProjectionView(projectedIds, orderRebuilt: orderRebuilt);
@@ -1689,7 +1693,8 @@ class TaskStore {
       _unifiedTaskRevision = revision;
       _stagedSnapshot = snapshot;
       _stagedMaximumClock = maximum;
-      _writerHasPendingAppend = pending;
+      _writerOwnPendingAppend = pending;
+      _writerHeldForSync = held;
       clockWarning = warning;
       _currentView = candidateView;
       // Both native-owner passes observe this same committed SQL snapshot.
@@ -2683,9 +2688,10 @@ class TaskStore {
   }
 
   void _requireWriterAppendReady() {
-    if (_writerHasPendingAppend || pendingTextOperations.isNotEmpty) {
+    if (_writerOwnPendingAppend || pendingTextOperations.isNotEmpty) {
       throw WriterGuardFailure.unresolvedAppend();
     }
+    if (_writerHeldForSync) throw HeldForSyncFailure();
   }
 
   bool _baselineIncludes(LogEvent event, LogEvent baseline) {

@@ -7,7 +7,7 @@ import '../storage/local_profile_database.dart';
 import '../storage/local_settings.dart';
 import '../storage/log_folder.dart';
 import '../storage/profile_lock.dart';
-import '../storage/task_store.dart' show StaleTaskSnapshot;
+import '../storage/task_store.dart' show HeldForSyncFailure, StaleTaskSnapshot;
 import '../text/native_text_engine.dart';
 import 'agent_profile.dart';
 
@@ -138,6 +138,10 @@ class AgentWorkspace {
   static Object translate(Object e) {
     if (e is AgentFailure) return e;
     if (e is ReadOnlyWorkspaceWrite) {
+      return AgentFailure('write_pending', e.message);
+    }
+    if (e is HeldForSyncFailure) {
+      // A peer's action waits for a record it depends on: retry later.
       return AgentFailure('write_pending', e.message);
     }
     if (e is ProfileInUse) return AgentFailure('profile_in_use', e.message);

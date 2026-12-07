@@ -224,11 +224,15 @@ the CLI's own next start compares and cleans, as the app does.
    agent links "GV Whole Milk 1 gal" to the existing Milk product instead of
    minting a near-duplicate. Up to three, best first; a product qualifies only
    by a shared meaningful name word (ignoring case and common Latin accents,
-   with common singular/plural forms treated alike), or by the same full token
-   sequence for short names such as "7 Up". Connectors, pack numbers, units and
-   brand alone do not qualify. More shared name words rank first, then a
-   product name the line covers more of, then a matching brand, then more
-   containers, then name.
+   with common singular/plural forms treated alike), or, for names without
+   one such as "7 Up", "V8" or "M&M's", by the line containing the whole name
+   ("7up", "7 Up 12 pk"). Connectors, pack numbers, units and brand alone do
+   not qualify: a word directly after a number ("2 Liter", "1 Dozen") is a
+   size, and a lower-case word between capitalized ones ("Chile con Queso")
+   joins the name. More shared name words rank first, then a product name the
+   line covers more closely (an exact word over a plural that rewrites the
+   stem, so "Pecan Halves" prefers Pecans to Half and Half), then a matching
+   brand, then more containers, then name.
 2. `purchases import plan.json --dry-run` gives the per-line report: product,
    purchase new or present, hand entries matched, Inbox containers to create.
 3. `purchases import plan.json --expect-plan <hash>` commits one action with
@@ -529,15 +533,18 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
 - `planHash` and `rev` are 8 hex characters of sha256 (32 bits). The commit's
   real state binding is the full-length input hash checked inside the append;
   a full-length planHash is a candidate for a later output version.
-- A partial `tasks bulk-edit` (some batches committed) returns its actions with
-  `partial: true` and the failure, and exits with that failure's code.
-- MCP marks deletes, removes and merges `destructiveHint`; malformed JSON-RPC
+- A partial `tasks bulk-edit` or `tasks add` (some tasks committed) returns its
+  actions with `partial: true` and the failure, and exits with that failure's
+  code; a capture that wrote nothing fails with its error.
+- MCP marks deletes, removes and merges `destructiveHint` (also `food edit`,
+  which may merge products, and `undo`, which may remove what it added); malformed JSON-RPC
   messages (batches, non-object params) get errors and the server keeps going.
   Unexpected failures use kind `internal` (exit 2), outside the section 7 list.
 - `init --person` sets the default assignee; captures otherwise need `--for`.
 - Exit codes: 2 validation/undo_unavailable/other, 3 update_required,
   4 profile_in_use, 5 history_damaged, 6 stale/plan_changed, 7 write_pending
-  (also a peer's write arriving mid-command: retry the same command),
+  (also a peer's write arriving mid-command, or a peer's action waiting for a
+  record it depends on to arrive by folder sync: retry the same command),
   8 not_found/ambiguous_id.
 - The registry is checked against the app's store calls by
   `test/agent_parity_test.dart`.

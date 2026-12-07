@@ -752,6 +752,8 @@ List<AgentCommand> moreCommands() => [
     planWhen: (args) =>
         (args['id'] as List).length > 1 ||
         ['name', 'brand', 'size'].any(args.containsKey),
+    // A product change may merge products.
+    destructive: true,
   ),
   AgentCommand(
     'food add-another',

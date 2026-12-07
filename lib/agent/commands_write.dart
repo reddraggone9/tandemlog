@@ -323,14 +323,35 @@ List<AgentCommand> writeCommands() => [
               : const Uuid().v5(request, 'task:$i'),
       ];
       final before = ownHead(call);
-      await call.ws.session.tasks.createTasks({
+      final result = await call.ws.session.tasks.createTasks({
         for (var i = 0; i < titles.length; i++) ids[i]: titles[i],
       }, assignee);
+      if (result.error != null && result.committedIds.isEmpty) {
+        throw result.error!;
+      }
+      // A partial capture is reported with its actions and fails the call.
+      final failure = result.succeeded
+          ? null
+          : AgentWorkspace.translate(result.error ?? 'Not all tasks added.');
+      final error = failure is AgentFailure
+          ? failure
+          : AgentFailure('internal', '$failure');
+      final added = result.committedIds.length;
       return writeResult(
         call,
         before,
-        'Added ${titles.length} task${titles.length == 1 ? '' : 's'}.',
-        ids,
+        failure == null
+            ? 'Added $added task${added == 1 ? '' : 's'}.'
+            : 'Added $added of ${ids.length}; ${result.remainingIds.length} not added: ${error.message}',
+        failure == null ? ids : result.committedIds,
+        extra: {
+          if (failure != null) ...{
+            'remaining': result.remainingIds,
+            'partial': true,
+            'error': error.toJson(),
+          },
+        },
+        exitCode: failure == null ? 0 : error.exitCode,
       );
     },
   ),
@@ -697,6 +718,8 @@ List<AgentCommand> writeCommands() => [
       ),
     ],
     (call) => undoAction(call),
+    // Undoing an add or import removes what it added.
+    destructive: true,
   ),
 ];
 

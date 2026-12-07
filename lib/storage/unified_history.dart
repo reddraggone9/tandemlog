@@ -2289,11 +2289,12 @@ final class UnifiedHistory {
   }) async {
     await refreshInProfileQueue();
     if (reserve && !hasPending) await _discardOwnedTail();
-    if (snapshot.pendingEffects || hasPending) {
+    if (hasPending) {
       throw FormatFailure(
         'App history has an incomplete command; preserve drafts and recover.',
       );
     }
+    if (snapshot.pendingEffects) throw HeldForSyncFailure();
     if (buildFreshInputs != null) {
       final observed = snapshot;
       final observedManifest = manifest;
