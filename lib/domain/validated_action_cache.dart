@@ -59,6 +59,7 @@ final class ValidatedActionCache {
           'history.task',
           'food',
           'history.food',
+          'media',
           'writer.named',
           'writer.joined',
         }.contains(kind)) {

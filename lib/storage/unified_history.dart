@@ -12,6 +12,7 @@ import '../domain/time_zone_policy.dart';
 import '../food/inventory.dart';
 import '../food/food_record.dart';
 import '../food/food_admission.dart';
+import '../media/media_record.dart';
 import 'history_store.dart';
 import 'local_profile_database.dart';
 import 'local_settings.dart';
@@ -158,6 +159,11 @@ class UnifiedSnapshot {
 
   Iterable<LogEvent> get tasks =>
       effects.where((e) => e.task != null).map((e) => e.task!);
+  /// Admitted Media operations (design/media.md). Media has no held
+  /// dependencies: an action's frontier already delivers what it names, and
+  /// the projection ignores a reference to a missing item.
+  Iterable<MediaRecord> get media =>
+      effects.where((e) => e.media != null).map((e) => e.media!);
   Iterable<FoodOperation> get food => effects
       .where(
         (e) => e.food != null && foodAdmission.readyIds.contains(e.food!.id),
@@ -1939,7 +1945,7 @@ final class UnifiedHistory {
       final e = effect.task;
       if (e != null) {
         tasks.add(e);
-      } else {
+      } else if (effect.food != null) {
         final r = effect.food!, previous = food[r.id];
         if (previous != null && foodRaw[r.id] != effect.raw) {
           throw FormatFailure('Conflicting Food operation identity.');

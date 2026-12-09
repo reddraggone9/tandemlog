@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../food/food_store.dart';
+import '../media/media_store.dart';
 import '../storage/local_profile_database.dart';
 import '../storage/log_folder.dart';
 import '../storage/task_store.dart';
@@ -54,18 +55,20 @@ class ReadOnlyLogFolder
 }
 
 /// The open sequence shared by the app and the agent CLI: history → Tasks →
-/// shared text → Food → open-time maintenance. [alive] lets a caller abandon a
+/// shared text → Food → Media → open-time maintenance. [alive] lets a caller abandon a
 /// half-open session (the app checks `mounted`); abandoned stores are closed.
 class WorkspaceSession {
   WorkspaceSession._(
     this.history,
     this.tasks,
     this.food,
+    this.media,
     this.occurrenceMigrationError,
   );
   final UnifiedHistory history;
   final TaskStore tasks;
   final FoodStore food;
+  final MediaStore media;
 
   /// Failure of the open-time occurrence-date migration, if any. The
   /// workspace remains usable; the app shows it beside the task list.
@@ -135,6 +138,7 @@ class WorkspaceSession {
       rethrow;
     }
     FoodStore? food;
+    MediaStore? media;
     try {
       if (!live()) {
         await tasks.close();
@@ -148,7 +152,10 @@ class WorkspaceSession {
       }
       food = await FoodStore.openUnified(unified);
       await phase('food');
+      media = await MediaStore.openUnified(unified);
+      await phase('media');
       if (!live()) {
+        await media.close();
         await food.close();
         await tasks.close();
         await unified.close();
@@ -167,14 +174,16 @@ class WorkspaceSession {
         migrationError = migration.error;
         onPhase?.call('migration');
         if (!live()) {
+          await media.close();
           await food.close();
           await tasks.close();
           await unified.close();
           return null;
         }
       }
-      return WorkspaceSession._(unified, tasks, food, migrationError);
+      return WorkspaceSession._(unified, tasks, food, media, migrationError);
     } catch (_) {
+      await media?.close();
       await food?.close();
       await tasks.close();
       await unified.close();
@@ -186,7 +195,11 @@ class WorkspaceSession {
   /// Task cache seal would be rolled back with everything else.
   Future<void> close({bool sealCache = true}) async {
     try {
-      await food.close();
+      try {
+        await media.close();
+      } finally {
+        await food.close();
+      }
     } finally {
       try {
         await tasks.close(sealCache: sealCache);

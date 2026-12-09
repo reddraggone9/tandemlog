@@ -1,0 +1,748 @@
+import 'media_record.dart';
+
+/// The Media projection (design/media.md §2): a pure fold of admitted Media
+/// operations in canonical order (clock, writer, sequence). Every family is a
+/// set of field writes; the last write of a field wins. Undo retracts every
+/// write of its operation, so a field falls back to its previous write. The
+/// fold writes nothing; it is rebuilt from canonical history.
+
+class MediaPlaythrough {
+  MediaPlaythrough._(
+    this.id,
+    this.started,
+    this.finished,
+    this.level,
+    this.verdict,
+    this.ended,
+    this.minutes,
+    this.platform, {
+    this.repaired = false,
+    this.synthetic = false,
+  });
+
+  /// Null only for the repair rule's displayed open playthrough.
+  final String? id;
+  final String? started, finished, verdict, platform;
+  final String level, ended;
+  final int? minutes;
+
+  /// Displayed `unfinished` because a concurrent status change left it open.
+  final bool repaired;
+
+  /// Displayed for an In progress entry with no open playthrough.
+  final bool synthetic;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'started': started,
+    'finished': finished,
+    'level': level,
+    'verdict': verdict,
+    'ended': ended,
+    'minutes': minutes,
+    'platform': platform,
+    if (repaired) 'repaired': true,
+    if (synthetic) 'synthetic': true,
+  };
+}
+
+class MediaNote {
+  const MediaNote(this.id, this.date, this.text, this.playthrough);
+  final String id;
+  final String? date, playthrough;
+  final String text;
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'date': date,
+    'text': text,
+    'playthrough': playthrough,
+  };
+}
+
+class MediaOwned {
+  const MediaOwned(this.id, this.platform, this.format);
+  final String id, platform, format;
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'platform': platform,
+    'format': format,
+  };
+}
+
+class MediaEntry {
+  MediaEntry._(this.id);
+  final String id;
+  String type = 'Game', title = 'Untitled', status = 'Backlog';
+  String? partOf, parkedReason, added;
+  List<String> who = const [];
+  bool deleted = false;
+
+  /// What a person set; absent keys have no manual value.
+  final Map<String, Object?> manual = {};
+
+  /// What the enrichment job or an import's source facts set.
+  final Map<String, Object?> auto = {};
+
+  /// Per-slot overrides: true = on, false = off.
+  final Map<String, bool> manualSlots = {};
+  Set<String> autoSlots = {};
+  List<MediaPlaythrough> playthroughs = const [];
+  List<MediaNote> notes = const [];
+  List<MediaOwned> owned = const [];
+
+  /// Display value: manual if present, else automatic. `ids` merges per source.
+  Object? field(String name) {
+    if (name == 'ids') return ids;
+    return manual.containsKey(name) ? manual[name] : auto[name];
+  }
+
+  bool isManual(String name) => manual.containsKey(name);
+
+  late final Map<String, String?> ids = {
+    for (final source in mediaSourceIds)
+      if ((manual['ids'] as Map?)?.containsKey(source) == true ||
+          (auto['ids'] as Map?)?.containsKey(source) == true)
+        source: (manual['ids'] as Map?)?.containsKey(source) == true
+            ? (manual['ids'] as Map)[source] as String?
+            : (auto['ids'] as Map)[source] as String?,
+  };
+
+  String? get target => field('target') as String?;
+  String? get released => field('released') as String?;
+  int? get hltbMainMinutes => field('hltbMainMinutes') as int?;
+  int? get hltb100Minutes => field('hltb100Minutes') as int?;
+  int? get opencritic => field('opencritic') as int?;
+  List<String> list(String name) =>
+      ((field(name) as List?) ?? const []).cast<String>();
+
+  /// Shown slot tags: the manual override where one exists, else automatic.
+  late final Set<String> slots = {
+    for (final id in autoSlots)
+      if (manualSlots[id] != false) id,
+    for (final e in manualSlots.entries)
+      if (e.value) e.key,
+  };
+
+  /// A Backlog entry with an earlier finished playthrough.
+  bool get replay =>
+      status == 'Backlog' && playthroughs.any((p) => p.ended == 'finished');
+
+  bool get inProgress => status == 'In progress';
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'type': type,
+    'title': title,
+    'partOf': partOf,
+    'status': status,
+    'parkedReason': parkedReason,
+    'who': who,
+    'added': added,
+    'deleted': deleted,
+    'replay': replay,
+    'display': {
+      for (final f in mediaLayerFields)
+        if (f == 'ids' ? ids.isNotEmpty : field(f) != null) f: field(f),
+    },
+    'manual': {
+      for (final f in mediaLayerFields)
+        if (manual.containsKey(f)) f: manual[f],
+    },
+    'auto': {
+      for (final f in mediaLayerFields)
+        if (auto.containsKey(f)) f: auto[f],
+    },
+    'slots': [...slots]..sort(),
+    'manualSlots': Map.fromEntries(
+      manualSlots.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    ),
+    'autoSlots': [...autoSlots]..sort(),
+    'playthroughs': [for (final p in playthroughs) p.toJson()],
+    'notes': [for (final n in notes) n.toJson()],
+    'owned': [for (final o in owned) o.toJson()],
+  };
+}
+
+class MediaMember {
+  const MediaMember(this.entry, this.excluded, this.manualPosition);
+  final MediaEntry entry;
+  final bool excluded;
+  final int? manualPosition;
+}
+
+class MediaList {
+  MediaList._(
+    this.id,
+    this.name,
+    this.kind,
+    this.notes,
+    this.position,
+    this.members,
+    this.excluded,
+    this.next,
+  );
+  final String id, name, kind, notes;
+  final int position;
+
+  /// Non-excluded members in list order.
+  final List<MediaMember> members;
+
+  /// Excluded members, shown as a group at the end.
+  final List<MediaMember> excluded;
+  final MediaEntry? next;
+  int get finished => members.where((m) => m.entry.status == 'Finished').length;
+  int get total => members.length;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'kind': kind,
+    'notes': notes,
+    'position': position,
+    'finished': finished,
+    'total': total,
+    'next': next?.id,
+    'members': [
+      for (final m in members)
+        {'entry': m.entry.id, 'manualPosition': m.manualPosition},
+    ],
+    'excluded': [
+      for (final m in excluded)
+        {'entry': m.entry.id, 'manualPosition': m.manualPosition},
+    ],
+  };
+}
+
+class MediaSlot {
+  MediaSlot._(
+    this.id,
+    this.name,
+    this.position,
+    this.candidates,
+    this.filling,
+    this.candidate,
+    this.candidateList,
+  );
+  final String id, name, candidates;
+  final int position;
+
+  /// In progress entries tagged with this slot.
+  final List<MediaEntry> filling;
+
+  /// For an empty slot only: the app's model-free suggestion.
+  final MediaEntry? candidate;
+
+  /// The list whose Next [candidate] is, if it came from a list.
+  final MediaList? candidateList;
+  bool get open => filling.isEmpty;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'position': position,
+    'candidates': candidates,
+    'filling': [for (final e in filling) e.id],
+    'candidate': candidate?.id,
+    'candidateList': candidateList?.id,
+  };
+}
+
+/// Compares release dates of differing precision; a year sorts before its
+/// months, a month before its days.
+String _releaseKey(String released) => switch (released.length) {
+  4 => '$released-00-00',
+  7 => '$released-00',
+  _ => released,
+};
+
+/// Unknown dates count as released; only a known future date holds an entry.
+bool mediaReleased(String? released, String today) {
+  if (released == null) return true;
+  return released.compareTo(today.substring(0, released.length)) <= 0;
+}
+
+class _ListBuilder {
+  _ListBuilder(this.id);
+  final String id;
+  String name = 'Untitled list', kind = 'Other', notes = '';
+  int position = 0;
+  bool deleted = false;
+  final members = <String, Map<String, Object?>>{};
+}
+
+class _SlotBuilder {
+  _SlotBuilder(this.id);
+  final String id;
+  String name = 'Slot', candidates = 'tags';
+  int position = 0;
+  bool deleted = false;
+}
+
+class _EntryBuilder {
+  _EntryBuilder(this.id);
+  final String id;
+  final base = <String, Object?>{};
+  final manual = <String, Object?>{};
+  final auto = <String, Object?>{};
+  final manualSlots = <String, bool>{};
+  List<String> autoSlots = const [];
+  final playthroughs = <String, Map<String, Object?>>{};
+  final notes = <String, Map<String, Object?>>{};
+  final owned = <String, Map<String, Object?>>{};
+
+  void layer(Map<String, Object?> target, Map values) {
+    for (final e in values.entries) {
+      if (e.key == 'ids') {
+        final ids = Map<String, Object?>.from(
+          (target['ids'] as Map?) ?? const {},
+        )..addAll(Map<String, Object?>.from(e.value as Map));
+        target['ids'] = ids;
+      } else {
+        target[e.key as String] = e.value;
+      }
+    }
+  }
+}
+
+void _merge(Map<String, Map<String, Object?>> into, Object? item) {
+  final map = item as Map;
+  final id = map['id'] as String;
+  (into[id] ??= {}).addAll({
+    for (final e in map.entries)
+      if (e.key != 'id') e.key as String: e.value,
+  });
+}
+
+class MediaState {
+  MediaState._(
+    this.entries,
+    this.lists,
+    this.slots,
+    this.listsOf,
+    this.operationCount,
+  );
+
+  factory MediaState.empty() =>
+      MediaState._(const {}, const [], const [], const {}, 0);
+
+  /// Every entry ever written, including deleted ones.
+  final Map<String, MediaEntry> entries;
+
+  /// Lists by priority (position, then name, then id); deleted lists omitted.
+  final List<MediaList> lists;
+
+  /// Slots by position; deleted slots omitted.
+  final List<MediaSlot> slots;
+
+  /// Lists (by priority) containing each entry, excluded memberships included.
+  final Map<String, List<MediaList>> listsOf;
+  final int operationCount;
+
+  Iterable<MediaEntry> get visible => entries.values.where((e) => !e.deleted);
+
+  /// In progress entries no slot claims.
+  List<MediaEntry> get otherInProgress => [
+    for (final e in visible)
+      if (e.inProgress && !slots.any((s) => e.slots.contains(s.id))) e,
+  ]..sort(_byTitle);
+
+  int get listCount => lists.length;
+
+  /// Search across title, part-of, notes and developer.
+  List<MediaEntry> search(
+    String query, {
+    String? status,
+    String? type,
+    String? who,
+  }) {
+    final q = query.trim().toLowerCase();
+    return [
+      for (final e in visible)
+        if ((status == null || e.status == status) &&
+            (type == null || e.type == type) &&
+            (who == null || e.who.contains(who)) &&
+            (q.isEmpty ||
+                e.title.toLowerCase().contains(q) ||
+                (e.partOf ?? '').toLowerCase().contains(q) ||
+                e.notes.any((n) => n.text.toLowerCase().contains(q)) ||
+                e.list('developers').any((d) => d.toLowerCase().contains(q))))
+          e,
+    ]..sort(_byTitle);
+  }
+
+  /// Fold [records] (any order) into the projection as of [today] (local
+  /// civil date, YYYY-MM-DD; it decides which entries are released).
+  factory MediaState.fold(
+    Iterable<MediaRecord> records, {
+    required String today,
+  }) {
+    final ops = records.toList()..sort(compareMediaRecords);
+    final retracted = <String>{};
+    final families = {for (final op in ops) op.id: op.family};
+    for (final op in ops) {
+      if (op.family == 'media.undo') {
+        final target = op.value['retracts'] as String;
+        // Undo of an Undo is never written; a foreign one is ignored.
+        if (families[target] != null && families[target] != 'media.undo') {
+          retracted.add(target);
+        }
+      }
+    }
+    final entries = <String, _EntryBuilder>{};
+    final lists = <String, _ListBuilder>{};
+    final slots = <String, _SlotBuilder>{};
+    var memberOrder = 0;
+    final firstSeen = <String, int>{};
+    for (final op in ops) {
+      if (op.family == 'media.undo' || retracted.contains(op.id)) continue;
+      final v = op.value;
+      switch (op.family) {
+        case 'entry.import':
+          final e = entries[op.subject] ??= _EntryBuilder(op.subject);
+          e.base.addAll(Map<String, Object?>.from(v['values'] as Map));
+          e.layer(e.manual, v['manual'] as Map);
+          e.layer(e.auto, v['auto'] as Map);
+          e.manualSlots.addAll(Map<String, bool>.from(v['slots'] as Map));
+          e.autoSlots = (v['autoSlots'] as List).cast<String>();
+          for (final x in v['owned'] as List) {
+            _merge(e.owned, x);
+          }
+          for (final x in v['notes'] as List) {
+            _merge(e.notes, x);
+          }
+          for (final x in v['playthroughs'] as List) {
+            _merge(e.playthroughs, x);
+          }
+        case 'entry.edit':
+          final e = entries[op.subject] ??= _EntryBuilder(op.subject);
+          if (v['values'] != null) {
+            e.base.addAll(Map<String, Object?>.from(v['values'] as Map));
+          }
+          if (v['manual'] != null) e.layer(e.manual, v['manual'] as Map);
+          for (final f in (v['useAuto'] as List? ?? const []).cast<String>()) {
+            final parts = f.split('.');
+            if (parts.length == 1) {
+              e.manual.remove(f);
+            } else {
+              final ids = Map<String, Object?>.from(
+                (e.manual['ids'] as Map?) ?? const {},
+              )..remove(parts[1]);
+              if (ids.isEmpty) {
+                e.manual.remove('ids');
+              } else {
+                e.manual['ids'] = ids;
+              }
+            }
+          }
+          for (final s in ((v['slots'] as Map?) ?? const {}).entries) {
+            if (s.value == null) {
+              e.manualSlots.remove(s.key);
+            } else {
+              e.manualSlots[s.key as String] = s.value as bool;
+            }
+          }
+        case 'entry.auto':
+          final e = entries[op.subject] ??= _EntryBuilder(op.subject);
+          if (v['auto'] != null) e.layer(e.auto, v['auto'] as Map);
+          if (v['autoSlots'] != null) {
+            e.autoSlots = (v['autoSlots'] as List).cast<String>();
+          }
+        case 'entry.status':
+          final e = entries[op.subject] ??= _EntryBuilder(op.subject);
+          e.base['status'] = v['status'];
+          e.base['parkedReason'] = v['parkedReason'];
+          if (v['playthrough'] != null) {
+            _merge(e.playthroughs, v['playthrough']);
+          }
+        case 'playthrough.edit':
+          final e = entries[op.subject] ??= _EntryBuilder(op.subject);
+          _merge(e.playthroughs, v['playthrough']);
+        case 'note.edit':
+          final e = entries[op.subject] ??= _EntryBuilder(op.subject);
+          _merge(e.notes, v['note']);
+        case 'owned.edit':
+          final e = entries[op.subject] ??= _EntryBuilder(op.subject);
+          _merge(e.owned, v['owned']);
+        case 'list.edit':
+          final l = lists[op.subject] ??= _ListBuilder(op.subject);
+          final values = v['values'] as Map;
+          if (values.containsKey('name')) l.name = values['name'] as String;
+          if (values.containsKey('kind')) l.kind = values['kind'] as String;
+          if (values.containsKey('notes')) l.notes = values['notes'] as String;
+          if (values.containsKey('position')) {
+            l.position = values['position'] as int;
+          }
+          if (values.containsKey('deleted')) {
+            l.deleted = values['deleted'] as bool;
+          }
+          for (final m in v['members'] as List) {
+            final member = m as Map;
+            final entry = member['entry'] as String;
+            final key = '${l.id}\n$entry';
+            firstSeen.putIfAbsent(key, () => memberOrder++);
+            (l.members[entry] ??= {'in': true}).addAll({
+              for (final e in member.entries)
+                if (e.key != 'entry') e.key as String: e.value,
+            });
+          }
+        case 'slot.edit':
+          final s = slots[op.subject] ??= _SlotBuilder(op.subject);
+          final values = v['values'] as Map;
+          if (values.containsKey('name')) s.name = values['name'] as String;
+          if (values.containsKey('position')) {
+            s.position = values['position'] as int;
+          }
+          if (values.containsKey('candidates')) {
+            s.candidates = values['candidates'] as String;
+          }
+          if (values.containsKey('deleted')) {
+            s.deleted = values['deleted'] as bool;
+          }
+      }
+    }
+
+    // Entries.
+    final built = <String, MediaEntry>{};
+    for (final b in entries.values) {
+      final e = MediaEntry._(b.id);
+      final base = b.base;
+      if (base['type'] is String) e.type = base['type'] as String;
+      if (base['title'] is String) e.title = base['title'] as String;
+      if (base['status'] is String) e.status = base['status'] as String;
+      e.partOf = base['partOf'] as String?;
+      e.parkedReason = base['parkedReason'] as String?;
+      e.added = base['added'] as String?;
+      e.who = List.unmodifiable(
+        ((base['who'] as List?) ?? const []).cast<String>(),
+      );
+      e.deleted = base['deleted'] == true;
+      e.manual.addAll(b.manual);
+      e.auto.addAll(b.auto);
+      e.manualSlots.addAll(b.manualSlots);
+      e.autoSlots = b.autoSlots.toSet();
+      final openStatus = e.status == 'In progress' || e.status == 'Parked';
+      final plays = <MediaPlaythrough>[];
+      for (final p in b.playthroughs.entries) {
+        final f = p.value;
+        if (f['deleted'] == true) continue;
+        final ended = (f['ended'] as String?) ?? 'open';
+        final repaired = ended == 'open' && !openStatus;
+        plays.add(
+          MediaPlaythrough._(
+            p.key,
+            f['started'] as String?,
+            f['finished'] as String?,
+            (f['level'] as String?) ?? 'unknown',
+            f['verdict'] as String?,
+            repaired ? 'unfinished' : ended,
+            f['minutes'] as int?,
+            f['platform'] as String?,
+            repaired: repaired,
+          ),
+        );
+      }
+      if (e.status == 'In progress' && !plays.any((p) => p.ended == 'open')) {
+        plays.add(
+          MediaPlaythrough._(
+            null,
+            null,
+            null,
+            'unknown',
+            null,
+            'open',
+            null,
+            null,
+            synthetic: true,
+          ),
+        );
+      }
+      plays.sort(_byPlaythroughDate);
+      e.playthroughs = List.unmodifiable(plays);
+      final notes =
+          <MediaNote>[
+            for (final n in b.notes.entries)
+              if (n.value['deleted'] != true && n.value['text'] is String)
+                MediaNote(
+                  n.key,
+                  n.value['date'] as String?,
+                  n.value['text'] as String,
+                  n.value['playthrough'] as String?,
+                ),
+          ]..sort((a, b) {
+            // Newest first; undated last; then id for a stable order.
+            final c = (b.date ?? '').compareTo(a.date ?? '');
+            return c != 0 ? c : a.id.compareTo(b.id);
+          });
+      e.notes = List.unmodifiable(notes);
+      e.owned = List.unmodifiable(
+        [
+          for (final o in b.owned.entries)
+            if (o.value['deleted'] != true && o.value['platform'] is String)
+              MediaOwned(
+                o.key,
+                o.value['platform'] as String,
+                (o.value['format'] as String?) ?? 'unknown',
+              ),
+        ]..sort((a, b) => a.platform.compareTo(b.platform)),
+      );
+      built[e.id] = e;
+    }
+
+    // Lists.
+    final listResult = <MediaList>[];
+    for (final l in lists.values) {
+      if (l.deleted) continue;
+      final included = <MediaMember>[], excluded = <MediaMember>[];
+      final order = <MediaMember, int>{};
+      for (final m in l.members.entries) {
+        final entry = built[m.key];
+        if (entry == null || entry.deleted || m.value['in'] == false) continue;
+        final member = MediaMember(
+          entry,
+          m.value['excluded'] == true,
+          m.value['manualPosition'] as int?,
+        );
+        order[member] = firstSeen['${l.id}\n${m.key}'] ?? 0;
+        (member.excluded ? excluded : included).add(member);
+      }
+      int compare(MediaMember a, MediaMember b) {
+        if (l.kind != 'Other') {
+          final ra = a.entry.released, rb = b.entry.released;
+          if ((ra == null) != (rb == null)) return ra == null ? 1 : -1;
+          if (ra != null) {
+            final c = _releaseKey(ra).compareTo(_releaseKey(rb!));
+            if (c != 0) return c;
+          }
+        }
+        final pa = a.manualPosition, pb = b.manualPosition;
+        if ((pa == null) != (pb == null)) return pa == null ? 1 : -1;
+        if (pa != null && pa != pb) return pa.compareTo(pb!);
+        final c = order[a]!.compareTo(order[b]!);
+        return c != 0 ? c : a.entry.id.compareTo(b.entry.id);
+      }
+
+      included.sort(compare);
+      excluded.sort(compare);
+      MediaEntry? next;
+      for (final m in included) {
+        if (m.entry.status == 'Backlog' &&
+            mediaReleased(m.entry.released, today)) {
+          next = m.entry;
+          break;
+        }
+      }
+      listResult.add(
+        MediaList._(
+          l.id,
+          l.name,
+          l.kind,
+          l.notes,
+          l.position,
+          List.unmodifiable(included),
+          List.unmodifiable(excluded),
+          next,
+        ),
+      );
+    }
+    listResult.sort((a, b) {
+      final c = a.position.compareTo(b.position);
+      if (c != 0) return c;
+      final n = a.name.compareTo(b.name);
+      return n != 0 ? n : a.id.compareTo(b.id);
+    });
+    final listsOf = <String, List<MediaList>>{};
+    for (final l in listResult) {
+      for (final m in [...l.members, ...l.excluded]) {
+        (listsOf[m.entry.id] ??= []).add(l);
+      }
+    }
+
+    // Slots.
+    final slotBuilders = slots.values.where((s) => !s.deleted).toList()
+      ..sort((a, b) {
+        final c = a.position.compareTo(b.position);
+        if (c != 0) return c;
+        final n = a.name.compareTo(b.name);
+        return n != 0 ? n : a.id.compareTo(b.id);
+      });
+    final live = built.values.where((e) => !e.deleted).toList();
+    final slotResult = <MediaSlot>[];
+    for (final s in slotBuilders) {
+      final filling = [
+        for (final e in live)
+          if (e.inProgress && e.slots.contains(s.id)) e,
+      ]..sort(_byTitle);
+      MediaEntry? candidate;
+      MediaList? from;
+      if (filling.isEmpty) {
+        if (s.candidates == 'series') {
+          for (final l in listResult) {
+            if (l.kind == 'Series' && l.next != null) {
+              candidate = l.next;
+              from = l;
+              break;
+            }
+          }
+        } else {
+          for (final l in listResult) {
+            if (l.next != null && l.next!.slots.contains(s.id)) {
+              candidate = l.next;
+              from = l;
+              break;
+            }
+          }
+          if (candidate == null) {
+            final tagged = [
+              for (final e in live)
+                if (e.status == 'Backlog' && e.slots.contains(s.id)) e,
+            ]..sort(_byAdded);
+            candidate = tagged.firstOrNull;
+          }
+        }
+      }
+      slotResult.add(
+        MediaSlot._(
+          s.id,
+          s.name,
+          s.position,
+          s.candidates,
+          List.unmodifiable(filling),
+          candidate,
+          from,
+        ),
+      );
+    }
+    return MediaState._(
+      Map.unmodifiable(built),
+      List.unmodifiable(listResult),
+      List.unmodifiable(slotResult),
+      Map<String, List<MediaList>>.unmodifiable({
+        for (final e in listsOf.entries)
+          e.key: List<MediaList>.unmodifiable(e.value),
+      }),
+      ops.length,
+    );
+  }
+}
+
+int _byTitle(MediaEntry a, MediaEntry b) {
+  final c = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+  return c != 0 ? c : a.id.compareTo(b.id);
+}
+
+/// Oldest `added` first; undated last.
+int _byAdded(MediaEntry a, MediaEntry b) {
+  if ((a.added == null) != (b.added == null)) return a.added == null ? 1 : -1;
+  final c = (a.added ?? '').compareTo(b.added ?? '');
+  return c != 0 ? c : _byTitle(a, b);
+}
+
+/// Oldest first by start (else finish); unknown dates first, open last.
+int _byPlaythroughDate(MediaPlaythrough a, MediaPlaythrough b) {
+  if ((a.ended == 'open') != (b.ended == 'open')) {
+    return a.ended == 'open' ? 1 : -1;
+  }
+  final da = a.started ?? a.finished ?? '', db = b.started ?? b.finished ?? '';
+  final c = da.compareTo(db);
+  return c != 0 ? c : (a.id ?? '').compareTo(b.id ?? '');
+}

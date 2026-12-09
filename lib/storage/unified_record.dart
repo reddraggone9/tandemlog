@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import '../domain/event.dart';
 import '../food/food_record.dart';
 import '../food/inventory.dart' show FoodAction;
+import '../media/media_record.dart';
 import '../domain/validated_action_cache.dart';
 import '../domain/utf8_byte_limit.dart';
 
@@ -26,6 +27,7 @@ class UnifiedEffect {
       'history.food',
       'task',
       'food',
+      'media',
       'writer.named',
       'writer.joined',
     }.contains(kind)) {
@@ -57,6 +59,8 @@ class UnifiedEffect {
       _name = value;
     } else if (kind.endsWith('task')) {
       _task = LogEvent.decode(raw);
+    } else if (kind == 'media') {
+      _media = MediaRecord.decode(raw);
     } else {
       _food = FoodRecord.decode(raw);
     }
@@ -71,7 +75,7 @@ class UnifiedEffect {
       .toString();
   String? _name;
   String? get name => _name;
-  bool get isData => task != null || food != null;
+  bool get isData => task != null || food != null || media != null;
   factory UnifiedEffect.joined() => UnifiedEffect('writer.joined', '{}');
   factory UnifiedEffect.named(String? value) {
     final name = value?.trim();
@@ -82,21 +86,29 @@ class UnifiedEffect {
   }
   LogEvent? _task;
   FoodRecord? _food;
+  MediaRecord? _media;
   LogEvent? get task => _task;
   FoodRecord? get food => _food;
+
+  /// A Media operation (module `media`, design/media.md). Older installs do
+  /// not know the `media` effect kind and stop with the update message.
+  MediaRecord? get media => _media;
   bool get historical => kind.startsWith('history.');
-  String get space => task?.space ?? food!.space;
-  String get writer => task?.writer ?? food!.writer;
-  int get sequence => task?.sequence ?? food!.sequence;
-  EventClock get clock => task?.clock ?? food!.clock;
-  String get id => task?.id ?? food!.id;
-  String get author => task?.author ?? food!.author;
-  String get integrityHash => task?.integrityHash ?? food!.integrityHash;
-  String get semanticHash => task?.hash ?? food!.hash;
-  String get previousHash => task?.previousHash ?? food!.previousHash;
+  String get space => task?.space ?? media?.space ?? food!.space;
+  String get writer => task?.writer ?? media?.writer ?? food!.writer;
+  int get sequence => task?.sequence ?? media?.sequence ?? food!.sequence;
+  EventClock get clock => task?.clock ?? media?.clock ?? food!.clock;
+  String get id => task?.id ?? media?.id ?? food!.id;
+  String get author => task?.author ?? media?.author ?? food!.author;
+  String get integrityHash =>
+      task?.integrityHash ?? media?.hash ?? food!.integrityHash;
+  String get semanticHash => task?.hash ?? media?.hash ?? food!.hash;
+  String get previousHash =>
+      task?.previousHash ?? media?.previousHash ?? food!.previousHash;
   // This immutable envelope identity carries no readiness or admission proof.
   // Keep its String/hash representation instead of rebuilding it per refresh.
-  late final String _key = '${task == null ? 'food:' : 'task:'}$space:$id';
+  late final String _key =
+      '${task != null ? 'task:' : media != null ? 'media:' : 'food:'}$space:$id';
   String get key => _key;
   Map<String, dynamic> toJson() => {'kind': kind, 'raw': raw};
 }
@@ -184,12 +196,21 @@ class UnifiedRecord {
           !const {
             'food.import',
             'food.purchase-import',
+            'media.import',
           }.contains(provenance['kind']) ||
           !isCanonicalId(provenance['namespace']) ||
           !isEventHash(provenance['planHash']) ||
           !isEventHash(provenance['sourceSha256']) ||
           this.effects.any(
-            (e) => provenance['kind'] == 'food.import'
+            (e) => provenance['kind'] == 'media.import'
+                ? !const {
+                    'entry.import',
+                    'entry.edit',
+                    'entry.status',
+                    'list.edit',
+                    'slot.edit',
+                  }.contains(e.media?.family)
+                : provenance['kind'] == 'food.import'
                 ? e.food?.operation.action.name != 'add'
                 : e.food == null ||
                       e.food!.operation.action == FoodAction.edit ||
