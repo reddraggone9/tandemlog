@@ -328,6 +328,35 @@ responsiveness bounds, not a measured baseline or qualification. The dialog's
 open, typing and paint, and moves of hundreds of containers, remain separate
 gaps. Both labels are in every current qualification.
 
+## Media coverage (added 2026-12-09)
+
+Branch `vex/media-tracker` ([media.md](media.md)). Six additive labels in family
+`media-tracker`: `media.projection.rebuild` (MediaStore attach on open, a whole
+fold), `media.view.lists`, `media.view.longList` and `media.view.slots` (the row
+data of the Lists view, a 2,000-member list and the Slots view, from the
+published projection), and `media.status.start` with `media.status.start.undo`
+(MediaStore.apply of a Start on the long list's Next through admission and the
+incremental projection, and its session Undo). Each repetition starts from a
+fresh sealed fixture copy and imports, untimed and through the production import
+path, a synthetic library of 600 games, 2,000 checklist parts, 45 lists (the
+2,000 parts in one Series list) and five slots as three `media.import` actions.
+Fixture shape, rebuild equality, Next and Series-slot movement, one action
+each, exact Undo restoration, equality of the incremental projection with a
+fresh whole fold, and unchanged Tasks are checked outside timers. The previous
+261 labels and bounds are unchanged.
+
+Budgets were declared before measurement: rebuild 50ms median/75ms maximum (a
+one-time part of opening a workspace that holds a large library; startup totals
+are 280–1,400ms), the three views 25ms/30ms like `food.view.inventory`, Start and
+Undo 15ms/20ms like Food details/Undo; ordinary paired growth 1.25x+3ms /
+1.4x+5ms. First local AOT samples (Bender, shared and loaded, not the reference
+host): rebuild 13–22ms, views under 1ms, Start 8–10ms, Undo 9–15ms, where Food
+Move some measured 8–10/9–13ms on the same host. Before the list sort used
+precomputed keys, Start measured 25ms; that was fixed, not budgeted. Gaps: no
+Media UI yet (screen open, scroll, editor, paint need native timing once it
+exists); import admission on a phone is timed by hand at RC time; `startup.*`
+fixtures carry no Media history. Qualification on the reference host is pending.
+
 <a id="agent-cli-prospective-coverage-2026-10-29"></a>
 ## Agent CLI coverage (added 2026-10-29)
 

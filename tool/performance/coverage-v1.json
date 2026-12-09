@@ -261,7 +261,13 @@
     "task.view.tags",
     "task.view.upcoming",
     "writer300.refresh.food.unchanged",
-    "writer300.refresh.tasks.unchanged"
+    "writer300.refresh.tasks.unchanged",
+    "media.projection.rebuild",
+    "media.view.lists",
+    "media.view.longList",
+    "media.view.slots",
+    "media.status.start",
+    "media.status.start.undo"
   ],
   "inventory": [
     {
@@ -516,6 +522,12 @@
       "productionAPI": "FoodEditorState._autofill/_expiryOffer -> foodUsualLocation/foodSuggestedExpiry/FoodKeepsFor (one pass over the product's containers)",
       "actualUIPath": "lib/food/food_editor.dart; lib/food/shelf_life.dart",
       "boundary": "No write before Save; Save is the existing food.add / food.details / food.product paths. food_shelf_life_ui_test drives typing, offers, calendar and Save at 412/360 dp and 2x text. Native input-to-visible timing pending; no budget change."
+    },
+    {
+      "interaction": "Media: open the workspace (projection rebuild), Lists view, a 2,000-member list, Slots view; Start an entry and session Undo",
+      "productionAPI": "MediaStore.openUnified (projection attach); MediaState.lists/slots/otherInProgress; MediaStore.apply(statusChange start); MediaStore.undo",
+      "actualUIPath": "No Media UI yet (branch vex/media-tracker core); agent `media status`/`media undo` use the same store calls.",
+      "boundary": "media.* time the production store and read models on a synthetic 600-game, 2,000-part, 45-list, 5-slot library imported untimed through the import path. Screen open, scroll, editor and paint are a native UI timing gap until the Media UI exists."
     }
   ],
   "actualUITimingAccepted": false,
@@ -695,5 +707,25 @@
     "metrics": "Shared production TaskStore.refresh and FoodStore.refresh, unchanged case; existing refresh absolute and paired-growth budgets copied unchanged.",
     "correctness": "Exactly300 physical histories, every added join admitted; exact Task/Food values and canonical inventory unchanged after each repetition; full replay and original-prefix checks.",
     "uiBoundary": "Provider listing/shared admission and projection refresh only; GUI scheduling/paint remains separate."
+  },
+  "mediaContract": {
+    "family": "media-tracker",
+    "additiveMetrics": [
+      "media.projection.rebuild",
+      "media.view.lists",
+      "media.view.longList",
+      "media.view.slots",
+      "media.status.start",
+      "media.status.start.undo"
+    ],
+    "repetitions": "The single sample (no warmups) starts from a separate fresh sealed fixture copy; the Media library is imported untimed as three media.import actions (600 games, 2,000 parts, lists and slots).",
+    "boundary": "media.projection.rebuild times MediaStore.openUnified (whole fold of 2,650 operations on attach). The three view metrics derive the row data the Lists, long-list and Slots screens show from the published projection. media.status.start times MediaStore.apply of a Start on the long list Next through admission and the incremental projection; .undo times MediaStore.undo of that action.",
+    "correctness": "Fixture shape (2,600 entries, 45 lists, 5 slots, the 2,000-member list first); rebuild equals the imported projection; Start makes the entry In progress, moves the list Next and the Series slot candidate; one action each; Undo restores the entry and Next; a fresh whole fold equals the incremental projection after both; Tasks unchanged.",
+    "budgets": "Prospective, declared before measurement: rebuild 50ms median/75ms maximum (a one-time part of opening a workspace holding a large library); views 25ms/30ms like food.view.inventory; Start and Undo 15ms/20ms like Food details and Undo; ordinary paired growth 1.25x+3ms/1.4x+5ms. No new-action measurement chose a bound.",
+    "gaps": [
+      "No Media UI yet: Slots/Lists/All screens, list scrolling, editor and paint need native UI timing once built.",
+      "Import admission of the real library on a phone is timed by hand at RC time (design/media.md), not by this gate.",
+      "Cold app start with a Media library is covered here only through the projection attach; startup.* fixtures carry no Media history."
+    ]
   }
 }

@@ -163,6 +163,13 @@ class MediaEntry {
   };
 }
 
+class _Keyed {
+  _Keyed(this.member, this.release, this.order);
+  final MediaMember member;
+  final String? release;
+  final int order;
+}
+
 class MediaMember {
   const MediaMember(this.entry, this.excluded, this.manualPosition);
   final MediaEntry entry;
@@ -715,42 +722,47 @@ class MediaProjection {
   }
 
   MediaList _buildList(_ListBuilder l) {
-    final included = <MediaMember>[], excluded = <MediaMember>[];
-    final order = <MediaMember, int>{};
+    // Sort keys are computed once per member, not per comparison.
+    final byRelease = l.kind != 'Other';
+    final included = <_Keyed>[], excluded = <_Keyed>[];
     for (final m in l.members.entries) {
       final entry = _builtEntries[m.key];
       if (entry == null || entry.deleted || m.value['in'] == false) continue;
-      final member = MediaMember(
-        entry,
-        m.value['excluded'] == true,
-        m.value['manualPosition'] as int?,
+      final released = byRelease ? entry.released : null;
+      final keyed = _Keyed(
+        MediaMember(
+          entry,
+          m.value['excluded'] == true,
+          m.value['manualPosition'] as int?,
+        ),
+        released == null ? null : _releaseKey(released),
+        l.firstSeen[m.key] ?? 0,
       );
-      order[member] = l.firstSeen[m.key] ?? 0;
-      (member.excluded ? excluded : included).add(member);
+      (keyed.member.excluded ? excluded : included).add(keyed);
     }
-    int compare(MediaMember a, MediaMember b) {
-      if (l.kind != 'Other') {
-        final ra = a.entry.released, rb = b.entry.released;
+    int compare(_Keyed a, _Keyed b) {
+      if (byRelease) {
+        final ra = a.release, rb = b.release;
         if ((ra == null) != (rb == null)) return ra == null ? 1 : -1;
         if (ra != null) {
-          final c = _releaseKey(ra).compareTo(_releaseKey(rb!));
+          final c = ra.compareTo(rb!);
           if (c != 0) return c;
         }
       }
-      final pa = a.manualPosition, pb = b.manualPosition;
+      final pa = a.member.manualPosition, pb = b.member.manualPosition;
       if ((pa == null) != (pb == null)) return pa == null ? 1 : -1;
       if (pa != null && pa != pb) return pa.compareTo(pb!);
-      final c = order[a]!.compareTo(order[b]!);
-      return c != 0 ? c : a.entry.id.compareTo(b.entry.id);
+      final c = a.order.compareTo(b.order);
+      return c != 0 ? c : a.member.entry.id.compareTo(b.member.entry.id);
     }
 
     included.sort(compare);
     excluded.sort(compare);
     MediaEntry? next;
-    for (final m in included) {
-      if (m.entry.status == 'Backlog' &&
-          mediaReleased(m.entry.released, _today)) {
-        next = m.entry;
+    for (final k in included) {
+      final e = k.member.entry;
+      if (e.status == 'Backlog' && mediaReleased(e.released, _today)) {
+        next = e;
         break;
       }
     }
@@ -760,8 +772,8 @@ class MediaProjection {
       l.kind,
       l.notes,
       l.position,
-      List.unmodifiable(included),
-      List.unmodifiable(excluded),
+      List.unmodifiable([for (final k in included) k.member]),
+      List.unmodifiable([for (final k in excluded) k.member]),
       next,
     );
   }

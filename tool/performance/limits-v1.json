@@ -1059,6 +1059,30 @@
       "activity.read.derive": {
         "medianMs": 15,
         "maxMs": 30
+      },
+      "media.projection.rebuild": {
+        "medianMs": 50,
+        "maxMs": 75
+      },
+      "media.view.lists": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.view.longList": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.view.slots": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.status.start": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "media.status.start.undo": {
+        "medianMs": 15,
+        "maxMs": 20
       }
     },
     "dense-2": {
@@ -2105,6 +2129,30 @@
       "activity.read.derive": {
         "medianMs": 15,
         "maxMs": 30
+      },
+      "media.projection.rebuild": {
+        "medianMs": 50,
+        "maxMs": 75
+      },
+      "media.view.lists": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.view.longList": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.view.slots": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.status.start": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "media.status.start.undo": {
+        "medianMs": 15,
+        "maxMs": 20
       }
     },
     "dense-food": {
@@ -3151,6 +3199,30 @@
       "activity.read.derive": {
         "medianMs": 15,
         "maxMs": 30
+      },
+      "media.projection.rebuild": {
+        "medianMs": 50,
+        "maxMs": 75
+      },
+      "media.view.lists": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.view.longList": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.view.slots": {
+        "medianMs": 25,
+        "maxMs": 30
+      },
+      "media.status.start": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "media.status.start.undo": {
+        "medianMs": 15,
+        "maxMs": 20
       }
     }
   },
@@ -4723,6 +4795,42 @@
         "maximumAdditiveMs": 5
       },
       "activity.read.derive": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.projection.rebuild": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.view.lists": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.view.longList": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.view.slots": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.status.start": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.status.start.undo": {
         "maxMedianRatio": 1.25,
         "medianAdditiveMs": 3,
         "maxMaximumRatio": 1.4,
@@ -6301,6 +6409,42 @@
           "medianAdditiveMs": 3,
           "maxMaximumRatio": 1.4,
           "maximumAdditiveMs": 5
+        },
+        "media.projection.rebuild": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.view.lists": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.view.longList": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.view.slots": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.status.start": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.status.start.undo": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
         }
       },
       "growthKind": "food"
@@ -6340,5 +6484,11 @@
     "declaredBeforeMeasurement": true,
     "actions": 1,
     "basis": "Read-only log derivation: 15ms median / 30ms max, before measurement. Opening must leave frame room; same existing ordinary paired growth bounds. First-visible, scroll, details and incoming refresh additionally need native UI evidence; no existing action bound is changed."
+  },
+  "prospectiveMediaBudgets": {
+    "declaredBeforeMeasurement": true,
+    "actions": 6,
+    "basis": "Media (design/media.md): projection rebuild 50ms median /75ms maximum, as a one-time part of opening a workspace that holds a 2,600-entry library (startup totals are 280-1,400ms); Lists, long-list and Slots read models 25ms/30ms like food.view.inventory; Start and its Undo 15ms/20ms like Food details/Undo, since each is one admitted action with an incremental projection. Ordinary paired growth. No new-action measurements used; no existing bound changed.",
+    "qualificationPending": true
   }
 }

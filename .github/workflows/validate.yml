@@ -411,7 +411,7 @@ jobs:
           mkdir "$RUNNER_TEMP/performance-diagnostics"
           # Hosted correctness/bindings remain mandatory; timing stays advisory with no
           # rerun. The same limits qualify separately on the controlled reference host.
-          limits_sha="6045b956a7cc2392716da847927ddc3213a9fa8723f0a8a48b3f09a3a2eb90fc"
+          limits_sha="873f993426d7a49640c2e55d95bc6d7e7fafd52ed7a30a5f728d899c2ce480dc"
           mode=(--hosted-advisory)
           if [[ "${{ inputs.performance_calibration }}" == true ]]; then
             mode=(--measure-only)

@@ -30,9 +30,11 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   V3 uses literal closure paths plus tooling/native/lockfile; older schemes retain
   their original exclusions. This changes neither identity meaning nor budgets.
 - **Limits:** `limits-v1.json` SHA-256
-  `6045b956a7cc2392716da847927ddc3213a9fa8723f0a8a48b3f09a3a2eb90fc`, also pinned in
+  `873f993426d7a49640c2e55d95bc6d7e7fafd52ed7a30a5f728d899c2ce480dc`, also pinned in
   `validate.yml`. It retains the one-sample automatic-confirmation rule and every
-  existing budget, adding four Keeps for labels at the existing Food edit/undo limits.
+  existing budget, adding four Keeps for labels at the existing Food edit/undo limits
+  and (branch `vex/media-tracker`) six prospective `media.*` labels; the reference
+  host re-registers this limits hash before the next qualification.
 - **Toolchain and libraries:** Dart 3.13.4 `dart`/`gen_snapshot`, `libtandemlog_text.so`
   and `libsqlite3.so` by hash (`toolHashes`; libraries/dependencies re-registered 2026-11-15, see
   `libraryReregistration`), plus the lockfile, package contract and compiled-dependency
@@ -48,7 +50,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
 ## Required roles
 
 - Hosted Linux/Windows/Android correctness/build/native checks remain required.
-  Hosted AOT uses `--hosted-advisory`, strict physical caps and all 261 metrics across
+  Hosted AOT uses `--hosted-advisory`, strict physical caps and all 267 metrics across
   all 3 shapes. Correctness, replay, integrity, coverage, source/tool/fixture drift,
   invalid growth contracts and incomplete child cleanup remain fatal. Only timing
   comparisons become advisory; every raw miss/log remains. No timing rerun.
@@ -149,14 +151,14 @@ retained as evidence, never retried on unchanged source.
    /usr/bin/python3 "$qualification_source/tool/performance/run_gate.py" \
      --repo "$qualification_source" --dart "$reviewed_dart" \
      --native-library "$reviewed_native" --sqlite-library "$reviewed_sqlite" \
-     --expected-limits-sha256 6045b956a7cc2392716da847927ddc3213a9fa8723f0a8a48b3f09a3a2eb90fc \
+     --expected-limits-sha256 873f993426d7a49640c2e55d95bc6d7e7fafd52ed7a30a5f728d899c2ce480dc \
      --reference-request "$qualification_request" --output "$qualification_run"
    ```
 
    No `--measure-only`, `--hosted-advisory` or `--diagnose-costs`. Do not set SQLite
    LD_PRELOAD on the manager/shell; the driver applies it to actual Dart/AOT children.
    The fresh output must not exist. All 3 shapes retain identical current state and
-   initial prefixes, their module-specific history growth, all 261 labels, one sample
+   initial prefixes, their module-specific history growth, all 267 labels, one sample
    and no warmups, first-use fixtures and complete replay/prefix/native-owner
    assertions. Reruns follow the gate rule inside this invocation; nothing is
    discarded as an outlier. No foreground window is needed.

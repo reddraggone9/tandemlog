@@ -601,3 +601,63 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
 - Count-only writer ceilings were removed (feasibility record); workspaces with
   more than 256 installations need every device on this release or newer.
 
+
+## Media
+
+Unreleased (branch `vex/media-tracker`, [media.md](media.md)). Vex's use: read
+slots, list Nexts, HowLongToBeat, targets, verdicts and notes for picks when
+Lee asks; write imports, enrichment and edits. Command names may have three
+words (`media list add` is tried before `media list <name>`; a list literally
+named "add", "edit" or "member" is addressed by ID). Entries, lists and slots
+resolve by ID, unique 8+ character prefix or exact (case-insensitive) title or
+name; ambiguity is `ambiguous_id`.
+
+Reads (MCP `readOnlyHint`), all with `--format json`:
+- `media slots`: each slot with its In progress entries, `open`, and for an
+  empty slot `candidate` and `candidateList`; `otherInProgress`.
+- `media lists`: lists by priority with kind, `finished`/`total` and Next.
+- `media list <list>`: members in order with `isNext`, excluded members,
+  notes.
+- `media show <entry>`: compact facts plus both layers (`manual`, `auto`),
+  ids, slot overrides and automatic slots, playthroughs (with hours), notes,
+  owned copies and list positions.
+- `media search [query] [--status] [--type] [--who] [--max]`: title, part-of,
+  notes and developer.
+
+Entry rows carry `rev` (8 hex), status, `replay`, released, target,
+`hltbMainHours`/`hltb100Hours`, `opencritic`, owned, slot and list names and
+the last verdict.
+
+Writes (dry run, one action, result with `actions`, `affected` revs and
+`tandemlog-cli media undo <action>`):
+- `media add <title> [--type] [--status] [--who …] [--part-of] [--added]
+  [--list …] [--set field=JSON …] [--request-id UUID]`.
+- `media edit <entry> [--title] [--type] [--part-of] [--who …] [--added]
+  [--parked-reason] [--set field=JSON …] [--use-auto field …]
+  [--slot <slot>=on|off|auto …] [--delete] [--if-rev]`: manual layer;
+  `--use-auto` removes a manual value; `auto` removes a slot override.
+- `media status <entry> start|park|finish|drop|backlog [--date] [--reason]
+  [--level] [--verdict] [--hours] [--platform] [--if-rev]`.
+- `media note add <entry> --text [--date] [--playthrough]`, `media note edit
+  <entry> <note> [--text] [--date] [--delete]`.
+- `media playthrough edit <entry> <id|new> […fields] [--delete]`, `media owned
+  <entry> [--id] [--platform] [--format] [--delete]`.
+- `media list add <name> [--kind] [--notes] [--position]`, `media list edit
+  <list> [--name] [--kind] [--notes] [--position] [--move-to N] [--delete]`,
+  `media list member <list> <entry> [--remove] [--excluded] [--position]`.
+- `media slot add <name> [--position] [--candidates tags|series] [--key]`
+  (`--key` derives the slot ID, so a retry is a no-op).
+- `media auto <entry> [--set field=JSON …] [--auto-slot <slot> … |
+  --no-auto-slots]`: the enrichment write. Automatic layer only; never changes
+  a manual value; writes only real changes.
+- `media import <plan> --dry-run`, then `--expect-plan <planHash>`: a
+  [Media import plan](media.md#5-import-plan); each plan action is one action
+  (and one Undo) with `media.import` provenance; the result lists every step
+  as `written` or `present`. The plan bytes are read once per command like
+  `purchases import`; the plan check binds the state before the first action.
+- `media undo <action>`; the generic `undo` routes Media actions here.
+
+`--set` takes layer fields as JSON (`target="100%"`, `released="2006-11"`,
+`genres=["RPG"]`, `hltbMainHours=28.5`, `opencritic=87`, `ids.igdb=1036`);
+hours become whole minutes. MCP marks `media edit`, `note edit`,
+`playthrough edit`, `owned`, `list edit` and `media undo` destructive.

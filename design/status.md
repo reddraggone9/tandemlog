@@ -55,7 +55,11 @@ checks passed. [Evidence](../evidence/stable-2026.12.0/README.md).
 
 ## Unreleased since 2026.12.0
 
-Nothing yet.
+Nothing on `main` yet. Branch `vex/media-tracker`: Media module core
+([media.md](media.md)): format (new `media` effect kind, ten required
+families; stable 2026.12.0 refuses it with the update message), incremental
+projection, store, import plans, `tandemlog-cli media …`/MCP, frozen fixtures.
+No UI yet; not merged.
 
 ## Commands
 

@@ -29,6 +29,9 @@ Each subject below has one source of truth; link to it rather than repeating it.
   [activity-log.md](activity-log.md) (Activity log; 2026.10.11, refined in 2026.11.0
   and 2026.11.1).
 - [food-import-contract.md](food-import-contract.md): Food import contract v1.
+- [media.md](media.md): Media tracker (third module: games, shows, books;
+  lists, slots, playthroughs). Core on branch `vex/media-tracker`,
+  unreleased, no UI yet.
 
 - [editor-spacing.md](editor-spacing.md): shared button minimum and accessible editor gutters.
 

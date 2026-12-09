@@ -44,8 +44,8 @@ class MediaStore {
   /// Admitted Media operations, in admission order.
   List<MediaRecord> get records => _records;
 
-  /// Test/perf counter: projection updates.
-  int folds = 0;
+  /// Test/perf counters: projection updates and the last update's duration.
+  int folds = 0, lastStageMicroseconds = 0;
 
   /// The local civil date the projection uses for "released".
   String today() => mediaCivilDate(unified.now().toLocal());
@@ -75,7 +75,9 @@ class MediaStore {
     final day = today();
     // History is append-only: an unchanged count is an unchanged set.
     if (records.length == _foldedCount && day == _foldedDay) return () {};
+    final watch = Stopwatch()..start();
     final next = _projection.update(records, today: day);
+    lastStageMicroseconds = watch.elapsedMicroseconds;
     folds++;
     return () {
       _state = next;

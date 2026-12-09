@@ -73,6 +73,8 @@ Domain context/actor claims and required event validation stay in Dart. See
 [ADR 0010](decisions/0010-collaborative-text-adoption.md) for the legacy baseline,
 offline new-task exception and historically attributed implementation gates.
 
+Media (unreleased, [media.md](media.md)) is the third module on the same action history and profile queue: a pure incremental projection (`lib/media/`), `MediaStore` opened by `WorkspaceSession` after Food, its own effect kind and families, no private tables and no cross-module operations.
+
 The approved [Food inventory module](decisions/0014-food-inventory.md) retains its pure physical-container projection and shares current canonical action history and the app-owned SQLite queue with Tasks. Future games and nutrition remain separate domain modules with explicit integration commands. A food entry that deducts stock is one logical operation, with linked idempotency and reversal rules, rather than two UI callbacks. Shared foundations should stay small: workspace/user identity, event envelope, quantities where needed, and adapter contracts. No plugin engine, universal entity/field store, generalized CRDT framework or microservices now.
 
 `application/food_undo_history.dart` owns bounded session-local original receipts;

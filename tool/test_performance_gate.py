@@ -286,7 +286,7 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
         frozen=json.loads((PATH.parent/'original-action-ids-v1.json').read_text())['actions']
         self.assertEqual(len(frozen),146)
         self.assertTrue(set(frozen).issubset(coverage))
-        self.assertEqual(len(coverage),261)
+        self.assertEqual(len(coverage),267)
         self.assertIn('activity.read.derive', coverage)
         for values in limits['actionsBySize'].values():
             self.assertEqual(values['activity.read.derive'], {'medianMs':15,'maxMs':30})
@@ -306,6 +306,21 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
             for action in move:
                 self.assertEqual(values[action],{'medianMs':15,'maxMs':20})
         self.assertTrue(limits['prospectiveFoodMoveSomeBudgets']['declaredBeforeMeasurement'])
+        media = {'media.projection.rebuild': (50, 75), 'media.view.lists': (25, 30),
+                 'media.view.longList': (25, 30), 'media.view.slots': (25, 30),
+                 'media.status.start': (15, 20), 'media.status.start.undo': (15, 20)}
+        self.assertEqual({a for a in coverage if a.startswith('media.')},set(media))
+        for values in limits['actionsBySize'].values():
+            for action,(median,maximum) in media.items():
+                self.assertEqual(values[action],{'medianMs':median,'maxMs':maximum})
+        self.assertTrue(limits['prospectiveMediaBudgets']['declaredBeforeMeasurement'])
+        self.assertEqual(limits['prospectiveMediaBudgets']['actions'],len(media))
+        media_contract=json.loads((PATH.parent/'coverage-v1.json').read_text())['mediaContract']
+        self.assertEqual(media_contract['additiveMetrics'],list(media))
+        ordinary={'maxMedianRatio':1.25,'medianAdditiveMs':3,'maxMaximumRatio':1.4,'maximumAdditiveMs':5}
+        for spec in run_gate.scaling_specs(limits).values():
+            for action in media:
+                self.assertEqual(spec['rules'][action],ordinary)
         agent = {'agent.read.coldOpenTasksList': (400, 600), 'agent.read.foodList': (400, 600),
                  'agent.write.taskComplete': (500, 750), 'agent.write.textEdit': (500, 750),
                  'agent.write.textEditUndo': (500, 750), 'agent.dryRun.bulkEdit2': (700, 1000),
@@ -498,6 +513,10 @@ class CalibratedInitialLimitTests(unittest.TestCase):
                 budgets['additionalPairedScaling']['food-own-history']['rules']]
         for table in tables:
             for label in added:self.assertEqual(table.pop(label),table['food.product.import.undo'])
+        # Media labels added 2026-12-09 with their own prospective budgets
+        # (checked in test_original146_and_converted_metrics...); no earlier number changes.
+        for table in tables:
+            for label in [k for k in table if k.startswith('media.')]:table.pop(label)
         digest=hashlib.sha256(json.dumps(budgets,sort_keys=True,separators=(',',':')).encode()).hexdigest()
         # The same value at limits 553896b3, the last file under the old rule. Loosening needs Lee.
         self.assertEqual(digest,'9b82975c770648bf8c82f7d40009b173bfb2e76f830b0e974f20b5c26d313b68')
@@ -517,7 +536,7 @@ class CalibratedInitialLimitTests(unittest.TestCase):
         opening=('startup.','agent.')
         for values in limits['actionsBySize'].values():
             ordinary={k:v for k,v in values.items() if not k.startswith(opening)}
-            self.assertEqual(len(ordinary),245)
+            self.assertEqual(len(ordinary),251)
             self.assertEqual(sum(k.startswith('startup.') for k in values),8)
             self.assertEqual(sum(k.startswith('agent.') for k in values),8)
             for bound in ordinary.values():

@@ -27,6 +27,10 @@ import 'package:tandemlog/food/food_store.dart';
 import 'package:tandemlog/food/food_purchase_import.dart';
 import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/inventory.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_import.dart';
+import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/platform/foreground_importer.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
 import 'package:tandemlog/storage/local_settings.dart';
@@ -1917,6 +1921,7 @@ Future<void> main(List<String> args) async {
     'converted-food-confirmed': convertedConfirmedFood,
     'food-products': foodProducts,
     'food-move-some': foodMoveSome,
+    'media-tracker': mediaTracker,
     'first-derived-tags': (a) =>
         firstDerivedPointAction(a, sampleStart, 'tags'),
     'first-copied-checkbox': (a) =>
@@ -1933,6 +1938,7 @@ Future<void> main(List<String> args) async {
     if (only != null && entry.key != only) continue;
     if (entry.key == 'food-products' ||
         entry.key == 'food-move-some' ||
+        entry.key == 'media-tracker' ||
         entry.key == 'agent-cli' ||
         entry.key == 'derived-recurring' ||
         entry.key.startsWith('first-derived-') ||
@@ -3409,6 +3415,254 @@ Future<void> foodMoveSome(Audit a) async {
     'Move some Undo differs from the prior row',
   );
   require(jsonEncode(a.tasks.rows) == tasksBefore, 'Move some changed Tasks');
+}
+
+/// Synthetic Media library of design/media.md §7: 600 games, a 2,000-part
+/// checklist, 45 lists (one holding the 2,000 parts) and five slots, written
+/// untimed through the production import path as three import actions.
+List<int> mediaFixturePlan() => utf8.encode(
+  jsonEncode({
+    'format': 'tandemlog.media-import-plan',
+    'version': 1,
+    'sources': [
+      {'kind': 'benchmark', 'path': 'synthetic', 'sha256': 'b' * 64},
+    ],
+    'actions': [
+      {
+        'label': 'Games',
+        'entries': [
+          for (var i = 0; i < 600; i++)
+            {
+              'key': 'game:$i',
+              'title': 'Benchmark game $i',
+              'status': i % 5 == 0
+                  ? 'Finished'
+                  : i % 97 == 1
+                  ? 'In progress'
+                  : 'Backlog',
+              'who': i % 7 == 0 ? ['Hester', 'Lee'] : ['Lee'],
+              'added': '20${10 + i % 15}-0${1 + i % 9}-1${i % 9}',
+              'manual': {
+                if (i % 11 == 0) 'target': '100%',
+                if (i % 13 == 0) 'slots': {'slot:${i % 5}': true},
+              },
+              'auto': {
+                'released': '${1985 + i % 40}-0${1 + i % 9}',
+                'genres': ['Genre ${i % 12}'],
+                'developers': ['Studio ${i % 40}'],
+                'hltbMainHours': 5 + i % 60,
+                'hltb100Hours': 10 + i % 90,
+                'opencritic': 60 + i % 40,
+                'ids': {'igdb': 10000 + i},
+              },
+              'owned': [
+                {'platform': 'Platform ${i % 8}', 'format': 'digital'},
+              ],
+              'notes': [
+                if (i % 3 == 0)
+                  {
+                    'key': 'n$i',
+                    'date': '2024-01-0${1 + i % 9}',
+                    'text': 'Synthetic note ${'x' * (i % 200)}',
+                  },
+              ],
+              'playthroughs': [
+                if (i % 5 == 0)
+                  {
+                    'key': 'p$i',
+                    'started': '2020-01-01',
+                    'finished': '2020-02-01',
+                    'level': 'Credits',
+                    'ended': 'finished',
+                    'hours': 20.5,
+                  },
+              ],
+            },
+        ],
+      },
+      {
+        'label': 'Checklist parts',
+        'entries': [
+          for (var i = 0; i < 2000; i++)
+            {
+              'key': 'part:$i',
+              'type': 'Episode',
+              'title': 'Benchmark part $i',
+              'partOf': 'Part group ${i ~/ 50}',
+              'status': i < 400 ? 'Finished' : 'Backlog',
+              'auto': {'released': '${1996 + i ~/ 100}'},
+            },
+        ],
+      },
+      {
+        'label': 'Lists and slots',
+        'lists': [
+          {
+            'key': 'list:long',
+            'name': 'Benchmark long list',
+            'kind': 'Series',
+            'position': 0,
+            'members': [
+              for (var i = 0; i < 2000; i++) {'entry': 'part:$i'},
+            ],
+          },
+          for (var l = 1; l < 45; l++)
+            {
+              'key': 'list:$l',
+              'name': 'Benchmark list $l',
+              'kind': l % 3 == 0
+                  ? 'Other'
+                  : (l % 3 == 1 ? 'Series' : 'Developer'),
+              'position': l,
+              'members': [
+                for (var m = 0; m < 13; m++)
+                  {'entry': 'game:${(l * 13 + m) % 600}'},
+              ],
+            },
+        ],
+        'slots': [
+          for (var s = 0; s < 5; s++)
+            {
+              'key': 'slot:$s',
+              'name': s == 3 ? 'Series' : 'Slot $s',
+              'position': s,
+            },
+        ],
+      },
+    ],
+  }),
+);
+
+/// Media tracker (design/media.md §7): projection rebuild on open, the
+/// Lists, long-list and Slots read models, and a Start with its session Undo
+/// on the long list's Next. Fresh sealed workspace per repetition.
+Future<void> mediaTracker(Audit a) async {
+  final rep = sampleStart;
+  final tasksBefore = jsonEncode(a.tasks.rows);
+  var media = await MediaStore.openUnified(a.history);
+  try {
+    final plan = MediaImportPlan.decode(mediaFixturePlan());
+    for (final action in plan.actions) {
+      final written = await media.apply(
+        (state) => action.changes(state).$1,
+        provenance: plan.provenance(action.index),
+      );
+      require(written.isNotEmpty, 'Media fixture import wrote nothing');
+    }
+    final long = listIdForKey('list:long');
+    String snapshot(MediaState s) => jsonEncode({
+      'entries': [
+        for (final e
+            in (s.entries.values.toList()
+              ..sort((x, y) => x.id.compareTo(y.id))))
+          e.toJson(),
+      ],
+      'lists': [for (final l in s.lists) l.toJson()],
+      'slots': [for (final x in s.slots) x.toJson()],
+    });
+    final imported = snapshot(media.state);
+    require(
+      media.state.entries.length == 2600 &&
+          media.state.lists.length == 45 &&
+          media.state.slots.length == 5 &&
+          media.state.lists.first.id == long &&
+          media.state.lists.first.total == 2000,
+      'Media fixture shape differs',
+    );
+
+    // Opening a workspace attaches the Media projection: a whole fold.
+    await media.close();
+    await a.measure('media.projection.rebuild', rep, () async {
+      media = await MediaStore.openUnified(a.history);
+    }, readOnly: true);
+    require(snapshot(media.state) == imported, 'Media rebuild differs');
+
+    await a.measure('media.view.lists', rep, () async {
+      final rows = [
+        for (final l in media.state.lists)
+          (l.name, '${l.finished} of ${l.total} finished', l.next?.title),
+      ];
+      require(rows.length == 45, 'Lists view rows differ');
+    }, readOnly: true);
+
+    await a.measure('media.view.longList', rep, () async {
+      final list = media.state.lists.firstWhere((l) => l.id == long);
+      final rows = [
+        for (final m in list.members)
+          (
+            m.entry.title,
+            m.entry.status,
+            [
+              if (m.entry.released != null) m.entry.released!.substring(0, 4),
+              for (final o in m.entry.owned) o.platform,
+              if (m.entry.target != null) m.entry.target!,
+            ].join(' · '),
+            m.entry.partOf,
+          ),
+      ];
+      final next = list.members.indexWhere((m) => m.entry.id == list.next?.id);
+      require(rows.length == 2000 && next == 400, 'Long list rows differ');
+    }, readOnly: true);
+
+    await a.measure('media.view.slots', rep, () async {
+      final rows = [
+        for (final s in media.state.slots)
+          (
+            s.name,
+            [for (final e in s.filling) e.title],
+            s.candidate?.title,
+            s.candidateList?.name,
+          ),
+        for (final e in media.state.otherInProgress)
+          ('Other', [e.title], null, null),
+      ];
+      require(rows.length >= 5, 'Slots view rows differ');
+    }, readOnly: true);
+
+    final target = media.state.lists.first.next!;
+    final before = jsonEncode(target.toJson());
+    late List<dynamic> started;
+    await a.measure('media.status.start', rep, () async {
+      started = await media.apply(
+        (state) => [statusChange(state, target.id, MediaStatusAction.start)],
+      );
+      require(
+        started.length == 1 &&
+            media.state.entries[target.id]!.status == 'In progress' &&
+            media.state.lists.first.next?.id != target.id,
+        'Media Start not admitted',
+      );
+    }, expectedDelta: 1);
+    require(
+      media.state.slots
+              .firstWhere((s) => s.candidates == 'series')
+              .candidate
+              ?.id ==
+          media.state.lists.first.next?.id,
+      'Series slot candidate did not follow the long list Next',
+    );
+    await a.measure('media.status.start.undo', rep, () async {
+      await media.undo(started.cast());
+      require(
+        media.state.entries[target.id]!.status == 'Backlog',
+        'Media Undo not admitted',
+      );
+    }, expectedDelta: 1);
+    require(
+      jsonEncode(media.state.entries[target.id]!.toJson()) == before &&
+          media.state.lists.first.next?.id == target.id,
+      'Media Undo differs from the prior entry',
+    );
+    // The incremental projection equals a whole fold of the same history.
+    final incremental = snapshot(media.state);
+    await media.close();
+    media = await MediaStore.openUnified(a.history);
+    require(snapshot(media.state) == incremental, 'Incremental Media drift');
+    require(snapshot(media.state) == imported, 'Media Undo left drift');
+    require(jsonEncode(a.tasks.rows) == tasksBefore, 'Media changed Tasks');
+  } finally {
+    await media.close();
+  }
 }
 
 /// Installation-cardinality stress, not history-only causation. Canonical
