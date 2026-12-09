@@ -1,9 +1,10 @@
-# 2026.12.0-rc.1
+# 2026.12.1-rc.1
 
-- Saving while another device's change is still waiting for a related change to sync now says to wait for it, instead of asking you to retry an earlier Save or recover app history.
-- Agent `tasks add` no longer reports tasks as added when they weren't saved.
-- Agent reads and dry runs no longer copy the agent's profile to a temporary folder, so they write much less and leave nothing behind when interrupted.
-- New `tandemlog-cli refresh` command brings an agent's cache up to date ahead of time, so later reads start faster.
-- Agent `purchases plan` suggestions now find short names (7 Up, V8), unaccented spellings and "-ves" plurals, and no longer match on joining words or pack sizes alone.
-- Agent `food show --format json` now includes container contents.
-- Agent product text output now includes the product revision that edits need.
+- New Media section beside Tasks and Food for games, shows, films and books, with statuses Backlog, In progress, Parked, Finished and Dropped.
+- Slots view shows what you're playing in each rotation slot and, for an empty slot, the next unplayed entry from its list, with a Start button.
+- Series and developer lists keep their games in release order and show how many you've finished and what's next.
+- Each entry keeps its playthroughs (dates, completion level, hours and a verdict), notes, owned copies and details such as release year, How Long to Beat and OpenCritic score.
+- Media changes can be undone like any other change.
+- Agents can read and edit Media and import a whole collection in one undoable step with `tandemlog-cli media`.
+
+![Media Slots view with an open slot suggesting its next game, beside The Legend of Zelda series list with finished, Next and in-progress marks](media/media-20261209/media-slots-and-series-list.png)

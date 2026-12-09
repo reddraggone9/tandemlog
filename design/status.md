@@ -55,13 +55,13 @@ checks passed. [Evidence](../evidence/stable-2026.12.0/README.md).
 
 ## Unreleased since 2026.12.0
 
-Nothing on `main` yet. Branch `vex/media-tracker`: Media module core
+2026.12.1-rc.1 (build 130, branch `vex/media-tracker`): the Media module
 ([media.md](media.md)): format (new `media` effect kind, ten required
 families; stable 2026.12.0 refuses it with the update message), incremental
 projection, store, import plans, `tandemlog-cli media …`/MCP, frozen fixtures;
 and the Media section UI (Slots, Lists, a list, All, Search, entry editor,
 session Undo, remembered section and Android launcher shortcut, Activity
-labels). Not merged.
+labels).
 
 ## Commands
 
