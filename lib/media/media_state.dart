@@ -146,11 +146,11 @@ class MediaEntry {
     },
     'manual': {
       for (final f in mediaLayerFields)
-        if (manual.containsKey(f)) f: manual[f],
+        if (manual.containsKey(f)) f: _sortedKeys(manual[f]),
     },
     'auto': {
       for (final f in mediaLayerFields)
-        if (auto.containsKey(f)) f: auto[f],
+        if (auto.containsKey(f)) f: _sortedKeys(auto[f]),
     },
     'slots': [...slots]..sort(),
     'manualSlots': Map.fromEntries(
@@ -724,6 +724,14 @@ class MediaState {
     );
   }
 }
+
+/// JSON output independent of the order writes arrived in.
+Object? _sortedKeys(Object? value) => value is Map
+    ? {
+        for (final k in (value.keys.cast<String>().toList()..sort()))
+          k: _sortedKeys(value[k]),
+      }
+    : value;
 
 int _byTitle(MediaEntry a, MediaEntry b) {
   final c = a.title.toLowerCase().compareTo(b.title.toLowerCase());
