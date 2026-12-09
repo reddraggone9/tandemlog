@@ -564,6 +564,8 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
   `affected`.
 - Output is capped at 32 KB of UTF-8 in text, JSON and MCP; dropped rows are
   reported (`truncated`, `shown`) and `next` resumes at the first dropped row.
+  A dry run's rows are its `effects` (`planHash` still covers all of them;
+  `--format jsonl` lists every one).
   A Food row too large on its own (many containers) is returned with its
   container list cut (`membersShown`); `next` resumes inside that row and the
   following page says `containersFrom`. That cursor is bound to the row; if
@@ -615,9 +617,13 @@ name; ambiguity is `ambiguous_id`.
 Reads (MCP `readOnlyHint`), all with `--format json`:
 - `media slots`: each slot with its In progress entries, `open`, and for an
   empty slot `candidate` and `candidateList`; `otherInProgress`.
-- `media lists`: lists by priority with kind, `finished`/`total` and Next.
-- `media list <list>`: members in order with `isNext`, excluded members,
-  notes.
+- `media lists [--limit] [--cursor]`: lists by priority with kind,
+  `finished`/`total` and `nextEntry` (the list's Next).
+- `media list <list> [--limit] [--cursor]`: `nextEntry`, members in order
+  with `isNext` (paged like any agent list, default 50), the excluded members
+  (on every page) and notes. The list's Next is `nextEntry` because `next` is
+  the paging cursor in every agent output (a 170-member list passed the
+  32 KB cap in the 12-09 trial import).
 - `media show <entry>`: compact facts plus both layers (`manual`, `auto`),
   ids, slot overrides and automatic slots, playthroughs (with hours), notes,
   owned copies and list positions.

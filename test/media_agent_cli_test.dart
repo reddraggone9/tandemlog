@@ -162,7 +162,7 @@ void main() {
         [for (final m in list['members'] as List) m['title']],
         ['Ocarina of Time', 'Minish Cap', 'Twilight Princess'],
       );
-      expect(list['next']['title'], 'Twilight Princess');
+      expect(list['nextEntry']['title'], 'Twilight Princess');
       expect(list['finished'], 1);
       final slots = await json(['media', 'slots']);
       final byName = {for (final s in slots['slots'] as List) s['name']: s};
@@ -175,7 +175,7 @@ void main() {
       expect(byName['Modern']['candidate'], isNull);
       final lists = await json(['media', 'lists']);
       expect(
-        (lists['lists'] as List).single['next']['title'],
+        (lists['lists'] as List).single['nextEntry']['title'],
         'Twilight Princess',
       );
       final search = await json(['media', 'search', 'zelda']);
@@ -404,7 +404,7 @@ void main() {
         ['written', 'written', 'written'],
       );
       final lists = await json(['media', 'lists']);
-      expect((lists['lists'] as List).single['next']['title'], 'Game 4');
+      expect((lists['lists'] as List).single['nextEntry']['title'], 'Game 4');
       final slots = await json(['media', 'slots']);
       expect((slots['slots'] as List).single['candidate']['title'], 'Game 2');
 
@@ -432,6 +432,137 @@ void main() {
         ['present', 'present', 'present'],
       );
       expect(await canonicalBytes(), after);
+    },
+  );
+
+  test(
+    'a list past the 32 KB cap pages; its Next is not the cursor; a large dry run caps its effects',
+    () async {
+      // Lee's real "Later" list (170 members) exceeded the cap in the 12-09
+      // trial import: `next` came back null and members past ~80 were
+      // unreachable; the full-plan dry run kept 755 KB of effects while
+      // cutting the (first) `steps` list to nothing.
+      const n = 170;
+      final plan = File('${root.path}/plan.json')
+        ..writeAsStringSync(
+          jsonEncode({
+            'format': 'tandemlog.media-import-plan',
+            'version': 1,
+            'sources': [
+              {'kind': 'obsidian-note', 'path': 'note.md', 'sha256': 'b' * 64},
+            ],
+            'actions': [
+              {
+                'label': 'Entries',
+                'entries': [
+                  for (var i = 0; i < n; i++)
+                    {
+                      'key': 'backlog:$i',
+                      'title': 'A rather long backlog game title number $i',
+                      'status': i < 3 ? 'Finished' : 'Backlog',
+                      'added': '2026-12-09',
+                    },
+                ],
+              },
+              {
+                'label': 'Lists',
+                'lists': [
+                  {
+                    'key': 'later',
+                    'name': 'Later',
+                    'members': [
+                      for (var i = 0; i < n; i++) {'entry': 'backlog:$i'},
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+        );
+      final (dryCode, dryOut) = await cli([
+        'media',
+        'import',
+        '--plan',
+        plan.path,
+        '--dry-run',
+        '--format',
+        'json',
+      ]);
+      expect(dryCode, 0, reason: dryOut);
+      expect(utf8.encode(dryOut).length, lessThanOrEqualTo(32 * 1024));
+      final dry = jsonDecode(dryOut) as Map<String, dynamic>;
+      expect(dry['truncated'], isTrue);
+      expect(dry['shown'], greaterThan(0));
+      expect(dry['effects'], hasLength(dry['shown'] as int));
+      expect(
+        [for (final s in dry['steps'] as List) (s['entries'] as Map)['new']],
+        [n, 0],
+        reason: 'the step report survives the cap',
+      );
+      final (_, jsonl) = await cli([
+        'media',
+        'import',
+        '--plan',
+        plan.path,
+        '--dry-run',
+        '--format',
+        'jsonl',
+      ]);
+      expect(
+        const LineSplitter().convert(jsonl),
+        hasLength(n + 1),
+        reason: 'jsonl streams every effect',
+      );
+      final done = await json([
+        'media',
+        'import',
+        '--plan',
+        plan.path,
+        '--expect-plan',
+        dry['planHash'] as String,
+      ]);
+      expect(done['actions'], hasLength(2), reason: '$done');
+
+      final lists = await json(['media', 'lists']);
+      final row = (lists['lists'] as List).single as Map;
+      expect(
+        row['nextEntry']['title'],
+        'A rather long backlog game title number 3',
+      );
+      expect(row.containsKey('next'), isFalse);
+
+      final seen = <String>[];
+      String? cursor;
+      var pages = 0;
+      do {
+        final page = await json([
+          'media',
+          'list',
+          'Later',
+          '--limit',
+          '500',
+          if (cursor != null) ...['--cursor', cursor],
+        ]);
+        expect(page['exit'], isNull, reason: '$page');
+        expect(page['total'], n);
+        expect(
+          page['nextEntry']['title'],
+          'A rather long backlog game title number 3',
+          reason: "Next is the list's, on every page",
+        );
+        seen.addAll([
+          for (final m in page['members'] as List) m['id'] as String,
+        ]);
+        cursor = page['next'] as String?;
+        pages++;
+      } while (cursor != null && pages < 20);
+      expect(pages, greaterThan(1), reason: 'the list exceeds one capped page');
+      expect(seen, hasLength(n));
+      expect(seen.toSet(), hasLength(n));
+
+      final first = await json(['media', 'list', 'Later']);
+      expect(first['members'], hasLength(50), reason: 'default --limit 50');
+      expect(first['next'], isNotNull);
     },
   );
 

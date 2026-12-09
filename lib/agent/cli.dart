@@ -325,7 +325,9 @@ String renderResult(AgentResult result, String format, AgentCommand command) {
         membersField: result.membersField,
       );
     case 'jsonl':
-      final list = result.data.values.whereType<List>().firstOrNull;
+      final list = result.data['dryRun'] == true
+          ? result.data['effects'] as List?
+          : result.data.values.whereType<List>().firstOrNull;
       if (list == null) {
         return jsonEncode({'v': agentOutputVersion, ...result.data});
       }
@@ -350,7 +352,11 @@ String capJson(
   var encoded = jsonEncode(data);
   int size(String s) => utf8.encode(s).length;
   if (size(encoded) <= outputCapBytes) return encoded;
-  final key = data.entries.where((e) => e.value is List).firstOrNull?.key;
+  // A dry run's rows are its `effects`, even when the command's own outcome
+  // (such as `media import` steps) carries a list before them.
+  final key = data['dryRun'] == true && data['effects'] is List
+      ? 'effects'
+      : data.entries.where((e) => e.value is List).firstOrNull?.key;
   if (key == null) return encoded;
   final all = data[key] as List;
   String withRows(int n) => jsonEncode({

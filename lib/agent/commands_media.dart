@@ -174,7 +174,10 @@ Map<String, Object?> listJson(MediaList l) => {
   'position': l.position,
   'finished': l.finished,
   'total': l.total,
-  'next': l.next == null ? null : {'id': l.next!.id, 'title': l.next!.title},
+  // Not `next`: that name is the paging cursor in every agent output.
+  'nextEntry': l.next == null
+      ? null
+      : {'id': l.next!.id, 'title': l.next!.title},
 };
 
 /// Write output: action IDs, affected Media items with revs, and the Undo.
@@ -416,16 +419,31 @@ List<AgentCommand> mediaCommands() => [
     CommandKind.read,
     const [],
     (call) async {
-      final lists = mediaState(call).lists;
+      final page = Page.of(
+        mediaState(call).lists,
+        limit: call.integer('limit'),
+        cursor: call.string('cursor'),
+        query: 'media lists',
+      );
       return AgentResult.lazy(
-        {'lists': lists.map(listJson).toList()},
-        () => [
-          for (final l in lists)
-            '${shortId(l.id)} ${l.name} (${l.kind}) · ${l.finished} of ${l.total} finished'
-                '${l.next == null ? '' : ' · next: ${l.next!.title}'}',
-        ].join('\n'),
+        {
+          'total': page.total,
+          'lists': page.rows.map(listJson).toList(),
+          'next': page.next,
+        },
+        () => capText(
+          [
+            for (final l in page.rows)
+              '${shortId(l.id)} ${l.name} (${l.kind}) · ${l.finished} of ${l.total} finished'
+                  '${l.next == null ? '' : ' · Next: ${l.next!.title}'}',
+          ],
+          header: 'Lists · ${page.total}',
+          page: page,
+        ),
+        nextAfter: page.after,
       );
     },
+    paged: true,
   ),
   AgentCommand(
     'media list',
@@ -435,12 +453,24 @@ List<AgentCommand> mediaCommands() => [
     (call) async {
       final state = mediaState(call);
       final l = resolveList(call, call.require('list'));
+      // Members page like any agent list (a long Other list passes the
+      // 32 KB cap); the excluded group is small and comes on every page.
+      final page = Page.of(
+        l.members,
+        limit: call.integer('limit'),
+        cursor: call.string('cursor'),
+        query: 'media list ${l.id}',
+      );
+      final excludedLine = l.excluded.isEmpty
+          ? null
+          : 'Excluded (listed last): '
+                '${l.excluded.map((m) => m.entry.title).join('; ')}';
       return AgentResult.lazy(
         {
           ...listJson(l),
           'notes': l.notes,
           'members': [
-            for (final m in l.members)
+            for (final m in page.rows)
               {
                 ...entryJson(state, m.entry),
                 'isNext': l.next?.id == m.entry.id,
@@ -454,17 +484,26 @@ List<AgentCommand> mediaCommands() => [
                 'manualPosition': m.manualPosition,
               },
           ],
+          'next': page.next,
         },
-        () => [
-          '${l.name} (${l.kind}) · ${l.finished} of ${l.total} finished',
-          if (l.notes.isNotEmpty) l.notes,
-          for (final m in l.members)
-            '${l.next?.id == m.entry.id ? '→' : ' '} ${entryLine(state, m.entry)}',
-          if (l.excluded.isNotEmpty) 'Excluded',
-          for (final m in l.excluded) '  ${entryLine(state, m.entry)}',
-        ].join('\n'),
+        () {
+          final leading = [?(l.notes.isEmpty ? null : l.notes), ?excludedLine];
+          return capText(
+            [
+              ...leading,
+              for (final m in page.rows)
+                '${l.next?.id == m.entry.id ? '→' : ' '} ${entryLine(state, m.entry)}',
+            ],
+            header:
+                '${l.name} (${l.kind}) · ${l.finished} of ${l.total} finished',
+            page: page,
+            leading: leading.length,
+          );
+        },
+        nextAfter: page.after,
       );
     },
+    paged: true,
   ),
   AgentCommand(
     'media show',
