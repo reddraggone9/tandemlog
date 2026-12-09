@@ -3603,10 +3603,21 @@ Future<void> mediaTracker(Audit a) async {
       final list = media.state.lists.firstWhere((l) => l.id == long);
       final sections = mediaMemberSections(list);
       lines(sections);
-      final groups = sections.first.rows.whereType<MediaPartGroupRow>();
+      // Closed groups are rows; the group holding Next is open, pinned
+      // above its members in its own section.
+      final groups = [
+        for (final section in sections) ...[
+          ?section.pinned,
+          ...section.rows.whereType<MediaPartGroupRow>(),
+        ],
+      ];
       require(
         groups.length == 40 &&
-            groups.where((g) => g.next != null).single.partOf == 'Part group 8',
+            groups.where((g) => g.next != null).single.partOf ==
+                'Part group 8' &&
+            sections.any(
+              (s) => s.pinned?.partOf == 'Part group 8' && s.rows.length == 50,
+            ),
         'Long list rows differ',
       );
     }, readOnly: true);
