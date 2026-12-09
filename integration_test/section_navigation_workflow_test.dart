@@ -103,7 +103,9 @@ void registerSectionNavigationTests() {
                 ValueKey(food ? 'module-food' : 'module-tasks'),
               );
               expect(
-                tester.widget<CheckedPopupMenuItem<bool>>(selected).checked,
+                tester
+                    .widget<CheckedPopupMenuItem<AppSection>>(selected)
+                    .checked,
                 true,
               );
               await pixels.capture(
@@ -166,7 +168,7 @@ void registerSectionNavigationTests() {
           // Food's modal owns input. Exercise the real host callback while the
           // modal is active; this does not claim tapping through its barrier.
           tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
-            false,
+            AppSection.tasks,
           );
           await tester.pumpAndSettle();
           expect(find.text('Discard food changes?'), findsOneWidget);
@@ -177,7 +179,7 @@ void registerSectionNavigationTests() {
             'Unsaved synthetic food draft',
           );
           tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
-            false,
+            AppSection.tasks,
           );
           await tester.pumpAndSettle();
           await pixels.tap(tester, find.text('Discard'));

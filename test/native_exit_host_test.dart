@@ -247,7 +247,7 @@ void main() {
         expect(engines.single.closes, 0);
         expect(find.byKey(const ValueKey('app-closing')), findsOneWidget);
         final revision = state.sectionRevision;
-        switchSection(true);
+        switchSection(AppSection.food);
         state.didChangeAppLifecycleState(AppLifecycleState.resumed);
         await tester.pump();
         expect(state.sectionRevision, revision);

@@ -182,7 +182,7 @@ void main() {
           await start(tester, data.profile, folder: folder);
           final state = tester.state(find.byType(TasksPage)) as dynamic;
           tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
-            true,
+            AppSection.food,
           );
           await host.ready(
             tester,
@@ -436,7 +436,9 @@ void main() {
           h.snapshot.effects.where((e) => e.isData).map((e) => e.raw),
           before,
         );
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(true);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.food,
+        );
         await host.ready(
           tester,
           () => find.byType(FoodInventoryPage).evaluate().isNotEmpty,
@@ -600,7 +602,9 @@ void main() {
         await start(tester, data.profile);
         final state = tester.state(find.byType(TasksPage)) as dynamic;
         final h = state.store.unified as UnifiedHistory;
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(true);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.food,
+        );
         await host.ready(
           tester,
           () => find.byType(FoodInventoryPage).evaluate().isNotEmpty,

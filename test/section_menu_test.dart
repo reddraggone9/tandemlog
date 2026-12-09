@@ -10,16 +10,16 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     try {
-      bool food = false;
+      var current = AppSection.tasks;
       for (final compact in [false, true]) {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: StatefulBuilder(
                 builder: (context, setState) => SectionMenu(
-                  food: food,
+                  section: current,
                   compact: compact,
-                  onSelected: (next) => setState(() => food = next),
+                  onSelected: (next) => setState(() => current = next),
                 ),
               ),
             ),
@@ -30,40 +30,29 @@ void main() {
         expect(tester.getSize(trigger).width, greaterThanOrEqualTo(48));
         expect(tester.getSize(trigger).height, greaterThanOrEqualTo(48));
         expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
+        final name = sectionName(current);
+        expect(find.text(name), compact ? findsNothing : findsOneWidget);
         expect(
-          find.text(food ? 'Food' : 'Tasks'),
-          compact ? findsNothing : findsOneWidget,
-        );
-        expect(
-          find.byTooltip(
-            'Switch section (current: ${food ? 'Food' : 'Tasks'})',
-          ),
+          find.byTooltip('Switch section (current: $name)'),
           findsOneWidget,
         );
         final triggerData = tester.getSemantics(trigger).getSemanticsData();
-        expect(
-          triggerData.tooltip,
-          'Switch section (current: ${food ? 'Food' : 'Tasks'})',
-        );
+        expect(triggerData.tooltip, 'Switch section (current: $name)');
         expect(triggerData.hasAction(SemanticsAction.tap), isTrue);
         await tester.tap(trigger);
         await tester.pumpAndSettle();
-        for (final section in [false, true]) {
+        for (final section in AppSection.values) {
           expect(
             find.descendant(
-              of: find.byKey(
-                ValueKey(section ? 'module-food' : 'module-tasks'),
-              ),
-              matching: find.text(section ? 'Food' : 'Tasks'),
+              of: find.byKey(ValueKey('module-${section.name}')),
+              matching: find.text(sectionName(section)),
             ),
             findsOneWidget,
           );
         }
-        final selected = find.byKey(
-          ValueKey(food ? 'module-food' : 'module-tasks'),
-        );
+        final selected = find.byKey(ValueKey('module-${current.name}'));
         expect(
-          tester.widget<CheckedPopupMenuItem<bool>>(selected).checked,
+          tester.widget<CheckedPopupMenuItem<AppSection>>(selected).checked,
           isTrue,
         );
         final selectedSemantics = find.descendant(
@@ -80,12 +69,11 @@ void main() {
               .isSelected,
           Tristate.isTrue,
         );
-        final other = find.byKey(
-          ValueKey(food ? 'module-tasks' : 'module-food'),
-        );
-        await tester.tap(other);
+        // Wide: Tasks → Media; narrow: Media → Food.
+        final target = compact ? AppSection.food : AppSection.media;
+        await tester.tap(find.byKey(ValueKey('module-${target.name}')));
         await tester.pumpAndSettle();
-        expect(food, compact ? false : true);
+        expect(current, target);
         expect(tester.takeException(), isNull);
       }
     } finally {
@@ -96,12 +84,12 @@ void main() {
   testWidgets('keyboard opens and selects; disabled trigger cannot switch', (
     tester,
   ) async {
-    bool? selected;
+    AppSection? selected;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SectionMenu(
-            food: false,
+            section: AppSection.tasks,
             compact: true,
             onSelected: (next) => selected = next,
           ),
@@ -117,7 +105,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(selected, true);
+    expect(selected, AppSection.food);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
     expect(find.text('Food'), findsOneWidget);
@@ -126,7 +114,7 @@ void main() {
     expect(find.text('Food'), findsNothing);
     expect(
       FocusManager.instance.primaryFocus?.context
-          ?.findAncestorWidgetOfExactType<PopupMenuButton<bool>>()
+          ?.findAncestorWidgetOfExactType<PopupMenuButton<AppSection>>()
           ?.key,
       const ValueKey('section-menu'),
     );
@@ -134,7 +122,11 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: SectionMenu(food: false, compact: true, onSelected: null),
+          body: SectionMenu(
+            section: AppSection.tasks,
+            compact: true,
+            onSelected: null,
+          ),
         ),
       ),
     );

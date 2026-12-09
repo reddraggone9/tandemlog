@@ -791,7 +791,7 @@ List<AgentCommand> readCommands() => [
   ),
   AgentCommand(
     'history',
-    'Operations on one task, container or product, with writer names.',
+    'Operations on one task, container, product or Media entry/list/slot, with writer names.',
     CommandKind.read,
     const [
       AgentArg(
@@ -805,20 +805,35 @@ List<AgentCommand> readCommands() => [
     (call) async {
       final snapshot = call.ws.session.history.snapshot;
       final entities = <String>{};
+      // A Media Undo is about the subject of the operation it retracts.
+      final mediaSubjects = <String, String>{};
       for (final r in snapshot.records) {
         for (final e in r.effects) {
           if (e.task != null) entities.add(e.task!.entity);
           if (e.food != null) entities.addAll(e.food!.operation.targets);
+          final m = e.media;
+          if (m != null && m.family != 'media.undo') {
+            entities.add(m.subject);
+            mediaSubjects[m.id] = m.subject;
+          }
         }
       }
       final id = resolveId(call.require('id'), entities, 'entity');
       final ops = <Map<String, Object?>>[];
       for (final r in snapshot.records) {
         for (final e in r.effects) {
+          final m = e.media;
+          final mediaSubject = m == null
+              ? null
+              : m.family == 'media.undo'
+              ? mediaSubjects[m.value['retracts']]
+              : m.subject;
           final type = e.task?.entity == id
               ? e.task!.type
               : e.food != null && e.food!.operation.targets.contains(id)
               ? 'food.${e.food!.operation.action.name}'
+              : mediaSubject == id
+              ? 'media.${m!.family}'
               : null;
           if (type == null) continue;
           ops.add({

@@ -27,7 +27,7 @@ void main() {
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: TaskToolbar(
                           sectionMenu: (compact) => SectionMenu(
-                            food: false,
+                            section: AppSection.tasks,
                             compact: compact,
                             onSelected: (_) {},
                           ),
@@ -148,7 +148,7 @@ void main() {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: TaskToolbar(
                   sectionMenu: (compact) => SectionMenu(
-                    food: false,
+                    section: AppSection.tasks,
                     compact: compact,
                     onSelected: (_) {},
                   ),

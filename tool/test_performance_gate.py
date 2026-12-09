@@ -286,7 +286,7 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
         frozen=json.loads((PATH.parent/'original-action-ids-v1.json').read_text())['actions']
         self.assertEqual(len(frozen),146)
         self.assertTrue(set(frozen).issubset(coverage))
-        self.assertEqual(len(coverage),267)
+        self.assertEqual(len(coverage),269)
         self.assertIn('activity.read.derive', coverage)
         for values in limits['actionsBySize'].values():
             self.assertEqual(values['activity.read.derive'], {'medianMs':15,'maxMs':30})
@@ -308,6 +308,7 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
         self.assertTrue(limits['prospectiveFoodMoveSomeBudgets']['declaredBeforeMeasurement'])
         media = {'media.projection.rebuild': (50, 75), 'media.view.lists': (25, 30),
                  'media.view.longList': (25, 30), 'media.view.slots': (25, 30),
+                 'media.view.all': (8, 12), 'media.search': (8, 12),
                  'media.status.start': (15, 20), 'media.status.start.undo': (15, 20)}
         self.assertEqual({a for a in coverage if a.startswith('media.')},set(media))
         for values in limits['actionsBySize'].values():
@@ -536,7 +537,7 @@ class CalibratedInitialLimitTests(unittest.TestCase):
         opening=('startup.','agent.')
         for values in limits['actionsBySize'].values():
             ordinary={k:v for k,v in values.items() if not k.startswith(opening)}
-            self.assertEqual(len(ordinary),251)
+            self.assertEqual(len(ordinary),253)
             self.assertEqual(sum(k.startswith('startup.') for k in values),8)
             self.assertEqual(sum(k.startswith('agent.') for k in values),8)
             for bound in ordinary.values():

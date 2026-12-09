@@ -115,7 +115,7 @@ Future<void> verifyFoodViewReachability(
               Expanded(
                 child: FoodInventoryPage(
                   sectionMenu: (compact) => SectionMenu(
-                    food: true,
+                    section: AppSection.food,
                     compact: compact,
                     onSelected: (_) {},
                   ),

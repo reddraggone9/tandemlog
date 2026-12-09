@@ -65,8 +65,11 @@ Future<void> verifyFoodExpirationColorWorkflow(
           ],
           child: child,
         ),
-        sectionMenu: (compact) =>
-            SectionMenu(food: true, compact: compact, onSelected: (_) {}),
+        sectionMenu: (compact) => SectionMenu(
+          section: AppSection.food,
+          compact: compact,
+          onSelected: (_) {},
+        ),
         onAdd: (_, _) => writes++,
         onRemove: (_) => writes++,
         onRestore: (_) => writes++,

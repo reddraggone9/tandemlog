@@ -123,7 +123,8 @@ tandemlog-cli (dart build cli; no Flutter)
 
 Commands: `context`, `tasks list|search|show`, `food list|search|show`,
 `products list|show|search`, `purchases list`, `history <id>` (operations on one
-entity, with writer names), and `verify` (the Settings integrity audit, read-only).
+task, food container, product or Media entry/list/slot, with writer names; a
+Media Undo is listed under the item it reverted), and `verify` (the Settings integrity audit, read-only).
 
 - **Same semantics as the app.** Task views use `projectTaskView` and the app's
   filters (assignee, Open/Completed, upcoming, tags). Search covers titles and

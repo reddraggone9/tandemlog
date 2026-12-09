@@ -257,7 +257,9 @@ void main() {
           "CREATE TEMP TRIGGER fail_manage BEFORE UPDATE ON protected_settings WHEN json_extract(CAST(NEW.raw AS TEXT), '\$.user') IS NULL BEGIN SELECT RAISE(FAIL, 'Synthetic Manage save failure'); END",
         );
         final held = profile.serialize(() => gate.future);
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(true);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.food,
+        );
         await ready(
           tester,
           () => host.foodVisible == true && host.sectionWork != null,
@@ -526,7 +528,9 @@ void main() {
           find.widgetWithText(TextField, 'Food name'),
           'Synthetic guarded draft',
         );
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(false);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.tasks,
+        );
         await ready(
           tester,
           () => find.text('Discard food changes?').evaluate().isNotEmpty,
@@ -584,7 +588,9 @@ void main() {
         await tester.ensureVisible(find.text('Use a different folder'));
         await tester.tap(find.text('Use a different folder'));
         await ready(tester, () => picker.started);
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(false);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.tasks,
+        );
         await ready(
           tester,
           () =>
@@ -643,7 +649,9 @@ void main() {
           tester,
           () => find.byType(FoodInventoryPage).evaluate().isNotEmpty,
         );
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(false);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.tasks,
+        );
         await ready(
           tester,
           () => find.text('Synthetic section task').evaluate().isNotEmpty,

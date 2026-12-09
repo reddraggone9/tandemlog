@@ -8,7 +8,7 @@ import 'local_profile_database.dart';
 
 enum Appearance { system, light, dark }
 
-enum AppSection { tasks, food }
+enum AppSection { tasks, food, media }
 
 /// Device preferences only. Canonical workspace records never live here.
 class LocalSettings {
@@ -228,6 +228,7 @@ class LocalSettings {
   static AppSection? _section(Object? value) => switch (value) {
     'tasks' => AppSection.tasks,
     'food' => AppSection.food,
+    'media' => AppSection.media,
     _ => null,
   };
 

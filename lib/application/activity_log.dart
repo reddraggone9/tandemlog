@@ -140,9 +140,15 @@ String activityCount(String label, int n) {
     'Task change undone' => 'task changes undone',
     'Products merged' => 'product merges',
     'Purchase recorded' => 'purchases recorded',
+    'Media change undone' => 'media changes undone',
+    'Playthrough edited' => 'playthroughs edited',
     _ => null,
   };
   if (special != null) return '$n $special';
+  // `Media started` → `3 media started`; media has no plural.
+  if (label.startsWith('Media ')) {
+    return '$n media ${label.substring(6)}';
+  }
   final space = label.indexOf(' ');
   if (space < 0) return '$n ${label.toLowerCase()}';
   return '$n ${label.substring(0, space).toLowerCase()}s'
@@ -150,6 +156,8 @@ String activityCount(String label, int n) {
 }
 
 String activityEffectType(UnifiedEffect e) {
+  final media = e.media;
+  if (media != null) return mediaActivityType(media.family, media.value);
   final food = e.food?.operation;
   if (food == null) return e.task?.type ?? e.kind;
   return food.action.name == 'edit' &&
@@ -159,8 +167,24 @@ String activityEffectType(UnifiedEffect e) {
       : 'food.${food.action.name}';
 }
 
-/// The items a change is about: tasks and food containers. Products and
-/// purchases count only when nothing else was changed.
+/// Activity type of one Media operation: its family, with the status a
+/// status change set and whether an edit created the entry.
+String mediaActivityType(String family, Map<String, dynamic> value) =>
+    switch (family) {
+      'entry.status' => 'media.status.${value['status']}',
+      'entry.edit'
+          when (value['values'] as Map?)?.containsKey('type') == true &&
+              (value['values'] as Map).containsKey('title') &&
+              (value['values'] as Map).containsKey('added') =>
+        'media.entry.add',
+      'entry.edit' when (value['values'] as Map?)?['deleted'] == true =>
+        'media.entry.delete',
+      _ => 'media.$family',
+    };
+
+/// The items a change is about: tasks, food containers and Media entries,
+/// lists or slots. Products and purchases count only when nothing else was
+/// changed.
 List<String> activityTargets(
   Iterable<UnifiedEffect> effects, {
   Set<String>? containers,
@@ -168,6 +192,10 @@ List<String> activityTargets(
   final items = <String>{}, products = <String>{};
   for (final e in effects) {
     if (e.task != null) items.add(e.task!.entity);
+    final media = e.media;
+    if (media != null && media.family != 'media.undo') {
+      items.add(media.subject);
+    }
     final op = e.food?.operation;
     if (op == null) continue;
     if (op.action.productLevel) {
@@ -214,8 +242,25 @@ String activityLabel(String type) => switch (type) {
   'food.purchase' => 'Purchase recorded',
   'food.purchaseEdit' => 'Purchase edited',
   'food.link' => 'Food linked to product',
+  'media.entry.add' => 'Media added',
+  'media.entry.import' => 'Media imported',
+  'media.entry.edit' => 'Media edited',
+  'media.entry.delete' => 'Media deleted',
+  'media.entry.auto' => 'Media details updated',
+  'media.status.In progress' => 'Media started',
+  'media.status.Parked' => 'Media parked',
+  'media.status.Finished' => 'Media finished',
+  'media.status.Dropped' => 'Media dropped',
+  'media.status.Backlog' => 'Media moved to backlog',
+  'media.playthrough.edit' => 'Playthrough edited',
+  'media.note.edit' => 'Media note edited',
+  'media.owned.edit' => 'Media copies changed',
+  'media.list.edit' => 'Media list changed',
+  'media.slot.edit' => 'Media slot changed',
+  'media.media.undo' => 'Media change undone',
   _ when type.startsWith('checklist.') => 'Checklist changed',
   _ when type.startsWith('food.') => 'Food changed',
   _ when type.startsWith('task.') => 'Task changed',
+  _ when type.startsWith('media.') => 'Media changed',
   _ => 'Workspace changed',
 };

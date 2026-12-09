@@ -196,8 +196,11 @@ Future<void> verifyExpirationDeprecationWorkflow(
         body: StatefulBuilder(
           builder: (context, setState) => FoodInventoryPage(
             state: projectFood(operations),
-            sectionMenu: (compact) =>
-                SectionMenu(food: true, compact: compact, onSelected: (_) {}),
+            sectionMenu: (compact) => SectionMenu(
+              section: AppSection.food,
+              compact: compact,
+              onSelected: (_) {},
+            ),
             userName: 'Synthetic household',
             identityMenu: foodFixtureIdentityMenu,
             onAdd: (details, count) => added = details,

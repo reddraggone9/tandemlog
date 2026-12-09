@@ -46,7 +46,7 @@ void main() {
                     now: () => DateTime(2026, 10, 11),
                     userName: 'Synthetic household',
                     sectionMenu: (compact) => SectionMenu(
-                      food: true,
+                      section: AppSection.food,
                       compact: compact,
                       onSelected: (_) => commands++,
                     ),

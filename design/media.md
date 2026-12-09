@@ -1,7 +1,6 @@
 # Media tracker
 
-Status: **core implemented on branch `vex/media-tracker` (unreleased; no UI
-yet)**: format, projection, store, import, agent CLI/MCP, fixtures, tests. The
+Status: **core and UI on branch `vex/media-tracker` (unreleased)**: format, projection, store, import, agent CLI/MCP, fixtures, tests. The
 Media section UI (Slots, Lists, All, entry editor) is a separate step with its
 own UX brief and review (AGENTS.md). Nothing here is released; the format is
 frozen as v1 only when the release that carries it is accepted.
@@ -167,8 +166,94 @@ add`, `edit`, `status`, `note add`/`note edit`, `playthrough edit`, `owned`,
 Media adds no idle or background work. Status changes and Undo refold only
 what they touch (§3). Coverage: [performance-gate.md](performance-gate.md#media-coverage-added-2026-12-09).
 
-## 8. Not yet
+## 8. UI: UX brief (written before building, 2026-12-09)
 
-UI (Slots/Lists/All, editor, Add, status actions) with its UX brief; enrichment
-job (IGDB, HowLongToBeat, OpenCritic) on Vex's side; Pokémon checklist and
-parts UI; list fills from IGDB.
+Section **Media** beside Tasks and Food: the toolbar section menu, an Android
+launcher shortcut, and the remembered section (`media`). It reuses Food's
+pieces: `TaskToolbar` (section menu, Add, Undo, Filter, identity), the Filter
+menu as the view chooser, the Search field above the rows, `ListRowSurface`
+rows with sticky group headings, `EditorSurface` (a side pane from 900 px, a
+centered dialog below) and a session Undo stack of 50 actions. Every change
+is one action and one Undo; there is no Save button because each control
+writes when used (a title or note is written when its dialog's button is
+pressed).
+
+**Toolbar.** Media ▾ · Add · Undo · Filter ▾ · person. Filter lists the views
+(Slots, Lists, All; Slots only when the workspace has slots) and, in All,
+More filters… (who, type, status). A badge on Filter only when a filter
+narrows All.
+
+**Slots** (default when slots exist). Question: *what am I playing in each
+slot, and what's next for an empty one?* One sticky heading per slot in slot
+order; under it that slot's In progress entries as entry rows. An empty slot
+shows one dimmed row: `Open · next: Twilight Princess`, its list's name as
+line 2 when the suggestion came from a list, and a Start button; with no
+candidate the row is just `Open`. An over-full slot lists everything, no
+badge. Last group: **Other in progress** (In progress entries in no slot),
+only when there are any. Left out: Parked, counts, warnings, hints.
+Next action: open an entry (tap), Start the suggestion.
+
+**Lists.** Question: *which series am I working through, how far along, what's
+next?* One row per list in priority order: line 1 the name; line 2
+`7 of 19 · Next: Twilight Princess` (Next omitted when there is
+none). Tap opens the list. Reorder by dragging the handle (one Undo). Left
+out: kind (the name says it), member previews.
+
+**List.** Question: *what's in this series, in order, and where am I?* A back
+row with the list name heads the rows (one line: ← name · `7 of 19`); a
+Notes row under it when the list has notes (opens them). Members in list order
+as entry rows with a status mark; the Next row says `Next` and is scrolled
+into view on open. Consecutive members with the same part-of collapse into
+one group row (`Pokémon Red`, `12 of 151 · Next: Pikachu`) that expands in
+place; the group holding Next starts open with its group row pinned above its
+members. The list opens with Next two rows from the top, whole rows only.
+Excluded members are a group at the end under an `Excluded` heading.
+Next action: open an entry, Start the Next.
+
+**All.** Question: *what do I have, by status?* Every entry matching the
+filters, grouped In progress, Parked, Backlog, Finished, Dropped (heading with
+count; empty groups hidden). Backlog by `added`, oldest first (as slot
+candidates use); Finished by finish date, newest first; others by title.
+Search works from every view and shows matches grouped the same way, ending
+with `Add "query"` when no title matches exactly.
+
+**Entry row** (two lines at most). Line 1: title, then a status mark only
+where rows aren't already grouped by status (List view): an icon with a
+spoken label (In progress, Parked, Finished, Dropped; Backlog has none), or
+`Next`. Line 2 only values that exist, in this order: part of (outside its
+group) · year · owned platforms · `HLTB 28 h / 52 h` · `OC 87` · `Target 100%` (only that target: Credits is the usual one and
+would repeat on almost every row). Left out: who, genres, developer (in the
+editor).
+
+**Entry editor** (pane or dialog; the title is its heading; tap it to rename;
+Close beside it). Row titles and details are one line each, ellipsized; row
+icons grow with the text size.
+In order: status line (`In progress since 2026-11-02`, or the parked reason)
+with only the status actions that apply; Type; Who; Target; Slots (chips,
+the shown tags; tapping one overrides, tapping back returns to automatic);
+Lists (chips; tap opens the list; Add to list…); Owned (chips; Add copy…);
+Released; Notes (newest first; Add note); Playthroughs
+(`2023-02 → 2023-04 · 100% · 31 h · Loved it`; tap to edit); Details
+(developers, publishers, genres, platforms, HLTB, OpenCritic, links by site
+name). An automatic value looks like any value; a person's override of an
+automatic value shows **Use automatic** beside it. Delete is at the end.
+
+**Status actions.** Backlog: Start, Finish, Drop. In progress: Park, Finish,
+Drop, Back to backlog. Parked: Resume (Start), Finish, Drop, Back to backlog.
+Finished/Dropped: Start again, Back to backlog. Start, Drop and Back to
+backlog act at once (Undo reverses); Park asks for an optional reason; Finish
+asks for the date (today), level (the target, else Credits/Watched/Read) and
+an optional verdict and hours.
+
+**Add.** Add (or `Add "query"` from Search) asks for a title, type Game by
+default, and opens the new entry's editor. Details fill in later from Vex's
+enrichment job; no catalog picker in v1.
+
+**Not in v1:** list create/rename/delete and membership reordering in the app
+(the CLI does it; Add to list and Exclude are in the editor), slot
+add/rename, selection and bulk edit, a parts editor.
+
+## 9. Not yet
+
+Enrichment job (IGDB, HowLongToBeat, OpenCritic) on Vex's side; Pokémon
+checklist and parts UI; list fills from IGDB.

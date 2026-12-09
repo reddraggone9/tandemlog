@@ -30,6 +30,11 @@ void main() {
         await loaded.load();
         expect(loaded.writer, writer);
         expect(loaded.lastSection, AppSection.food);
+        await loaded.saveSection(AppSection.media);
+        expect(LocalSettings.protectedValues(profile)['lastSection'], 'media');
+        final media = LocalSettings(root.path, profileDatabase: profile);
+        await media.load();
+        expect(media.lastSection, AppSection.media);
         await loaded.saveSection(AppSection.tasks);
         expect(LocalSettings.protectedValues(profile)['lastSection'], 'tasks');
         expect(

@@ -190,7 +190,7 @@ void main() {
 
           if (consumer == _Consumer.foodCommand) {
             tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
-              true,
+              AppSection.food,
             );
             await host.ready(
               tester,
@@ -286,7 +286,7 @@ void main() {
               changedTitle,
             );
             tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
-              false,
+              AppSection.tasks,
             );
             await host.ready(
               tester,
@@ -808,7 +808,9 @@ void main() {
         final taskId =
             tasks.rows.singleWhere((row) => row['kind'] == 'task')['id']
                 as String;
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(true);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.food,
+        );
         await host.ready(
           tester,
           () =>
@@ -873,7 +875,9 @@ void main() {
         expect(controller.text, isEmpty);
         expect(focus.hasFocus, isTrue);
         expect(find.text('Food grouping witness'), findsOneWidget);
-        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(false);
+        tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
+          AppSection.tasks,
+        );
         await host.ready(
           tester,
           () =>

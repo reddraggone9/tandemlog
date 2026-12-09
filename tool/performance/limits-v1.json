@@ -1083,6 +1083,14 @@
       "media.status.start.undo": {
         "medianMs": 15,
         "maxMs": 20
+      },
+      "media.view.all": {
+        "medianMs": 8,
+        "maxMs": 12
+      },
+      "media.search": {
+        "medianMs": 8,
+        "maxMs": 12
       }
     },
     "dense-2": {
@@ -2153,6 +2161,14 @@
       "media.status.start.undo": {
         "medianMs": 15,
         "maxMs": 20
+      },
+      "media.view.all": {
+        "medianMs": 8,
+        "maxMs": 12
+      },
+      "media.search": {
+        "medianMs": 8,
+        "maxMs": 12
       }
     },
     "dense-food": {
@@ -3223,6 +3239,14 @@
       "media.status.start.undo": {
         "medianMs": 15,
         "maxMs": 20
+      },
+      "media.view.all": {
+        "medianMs": 8,
+        "maxMs": 12
+      },
+      "media.search": {
+        "medianMs": 8,
+        "maxMs": 12
       }
     }
   },
@@ -4831,6 +4855,18 @@
         "maximumAdditiveMs": 5
       },
       "media.status.start.undo": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.view.all": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.search": {
         "maxMedianRatio": 1.25,
         "medianAdditiveMs": 3,
         "maxMaximumRatio": 1.4,
@@ -6445,6 +6481,18 @@
           "medianAdditiveMs": 3,
           "maxMaximumRatio": 1.4,
           "maximumAdditiveMs": 5
+        },
+        "media.view.all": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.search": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
         }
       },
       "growthKind": "food"
@@ -6487,8 +6535,8 @@
   },
   "prospectiveMediaBudgets": {
     "declaredBeforeMeasurement": true,
-    "actions": 6,
-    "basis": "Media (design/media.md): projection rebuild 50ms median /75ms maximum, as a one-time part of opening a workspace that holds a 2,600-entry library (startup totals are 280-1,400ms); Lists, long-list and Slots read models 25ms/30ms like food.view.inventory; Start and its Undo 15ms/20ms like Food details/Undo, since each is one admitted action with an incremental projection. Ordinary paired growth. No new-action measurements used; no existing bound changed.",
+    "actions": 8,
+    "basis": "Media (design/media.md): projection rebuild 50ms median /75ms maximum, as a one-time part of opening a workspace that holds a 2,600-entry library (startup totals are 280-1,400ms); Lists, long-list and Slots read models 25ms/30ms like food.view.inventory; Start and its Undo 15ms/20ms like Food details/Undo, since each is one admitted action with an incremental projection. Ordinary paired growth. No new-action measurements used; no existing bound changed. Added 2026-12-09 with the Media UI, before any measurement: media.view.all and media.search 8ms median/12ms maximum, half of one 60 fps frame (16.7ms, Lee 11-13), because the screen derives these rows inside a frame and layout and paint need the rest; ordinary paired growth.",
     "qualificationPending": true
   }
 }

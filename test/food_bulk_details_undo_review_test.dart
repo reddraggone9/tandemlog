@@ -411,7 +411,7 @@ void registerFoodBulkDetailsUndoReviewTests({
             );
             host = tester.state(find.byType(TasksPage));
             tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
-              true,
+              AppSection.food,
             );
             await _waitForHost(
               tester,

@@ -10,7 +10,7 @@ import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-/** Two constant destinations. Dart owns setup, draft guards and navigation. */
+/** Three constant destinations. Dart owns setup, draft guards and navigation. */
 internal class SectionShortcuts(private val activity: Activity) {
     private var channel: MethodChannel? = null
     private var initialCaptured = false
@@ -44,6 +44,7 @@ internal class SectionShortcuts(private val activity: Activity) {
         val section = when (intent?.action) {
             "com.reddraggone9.tandemlog.OPEN_TASKS" -> "tasks"
             "com.reddraggone9.tandemlog.OPEN_FOOD" -> "food"
+            "com.reddraggone9.tandemlog.OPEN_MEDIA" -> "media"
             else -> return
         }
         val request = mapOf("id" to ++sequence, "section" to section)
@@ -65,6 +66,7 @@ internal class SectionShortcuts(private val activity: Activity) {
             val shortcuts = listOf(
                 shortcut("tandemlog_tasks", "Tasks", "com.reddraggone9.tandemlog.OPEN_TASKS", 0, R.mipmap.ic_launcher),
                 shortcut("tandemlog_food", "Food", "com.reddraggone9.tandemlog.OPEN_FOOD", 1, R.mipmap.ic_shortcut_food),
+                shortcut("tandemlog_media", "Media", "com.reddraggone9.tandemlog.OPEN_MEDIA", 2, R.mipmap.ic_shortcut_media),
             )
             // Stable IDs also refresh copies already pinned by a launcher,
             // including a pinned shortcut no longer in its dynamic list.

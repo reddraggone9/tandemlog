@@ -17,6 +17,7 @@ class AndroidSectionNavigation {
       final section = switch (arguments['section']) {
         'tasks' => AppSection.tasks,
         'food' => AppSection.food,
+        'media' => AppSection.media,
         _ => null,
       };
       if (id is! int || id <= _highestId || section == null) return;

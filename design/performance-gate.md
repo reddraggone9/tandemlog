@@ -352,10 +352,26 @@ Undo 15ms/20ms like Food details/Undo; ordinary paired growth 1.25x+3ms /
 1.4x+5ms. First local AOT samples (Bender, shared and loaded, not the reference
 host): rebuild 13–22ms, views under 1ms, Start 8–10ms, Undo 9–15ms, where Food
 Move some measured 8–10/9–13ms on the same host. Before the list sort used
-precomputed keys, Start measured 25ms; that was fixed, not budgeted. Gaps: no
-Media UI yet (screen open, scroll, editor, paint need native timing once it
-exists); import admission on a phone is timed by hand at RC time; `startup.*`
-fixtures carry no Media history. Qualification on the reference host is pending.
+precomputed keys, Start measured 25ms; that was fixed, not budgeted. Import
+admission on a phone is timed by hand at RC time; `startup.*` fixtures carry
+no Media history. Qualification on the reference host is pending.
+
+**With the UI (2026-12-09, budgets declared before any measurement).** The
+view labels now run the production row builders the screens render
+(`lib/media/media_rows.dart`, each row's line 2 included). Two labels were
+added: `media.view.all` (the All screen's 2,600 rows by status) and
+`media.search` (one Search keystroke over the whole library), each 8ms
+median/12ms maximum: half of one 60 fps frame (16.7ms, Lee 2026-11-13),
+because the screen derives them inside a frame and layout and paint need the
+rest; ordinary paired growth. Native UI (diagnostic, not a gate):
+`integration_test/media_ui_workflow_test.dart` runs the real app on Linux
+GTK over a synthetic library (50 games in series lists, a 2,000-part list,
+five slots) and records every frame's UI-thread build time per interaction
+(open Media, Lists, the 2,000-member list with its Next scrolled into view,
+All, a Search keystroke, editor open, Start, Undo, a fling through the long
+list). Objectives declared before measuring: no frame's build over 16.7ms
+(Lee's 60 fps rule) and each tap's input-to-post-frame under 100ms. Android
+frame timing is pending.
 
 <a id="agent-cli-prospective-coverage-2026-10-29"></a>
 ## Agent CLI coverage (added 2026-10-29)

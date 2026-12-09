@@ -266,6 +266,8 @@
     "media.view.lists",
     "media.view.longList",
     "media.view.slots",
+    "media.view.all",
+    "media.search",
     "media.status.start",
     "media.status.start.undo"
   ],
@@ -284,7 +286,7 @@
     },
     {
       "interaction": "Task title and Notes Save; session Undo",
-      "productionAPI": "TextSaveCommand.save\u2192editNativeTask; undoOperations",
+      "productionAPI": "TextSaveCommand.save→editNativeTask; undoOperations",
       "actualUIPath": "main.dart editor callback; application/text_save_command.dart:37",
       "boundary": null
     },
@@ -302,7 +304,7 @@
     },
     {
       "interaction": "Task complete, checklist confirmation, reopen",
-      "productionAPI": "ChecklistCompletionCommand.complete\u2192TaskStore.complete; reopen",
+      "productionAPI": "ChecklistCompletionCommand.complete→TaskStore.complete; reopen",
       "actualUIPath": "main.dart:4009,3984",
       "boundary": null
     },
@@ -333,7 +335,7 @@
     {
       "interaction": "Checklist complete/uncomplete/reorder/delete/Undo",
       "productionAPI": "setChecklistCompleted/moveChecklistItem/deleteChecklistItem/undoOperations",
-      "actualUIPath": "main.dart:3948\u20133972,4158",
+      "actualUIPath": "main.dart:3948–3972,4158",
       "boundary": null
     },
     {
@@ -355,7 +357,7 @@
       "boundary": "food.details.1/3 and .undo measure and assert all five bulk-editable fields with unchanged limits. Widget food_bulk_edit_fields_test covers applied/mixed fields; one-Undo store/replay correctness there too. Native bulk-editor visible response pending. Product-level name/brand/size/link/minimum edits and merges are measured by food.product.edit, bulkEdit, merge and their .undo labels with prospective unchanged 15ms median/20ms maximum limits; see food-products family for correctness and native/UI gaps. Setting Keeps for from the single-row editor (typed, or via the Remember offer) is the same changeDetails call, timed by food.product.keepsFor and .undo with the same limits."
     },
     {
-      "interaction": "Food row \u22ee Move some\u2026: how many + new Location, splitting them into their own row; session Undo",
+      "interaction": "Food row ⋮ Move some…: how many + new Location, splitting them into their own row; session Undo",
       "productionAPI": "changeDetails(ids,details,['location']) via FoodInventoryPage.onDetails; undoOperations",
       "actualUIPath": "food_page.dart _moveSome/_MoveSomeDialog; main.dart onDetails",
       "boundary": "food.moveSome and .undo time the production Location changeDetails over two of a three-container row (imported container plus two added) with exact confirmation and FoodUndoHistory. Widget food_row_selection_test covers validation, live row resolution and the single onDetails call; store-level one-Undo there too. Dialog open/typing/paint are a native UI timing gap."
@@ -369,7 +371,7 @@
     {
       "interaction": "Food Undo add/edit/remove/restore",
       "productionAPI": "undoOperations(exact admitted records)",
-      "actualUIPath": "main.dart:915\u2013938",
+      "actualUIPath": "main.dart:915–938",
       "boundary": null
     },
     {
@@ -391,9 +393,9 @@
       "boundary": null
     },
     {
-      "interaction": "Tasks\u2194Food section navigation and remembered section",
+      "interaction": "Tasks↔Food section navigation and remembered section",
       "productionAPI": "LocalSettings.saveSection only",
-      "actualUIPath": "main.dart:745\u2013769",
+      "actualUIPath": "main.dart:745–769",
       "boundary": "Only remembered-section persistence is timed. WorkspaceState section reconciliation, publication, widget construction and visible section response require native UI measurement."
     },
     {
@@ -404,7 +406,7 @@
     },
     {
       "interaction": "First fresh profile and repeated clean-cache startup",
-      "productionAPI": "LocalProfileDatabase\u2192UnifiedHistory\u2192TaskStore/FoodStore +LocalSettings.load",
+      "productionAPI": "LocalProfileDatabase→UnifiedHistory→TaskStore/FoodStore +LocalSettings.load",
       "actualUIPath": "main.dart WorkspaceSession.open; application/workspace_session.dart; unified_history.dart",
       "boundary": "Audit.open stops after FoodStore/settings loading; main startup occurrence maintenance, bindWorkspace/publication, widget construction and first useful paint are outside this storage timer. The app (and agent CLI) open through WorkspaceSession.open; its history/Task/Food calls are the timed store calls in the same order, and the startup family asserts outside timers that the composed session reaches identical Task/Food state without writing. Folder listing and the open-time occurrence migration stay outside these labels; agent.* calls time them end to end."
     },
@@ -715,17 +717,19 @@
       "media.view.lists",
       "media.view.longList",
       "media.view.slots",
+      "media.view.all",
+      "media.search",
       "media.status.start",
       "media.status.start.undo"
     ],
     "repetitions": "The single sample (no warmups) starts from a separate fresh sealed fixture copy; the Media library is imported untimed as three media.import actions (600 games, 2,000 parts, lists and slots).",
-    "boundary": "media.projection.rebuild times MediaStore.openUnified (whole fold of 2,650 operations on attach). The three view metrics derive the row data the Lists, long-list and Slots screens show from the published projection. media.status.start times MediaStore.apply of a Start on the long list Next through admission and the incremental projection; .undo times MediaStore.undo of that action.",
+    "boundary": "media.projection.rebuild times MediaStore.openUnified (whole fold of 2,650 operations on attach). The view metrics run the production row builders of the Lists, long-list, Slots and All screens (lib/media/media_rows.dart, with each row's line 2) on the published projection; media.search runs one Search keystroke (matches over title, part of, notes and developer, grouped as shown). media.status.start times MediaStore.apply of a Start on the long list Next through admission and the incremental projection; .undo times MediaStore.undo of that action.",
     "correctness": "Fixture shape (2,600 entries, 45 lists, 5 slots, the 2,000-member list first); rebuild equals the imported projection; Start makes the entry In progress, moves the list Next and the Series slot candidate; one action each; Undo restores the entry and Next; a fresh whole fold equals the incremental projection after both; Tasks unchanged.",
-    "budgets": "Prospective, declared before measurement: rebuild 50ms median/75ms maximum (a one-time part of opening a workspace holding a large library); views 25ms/30ms like food.view.inventory; Start and Undo 15ms/20ms like Food details and Undo; ordinary paired growth 1.25x+3ms/1.4x+5ms. No new-action measurement chose a bound.",
+    "budgets": "Prospective, declared before measurement: rebuild 50ms median/75ms maximum (a one-time part of opening a workspace holding a large library); views 25ms/30ms like food.view.inventory; Start and Undo 15ms/20ms like Food details and Undo; ordinary paired growth 1.25x+3ms/1.4x+5ms. No new-action measurement chose a bound. media.view.all and media.search (added with the UI, before measurement): 8ms/12ms, half of a 60 fps frame, since they run inside a frame.",
     "gaps": [
-      "No Media UI yet: Slots/Lists/All screens, list scrolling, editor and paint need native UI timing once built.",
       "Import admission of the real library on a phone is timed by hand at RC time (design/media.md), not by this gate.",
-      "Cold app start with a Media library is covered here only through the projection attach; startup.* fixtures carry no Media history."
+      "Cold app start with a Media library is covered here only through the projection attach; startup.* fixtures carry no Media history.",
+      "Widget construction, layout, paint and scrolling are timed by the native Linux probe integration_test/media_ui_costs.dart (diagnostic, every UI frame against 16.7ms and each interaction against the 100ms visible-response objective), not by this AOT gate; Android frame timing is pending."
     ]
   }
 }

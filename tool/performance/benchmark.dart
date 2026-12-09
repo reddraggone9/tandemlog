@@ -29,6 +29,7 @@ import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/inventory.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_import.dart';
+import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/platform/foreground_importer.dart';
@@ -3577,46 +3578,63 @@ Future<void> mediaTracker(Audit a) async {
     }, readOnly: true);
     require(snapshot(media.state) == imported, 'Media rebuild differs');
 
+    // The three views time the production row builders the Media screens
+    // render (lib/media/media_rows.dart), including each row's line 2.
+    String lines(List<MediaSection> sections) => [
+      for (final s in sections)
+        for (final r in s.rows)
+          switch (r) {
+            MediaEntryRow() => mediaDetailLine(
+              r.entry,
+              showPartOf: r.showPartOf,
+            ),
+            MediaListRow() => '${r.list.finished} of ${r.list.total}',
+            MediaPartGroupRow() => '${r.finished} of ${r.members.length}',
+            _ => '',
+          },
+    ].join('\n');
     await a.measure('media.view.lists', rep, () async {
-      final rows = [
-        for (final l in media.state.lists)
-          (l.name, '${l.finished} of ${l.total} finished', l.next?.title),
-      ];
-      require(rows.length == 45, 'Lists view rows differ');
+      final sections = mediaListSections(media.state);
+      lines(sections);
+      require(sections.single.rows.length == 45, 'Lists view rows differ');
     }, readOnly: true);
 
     await a.measure('media.view.longList', rep, () async {
       final list = media.state.lists.firstWhere((l) => l.id == long);
-      final rows = [
-        for (final m in list.members)
-          (
-            m.entry.title,
-            m.entry.status,
-            [
-              if (m.entry.released != null) m.entry.released!.substring(0, 4),
-              for (final o in m.entry.owned) o.platform,
-              if (m.entry.target != null) m.entry.target!,
-            ].join(' · '),
-            m.entry.partOf,
-          ),
-      ];
-      final next = list.members.indexWhere((m) => m.entry.id == list.next?.id);
-      require(rows.length == 2000 && next == 400, 'Long list rows differ');
+      final sections = mediaMemberSections(list);
+      lines(sections);
+      final groups = sections.first.rows.whereType<MediaPartGroupRow>();
+      require(
+        groups.length == 40 &&
+            groups.where((g) => g.next != null).single.partOf == 'Part group 8',
+        'Long list rows differ',
+      );
     }, readOnly: true);
 
     await a.measure('media.view.slots', rep, () async {
-      final rows = [
-        for (final s in media.state.slots)
-          (
-            s.name,
-            [for (final e in s.filling) e.title],
-            s.candidate?.title,
-            s.candidateList?.name,
-          ),
-        for (final e in media.state.otherInProgress)
-          ('Other', [e.title], null, null),
-      ];
-      require(rows.length >= 5, 'Slots view rows differ');
+      final sections = mediaSlotSections(media.state);
+      lines(sections);
+      require(sections.length >= 5, 'Slots view rows differ');
+    }, readOnly: true);
+
+    await a.measure('media.view.all', rep, () async {
+      final sections = mediaAllSections(media.state);
+      lines(sections);
+      require(
+        sections.fold<int>(0, (n, s) => n + s.rows.length) == 2600,
+        'All view rows differ',
+      );
+    }, readOnly: true);
+
+    // One keystroke of Search: matches across title, part of, notes and
+    // developer for the whole library, grouped as the screen shows them.
+    await a.measure('media.search', rep, () async {
+      final sections = mediaSearchSections(media.state, 'studio 1');
+      lines(sections);
+      require(
+        sections.expand((s) => s.rows).whereType<MediaEntryRow>().length == 165,
+        'Search rows differ',
+      );
     }, readOnly: true);
 
     final target = media.state.lists.first.next!;

@@ -105,6 +105,27 @@ class ActivityValues {
   final _described = <String, ActivityDescription>{};
   bool _indexed = false;
 
+  /// Current names of Media entries, lists and slots, and the subject of
+  /// every Media operation (for Undo rows), indexed once per snapshot.
+  late final ({Map<String, String> names, Map<String, String> subjects})
+  _media = () {
+    final names = <String, String>{}, subjects = <String, String>{};
+    final ops = [
+      for (final r in _records.values)
+        for (final e in r.effects)
+          if (e.media != null) e.media!,
+    ]..sort((a, b) => a.clock.compareTo(b.clock));
+    for (final m in ops) {
+      subjects[m.id] = m.subject;
+      final values = m.value['values'];
+      if (values is Map) {
+        final name = values['title'] ?? values['name'];
+        if (name is String) names[m.subject] = name;
+      }
+    }
+    return (names: names, subjects: subjects);
+  }();
+
   /// Imported historical records carry no observed frontier; the app that
   /// wrote them replayed in clock order, so that order is their history.
   static bool _before(UnifiedRecord a, UnifiedRecord b) {
@@ -404,6 +425,28 @@ class ActivityValues {
               ActivityChange('Tags', parts.join('; ')),
             );
           }
+        }
+        continue;
+      }
+      final media = e.media;
+      if (media != null) {
+        final subject = media.family == 'media.undo'
+            ? _media.subjects[media.value['retracts']]
+            : media.subject;
+        final name = subject == null ? null : _media.names[subject];
+        if (subject != null && name != null) {
+          subjects.putIfAbsent(subject, () => _text(name));
+        }
+        if (media.family == 'entry.status') {
+          final reason = media.value['parkedReason'];
+          (changes['Status'] ??= []).add(
+            ActivityChange(
+              'Status',
+              reason is String && reason.isNotEmpty
+                  ? '${media.value['status']}: $reason'
+                  : '${media.value['status']}',
+            ),
+          );
         }
         continue;
       }

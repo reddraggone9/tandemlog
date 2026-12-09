@@ -67,6 +67,10 @@ import 'storage/checklist_expansion_store.dart';
 import 'food/food_page.dart';
 import 'food/food_store.dart';
 import 'media/media_store.dart';
+import 'media/media_page.dart';
+import 'media/media_changes.dart' show MediaChange;
+import 'media/media_state.dart' show MediaState;
+import 'application/media_undo_history.dart';
 import 'food/food_record.dart';
 import 'food/inventory.dart' show FoodContainer;
 
@@ -178,13 +182,19 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   TaskStore? store;
   FoodStore? foodStore;
 
-  /// The Media module handle of the open workspace (no UI yet; the agent CLI
-  /// reads and writes it). Opened and closed with the workspace session.
+  /// The Media module handle of the open workspace. Opened and closed with
+  /// the workspace session.
   MediaStore? mediaStore;
-  bool foodVisible = false;
+  AppSection section = AppSection.tasks;
+  bool get foodVisible => section == AppSection.food;
+  bool get mediaVisible => section == AppSection.media;
+  bool get tasksVisible => section == AppSection.tasks;
+  final mediaPageKey = GlobalKey<MediaPageState>();
+  final mediaUndoHistory = MediaUndoHistory();
   AndroidSectionNavigation? sectionNavigation;
   int sectionRevision = 0;
-  ({bool food, int revision, bool waitForFolderChoice})? requestedSection;
+  ({AppSection section, int revision, bool waitForFolderChoice})?
+  requestedSection;
   Future<void>? sectionWork;
   String? foodError, sharedSafetyError;
   String? occurrenceMigrationError;
@@ -363,10 +373,14 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       if (tasksChanged) _taskProjectionDirty = true;
       if (healthChanged ||
           policyChanged ||
-          (foodVisible ? foodChanged || usersChanged : tasksChanged)) {
+          (foodVisible
+              ? foodChanged || usersChanged
+              : mediaVisible
+              ? usersChanged
+              : tasksChanged)) {
         setState(() {});
       }
-      if (tasksChanged && !foodVisible) _invalidateView();
+      if (tasksChanged && tasksVisible) _invalidateView();
     });
   }
 
@@ -448,7 +462,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
 
   void _invalidateView() {
     if (!mounted || _exitQuiescing || !foreground) return;
-    if (foodVisible && taskView != null) {
+    if (!tasksVisible && taskView != null) {
       _taskProjectionDirty = true;
       viewClock.stop();
       return;
@@ -498,7 +512,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         (Platform.isAndroid ? AndroidSectionNavigation() : null);
     unawaited(
       sectionNavigation?.start((section) {
-        _requestSection(section == AppSection.food);
+        _requestSection(section);
       }),
     );
     timeSource =
@@ -585,7 +599,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       user = settings!.user;
       if (sectionRevision == 0) {
         requestedSection = (
-          food: settings!.lastSection == AppSection.food,
+          section: settings!.lastSection,
           revision: ++sectionRevision,
           waitForFolderChoice: true,
         );
@@ -615,7 +629,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   }
 
   Future<bool> _open(String location, {bool closeEditors = true}) async {
-    if (closeEditors && (!await _closeEditor() || !await _closeFoodEditor())) {
+    if (closeEditors &&
+        (!await _closeEditor() ||
+            !await _closeFoodEditor() ||
+            !await _closeMediaEditor())) {
       return false;
     }
     final LogFolder folder =
@@ -668,9 +685,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     );
     if (!rows.any((r) => r['kind'] == 'user' && r['id'] == user)) {
       user = null;
-      if (foodVisible) {
-        if (requestedSection == null) _requestSection(true);
-        foodVisible = false;
+      if (!tasksVisible) {
+        if (requestedSection == null) _requestSection(section);
+        section = AppSection.tasks;
       }
     }
     return true;
@@ -684,22 +701,25 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     return true;
   }
 
+  Future<bool> _closeMediaEditor() async =>
+      await mediaPageKey.currentState?.requestCloseEditor() ?? true;
+
   Widget _sectionMenu(bool compact) => SectionMenu(
-    food: foodVisible,
+    section: section,
     compact: compact,
     onSelected: busy ? null : _switchModule,
   );
 
-  Future<void> _switchModule(bool food) async {
+  Future<void> _switchModule(AppSection next) async {
     sectionNavigation?.manualNavigation();
-    _requestSection(food, waitForFolderChoice: false);
+    _requestSection(next, waitForFolderChoice: false);
     await sectionWork;
   }
 
-  void _requestSection(bool food, {bool waitForFolderChoice = true}) {
+  void _requestSection(AppSection next, {bool waitForFolderChoice = true}) {
     if (_exitQuiescing) return;
     requestedSection = (
-      food: food,
+      section: next,
       revision: ++sectionRevision,
       waitForFolderChoice: waitForFolderChoice,
     );
@@ -752,8 +772,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     try {
       while (_sectionRequestReady) {
         final origin = store;
-        if (requestedSection!.food != foodVisible) {
-          if (!await _closeEditor() || !await _closeFoodEditor()) {
+        if (requestedSection!.section != section) {
+          if (!await _closeEditor() ||
+              !await _closeFoodEditor() ||
+              !await _closeMediaEditor()) {
             // Cancel also dismisses requests coalesced while this prompt was up.
             requestedSection = null;
             break;
@@ -766,16 +788,16 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           continue;
         }
         final latest = requestedSection!;
-        if (latest.food != foodVisible) {
+        if (latest.section != section) {
           FocusManager.instance.primaryFocus?.unfocus();
           _clearSelection();
           ScaffoldMessenger.of(context).clearSnackBars();
-          setState(() => foodVisible = latest.food);
+          setState(() => section = latest.section);
+          if (mediaVisible) mediaStore?.refoldForToday();
           _invalidateView();
         }
-        final section = latest.food ? AppSection.food : AppSection.tasks;
-        if (settings!.lastSection != section) {
-          await settings!.saveSection(section);
+        if (settings!.lastSection != latest.section) {
+          await settings!.saveSection(latest.section);
         }
         if (requestedSection?.revision == latest.revision) {
           requestedSection = null;
@@ -984,6 +1006,68 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         rethrow;
       }
     });
+  }
+
+  /// One Media action: built from freshly admitted state, recorded for Undo.
+  Future<void> _mediaApply(
+    MediaStore origin,
+    String label,
+    List<MediaChange> Function(MediaState) plan,
+  ) async {
+    if (!identical(mediaStore, origin) || busy) {
+      throw StateError('Media is busy; try again.');
+    }
+    mediaUndoHistory.setWorkspace('${origin.space}|${origin.writer}');
+    final records = await origin.apply(plan);
+    if (!mounted || !identical(mediaStore, origin)) return;
+    setState(() => mediaUndoHistory.record(label, records));
+  }
+
+  Future<void> _undoMediaLatest(MediaStore origin) async {
+    final entry = mediaUndoHistory.latest;
+    if (entry == null || busy || !identical(mediaStore, origin)) return;
+    await origin.undo(entry.records);
+    if (!mounted || !identical(mediaStore, origin)) return;
+    if (identical(mediaUndoHistory.latest, entry)) {
+      setState(() => mediaUndoHistory.complete(entry));
+    }
+  }
+
+  Widget _mediaSurface() {
+    final origin = mediaStore;
+    final users = rows.where((row) => row['kind'] == 'user').toList();
+    final name =
+        users.where((entry) => entry['id'] == user).firstOrNull?['name']
+            as String?;
+    if (origin == null) {
+      return const Center(child: Text('Media is unavailable'));
+    }
+    final people = [
+      for (final u in users)
+        if (u['name'] is String && (u['name'] as String).trim().isNotEmpty)
+          (u['name'] as String).trim(),
+    ];
+    final undo = mediaUndoHistory.latest;
+    return MediaStoreBuilder(
+      store: origin,
+      builder: (context, state) => MediaPage(
+        key: mediaPageKey,
+        state: state,
+        workspaceIdentity: origin,
+        today: origin.today,
+        people: people.isEmpty ? const ['Lee'] : people,
+        progress: toolbarProgress(
+          busy: busy && !awaitingCompletionConfirmation,
+        ),
+        sectionMenu: _sectionMenu,
+        userName: name,
+        identityMenu: (child) => _identityMenu(users, child: child),
+        busy: busy,
+        onApply: (label, plan) => _mediaApply(origin, label, plan),
+        undoLabel: undo == null ? 'Undo' : 'Undo ${undo.label}',
+        onUndo: undo == null ? null : () => _undoMediaLatest(origin),
+      ),
+    );
   }
 
   Widget _foodSurface() {
@@ -1227,7 +1311,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           requestedSection!.revision <= destinationRevision) {
         requestedSection = null;
       }
-      foodVisible = false;
+      section = AppSection.tasks;
     }
   }
 
@@ -1581,7 +1665,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     importer?.stop();
     setState(() {
       sharedSafetyError = failureMessage(failure);
-      if (user == null && !foodVisible) {
+      if (user == null && tasksVisible) {
         error = sharedSafetyError;
         errorFromRefresh = true;
       }
@@ -1783,17 +1867,17 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   }
 
   Future<void> _undoLatest() async {
-    if (foodVisible || busy || closingEditor || undoHistory.latest == null) {
+    if (!tasksVisible || busy || closingEditor || undoHistory.latest == null) {
       return;
     }
-    if (!await _closeChecklistEditor() || foodVisible || busy) return;
+    if (!await _closeChecklistEditor() || !tasksVisible || busy) return;
     final origin = store!, requested = undoHistory.latest;
     final preserveEditor = requested?.verb == 'moving';
     if (!preserveEditor && !await _closeEditor()) return;
-    if (!mounted || foodVisible || busy || !identical(store, origin)) return;
+    if (!mounted || !tasksVisible || busy || !identical(store, origin)) return;
     await _act(() async {
       await origin.refresh();
-      if (!mounted || foodVisible || !identical(store, origin)) return;
+      if (!mounted || !tasksVisible || !identical(store, origin)) return;
       undoHistory.reconcile(origin.confirmedOperations);
       if (!identical(requested, undoHistory.latest)) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2137,6 +2221,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       unawaited(store?.sealWarmCaches());
     }
     _configureImporter();
+    if (state == AppLifecycleState.resumed) mediaStore?.refoldForToday();
     if (state == AppLifecycleState.resumed) {
       importer?.request();
     }
@@ -2284,6 +2369,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     try {
       if (!await _closeEditor() ||
           !await _closeFoodEditor() ||
+          !await _closeMediaEditor() ||
           !current() ||
           busy) {
         return;
@@ -2295,6 +2381,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       // drafts before starting work or changing the active workspace.
       if (!await _closeEditor() ||
           !await _closeFoodEditor() ||
+          !await _closeMediaEditor() ||
           !current() ||
           busy) {
         return;
@@ -2340,6 +2427,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         await previousStore?.unified?.close();
         if (!mounted) return;
         foodUndoHistory.clear();
+        mediaUndoHistory.clear();
         pendingFoodCommand = null;
         undoHistory.clear();
         _clearSelection();
@@ -2499,7 +2587,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     captureFailure = pendingCapture.isNotEmpty;
     if (pendingCapture.isEmpty) captureValidation.reset();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && captureMode && !foodVisible && user != null && !busy) {
+      if (mounted && captureMode && tasksVisible && user != null && !busy) {
         captureFocus.requestFocus();
       }
     });
@@ -2827,8 +2915,20 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   /// Activity log Open: shows the item's section, clears search and the
   /// filters that would hide it, and opens it as a tap would.
   Future<void> _openFromActivity(String id) async {
+    final media = mediaStore?.state.entries[id];
+    if (media != null && !media.deleted) {
+      if (!mediaVisible) await _switchModule(AppSection.media);
+      if (!mounted || !mediaVisible) return;
+      if (mediaPageKey.currentState == null) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !mediaVisible) return;
+      }
+      final opened = mediaPageKey.currentState?.openEntry(id) ?? false;
+      if (!opened && mounted) _activityOpenFailed();
+      return;
+    }
     if (_activityTaskFilters(id) == null) {
-      if (!foodVisible) await _switchModule(true);
+      if (!foodVisible) await _switchModule(AppSection.food);
       if (!mounted || !foodVisible) return;
       // A just-shown Food page mounts on the next frame.
       if (foodPageKey.currentState == null) {
@@ -2839,8 +2939,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       if (!opened && mounted) _activityOpenFailed();
       return;
     }
-    if (foodVisible) await _switchModule(false);
-    if (!mounted || foodVisible || !await _closeEditor() || !mounted) return;
+    if (!tasksVisible) await _switchModule(AppSection.tasks);
+    if (!mounted || !tasksVisible || !await _closeEditor() || !mounted) return;
     final filters = _activityTaskFilters(id);
     if (filters == null || busy) return _activityOpenFailed();
     if (!captureMode && search.text.isNotEmpty) {
@@ -3158,7 +3258,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   // The narrow editor shares the host diagnostic without letting a sibling
   // notice take all of its keyboard-safe height. Wide panels keep the banner.
   bool get _taskModalOpen =>
-      !foodVisible &&
+      tasksVisible &&
       store != null &&
       user != null &&
       taskView != null &&
@@ -4895,7 +4995,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     // command callbacks retain the same stopped-state admission guard.
     final keepSetupInputs =
         store != null &&
-        !foodVisible &&
+        tasksVisible &&
         user == null &&
         (users.isEmpty || pendingUserId != null);
     // An ordinary diagnostic is a sibling of the protected body. Let its
@@ -4912,13 +5012,19 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       },
       child: CallbackShortcuts(
         bindings: {
-          if (!foodVisible && !textHasFocus) ...{
+          if (tasksVisible && !textHasFocus) ...{
             const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
                 _undoShortcut,
             const SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
                 _undoShortcut,
           },
-          if (!foodVisible) ...{
+          if (mediaVisible && !textHasFocus && mediaStore != null) ...{
+            const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () =>
+                unawaited(_undoMediaLatest(mediaStore!)),
+            const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): () =>
+                unawaited(_undoMediaLatest(mediaStore!)),
+          },
+          if (tasksVisible) ...{
             const SingleActivator(LogicalKeyboardKey.escape):
                 _clearTaskSelection,
             const SingleActivator(LogicalKeyboardKey.keyF, control: true):
@@ -4930,7 +5036,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
             // Task controls remain above a closing keyboard after Save takes
             // focus. Food dialogs own their insets without shrinking the page.
             resizeToAvoidBottomInset:
-                !foodVisible ||
+                tasksVisible ||
                 ((ModalRoute.isCurrentOf(context) ?? true) && textHasFocus),
             body: SafeArea(
               child: Center(
@@ -4954,7 +5060,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-                      if (!foodVisible && sharedSafetyError == null)
+                      if (tasksVisible && sharedSafetyError == null)
                         TaskToolbar(
                           sectionMenu: store == null ? null : _sectionMenu,
                           userName:
@@ -4999,7 +5105,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                               ? _taskInputModeControl
                               : null,
                         ),
-                      if (!foodVisible || store == null)
+                      if (tasksVisible || store == null)
                         toolbarProgress(
                           // Opening shows its own bar (StartupLoading).
                           busy:
@@ -5012,7 +5118,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                           !_taskModalOpen &&
                           !_openFailed)
                         _actionErrorNotice(),
-                      if (!foodVisible && occurrenceMigrationError != null)
+                      if (tasksVisible && occurrenceMigrationError != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
@@ -5031,7 +5137,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                             ],
                           ),
                         ),
-                      if (!foodVisible && store?.clockWarning != null)
+                      if (tasksVisible && store?.clockWarning != null)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                           child: Semantics(
@@ -5094,6 +5200,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                             store != null &&
                                             user != null
                                         ? _foodSurface()
+                                        : mediaVisible &&
+                                              store != null &&
+                                              user != null
+                                        ? _mediaSurface()
                                         : store == null
                                         ? _welcome()
                                         : user == null
@@ -5543,7 +5653,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       !busy &&
       pendingCapture.isEmpty &&
       sharedSafetyError == null &&
-      !foodVisible &&
+      tasksVisible &&
       store != null &&
       user != null;
 
