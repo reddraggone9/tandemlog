@@ -9,6 +9,7 @@ const storeFiles = [
   'lib/storage/task_store.dart',
   'lib/storage/checklist_store.dart',
   'lib/food/food_store.dart',
+  'lib/media/media_store.dart',
   'lib/storage/unified_history.dart',
 ];
 const uiFiles = [
@@ -46,6 +47,23 @@ const covered = {
   'commitPurchaseImport': ['purchases import'],
   'applyKeepsFor': ['products keeps-for'],
   'undoOperations': ['undo'],
+  // Every Media write goes through MediaStore.apply.
+  'apply': [
+    'media add',
+    'media edit',
+    'media status',
+    'media note add',
+    'media note edit',
+    'media playthrough edit',
+    'media owned',
+    'media list add',
+    'media list edit',
+    'media list member',
+    'media slot add',
+    'media auto',
+    'media import',
+  ],
+  'undo': ['media undo', 'undo'],
   'undoRemovals': ['undo'],
   'verifyHistory': ['verify'],
 };
@@ -53,6 +71,7 @@ const covered = {
 /// Reads, lifecycle and recovery plumbing, and device-local settings
 /// (device name) that the agent interface deliberately excludes.
 const excluded = {
+  'applyInProfileQueue',
   'captureTaskText',
   'close',
   'create',

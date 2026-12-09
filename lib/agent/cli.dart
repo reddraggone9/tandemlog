@@ -143,8 +143,9 @@ Future<(int, String)> runCli(
   }
 }
 
+/// Longest command name first: `media list add` before `media list <name>`.
 (AgentCommand, int) findCommand(List<String> words) {
-  for (final n in [2, 1]) {
+  for (final n in [3, 2, 1]) {
     if (words.length < n) continue;
     final name = words.take(n).join(' ');
     for (final c in registry) {
@@ -153,7 +154,7 @@ Future<(int, String)> runCli(
   }
   throw AgentFailure(
     'validation',
-    'Unknown command "${words.take(2).join(' ')}". Run `tandemlog-cli help`.',
+    'Unknown command "${words.take(3).join(' ')}". Run `tandemlog-cli help`.',
   );
 }
 
@@ -174,7 +175,7 @@ Future<AgentResult> execute(
   if (command.kind == CommandKind.setup) {
     return command.run(AgentCall(args, null, options, profile: profile));
   }
-  if (command.name == 'purchases import') {
+  if (command.name == 'purchases import' || command.name == 'media import') {
     options = AgentOptions(
       profile: options.profile,
       wait: options.wait,

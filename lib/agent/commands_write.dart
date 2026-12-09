@@ -18,6 +18,7 @@ import '../text/native_text_engine.dart';
 import 'agent_profile.dart';
 import 'agent_workspace.dart';
 import 'command.dart';
+import 'commands_media.dart' show mediaUndo;
 import 'commands_read.dart';
 import 'render.dart';
 import 'overlay_folder.dart';
@@ -784,6 +785,7 @@ Future<AgentResult> undoAction(AgentCall call) async {
       .where((r) => r.sequence == seq)
       .firstOrNull;
   if (record == null) throw AgentFailure('not_found', 'No action $input.');
+  if (record.effects.any((e) => e.media != null)) return mediaUndo(call);
   final refusal = undoRefusal(record);
   if (refusal != null) throw AgentFailure('undo_unavailable', refusal);
   final taskOps = [
@@ -1164,6 +1166,7 @@ _Observed _observe(AgentCall call) {
   final state = call.ws.session.food.state;
   final catalog = state.catalog;
   final history = call.ws.session.history;
+  final media = call.ws.session.media.state;
   final writers = history.snapshot.recordsByWriter.keys.toList()..sort();
   return _Observed(
     {
@@ -1190,6 +1193,12 @@ _Observed _observe(AgentCall call) {
           ...x.toJson(),
           'voided': x.voided,
         }),
+      for (final e in media.entries.values)
+        e.id: jsonEncode({'kind': 'media.entry', ...e.toJson()}),
+      for (final l in media.lists)
+        l.id: jsonEncode({'kind': 'media.list', ...l.toJson()}),
+      for (final s in media.slots)
+        s.id: jsonEncode({'kind': 'media.slot', ...s.toJson()}),
     },
     [
       for (final r in rows)

@@ -3,6 +3,7 @@ import 'dart:io';
 import '../application/workspace_session.dart';
 import '../domain/event.dart' show FormatFailure;
 import '../food/food_store.dart';
+import '../media/media_store.dart' show StaleMediaState;
 import '../storage/local_profile_database.dart';
 import '../storage/local_settings.dart';
 import '../storage/log_folder.dart';
@@ -172,7 +173,7 @@ class AgentWorkspace {
       return AgentFailure('write_pending', e.message);
     }
     if (e is ProfileInUse) return AgentFailure('profile_in_use', e.message);
-    if (e is StaleTaskSnapshot || e is StaleFoodState) {
+    if (e is StaleTaskSnapshot || e is StaleFoodState || e is StaleMediaState) {
       return const AgentFailure(
         'stale',
         'The item changed before the write. Read it again.',

@@ -1,4 +1,5 @@
 import 'command.dart';
+import 'commands_media.dart';
 import 'commands_read.dart';
 import 'commands_more.dart';
 import 'commands_write.dart';
@@ -11,4 +12,5 @@ final List<AgentCommand> registry = List.unmodifiable([
   ...readCommands(),
   ...writeCommands(),
   ...moreCommands(),
+  ...mediaCommands(),
 ]);
