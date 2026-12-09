@@ -163,7 +163,7 @@ void main() {
         ['Ocarina of Time', 'Minish Cap', 'Twilight Princess'],
       );
       expect(list['nextEntry']['title'], 'Twilight Princess');
-      expect(list['finished'], 1);
+      expect(list['done'], 1);
       final slots = await json(['media', 'slots']);
       final byName = {for (final s in slots['slots'] as List) s['name']: s};
       expect(
@@ -285,6 +285,45 @@ void main() {
       expect((await json(['media', 'show', 'Minish Cap']))['partOf'], isNull);
     },
   );
+
+  test('playthrough dates take a year or month ("beat it in 2015")', () async {
+    await json(['media', 'add', 'Bastion']);
+    final bad = await json([
+      'media',
+      'status',
+      'Bastion',
+      'finish',
+      '--date',
+      '2015-13',
+    ]);
+    expect(bad['exit'], isNot(0));
+    final done = await json([
+      'media',
+      'status',
+      'Bastion',
+      'finish',
+      '--date',
+      '2015',
+    ]);
+    expect(done['actions'], hasLength(1), reason: '$done');
+    final added = await json([
+      'media',
+      'playthrough',
+      'edit',
+      'Bastion',
+      'new',
+      '--started',
+      '2011-07',
+      '--finished',
+      '2011',
+    ]);
+    expect(added['actions'], hasLength(1), reason: '$added');
+    final show = await json(['media', 'show', 'Bastion']);
+    expect(
+      [for (final p in show['playthroughs'] as List) p['finished']],
+      ['2011', '2015'],
+    );
+  });
 
   test('stale rev and dry run write nothing', () async {
     await json(['media', 'add', 'Hades']);

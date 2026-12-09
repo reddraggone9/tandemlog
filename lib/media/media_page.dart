@@ -704,7 +704,7 @@ class MediaPageState extends State<MediaPage> {
           if (list.total > 0) ...[
             const SizedBox(width: 8),
             Text(
-              '${list.finished} of ${list.total}',
+              '${list.done} of ${list.total}',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -983,7 +983,7 @@ class MediaPageState extends State<MediaPage> {
     final theme = Theme.of(context);
     final detail = list.total == 0
         ? null
-        : '${list.finished} of ${list.total}'
+        : '${list.done} of ${list.total}'
               '${list.next == null ? '' : ' · Next: ${list.next!.title}'}';
     final moves = <CustomSemanticsAction, VoidCallback>{
       if (index != null && index > 0)
@@ -1044,7 +1044,7 @@ class MediaPageState extends State<MediaPage> {
   Widget _partGroupRow(MediaPartGroupRow row) {
     final theme = Theme.of(context);
     final detail =
-        '${row.finished} of ${row.members.length}'
+        '${row.done} of ${row.members.length}'
         '${row.next == null ? '' : ' · Next: ${row.next!.title}'}';
     return ListRowSurface(
       key: ValueKey('media-part-${row.key}'),

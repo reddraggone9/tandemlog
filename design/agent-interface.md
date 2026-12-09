@@ -619,7 +619,8 @@ Reads (MCP `readOnlyHint`), all with `--format json`:
 - `media slots`: each slot with its In progress entries, `open`, and for an
   empty slot `candidate` and `candidateList`; `otherInProgress`.
 - `media lists [--limit] [--cursor]`: lists by priority with kind,
-  `finished`/`total` and `nextEntry` (the list's Next).
+  `done`/`total` (done = Finished or replay) and `nextEntry` (the list's
+  Next, never a replay).
 - `media list <list> [--limit] [--cursor]`: `nextEntry`, members in order
   with `isNext` (paged like any agent list, default 50), the excluded members
   (on every page) and notes. The list's Next is `nextEntry` because `next` is
@@ -644,7 +645,9 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--slot <slot>=on|off|auto …] [--delete] [--if-rev]`: manual layer;
   `--use-auto` removes a manual value; `auto` removes a slot override.
 - `media status <entry> start|park|finish|drop|backlog [--date] [--reason]
-  [--level] [--verdict] [--hours] [--platform] [--if-rev]`.
+  [--level] [--verdict] [--hours] [--platform] [--if-rev]`. `--date` and the
+  playthrough `--started`/`--finished` take YYYY, YYYY-MM or YYYY-MM-DD.
+  Finish, drop and backlog also close any other open playthrough.
 - `media note add <entry> --text [--date] [--playthrough]`, `media note edit
   <entry> <note> [--text] [--date] [--delete]`.
 - `media playthrough edit <entry> <id|new> […fields] [--delete]`, `media owned

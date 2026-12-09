@@ -256,6 +256,49 @@ MediaChange statusChange(
   return MediaChange('entry.status', id, value);
 }
 
+/// A status command as one action: [statusChange] plus, when it closes the
+/// entry's open playthrough, every other playthrough still open (left by an
+/// Undo or a concurrent edit) closed as `unfinished`.
+List<MediaChange> statusChanges(
+  MediaState state,
+  String id,
+  MediaStatusAction action, {
+  String? date,
+  String? reason,
+  String? level,
+  String? verdict,
+  int? minutes,
+  String? platform,
+  String? playthroughId,
+}) {
+  final main = statusChange(
+    state,
+    id,
+    action,
+    date: date,
+    reason: reason,
+    level: level,
+    verdict: verdict,
+    minutes: minutes,
+    platform: platform,
+    playthroughId: playthroughId,
+  );
+  if (action == MediaStatusAction.start || action == MediaStatusAction.park) {
+    return [main];
+  }
+  final closed = (main.value['playthrough'] as Map?)?['id'];
+  return [
+    main,
+    for (final p in state.entries[id]!.playthroughs)
+      if (p.ended == 'open' && p.id != null && p.id != closed)
+        playthroughChange(state, id, {
+          'id': p.id,
+          'ended': 'unfinished',
+          'finished': null,
+        }),
+  ];
+}
+
 MediaChange playthroughChange(
   MediaState state,
   String entry,
@@ -296,7 +339,16 @@ MediaChange listChange(
   Map<String, Object?> values = const {},
   List<Map<String, Object?>> members = const [],
 }) {
-  final value = <String, dynamic>{'values': values, 'members': members};
+  final value = <String, dynamic>{
+    'values': values,
+    'members': [
+      // A member added back starts included, not with its old exclusion.
+      for (final m in members)
+        m['in'] == true && !m.containsKey('excluded')
+            ? {...m, 'excluded': false}
+            : m,
+    ],
+  };
   validateMediaValue('list.edit', list, mediaNamespace, value);
   return MediaChange('list.edit', list, value);
 }

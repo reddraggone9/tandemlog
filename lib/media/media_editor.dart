@@ -108,18 +108,16 @@ class _MediaEditorState extends State<MediaEditor> {
       MediaStatusAction.drop => 'Drop',
       MediaStatusAction.backlog => 'Back to backlog:',
     },
-    (s) => [
-      statusChange(
-        s,
-        widget.entryId,
-        action,
-        date: date ?? widget.today(),
-        reason: reason,
-        level: level,
-        verdict: verdict,
-        minutes: minutes,
-      ),
-    ],
+    (s) => statusChanges(
+      s,
+      widget.entryId,
+      action,
+      date: date ?? widget.today(),
+      reason: reason,
+      level: level,
+      verdict: verdict,
+      minutes: minutes,
+    ),
   );
 
   @override
@@ -1289,7 +1287,9 @@ class _FinishDialogState extends State<_FinishDialog> {
   void _submit() {
     final d = date.text.trim(), h = hours.text.trim();
     setState(() {
-      dateError = isMediaCivilDate(d) ? null : 'Use YYYY-MM-DD.';
+      dateError = isMediaPartialDate(d)
+          ? null
+          : 'Use YYYY, YYYY-MM or YYYY-MM-DD.';
       hoursError = _MediaEditorState._validHours(h);
     });
     if (dateError != null || hoursError != null) return;
@@ -1411,8 +1411,9 @@ class _PlaythroughDialogState extends State<_PlaythroughDialog> {
     final s = started.text.trim(), f = finished.text.trim();
     final h = hours.text.trim(), pf = platform.text.trim();
     setState(() {
-      startError = s.isEmpty || isMediaCivilDate(s) ? null : 'Use YYYY-MM-DD.';
-      finishError = f.isEmpty || isMediaCivilDate(f) ? null : 'Use YYYY-MM-DD.';
+      const shapes = 'Use YYYY, YYYY-MM or YYYY-MM-DD.';
+      startError = s.isEmpty || isMediaPartialDate(s) ? null : shapes;
+      finishError = f.isEmpty || isMediaPartialDate(f) ? null : shapes;
       hoursError = _MediaEditorState._validHours(h);
     });
     if (startError != null || finishError != null || hoursError != null) {

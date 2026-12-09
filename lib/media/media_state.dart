@@ -129,6 +129,9 @@ class MediaEntry {
 
   bool get inProgress => status == 'In progress';
 
+  /// Played through: Finished, or a replay waiting in the backlog.
+  bool get done => status == 'Finished' || replay;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'type': type,
@@ -197,7 +200,10 @@ class MediaList {
   /// Excluded members, shown as a group at the end.
   final List<MediaMember> excluded;
   final MediaEntry? next;
-  int get finished => members.where((m) => m.entry.status == 'Finished').length;
+
+  /// Members played through: Finished, or a replay (Backlog with a finished
+  /// playthrough). "7 of 19" counts these.
+  int get done => members.where((m) => m.entry.done).length;
   int get total => members.length;
 
   Map<String, Object?> toJson() => {
@@ -206,7 +212,7 @@ class MediaList {
     'kind': kind,
     'notes': notes,
     'position': position,
-    'finished': finished,
+    'done': done,
     'total': total,
     'next': next?.id,
     'members': [
@@ -254,8 +260,8 @@ class MediaSlot {
   };
 }
 
-/// Compares release dates of differing precision; a year sorts before its
-/// months, a month before its days.
+/// Compares dates of differing precision (releases, playthroughs); a year
+/// sorts before its months, a month before its days.
 String _releaseKey(String released) => switch (released.length) {
   4 => '$released-00-00',
   7 => '$released-00',
@@ -300,6 +306,13 @@ class _EntryBuilder {
   final notes = <String, Map<String, Object?>>{};
   final owned = <String, Map<String, Object?>>{};
 
+  /// Written by an import or an edit that sets the title. Without one the
+  /// entry does not exist (its creation was undone), whatever else names it.
+  bool created = false;
+
+  /// First-write order of each note (canonical order of application).
+  final noteOrder = <String, int>{};
+
   void layer(Map<String, Object?> target, Map values) {
     for (final e in values.entries) {
       if (e.key == 'ids') {
@@ -312,6 +325,12 @@ class _EntryBuilder {
       }
     }
   }
+}
+
+void _note(_EntryBuilder e, Object? item) {
+  final id = (item as Map)['id'] as String;
+  e.noteOrder.putIfAbsent(id, () => e.noteOrder.length);
+  _merge(e.notes, item);
 }
 
 void _merge(Map<String, Map<String, Object?>> into, Object? item) {
@@ -467,7 +486,14 @@ class MediaProjection {
     for (final subject in replay) {
       replays++;
       _entries.remove(subject);
-      _lists.remove(subject);
+      final list = _lists.remove(subject);
+      // The replay re-adds the members it still names.
+      for (final entry in list?.members.keys ?? const <String>[]) {
+        final of = _memberOf[entry];
+        if (of != null && of.remove(subject) && of.isEmpty) {
+          _memberOf.remove(entry);
+        }
+      }
       _slots.remove(subject);
       for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
         if (!_retracted.contains(op.id)) _apply(op);
@@ -480,7 +506,7 @@ class MediaProjection {
     _today = today;
     for (final id in dirtyEntries) {
       final b = _entries[id];
-      if (b == null) {
+      if (b == null || !b.created) {
         _builtEntries.remove(id);
       } else {
         _builtEntries[id] = _buildEntry(b);
@@ -531,6 +557,7 @@ class MediaProjection {
     switch (op.family) {
       case 'entry.import':
         final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
+        e.created = true;
         e.base.addAll(Map<String, Object?>.from(v['values'] as Map));
         e.layer(e.manual, v['manual'] as Map);
         e.layer(e.auto, v['auto'] as Map);
@@ -540,7 +567,7 @@ class MediaProjection {
           _merge(e.owned, x);
         }
         for (final x in v['notes'] as List) {
-          _merge(e.notes, x);
+          _note(e, x);
         }
         for (final x in v['playthroughs'] as List) {
           _merge(e.playthroughs, x);
@@ -548,7 +575,9 @@ class MediaProjection {
       case 'entry.edit':
         final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
         if (v['values'] != null) {
-          e.base.addAll(Map<String, Object?>.from(v['values'] as Map));
+          final values = v['values'] as Map;
+          if (values.containsKey('title')) e.created = true;
+          e.base.addAll(Map<String, Object?>.from(values));
         }
         if (v['manual'] != null) e.layer(e.manual, v['manual'] as Map);
         for (final f in (v['useAuto'] as List? ?? const []).cast<String>()) {
@@ -591,7 +620,7 @@ class MediaProjection {
         _merge(e.playthroughs, v['playthrough']);
       case 'note.edit':
         final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
-        _merge(e.notes, v['note']);
+        _note(e, v['note']);
       case 'owned.edit':
         final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
         _merge(e.owned, v['owned']);
@@ -688,6 +717,7 @@ class MediaProjection {
     }
     plays.sort(_byPlaythroughDate);
     e.playthroughs = List.unmodifiable(plays);
+    final order = b.noteOrder;
     final notes =
         <MediaNote>[
           for (final n in b.notes.entries)
@@ -698,10 +728,11 @@ class MediaProjection {
                 n.value['text'] as String,
                 n.value['playthrough'] as String?,
               ),
-        ]..sort((a, b) {
-          // Newest first; undated last; then id for a stable order.
-          final c = (b.date ?? '').compareTo(a.date ?? '');
-          return c != 0 ? c : a.id.compareTo(b.id);
+        ]..sort((x, y) {
+          // Newest first; undated last; the same day by first write, newest
+          // first (canonical order, so every install agrees).
+          final c = (y.date ?? '').compareTo(x.date ?? '');
+          return c != 0 ? c : order[y.id]!.compareTo(order[x.id]!);
         });
     e.notes = List.unmodifiable(notes);
     e.owned = List.unmodifiable(
@@ -761,7 +792,10 @@ class MediaProjection {
     MediaEntry? next;
     for (final k in included) {
       final e = k.member.entry;
-      if (e.status == 'Backlog' && mediaReleased(e.released, _today)) {
+      // The next unplayed entry: a replay has been played.
+      if (e.status == 'Backlog' &&
+          !e.replay &&
+          mediaReleased(e.released, _today)) {
         next = e;
         break;
       }
@@ -891,12 +925,15 @@ int _byAdded(MediaEntry a, MediaEntry b) {
   return c != 0 ? c : _byTitle(a, b);
 }
 
-/// Oldest first by start (else finish); unknown dates first, open last.
+/// Oldest first by start (else finish); unknown dates first, open last. A
+/// year (or month) sorts before the days in it.
 int _byPlaythroughDate(MediaPlaythrough a, MediaPlaythrough b) {
   if ((a.ended == 'open') != (b.ended == 'open')) {
     return a.ended == 'open' ? 1 : -1;
   }
-  final da = a.started ?? a.finished ?? '', db = b.started ?? b.finished ?? '';
+  final sa = a.started ?? a.finished, sb = b.started ?? b.finished;
+  final da = sa == null ? '' : _releaseKey(sa),
+      db = sb == null ? '' : _releaseKey(sb);
   final c = da.compareTo(db);
   return c != 0 ? c : (a.id ?? '').compareTo(b.id ?? '');
 }

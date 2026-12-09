@@ -3588,8 +3588,8 @@ Future<void> mediaTracker(Audit a) async {
               r.entry,
               showPartOf: r.showPartOf,
             ),
-            MediaListRow() => '${r.list.finished} of ${r.list.total}',
-            MediaPartGroupRow() => '${r.finished} of ${r.members.length}',
+            MediaListRow() => '${r.list.done} of ${r.list.total}',
+            MediaPartGroupRow() => '${r.done} of ${r.members.length}',
             _ => '',
           },
     ].join('\n');

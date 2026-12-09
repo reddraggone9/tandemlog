@@ -25,6 +25,32 @@ later reader pass; add a separately attributed fixture instead.
   One complete v5 action whose single effect has kind `media`
   (`entry.import`) with `media.import` provenance.
 
+Added with the r1 format review (2026-12-09, before any release carried
+Media; the files above are unchanged):
+
+- `families-v1.projection-r1.json` — SHA-256
+  `8d7346763af0c11e41e60175ada19adf1d062abe8768f4e1c88b897d775b3db1`.
+  The projection of `families-v1.operations` under the reviewed rules. It
+  differs from `families-v1.projection.json` only in the list: a replay is
+  never a list's Next (the replay Bastion was Next before) and the list
+  counts `done` (Finished or replay) instead of `finished`.
+- `review-r1.operations` — SHA-256
+  `2e1abecb8ebf64ee97896375a20323ee77408fc0ca68a66a7de4e8969323a40b`.
+  Ten effects: an import with partial playthrough dates (`2015`,
+  `2014-12`), a peer's entry.auto, an app Add (`entry.edit` with a title)
+  that a peer then writes a note to, a list naming all three, Undo of the
+  Add, and two same-day notes whose IDs sort opposite to their write order.
+- `review-r1.projection.json` — SHA-256
+  `0925132326f05107a796abc5001e0f17c48527918b4114e6d9911833969e7144`.
+  Its projection: no ghost entry for the undone Add, the replay not Next,
+  playthroughs in date order with a year before its days, same-day notes by
+  first write (newest first).
+- `import-families-v1.applog` — SHA-256
+  `01788b3ddd7ab1b263680ff0dd99885a02ed7b751f8ffe7550ca30a490c7408f`.
+  One v5 action with `media.import` provenance carrying note.edit,
+  playthrough.edit (finished `2021-02`), owned.edit and entry.auto: every
+  Media family but media.undo may arrive by import.
+
 `media_format_fixture_test.dart` pins the bytes, decodes and re-encodes each
 record byte-for-byte, checks family coverage and replays the projection in
 canonical, reversed and shuffled order.

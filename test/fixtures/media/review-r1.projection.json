@@ -1,0 +1,126 @@
+{
+  "today": "2026-12-09",
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "type": "Game",
+      "title": "Bastion",
+      "partOf": null,
+      "status": "Backlog",
+      "parkedReason": null,
+      "who": [
+        "Lee"
+      ],
+      "added": "2019-03-01",
+      "deleted": false,
+      "replay": true,
+      "display": {
+        "target": "100%",
+        "released": "2011",
+        "developers": [
+          "Supergiant Games"
+        ]
+      },
+      "manual": {
+        "target": "100%"
+      },
+      "auto": {
+        "released": "2011",
+        "developers": [
+          "Supergiant Games"
+        ]
+      },
+      "slots": [],
+      "manualSlots": {},
+      "autoSlots": [],
+      "playthroughs": [
+        {
+          "id": "00000000-0000-4000-8000-000000000911",
+          "started": "2014-12",
+          "finished": "2015-01-02",
+          "level": "Credits",
+          "verdict": null,
+          "ended": "finished",
+          "minutes": null,
+          "platform": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000910",
+          "started": null,
+          "finished": "2015",
+          "level": "Credits",
+          "verdict": null,
+          "ended": "finished",
+          "minutes": null,
+          "platform": null
+        }
+      ],
+      "notes": [
+        {
+          "id": "00000000-0000-4000-8000-000000000801",
+          "date": "2026-12-09",
+          "text": "Written second",
+          "playthrough": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-0000000008ff",
+          "date": "2026-12-09",
+          "text": "Written first",
+          "playthrough": null
+        }
+      ],
+      "owned": []
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "type": "Game",
+      "title": "Transistor",
+      "partOf": null,
+      "status": "Backlog",
+      "parkedReason": null,
+      "who": [
+        "Lee"
+      ],
+      "added": null,
+      "deleted": false,
+      "replay": false,
+      "display": {
+        "released": "2014-05"
+      },
+      "manual": {},
+      "auto": {
+        "released": "2014-05"
+      },
+      "slots": [],
+      "manualSlots": {},
+      "autoSlots": [],
+      "playthroughs": [],
+      "notes": [],
+      "owned": []
+    }
+  ],
+  "lists": [
+    {
+      "id": "00000000-0000-4000-8000-000000000501",
+      "name": "Supergiant Games",
+      "kind": "Developer",
+      "notes": "",
+      "position": 0,
+      "done": 1,
+      "total": 2,
+      "next": "00000000-0000-4000-8000-000000000011",
+      "members": [
+        {
+          "entry": "00000000-0000-4000-8000-000000000010",
+          "manualPosition": 0
+        },
+        {
+          "entry": "00000000-0000-4000-8000-000000000011",
+          "manualPosition": 1
+        }
+      ],
+      "excluded": []
+    }
+  ],
+  "slots": []
+}

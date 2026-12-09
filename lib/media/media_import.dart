@@ -55,11 +55,15 @@ class MediaImportPlan {
     if (actions is! List || actions.isEmpty || actions.length > 100) {
       throw const MediaInputFailure('The plan needs 1-100 actions.');
     }
+    final planHash = sha256.convert(bytes).toString();
     final plan = MediaImportPlan._(
-      sha256.convert(bytes).toString(),
+      planHash,
       sha256.convert(utf8.encode(canonicalDataJson(sources))).toString(),
       [for (final s in sources) Map<String, Object?>.from(s as Map)],
-      [for (final (i, a) in actions.indexed) MediaImportAction._decode(i, a)],
+      [
+        for (final (i, a) in actions.indexed)
+          MediaImportAction._decode(i, a, planHash),
+      ],
     );
     final keys = <String>{};
     for (final a in plan.actions) {
@@ -182,12 +186,13 @@ class MediaImportAction {
     this.lists,
     this.slots,
     this.edits,
+    this.planHash,
   );
   final int index;
-  final String label;
+  final String label, planHash;
   final List<Map<String, Object?>> entries, lists, slots, edits;
 
-  static MediaImportAction _decode(int index, Object? value) {
+  static MediaImportAction _decode(int index, Object? value, String planHash) {
     _only(value, {'label', 'entries', 'lists', 'slots', 'edits'}, 'action');
     final a = value as Map;
     List<Map<String, Object?>> items(String name) {
@@ -212,6 +217,7 @@ class MediaImportAction {
       items('lists'),
       items('slots'),
       items('edits'),
+      planHash,
     );
     final count =
         result.entries.length +
@@ -226,8 +232,12 @@ class MediaImportAction {
 
   /// The changes this action writes against [state], with a report. Items
   /// already present are skipped (retry writes nothing); edits write only
-  /// fields that differ.
-  (List<MediaChange>, MediaImportReport) changes(MediaState state) {
+  /// fields that differ. A status edit is dated with its `date`, else
+  /// [today] (the import's local date, as an app status tap would be).
+  (List<MediaChange>, MediaImportReport) changes(
+    MediaState state, {
+    String? today,
+  }) {
     final report = MediaImportReport(index, label);
     final imports = <String, Map<String, dynamic>>{};
     final out = <MediaChange>[];
@@ -244,7 +254,20 @@ class MediaImportAction {
       report.entriesNew.add(key);
     }
     for (final e in edits) {
-      _only(e, {'entry', 'manual', 'status', 'parkedReason', 'who'}, 'edit');
+      _only(e, {
+        'entry',
+        'manual',
+        'status',
+        'parkedReason',
+        'who',
+        'date',
+      }, 'edit');
+      final date = e.containsKey('date') ? e['date'] : today;
+      if (date != null && !isMediaPartialDate(date)) {
+        throw const MediaInputFailure(
+          'edit.date must be YYYY, YYYY-MM or YYYY-MM-DD.',
+        );
+      }
       final key = _key(e['entry'], 'edit.entry');
       final id = entryIdForKey(key);
       final (manual, slots) = _layer(e['manual'], 'edit.manual', slots: true);
@@ -252,7 +275,13 @@ class MediaImportAction {
       if (pending != null) {
         // Same action: the edit becomes part of the entry's one effect.
         final values = pending['values'] as Map<String, dynamic>;
-        (pending['manual'] as Map<String, dynamic>).addAll(manual);
+        final into = pending['manual'] as Map<String, dynamic>;
+        for (final m in manual.entries) {
+          // Source IDs merge per source, as an edit's would.
+          into[m.key] = m.key == 'ids' && into['ids'] is Map
+              ? {...into['ids'] as Map, ...m.value as Map}
+              : m.value;
+        }
         (pending['slots'] as Map<String, dynamic>).addAll(slots);
         if (e['status'] != null) values['status'] = e['status'];
         if (e.containsKey('parkedReason')) {
@@ -288,16 +317,19 @@ class MediaImportAction {
           'Backlog' => MediaStatusAction.backlog,
           _ => throw MediaInputFailure('Unknown status $status.'),
         };
-        out.add(
-          statusChange(
+        out.addAll(
+          statusChanges(
             state,
             id,
             action,
+            date: date as String?,
             reason: reason,
+            // One playthrough per plan action: a later plan's Finish never
+            // writes into an earlier one's.
             playthroughId: childId(
               'media-playthrough',
               key,
-              'import-status:$status',
+              'import-status:$planHash:$index:$status',
             ),
           ),
         );
@@ -402,6 +434,10 @@ class MediaImportAction {
   String _key(Object? value, String what) {
     if (value is! String || value.isEmpty || value.length > 1000) {
       throw MediaInputFailure('$what needs a key.');
+    }
+    // Keys are joined with newlines into child identities.
+    if (value.runes.any((r) => r < 32 || r == 127)) {
+      throw MediaInputFailure('$what key has control characters.');
     }
     if (value.startsWith('id:') && !isCanonicalId(value.substring(3))) {
       throw MediaInputFailure('$what id: must be a canonical UUID.');

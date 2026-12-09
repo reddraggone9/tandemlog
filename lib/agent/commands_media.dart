@@ -172,7 +172,7 @@ Map<String, Object?> listJson(MediaList l) => {
   'name': l.name,
   'kind': l.kind,
   'position': l.position,
-  'finished': l.finished,
+  'done': l.done,
   'total': l.total,
   // Not `next`: that name is the paging cursor in every agent output.
   'nextEntry': l.next == null
@@ -298,16 +298,23 @@ Map<String, bool?> _slotSets(AgentCall call) => {
     },
 };
 
-String? _date(AgentCall call, String name, {bool todayDefault = false}) {
+/// A civil date; [partial] also takes YYYY or YYYY-MM (playthrough dates:
+/// "beat it in 2015").
+String? _date(
+  AgentCall call,
+  String name, {
+  bool todayDefault = false,
+  bool partial = false,
+}) {
   final v = call.string(name);
   if (v == null) {
     return todayDefault ? mediaCivilDate(DateTime.now()) : null;
   }
   if (v == 'unknown') return null;
-  if (!isMediaCivilDate(v)) {
+  if (!(partial ? isMediaPartialDate(v) : isMediaCivilDate(v))) {
     throw AgentFailure(
       'validation',
-      '--$name must be YYYY-MM-DD (or "unknown").',
+      '--$name must be ${partial ? 'YYYY, YYYY-MM or YYYY-MM-DD' : 'YYYY-MM-DD'} (or "unknown").',
       details: {'field': name, 'error': 'invalid'},
     );
   }
@@ -434,7 +441,7 @@ List<AgentCommand> mediaCommands() => [
         () => capText(
           [
             for (final l in page.rows)
-              '${shortId(l.id)} ${l.name} (${l.kind}) · ${l.finished} of ${l.total} finished'
+              '${shortId(l.id)} ${l.name} (${l.kind}) · ${l.done} of ${l.total} done'
                   '${l.next == null ? '' : ' · Next: ${l.next!.title}'}',
           ],
           header: 'Lists · ${page.total}',
@@ -494,8 +501,7 @@ List<AgentCommand> mediaCommands() => [
               for (final m in page.rows)
                 '${l.next?.id == m.entry.id ? '→' : ' '} ${entryLine(state, m.entry)}',
             ],
-            header:
-                '${l.name} (${l.kind}) · ${l.finished} of ${l.total} finished',
+            header: '${l.name} (${l.kind}) · ${l.done} of ${l.total} done',
             page: page,
             leading: leading.length,
           );
@@ -755,7 +761,7 @@ List<AgentCommand> mediaCommands() => [
       const AgentArg(
         'date',
         'string',
-        'Date (default today; "unknown" allowed).',
+        'Date: YYYY-MM-DD, YYYY-MM or YYYY (default today; "unknown" allowed).',
       ),
       const AgentArg('reason', 'string', 'Why it is parked.'),
       const AgentArg(
@@ -778,24 +784,22 @@ List<AgentCommand> mediaCommands() => [
       final e = resolveEntry(call, call.require('entry'));
       final guard = _entryGuard(call, e);
       final action = MediaStatusAction.values.byName(call.require('action'));
-      final date = _date(call, 'date', todayDefault: true);
+      final date = _date(call, 'date', todayDefault: true, partial: true);
       final minutes = _minutesArg(call);
       final before = ownHead(call);
       await _apply(
         call,
-        (state) => [
-          statusChange(
-            state,
-            e.id,
-            action,
-            date: date,
-            reason: call.string('reason'),
-            level: call.string('level'),
-            verdict: call.string('verdict'),
-            minutes: minutes,
-            platform: call.string('platform'),
-          ),
-        ],
+        (state) => statusChanges(
+          state,
+          e.id,
+          action,
+          date: date,
+          reason: call.string('reason'),
+          level: call.string('level'),
+          verdict: call.string('verdict'),
+          minutes: minutes,
+          platform: call.string('platform'),
+        ),
         guard: guard,
       );
       final now = mediaState(call).entries[e.id]!;
@@ -911,8 +915,16 @@ List<AgentCommand> mediaCommands() => [
         required: true,
         positional: true,
       ),
-      const AgentArg('started', 'string', 'Start date (or unknown).'),
-      const AgentArg('finished', 'string', 'End date (or unknown).'),
+      const AgentArg(
+        'started',
+        'string',
+        'Start date: YYYY-MM-DD, YYYY-MM or YYYY (or unknown).',
+      ),
+      const AgentArg(
+        'finished',
+        'string',
+        'End date: YYYY-MM-DD, YYYY-MM or YYYY (or unknown).',
+      ),
       const AgentArg(
         'level',
         'string',
@@ -950,9 +962,10 @@ List<AgentCommand> mediaCommands() => [
           'minutes': null,
           'platform': null,
         },
-        if (call.string('started') != null) 'started': _date(call, 'started'),
+        if (call.string('started') != null)
+          'started': _date(call, 'started', partial: true),
         if (call.string('finished') != null)
-          'finished': _date(call, 'finished'),
+          'finished': _date(call, 'finished', partial: true),
         if (call.string('level') != null) 'level': call.string('level'),
         if (call.string('verdict') != null) 'verdict': call.string('verdict'),
         if (call.string('ended') != null) 'ended': call.string('ended'),
@@ -1308,7 +1321,10 @@ List<AgentCommand> mediaCommands() => [
         final written = await _apply(
           call,
           (state) {
-            final (changes, r) = action.changes(state);
+            final (changes, r) = action.changes(
+              state,
+              today: mediaCivilDate(DateTime.now()),
+            );
             report = r;
             return changes;
           },

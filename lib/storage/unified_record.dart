@@ -207,14 +207,10 @@ class UnifiedRecord {
           !isEventHash(provenance['planHash']) ||
           !isEventHash(provenance['sourceSha256']) ||
           this.effects.any(
+            // Every Media family but Undo may arrive by import (later
+            // imports: notes, playthroughs, owned copies, enrichment).
             (e) => provenance['kind'] == 'media.import'
-                ? !const {
-                    'entry.import',
-                    'entry.edit',
-                    'entry.status',
-                    'list.edit',
-                    'slot.edit',
-                  }.contains(e.media?.family)
+                ? e.media == null || e.media!.family == 'media.undo'
                 : provenance['kind'] == 'food.import'
                 ? e.food?.operation.action.name != 'add'
                 : e.food == null ||

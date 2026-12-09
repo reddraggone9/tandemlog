@@ -49,7 +49,7 @@ class MediaPartGroupRow extends MediaRow {
   final List<MediaEntry> members;
   final bool expanded;
   final MediaEntry? next;
-  int get finished => members.where((e) => e.status == 'Finished').length;
+  int get done => members.where((e) => e.done).length;
 }
 
 /// The list's notes, opened on tap.

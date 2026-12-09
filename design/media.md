@@ -46,6 +46,14 @@ against an app Add and an import action: refused whole, own and peer, running
 and on reopen, every byte kept. Within Media every family is required
 revision 1 and every value object has a closed key set, so a later Media
 revision or field also stops a Media-aware install with the update message.
+So does any value outside what the install knows (a choice, bound or date
+shape): the record passed its content hash, so it was written on purpose by
+a later app, and only a hash or chain failure reads as damage.
+**Revision rule:** a new choice (status, type, level, verdict, ended, list
+kind, owned format, slot candidates), a wider bound or a new date shape is
+revision 2 of every family that can carry it, as Tasks did
+(`current_operation.dart`), so installs that predate it refuse it by
+revision rather than by value.
 
 Families (`subject` is the entry, list or slot ID; the space for Undo):
 
@@ -66,11 +74,16 @@ YYYY-MM-DD), `genres`, `developers`, `publishers`, `platforms` (text lists),
 fractions), `opencritic` (0–100), `ids` (igdb, giantbomb, hltb, opencritic,
 tvdb, tmdb; merged per source). Playthrough: started, finished, level
 (Credits, Credits + extras, 100%, Watched, Read, unknown), verdict, ended
-(finished, dropped, unfinished, open), minutes, platform. Bounds: title 500
-characters, other text 200, notes and list notes 20,000; at most 200,000
-entries, 10,000 lists and 100 slots per space (checked before append), 1,000
-items per imported collection, 10,000 members per list operation, 1 MiB per
-operation.
+(finished, dropped, unfinished, open), minutes, platform; started and
+finished are YYYY, YYYY-MM or YYYY-MM-DD ("beat it in 2015"). Bounds: title
+500 characters, other text 200, notes and list notes 20,000; 1,000 items per
+imported collection, 10,000 members per list operation, 1 MiB per
+operation. **Soft limits** (checked by this app before it appends, not by
+readers, so a peer or later app can exceed them and the history still
+reads): at most 200,000 entries, 10,000 lists and 100 slots per space; the
+playthroughs, notes and owned copies of an entry and the members of a list
+grow one operation at a time with no total cap (the 1 MiB operation and
+the writer's history budget bound them in practice).
 
 Derived IDs are UUIDv5 under the fixed namespace
 `8f3c2d1e-6a4b-4c7d-9e2f-1b5a7c3d9e40` of `tandemlog:<kind>:v1\n<key>`
@@ -90,6 +103,11 @@ action are in `test/fixtures/media/` (README there; never regenerated).
   of individually identified items, so concurrent adds survive.
 - **Undo** retracts every write of its operation; each field falls back to its
   previous write. Undo of an Undo is never written and would be ignored.
+- **An entry exists** while a non-retracted `entry.import`, or an
+  `entry.edit` whose `values` set the title (app Add, rename), is among its
+  writes. Undo of its creation removes it even when someone else wrote to it
+  since (enrichment, a note): no "Untitled" ghost in All, lists or slot
+  suggestions, and an import with its key writes it afresh.
 - **Layers.** Display = manual value if present, else automatic. "Set to
   empty" is a manual value; "Use automatic" removes it. Nothing in the
   automatic layer can change a manual value. Shown slot tags = automatic set,
@@ -97,12 +115,20 @@ action are in `test/fixtures/media/` (README there; never regenerated).
 - **Lists.** Series and Developer lists sort by the displayed release date
   (a year sorts before its months; unknown dates last), ties by
   `manualPosition`, then first appearance; Other lists by `manualPosition`.
-  Excluded members form a group at the end. **Next** = the first non-excluded
-  member whose status is Backlog and that is released (a known future date
-  holds it; an unknown date counts as released). In progress, Parked,
-  Finished and Dropped members are never Next. Lists are ordered by
-  `position` (priority).
-- **Replay** = a Backlog entry with a finished playthrough; ordinary Backlog.
+  Excluded members form a group at the end. **Next** = the next unplayed
+  entry (Lee's spec): the first non-excluded member whose status is Backlog,
+  that is not a replay, and that is released (a known future date holds it;
+  an unknown date counts as released). In progress, Parked, Finished and
+  Dropped members and replays are never Next. "7 of 19" counts **done**
+  members: Finished or replay. Lists are ordered by `position` (priority).
+  A member added back (`in: true`) is written with `excluded: false`.
+- **Replay** = a Backlog entry with a finished playthrough: played, waiting
+  to be played again. It sorts and filters as Backlog.
+- **Dates of differing precision** (releases, playthroughs) sort a year
+  before its months and a month before its days. Playthroughs sort oldest
+  first by start, else finish.
+- **Notes** show newest date first, undated last; notes of the same day by
+  first write in canonical order, newest first (never by random ID).
 - **Slots.** An entry fills a slot when it is In progress and its shown tags
   include the slot. For an empty slot only: a `series` slot suggests the Next
   of the highest-priority Series list that has one; a `tags` slot suggests the
@@ -111,7 +137,9 @@ action are in `test/fixtures/media/` (README there; never regenerated).
 - **Status commands** write status and the playthrough change together: Start
   opens one (unless one is already open, as after Park), Finish/Drop close the
   open one (or record a dated one), Back to backlog closes an open one as
-  `unfinished`. **Repair rule (projection only, writes nothing):** after
+  `unfinished`. When more than one is open (after an Undo or concurrent
+  edits), Finish, Drop and Back to backlog also close the others as
+  `unfinished` with `playthrough.edit` in the same action. **Repair rule (projection only, writes nothing):** after
   concurrent status edits, an open playthrough on an entry that is not In
   progress/Parked displays as `unfinished` with no end date, and an In
   progress entry with no open playthrough displays one with unknown start; the
@@ -144,14 +172,23 @@ Vex's build log; `lib/media/media_import.dart`):
 lists, slots, edits}]}`. Each plan action is **one** Tandemlog action and one
 Undo, with provenance `media.import` (namespace UUIDv5 of plan hash and
 action index, plan hash = SHA-256 of the plan bytes, source hash = SHA-256 of
-the canonical sources). One `entry.import` effect per imported entry; edits
+the canonical sources). Readers admit every Media family but `media.undo`
+under that provenance, so a later import (notes, playthroughs, owned copies,
+enrichment) needs no format change. One `entry.import` effect per imported entry; edits
 to an entry imported in the same action merge into that effect. Entries,
 lists and slots already present are skipped and edits write only real
 changes, so a retried or regenerated plan writes nothing; the plan's shape is
 still checked in full. Plan hours become whole minutes; numeric source IDs
 become text; `"id:<uuid>"` keys name existing items; an edit may carry
-`manual` (incl. `slots`), `status`, `parkedReason` and `who`; a slot may carry
-`candidates` (default `series` for a slot named Series, else `tags`).
+`manual` (incl. `slots`), `status`, `parkedReason`, `who` and `date`; a slot
+may carry `candidates` (default `series` for a slot named Series, else
+`tags`). A status edit on an existing entry is the app's status command,
+dated with the edit's `date` (YYYY, YYYY-MM or YYYY-MM-DD; null = unknown),
+else the import's local day; a playthrough it opens has an ID of the plan
+hash, action index and status, so a later plan never writes into an earlier
+plan's playthrough. A same-action edit merges into the entry's import
+effect, source IDs per source. Plan keys have no control characters (they
+are joined with newlines into child identities).
 
 ## 6. Agent interface
 
@@ -196,7 +233,7 @@ Next action: open an entry (tap), Start the suggestion.
 **Lists.** Question: *which series am I working through, how far along, what's
 next?* One row per list in priority order: line 1 the name; line 2
 `7 of 19 · Next: Twilight Princess` (Next omitted when there is
-none). Tap opens the list. Reorder by dragging the handle (one Undo). Left
+none; the count is done members, Finished or replay). Tap opens the list. Reorder by dragging the handle (one Undo). Left
 out: kind (the name says it), member previews.
 
 **List.** Question: *what's in this series, in order, and where am I?* A back
@@ -242,7 +279,7 @@ automatic value shows **Use automatic** beside it. Delete is at the end.
 Drop, Back to backlog. Parked: Resume (Start), Finish, Drop, Back to backlog.
 Finished/Dropped: Start again, Back to backlog. Start, Drop and Back to
 backlog act at once (Undo reverses); Park asks for an optional reason; Finish
-asks for the date (today), level (the target, else Credits/Watched/Read) and
+asks for the date (today; a year or month also works), level (the target, else Credits/Watched/Read) and
 an optional verdict and hours.
 
 **Add.** Add (or `Add "query"` from Search) asks for a title, type Game by

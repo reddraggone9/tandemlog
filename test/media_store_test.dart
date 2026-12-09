@@ -225,7 +225,9 @@ void main() {
         [for (final m in list.members) m.entry.title],
         ['Bastion', 'Transistor', 'Hades'],
       );
-      expect(list.next!.title, 'Bastion');
+      // Bastion is a replay (played) and Hades is In progress: no Next.
+      expect(list.next, isNull);
+      expect(list.done, 2);
       expect(state.slots.map((s) => s.name), ['Modern', 'Series']);
       expect(state.slots.last.candidates, 'series');
       expect(state.slots.first.filling.single.title, 'Hades');
@@ -380,19 +382,45 @@ void main() {
     }
   });
 
-  test('media.import provenance admits only import families', () async {
-    final id = newMediaId();
+  test('media.import provenance admits every Media family but Undo', () async {
+    final plan = MediaImportPlan.decode(planBytes());
+    await importPlan(MediaImportPlan.decode(planBytes(second: false)));
+    final bastion = entryIdForKey('grouvee:1');
+    // A later import (Grouvee comment history, enrichment, owned copies,
+    // playthrough fixes) writes these families under import provenance.
+    final records = await media.apply(
+      (s) => [
+        noteChange(s, bastion, {
+          'id': newMediaId(),
+          'date': '2019-05-01',
+          'text': 'Comment history',
+          'playthrough': null,
+        }),
+        playthroughChange(s, bastion, {
+          'id': newMediaId(),
+          'finished': '2015',
+          'ended': 'finished',
+        }),
+        ownedChange(s, bastion, {
+          'id': newMediaId(),
+          'platform': 'Switch',
+          'format': 'physical',
+        }),
+        autoEntryChange(s, bastion, auto: {'opencritic': 86})!,
+      ],
+      provenance: plan.provenance(5),
+    );
+    expect(records, hasLength(4));
+    final written = mediaActions().last;
+    expect(written.provenance!['kind'], 'media.import');
+    // Undo is never part of an import.
     await expectLater(
       media.apply(
-        (s) => [
-          MediaChange('note.edit', id, {
-            'note': {'id': newMediaId(), 'text': 'x'},
-          }),
-        ],
-        provenance: MediaImportPlan.decode(planBytes()).provenance(0),
+        (s) => undoChanges(written.space, [written.effects.first.media!]),
+        provenance: plan.provenance(6),
       ),
       throwsA(anything),
     );
-    expect(mediaActions(), isEmpty);
+    expect(mediaActions().last.hash, written.hash);
   });
 }

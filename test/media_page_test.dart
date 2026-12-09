@@ -114,7 +114,7 @@ void main() {
       final group = open.single.pinned!;
       expect(group.partOf, 'Pokémon Red');
       expect(group.expanded, isTrue);
-      expect(group.finished, 2);
+      expect(group.done, 2);
       expect(group.members.length, 4);
       expect(group.next?.title, 'Venusaur');
       expect([
@@ -409,6 +409,33 @@ void main() {
       final ff = entryNamed(host.state, 'Final Fantasy XVI');
       expect(ff.status, 'Backlog');
       expect(ff.playthroughs.single.ended, 'unfinished');
+    });
+
+    testWidgets('Finish takes a year or month ("beat it in 2015")', (
+      tester,
+    ) async {
+      final host = await pumpMedia(tester);
+      await chooseView(tester, 'all');
+      await tester.tap(find.text('Bastion'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-status-finish')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-finish-date')),
+        '2015-13',
+      );
+      await tester.tap(find.byKey(const ValueKey('media-finish-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('Use YYYY, YYYY-MM or YYYY-MM-DD.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('media-finish-date')),
+        '2015',
+      );
+      await tester.tap(find.byKey(const ValueKey('media-finish-confirm')));
+      await tester.pumpAndSettle();
+      final bastion = entryNamed(host.state, 'Bastion');
+      expect(bastion.status, 'Finished');
+      expect(bastion.playthroughs.map((p) => p.finished), contains('2015'));
     });
 
     testWidgets('Opening a 2,000-member list shows its Next', (tester) async {

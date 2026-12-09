@@ -210,6 +210,11 @@ class MediaRecord {
         'Unknown Media operation. Update the app; history was preserved.',
       );
     }
+    final record = MediaRecord._(operation);
+    record._checkIdentity();
+    // The record passed its content hash, so it was written on purpose: a
+    // value outside what this app knows (a new choice, a wider bound, a new
+    // date shape) comes from a later app, never from damage.
     try {
       validateMediaValue(
         operation.family,
@@ -217,13 +222,17 @@ class MediaRecord {
         operation.space,
         operation.value,
       );
-    } on FormatException {
-      rethrow;
+    } on FormatException catch (e) {
+      if (e.message.contains('Update the app')) rethrow;
+      throw FormatException(
+        'Unsupported Media value (${e.message.replaceFirst('Invalid Media operation: ', '')}). '
+        'Update the app; history was preserved.',
+      );
     } catch (_) {
-      throw const FormatException('Malformed current Media operation.');
+      throw const FormatException(
+        'Unsupported Media value. Update the app; history was preserved.',
+      );
     }
-    final record = MediaRecord._(operation);
-    record._checkIdentity();
     return record;
   }
 
@@ -499,7 +508,7 @@ void _playthrough(Object? value, {required bool complete}) {
   for (final e in p.entries) {
     switch (e.key) {
       case 'started' || 'finished':
-        _date(e.value, 'playthrough.${e.key}');
+        _date(e.value, 'playthrough.${e.key}', partial: true);
       case 'level':
         _choice(e.value, mediaLevels, 'playthrough.level');
       case 'verdict':

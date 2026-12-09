@@ -1,0 +1,218 @@
+{
+  "today": "2026-12-09",
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "type": "Game",
+      "title": "Bastion",
+      "partOf": null,
+      "status": "Backlog",
+      "parkedReason": null,
+      "who": [
+        "Lee"
+      ],
+      "added": "2019-03-01",
+      "deleted": false,
+      "replay": true,
+      "display": {
+        "target": "100%",
+        "released": "2011-07-20",
+        "genres": [],
+        "developers": [
+          "Supergiant Games"
+        ],
+        "publishers": [
+          "Warner Bros."
+        ],
+        "platforms": [
+          "PC",
+          "Xbox 360"
+        ],
+        "hltbMainMinutes": 420,
+        "hltb100Minutes": 900,
+        "opencritic": 86,
+        "ids": {
+          "igdb": "1234",
+          "giantbomb": "3030-1"
+        }
+      },
+      "manual": {
+        "target": "100%",
+        "genres": []
+      },
+      "auto": {
+        "target": "Credits",
+        "released": "2011-07-20",
+        "genres": [
+          "Action RPG"
+        ],
+        "developers": [
+          "Supergiant Games"
+        ],
+        "publishers": [
+          "Warner Bros."
+        ],
+        "platforms": [
+          "PC",
+          "Xbox 360"
+        ],
+        "hltbMainMinutes": 420,
+        "hltb100Minutes": 900,
+        "opencritic": 86,
+        "ids": {
+          "giantbomb": "3030-1",
+          "igdb": "1234"
+        }
+      },
+      "slots": [
+        "00000000-0000-4000-8000-000000000100"
+      ],
+      "manualSlots": {
+        "00000000-0000-4000-8000-000000000101": false
+      },
+      "autoSlots": [
+        "00000000-0000-4000-8000-000000000100"
+      ],
+      "playthroughs": [
+        {
+          "id": "00000000-0000-4000-8000-000000000900",
+          "started": "2019-03-02",
+          "finished": "2019-03-10",
+          "level": "Credits",
+          "verdict": "Glad I played it",
+          "ended": "finished",
+          "minutes": 480,
+          "platform": "PC"
+        }
+      ],
+      "notes": [
+        {
+          "id": "00000000-0000-4000-8000-000000000800",
+          "date": "2019-04-01",
+          "text": "Go back for [100%](https://example.invalid/guide).",
+          "playthrough": "00000000-0000-4000-8000-000000000900"
+        }
+      ],
+      "owned": [
+        {
+          "id": "00000000-0000-4000-8000-000000000700",
+          "platform": "PC",
+          "format": "digital"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "type": "Game",
+      "title": "Transistor",
+      "partOf": "Supergiant",
+      "status": "In progress",
+      "parkedReason": null,
+      "who": [
+        "Hester",
+        "Lee"
+      ],
+      "added": null,
+      "deleted": false,
+      "replay": false,
+      "display": {
+        "released": "2014-05",
+        "hltbMainMinutes": 360,
+        "ids": {
+          "opencritic": "12"
+        }
+      },
+      "manual": {
+        "released": "2014-05",
+        "ids": {
+          "opencritic": "12"
+        }
+      },
+      "auto": {
+        "released": "2014-05-20",
+        "hltbMainMinutes": 360
+      },
+      "slots": [
+        "00000000-0000-4000-8000-000000000100"
+      ],
+      "manualSlots": {
+        "00000000-0000-4000-8000-000000000100": true
+      },
+      "autoSlots": [
+        "00000000-0000-4000-8000-000000000100"
+      ],
+      "playthroughs": [
+        {
+          "id": "00000000-0000-4000-8000-000000000901",
+          "started": "2026-12-01",
+          "finished": null,
+          "level": "unknown",
+          "verdict": null,
+          "ended": "open",
+          "minutes": null,
+          "platform": "Switch"
+        }
+      ],
+      "notes": [
+        {
+          "id": "00000000-0000-4000-8000-000000000801",
+          "date": "2026-12-02",
+          "text": "Recursion mode next.",
+          "playthrough": "00000000-0000-4000-8000-000000000901"
+        }
+      ],
+      "owned": [
+        {
+          "id": "00000000-0000-4000-8000-000000000701",
+          "platform": "Switch",
+          "format": "physical"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "id": "00000000-0000-4000-8000-000000000500",
+      "name": "Supergiant Games",
+      "kind": "Developer",
+      "notes": "Bastion first.",
+      "position": 2,
+      "done": 1,
+      "total": 2,
+      "next": null,
+      "members": [
+        {
+          "entry": "00000000-0000-4000-8000-000000000001",
+          "manualPosition": 0
+        },
+        {
+          "entry": "00000000-0000-4000-8000-000000000002",
+          "manualPosition": 1
+        }
+      ],
+      "excluded": []
+    }
+  ],
+  "slots": [
+    {
+      "id": "00000000-0000-4000-8000-000000000100",
+      "name": "Modern",
+      "position": 1,
+      "candidates": "tags",
+      "filling": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "candidate": null,
+      "candidateList": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "name": "Series",
+      "position": 3,
+      "candidates": "series",
+      "filling": [],
+      "candidate": null,
+      "candidateList": null
+    }
+  ]
+}

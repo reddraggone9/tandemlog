@@ -214,7 +214,7 @@ void main() {
           ],
         );
         expect([for (final m in list.excluded) m.entry.title], ['Zelda CD-i']);
-        expect(list.finished, 1);
+        expect(list.done, 1);
         expect(list.total, 6);
       },
     );
@@ -245,7 +245,7 @@ void main() {
       },
     );
 
-    test('a replay is Backlog with a finished playthrough and can be Next', () {
+    test('a replay is Backlog with a finished playthrough, never Next', () {
       final ops = MediaOps();
       ops.entry(
         writerA,
@@ -263,7 +263,9 @@ void main() {
       });
       final state = fold(ops);
       expect(state.entries[uid(1)]!.replay, isTrue);
-      expect(state.lists.single.next!.title, 'Bastion');
+      // Next is the next unplayed entry (Lee's spec): a replay is played.
+      expect(state.lists.single.next, isNull);
+      expect(state.lists.single.done, 1);
     });
 
     test(
@@ -529,9 +531,9 @@ void main() {
           'retracts': imported.id,
         });
         ops.op(writerA, 6, 'media.undo', mediaSpace, {'retracts': undo.id});
-        e = fold(ops).entries[uid(1)]!;
-        expect(e.title, 'Untitled', reason: 'B\'s later edit keeps the entry');
-        expect(e.partOf, 'Saga');
+        // B's later edit does not keep a ghost: the entry's creation is
+        // undone, so it no longer exists.
+        expect(fold(ops).entries, isEmpty);
       },
     );
 
