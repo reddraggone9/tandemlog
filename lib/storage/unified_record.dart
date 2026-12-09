@@ -67,6 +67,7 @@ class UnifiedEffect {
   }
   UnifiedEffect._cachedTask(this.kind, this.raw, this._task);
   UnifiedEffect._cachedFood(this.kind, this.raw, this._food);
+  UnifiedEffect._cachedMedia(this.kind, this.raw, this._media);
   final String kind, raw;
   // Exact source identity for pure admission memo keys. Compute once per
   // immutable decoded effect instead of reserializing every prior payload.
@@ -108,7 +109,11 @@ class UnifiedEffect {
   // This immutable envelope identity carries no readiness or admission proof.
   // Keep its String/hash representation instead of rebuilding it per refresh.
   late final String _key =
-      '${task != null ? 'task:' : media != null ? 'media:' : 'food:'}$space:$id';
+      '${task != null
+          ? 'task:'
+          : media != null
+          ? 'media:'
+          : 'food:'}$space:$id';
   String get key => _key;
   Map<String, dynamic> toJson() => {'kind': kind, 'raw': raw};
 }
@@ -367,6 +372,8 @@ class UnifiedDecodedCache {
         [effect.kind, _task(effect.task!)]
       else if (effect.food != null)
         [effect.kind, _food(effect.food!)]
+      else if (effect.media != null)
+        [effect.kind, effect.media!.cacheFields]
       else
         null,
   ]);
@@ -429,6 +436,20 @@ class UnifiedDecodedCache {
       final effects = <UnifiedEffect>[];
       for (final receipt in action.effects) {
         final kind = receipt.kind, raw = receipt.raw;
+        if (kind == 'media') {
+          final fields = receipt.fields;
+          if (fields == null) {
+            throw const FormatException('Missing cached Media fields.');
+          }
+          effects.add(
+            UnifiedEffect._cachedMedia(
+              kind,
+              raw,
+              MediaRecord.fromCache(fields, raw),
+            ),
+          );
+          continue;
+        }
         if (kind == 'food' || kind == 'history.food') {
           effects.add(
             UnifiedEffect._cachedFood(

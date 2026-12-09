@@ -82,4 +82,25 @@ void main() {
       expect(action.provenance!['kind'], 'media.import');
     },
   );
+
+  test('the history store restores Media effects without re-hashing', () {
+    final raw = File(
+      '$_dir/import-action-v1.applog',
+    ).readAsStringSync().trimRight();
+    final action = UnifiedRecord.decode(raw);
+    final restored = UnifiedDecodedCache.restoreStored([
+      (raw, UnifiedDecodedCache.typedFields(action)),
+    ]).single;
+    final a = action.effect.media!, b = restored.effect.media!;
+    expect(b.encode(), a.encode());
+    expect(b.hash, a.hash);
+    expect(b.id, a.id);
+    expect(b.clock, a.clock);
+    expect(b.value, a.value);
+    expect(restored.encode(), raw);
+    expect(
+      MediaState.fold([b], today: '2026-12-09').entries.values.single.title,
+      'Hades',
+    );
+  });
 }

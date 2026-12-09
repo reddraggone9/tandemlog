@@ -114,8 +114,54 @@ Never _invalid(String message) =>
 
 /// One canonical Media effect. Identity and order come from the envelope.
 class MediaRecord {
-  MediaRecord._(this.operation);
+  MediaRecord._(this.operation, {String? hash, String? raw})
+    : _cachedHash = hash,
+      _cachedRaw = raw;
   final CurrentOperation operation;
+  final String? _cachedHash, _cachedRaw;
+
+  /// Typed history-store fields (design/history-store.md). Rows are trusted
+  /// through the store's seal, so a warm start neither re-hashes nor
+  /// re-encodes; only the shape is checked.
+  List<Object?> get cacheFields => [
+    space,
+    writer,
+    sequence,
+    operation.clock,
+    subject,
+    family,
+    value,
+    previousHash,
+    hash,
+  ];
+
+  factory MediaRecord.fromCache(List<Object?> fields, String raw) {
+    if (fields.length != 9 ||
+        !mediaFamilies.contains(fields[5]) ||
+        !isEventHash(fields[8]) ||
+        !isEventHash(fields[7])) {
+      throw const FormatException('Unsupported cached Media layout.');
+    }
+    final writer = fields[1] as String;
+    return MediaRecord._(
+      CurrentOperation(
+        module: mediaModule,
+        space: fields[0] as String,
+        author: writer,
+        writer: writer,
+        sequence: fields[2] as int,
+        clock: fields[3] as String,
+        subject: fields[4] as String,
+        family: fields[5] as String,
+        revision: 1,
+        value: Map<String, dynamic>.from(fields[6] as Map),
+        predecessor: fields[7] as String,
+        referenceHash: fields[8] as String,
+      ),
+      hash: fields[8] as String,
+      raw: raw,
+    );
+  }
 
   factory MediaRecord({
     required String space,
@@ -206,12 +252,12 @@ class MediaRecord {
   int get sequence => operation.sequence;
   late final EventClock clock = EventClock.fromJson(operation.clock);
   String get previousHash => operation.predecessor;
-  String get hash => operation.contentHash;
+  String get hash => _cachedHash ?? operation.contentHash;
   String get family => operation.family;
   String get subject => operation.subject;
   Map<String, dynamic> get value => operation.value;
   late final String id = '$writer:$sequence';
-  String encode() => operation.encode();
+  String encode() => _cachedRaw ?? operation.encode();
 }
 
 /// Canonical Media order: clock, then writer, then sequence.

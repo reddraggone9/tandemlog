@@ -76,7 +76,8 @@ final class ValidatedActionCache {
         } else if (kind == 'task' ||
             kind == 'history.task' ||
             kind == 'food' ||
-            kind == 'history.food') {
+            kind == 'history.food' ||
+            kind == 'media') {
           throw const FormatException('Missing stored module payload.');
         }
         effects.add(

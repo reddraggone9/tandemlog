@@ -159,6 +159,7 @@ class UnifiedSnapshot {
 
   Iterable<LogEvent> get tasks =>
       effects.where((e) => e.task != null).map((e) => e.task!);
+
   /// Admitted Media operations (design/media.md). Media has no held
   /// dependencies: an action's frontier already delivers what it names, and
   /// the projection ignores a reference to a missing item.

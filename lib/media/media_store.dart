@@ -44,7 +44,7 @@ class MediaStore {
   /// Admitted Media operations, in admission order.
   List<MediaRecord> get records => _records;
 
-  /// Test/perf counter: full projection folds.
+  /// Test/perf counter: projection updates.
   int folds = 0;
 
   /// The local civil date the projection uses for "released".
@@ -65,12 +65,17 @@ class MediaStore {
     }
   }
 
+  final _projection = MediaProjection();
+
+  /// Instrumentation of the incremental projection.
+  MediaProjection get projection => _projection;
+
   void Function() _stage(UnifiedSnapshot snapshot) {
     final records = snapshot.media.toList(growable: false);
     final day = today();
     // History is append-only: an unchanged count is an unchanged set.
     if (records.length == _foldedCount && day == _foldedDay) return () {};
-    final next = MediaState.fold(records, today: day);
+    final next = _projection.update(records, today: day);
     folds++;
     return () {
       _state = next;
@@ -85,7 +90,7 @@ class MediaStore {
   void refoldForToday() {
     final day = today();
     if (day == _foldedDay) return;
-    _state = MediaState.fold(_records, today: day);
+    _state = _projection.update(_records, today: day);
     folds++;
     _foldedDay = day;
     _changes.notify();

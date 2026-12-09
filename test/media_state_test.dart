@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/current_operation.dart';
@@ -554,6 +556,126 @@ void main() {
       final reversed = MediaState.fold(ops.all.reversed, today: today);
       expect(jsonEncode(reversed.entries[uid(1)]!.toJson()), forward);
       expect(reversed.entries[uid(1)]!.title, 'B wins the tie by writer');
+    });
+  });
+
+  group('incremental projection', () {
+    String snapshot(MediaState s) => jsonEncode({
+      'entries': [
+        for (final e
+            in (s.entries.values.toList()
+              ..sort((a, b) => a.id.compareTo(b.id))))
+          e.toJson(),
+      ],
+      'lists': [for (final l in s.lists) l.toJson()],
+      'slots': [for (final x in s.slots) x.toJson()],
+      'listsOf': {
+        for (final e
+            in (s.listsOf.entries.toList()
+              ..sort((a, b) => a.key.compareTo(b.key))))
+          e.key: [for (final l in e.value) l.id],
+      },
+    });
+
+    test('random batches and delivery orders equal a whole fold', () {
+      final records = [
+        for (final line in const LineSplitter().convert(
+          File('test/fixtures/media/families-v1.operations').readAsStringSync(),
+        ))
+          MediaRecord.decode(line),
+      ];
+      // More history: concurrent edits, an out-of-order peer write and
+      // an Undo of a list edit.
+      final ops = MediaOps()..all.addAll(records);
+      final extra = MediaOps();
+      extra.op(writerB, 1005, 'entry.edit', uid(0x1), {
+        'values': {'title': 'Bastion (peer, earlier clock)'},
+      });
+      final listEdit = extra.op(writerB, 1020, 'list.edit', uid(0x500), {
+        'values': {'kind': 'Other'},
+        'members': [
+          {'entry': uid(0x1), 'excluded': true},
+        ],
+      });
+      extra.op(writerB, 1021, 'media.undo', mediaSpace, {
+        'retracts': listEdit.id,
+      });
+      extra.op(writerB, 1022, 'entry.status', uid(0x2), {
+        'status': 'Backlog',
+        'parkedReason': null,
+        'playthrough': null,
+      });
+      final all = [...ops.all, ...extra.all];
+      final whole = snapshot(MediaState.fold(all, today: today));
+      for (var seed = 0; seed < 40; seed++) {
+        final random = Random(seed);
+        final order = [...all]..shuffle(random);
+        final projection = MediaProjection();
+        final delivered = <MediaRecord>[];
+        while (delivered.length < order.length) {
+          final n = 1 + random.nextInt(4);
+          delivered.addAll(order.skip(delivered.length).take(n));
+          projection.update(delivered, today: today);
+        }
+        expect(snapshot(projection.state), whole, reason: 'seed $seed');
+      }
+    });
+
+    test('a newest write rebuilds only its entry and the lists naming it', () {
+      final ops = MediaOps();
+      for (var i = 1; i <= 50; i++) {
+        ops.entry(writerA, i, uid(i), 'G$i');
+      }
+      ops.op(writerA, 100, 'list.edit', uid(500), {
+        'values': {'name': 'L', 'kind': 'Other', 'position': 0},
+        'members': [
+          for (var i = 1; i <= 10; i++) {'entry': uid(i), 'manualPosition': i},
+        ],
+      });
+      ops.op(writerA, 101, 'list.edit', uid(501), {
+        'values': {'name': 'M', 'kind': 'Other', 'position': 1},
+        'members': [
+          {'entry': uid(20), 'manualPosition': 0},
+        ],
+      });
+      final projection = MediaProjection()..update(ops.all, today: today);
+      final entries = projection.rebuiltEntries,
+          lists = projection.rebuiltLists,
+          replays = projection.replays;
+      final change = statusChange(
+        projection.state,
+        uid(3),
+        MediaStatusAction.start,
+      );
+      final started = ops.op(
+        writerA,
+        102,
+        change.family,
+        change.subject,
+        change.value,
+      );
+      projection.update(ops.all, today: today);
+      expect(projection.rebuiltEntries - entries, 1);
+      expect(projection.rebuiltLists - lists, 1);
+      expect(projection.replays, replays);
+      expect(projection.state.lists.first.next!.title, 'G1');
+      // An Undo replays only its target's subject.
+      final undo = ops.op(writerA, 103, 'media.undo', mediaSpace, {
+        'retracts': started.id,
+      });
+      projection.update(ops.all, today: today);
+      expect(projection.replays, replays + 1);
+      expect(projection.state.entries[uid(3)]!.status, 'Backlog');
+      expect(undo.family, 'media.undo');
+    });
+
+    test('a projection ahead of the admitted set starts over', () {
+      final ops = MediaOps();
+      ops.entry(writerA, 1, uid(1), 'Kept');
+      final phantom = ops.entry(writerA, 2, uid(2), 'Never published');
+      final projection = MediaProjection()..update(ops.all, today: today);
+      final admitted = ops.all.where((r) => r != phantom).toList();
+      expect(projection.update(admitted, today: today).entries.keys, [uid(1)]);
     });
   });
 

@@ -66,6 +66,7 @@ import 'storage/workspace_state.dart';
 import 'storage/checklist_expansion_store.dart';
 import 'food/food_page.dart';
 import 'food/food_store.dart';
+import 'media/media_store.dart';
 import 'food/food_record.dart';
 import 'food/inventory.dart' show FoodContainer;
 
@@ -176,6 +177,10 @@ const foodRecoveryRegionHeight = 400.0;
 class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   TaskStore? store;
   FoodStore? foodStore;
+
+  /// The Media module handle of the open workspace (no UI yet; the agent CLI
+  /// reads and writes it). Opened and closed with the workspace session.
+  MediaStore? mediaStore;
   bool foodVisible = false;
   AndroidSectionNavigation? sectionNavigation;
   int sectionRevision = 0;
@@ -647,6 +652,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     }
     store = opened;
     foodStore = session.food;
+    mediaStore = session.media;
     foodError = null;
     expandedChecklists = expanded;
     _bindWorkspaceState();
@@ -2297,6 +2303,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         if (!current()) return;
         final previousStore = store;
         final previousFood = foodStore, previousFoodError = foodError;
+        final previousMedia = mediaStore;
         final previousUser = user;
         final previousFolder = settings!.folder;
         final previousExpanded = expandedChecklists;
@@ -2308,6 +2315,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         } catch (_) {
           _detachWorkspaceState();
           if (!identical(foodStore, previousFood)) await foodStore?.close();
+          if (!identical(mediaStore, previousMedia)) await mediaStore?.close();
           if (!identical(store, previousStore)) {
             final failed = store;
             await failed?.close();
@@ -2315,6 +2323,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           }
           store = previousStore;
           foodStore = previousFood;
+          mediaStore = previousMedia;
           _bindWorkspaceState();
           foodError = previousFoodError;
           user = previousUser;
@@ -2326,6 +2335,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           rethrow;
         }
         await previousFood?.close();
+        await previousMedia?.close();
         await previousStore?.close();
         await previousStore?.unified?.close();
         if (!mounted) return;
@@ -4862,6 +4872,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     await cleanup(() => checklistEditorDone?.future);
     await cleanup(() => foodEditorDone);
     await cleanup(() => foodStore?.close());
+    await cleanup(() => mediaStore?.close());
     await cleanup(() => store?.close());
     await cleanup(() => store?.unified?.close());
     await cleanup(() => textEngine?.dispose());
