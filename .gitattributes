@@ -13,6 +13,10 @@ test/fixtures/food-undo/** -text
 # The frozen concurrent-receipt operations are pinned by SHA-256 in food_products_test.dart.
 test/fixtures/food-products/** -text
 
+# Frozen Media v1 operations, projection and action are pinned by SHA-256 in
+# media_format_fixture_test.dart.
+test/fixtures/media/** -text
+
 # Reviewed dependency sources, provenance and patches are pinned by exact bytes.
 # Windows autocrlf must not rewrite the inventory or any approved crate file.
 native/text_engine/vendor/** -text
