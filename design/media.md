@@ -1,9 +1,11 @@
 # Media tracker
 
-Status: **core and UI on branch `vex/media-tracker` (unreleased)**: format, projection, store, import, agent CLI/MCP, fixtures, tests. The
-Media section UI (Slots, Lists, All, entry editor) is a separate step with its
-own UX brief and review (AGENTS.md). Nothing here is released; the format is
-frozen as v1 only when the release that carries it is accepted.
+Status: **format r2 on branch `vex/media-rework` (unreleased)**: format,
+projection, store, import plan v2, agent CLI/MCP, fixtures, tests, and an
+interim Media page. The reworked Media screens are a separate step with their
+own UX brief and review (AGENTS.md); §8 describes the r1 screens and is
+superseded by that work. Nothing here is released; the format is frozen only
+when the release that carries it is accepted.
 
 ## 1. Goal (Lee, 2026-12-09)
 
@@ -28,70 +30,107 @@ warnings; a finish verdict of Loved it / Glad I played it / Wish I'd spent the
 time elsewhere instead of star ratings; Grouvee and his Obsidian backlog note
 imported. The rest of this document is method and can change.
 
-## 2. Format (module `media`)
+## 2. Format (module `media`, revision 2)
 
 A third module beside `tasks` and `food`, in the existing unified action
 ([schema.md](schema.md)): each Media operation is a `tandemlog.operation`
-v1 envelope with `module: "media"`, carried by a new effect kind `media` in
-the same v5 action. Same per-writer chain, logical sequence, frontier,
-admission, size limits and provenance; one user action is one record and one
-Undo. No manifest change, epoch or conversion (the Food-products path).
+v1 envelope with `module: "media"`, carried by the effect kind `media` in the
+same v5 action. Same per-writer chain, logical sequence, frontier, admission,
+size limits and provenance; one user action is one record and one Undo. No
+manifest change, epoch or conversion.
+
+**Format r2 replaces r1.** The first Media format (r1: one status per entry,
+Parked, `who` names on the entry) was carried only by the 2026.12.1-rc.1 test
+build and was replaced before any stable release (request, 2026-12-10). Every
+r2 family is revision 2. A revision-1 Media record is refused whole with
+`mediaRetiredR1Message` ("This folder holds Media records from the
+2026.12.1-rc.1 test build…"), never read with r2 meaning; r1 data is not
+converted (the trial copies that held it are rebuilt from the import plan).
 
 **Older installs fail closed.** A release before Media does not know the
-`media` effect kind; its decoder raises "Unknown app event media. Update the
-app; history was preserved." and the unified admission stops Tasks and Food
-at the last good state without writing. `test/media_old_reader_test.dart`
-runs the published stable 2026.12.0 `lib/` (f4be8389) in its own process
-against an app Add and an import action: refused whole, own and peer, running
-and on reopen, every byte kept. Within Media every family is required
-revision 1 and every value object has a closed key set, so a later Media
-revision or field also stops a Media-aware install with the update message.
-So does any value outside what the install knows (a choice, bound or date
-shape): the record passed its content hash, so it was written on purpose by
-a later app, and only a hash or chain failure reads as damage.
-**Revision rule:** a new choice (status, type, level, verdict, ended, list
-kind, owned format, slot candidates), a wider bound or a new date shape is
-revision 2 of every family that can carry it, as Tasks did
-(`current_operation.dart`), so installs that predate it refuse it by
-revision rather than by value.
+`media` effect kind and the r1 test build does not know revision 2; both
+raise "…Update the app; history was preserved." and the unified admission
+stops Tasks and Food at the last good state without writing.
+`test/media_old_reader_test.dart` runs the published stable 2026.12.0
+`lib/` (f4be8389) and the r1 test build's `lib/` (343e2de7) in their own
+processes against an r2 app Add and an r2 import action: refused whole, own
+and peer, running and on reopen, every byte kept. Within Media every value
+object has a closed key set and every choice a closed list, so a later
+revision or field stops an r2 install with the update message; the record
+passed its content hash, so only a hash or chain failure reads as damage.
+**Revision rule:** a new choice, a wider bound or a new date shape is
+revision 3 of every family that can carry it, so installs that predate it
+refuse it by revision rather than by value.
 
-Families (`subject` is the entry, list or slot ID; the space for Undo):
+**People are person IDs** (the workspace's people, as task assignees), never
+names: playthrough `who`/`watchers`, list `owners`, run/queue/slot `person`,
+`watched` keys. There is no built-in person; a view is for the person this
+device opens as.
+
+Families (`subject` is the entry, list, run, queue, slot, source record or
+setting ID; the space for Undo):
 
 | Family | Value |
 |---|---|
-| `entry.import` | one complete entry: `values` (type, title, partOf, status, parkedReason, who, added), `manual`, `auto`, `slots` (manual on/off overrides), `autoSlots`, `owned[]`, `notes[]`, `playthroughs[]` |
-| `entry.edit` | manual layer and base fields, fieldwise: `values`, `manual`, `useAuto` (fields whose manual value is removed), `slots` (slot → true/false, or null to remove the override); the first edit creates an entry |
-| `entry.auto` | automatic layer only: `auto`, `autoSlots` (the whole automatic slot set) |
-| `entry.status` | `status`, `parkedReason` and at most one playthrough change, in one effect |
-| `playthrough.edit`, `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}` |
-| `list.edit` | `values` (name, kind, notes, position, deleted) and `members[]` `{entry, in?, excluded?, manualPosition?}` |
-| `slot.edit` | `values` (name, position, candidates `tags`/`series`, deleted) |
+| `entry.import` | one complete entry: `values` (type, title, partOf, added, addonOf), `manual`, `auto` (by source), `addons` (decisions), `owned[]`, `notes[]`, `playthroughs[]` |
+| `entry.edit` | base fields and manual layer, fieldwise: `values` (incl. `deleted`), `manual`, `useAuto` (fields, or `ids.<key>` / `watched.<person>`, whose manual value is removed), `addons` (catalogue id → included / skipped / null); an edit that sets the title creates the entry |
+| `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
+| `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
+| `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}` |
+| `list.edit` | `values` (name, kind, notes, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
+| `run.edit` | `values` (list, person, queue, goal, scope `all`/`chosen`, deleted) and `members[]` `{entry, in}` |
+| `queue.edit` | `person`, `queue` (Solo / Together), `rows[]` `{target, kind entry/run, position?, saved?, removed?}` |
+| `slot.edit` | `values` (name, person, position, candidates `tags`/`series`, deleted) |
+| `source.edit` | `key` and `values` (name, description, schedule, notes, lastRun, lastChange, status) |
+| `setting.edit` | `name` (`igdb.clientId`, `igdb.clientSecret`, `tmdb.apiKey`) and `value` (null removes) |
 | `media.undo` | `retracts: writer:sequence` |
 
-Layer fields: `target` (Credits / 100% / null), `released` (YYYY, YYYY-MM or
-YYYY-MM-DD), `genres`, `developers`, `publishers`, `platforms` (text lists),
-`hltbMainMinutes`, `hltb100Minutes` (whole minutes; canonical JSON has no
-fractions), `opencritic` (0–100), `ids` (igdb, giantbomb, hltb, opencritic,
-tvdb, tmdb; merged per source). Playthrough: started, finished, level
-(Credits, Credits + extras, 100%, Watched, Read, unknown), verdict, ended
-(finished, dropped, unfinished, open), minutes, platform; started and
-finished are YYYY, YYYY-MM or YYYY-MM-DD ("beat it in 2015"). Bounds: title
-500 characters, other text 200, notes and list notes 20,000; 1,000 items per
-imported collection, 10,000 members per list operation, 1 MiB per
-operation. **Soft limits** (checked by this app before it appends, not by
-readers, so a peer or later app can exceed them and the history still
-reads): at most 200,000 entries, 10,000 lists and 100 slots per space; the
-playthroughs, notes and owned copies of an entry and the members of a list
-grow one operation at a time with no total cap (the 1 MiB operation and
-the writer's history budget bound them in practice).
+**Playthrough:** `state` planned / inProgress / ongoing / finished / dropped,
+`who` (household people who play, sorted), `watchers` (household people who
+watch), `with` (free text: people outside the household), `goal` (Credits,
+100% or short text), `started`, `finished` (YYYY, YYYY-MM or YYYY-MM-DD),
+`level` (Credits, Credits + extras, 100%, Watched, Read, unknown), `verdict`
+(Loved it / Glad I played it / Wish I'd spent the time elsewhere), `minutes`,
+`platform`, `slots` (slot IDs).
+
+**Layer fields.** Both layers: `target`, `released`, `genres`, `developers`,
+`publishers`, `platforms`, `hltbMainMinutes`, `hltb100Minutes`, `metacritic`
+(0–100), `ids` (per catalogue key), `cover` `{provider igdb/tmdb, id}`,
+`gameType`, `remakeOf`, `lastPlayed`, `playMinutes`, `objectives`
+`{open, label}`, `episodes`, `watched` (per person). Automatic only:
+`igdbRatings`, `versions`, `addons`, `matches` (catalogue items `{id, name,
+label?, released?, ratings?, gameType?, platforms?}`). Manual only:
+`version` (a picked version's id), `countsFor` (a remake counts for the game
+it remakes). Every automatic value carries the **source** key that wrote it:
+the app's own sources are `igdb`, `tmdb` and `import`; any other key is an
+outside source that describes itself with a source record. Tandemlog code
+names no outside source.
+
+Bounds: title 500 characters, other text 200, notes and list notes 20,000,
+setting values 500; 1,000 items per imported collection, 10,000 members per
+list operation, 10,000 rows per queue operation, 1 MiB per operation.
+**Soft limits** (checked by this app before it appends, not by readers): at
+most 200,000 entries, 10,000 lists, 100 slots and 50 source records per
+space.
 
 Derived IDs are UUIDv5 under the fixed namespace
 `8f3c2d1e-6a4b-4c7d-9e2f-1b5a7c3d9e40` of `tandemlog:<kind>:v1\n<key>`
-(`media-entry`, `media-list`, `media-slot`, `media-import`; child items
-`media-note`/`media-playthrough`/`media-owned` of `<entryKey>\n<childKey>`).
+(`media-entry`, `media-list`, `media-run`, `media-queue` of `person\nqueue`,
+`media-slot`, `media-source` of the key, `media-setting` of the name,
+`media-import`; child items `media-note`/`media-playthrough`/`media-owned` of
+`<entryKey>\n<childKey>`). An entry filled from a catalogue item is
+`media-entry` of `catalog:<provider>:<id>`, so devices that fill the same
+item converge.
 
-Frozen synthetic bytes for every family, their projection and one complete
-action are in `test/fixtures/media/` (README there; never regenerated).
+**Settings** are ordinary synced values in history (request, 2026-12-10).
+Readers keep only the value; the app shows which settings are set and never
+renders a value (Activity: "IGDB key changed"). The setting record's value
+is one field of one family so that copies of history can treat it on its
+own.
+
+Frozen synthetic bytes for every r2 family, their projection and one
+complete action are in `test/fixtures/media/` (README there; never
+regenerated). The r1 fixtures stay as refusal fixtures.
 
 ## 3. Projection and merge rules
 
@@ -99,109 +138,143 @@ action are in `test/fixtures/media/` (README there; never regenerated).
 
 - **Field writes, last writer wins.** Every operation writes fields of exactly
   one subject; canonical order (clock, writer, sequence) decides. Collections
-  (playthroughs, notes, owned copies, list members, slot overrides) are sets
-  of individually identified items, so concurrent adds survive.
+  (playthroughs, notes, owned copies, list and run members, queue rows) are
+  sets of individually identified items, so concurrent adds survive.
 - **Undo** retracts every write of its operation; each field falls back to its
-  previous write. Undo of an Undo is never written and would be ignored.
-- **An entry exists** while a non-retracted `entry.import`, or an
-  `entry.edit` whose `values` set the title (app Add, rename), is among its
-  writes. Undo of its creation removes it even when someone else wrote to it
-  since (enrichment, a note): no "Untitled" ghost in All, lists or slot
-  suggestions, and an import with its key writes it afresh.
-- **Layers.** Display = manual value if present, else automatic. "Set to
-  empty" is a manual value; "Use automatic" removes it. Nothing in the
-  automatic layer can change a manual value. Shown slot tags = automatic set,
-  minus manual off, plus manual on.
-- **Lists.** Series and Developer lists sort by the displayed release date
-  (a year sorts before its months; unknown dates last), ties by
-  `manualPosition`, then first appearance; Other lists by `manualPosition`.
-  Excluded members form a group at the end. **Next** = the next unplayed
-  entry (Lee's spec): the first non-excluded member whose status is Backlog,
-  that is not a replay, and that is released (a known future date holds it;
-  an unknown date counts as released). In progress, Parked, Finished and
-  Dropped members and replays are never Next. "7 of 19" counts **done**
-  members: Finished or replay. Lists are ordered by `position` (priority).
-  A member added back (`in: true`) is written with `excluded: false`.
-- **Replay** = a Backlog entry with a finished playthrough: played, waiting
-  to be played again. It sorts and filters as Backlog.
-- **Dates of differing precision** (releases, playthroughs) sort a year
-  before its months and a month before its days. Playthroughs sort oldest
-  first by start, else finish.
-- **Notes** show newest date first, undated last; notes of the same day by
-  first write in canonical order, newest first (never by random ID).
-- **Slots.** An entry fills a slot when it is In progress and its shown tags
-  include the slot. For an empty slot only: a `series` slot suggests the Next
-  of the highest-priority Series list that has one; a `tags` slot suggests the
-  first list Next (by list priority) tagged with the slot, else the
-  oldest-`added` Backlog entry tagged with it, else nothing.
-- **Status commands** write status and the playthrough change together: Start
-  opens one (unless one is already open, as after Park), Finish/Drop close the
-  open one (or record a dated one), Back to backlog closes an open one as
-  `unfinished`. When more than one is open (after an Undo or concurrent
-  edits), Finish, Drop and Back to backlog also close the others as
-  `unfinished` with `playthrough.edit` in the same action. **Repair rule (projection only, writes nothing):** after
-  concurrent status edits, an open playthrough on an entry that is not In
-  progress/Parked displays as `unfinished` with no end date, and an In
-  progress entry with no open playthrough displays one with unknown start; the
-  next status command writes real values.
+  previous write. An entry exists while a non-retracted `entry.import`, or an
+  `entry.edit` that sets the title, is among its writes: Undo of its creation
+  removes it even when someone wrote to it since.
+- **Layers.** Display = manual value if present, else the newest automatic
+  value among sources, except: `lastPlayed` shows the latest date across
+  sources and the manual value; `playMinutes` sums the sources unless a
+  person set one; keyed fields (`ids`, `watched`) merge per key, and
+  `watched` shows the higher of automatic and manual. Nothing automatic
+  changes a manual value; "Use automatic" removes the manual one. The entry
+  page names the source of each automatic value and shows the source records
+  verbatim ("Synced from").
+- **Company** of a playthrough for viewing person P: Solo (who = [P], no
+  watchers), Watched (P plays, household people watch: "Dana watching"),
+  Watching (P watches someone else's: "Watching Kim"), Together (two or more
+  household players, or `with` set).
+- **In progress** for P: P's active playthrough of each entry (the most
+  recently started one; each entry once), grouped by company (solo, watched,
+  watching, together; empty groups hidden), most recent activity first
+  (last played, start, newest note). An **Ongoing** playthrough (no finish
+  line) is here while its displayed `objectives.open` is above 0, and in the
+  **Ongoing** view otherwise. "Set a goal" makes it inProgress with a goal.
+- **Queues.** Each person has a Solo and a Together queue of rows (entries
+  or runs) ordered by `position`; new rows go to the top; a move writes one
+  row when a gap exists, else renumbers. A row is hidden (not removed) while
+  its entry has an active playthrough of that person, and while it is
+  finished by them with no replay planned; Drop makes it reappear where it
+  was; a dropped game with no row goes to the top of the queue that fits its
+  company. "Saved for watching" is a flag on a Solo row.
+- **Done** for P: a finished playthrough involving P, all episodes watched by
+  P, or a remake marked "Counts for" it finished. On a **shared list**
+  (two or more owners) a member is done when finished together or by each
+  owner.
+- **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
+  additions (`in: true`) − removals (`in: false`); excluded members form a
+  group at the end. Series and Developer lists sort by displayed release
+  date (a year before its months; unknown last), then manual placement
+  (`after`) and `manualPosition`, then first appearance; Other lists by
+  placement. Included add-ons follow their game. **Hidden by filter**: a
+  catalogue-filled member nobody added or played, released over two years
+  ago with fewer than 20 ratings; bundles, packs, mods, updates and forks are
+  never shown.
+- **Runs.** A run is a list's row in one person's queue with its own goal
+  and members (all, or chosen; per-member include/exclude). "N of M" counts
+  done members; **Next** is the first member that is released, not being
+  played and not done (or done with a replay planned).
+- **Add-ons.** Offered when rated 10+ times, released within a year, or not
+  yet released; a decided add-on always stays. "Undecided" = offered with no
+  decision. Including one writes its own entry (catalogue-derived ID) with
+  `addonOf`; Leave off skips every undecided one.
+- **Slots** belong to a person. A slot is open when none of the person's
+  active playthroughs carries it; an open `series` slot suggests the Next of
+  the first Series run in the Solo queue; a `tags` slot the first Solo row
+  (an entry, or a run's Next) whose planned playthrough carries the slot.
+- **Dates of differing precision** sort a year before its months and a month
+  before its days. Notes show newest date first; same-day notes by first
+  write in canonical order.
 - **Incremental.** A new operation that is the newest of its subject is
   applied in place; an Undo or an earlier peer clock replays only that
-  subject. Entries and lists that depend on a changed subject are rebuilt;
-  slots and the list index are derived anew. A randomized test pins equality
-  with a whole fold; if a staged admission never published, the next update
-  starts over.
+  subject; dependants are rebuilt. A randomized test pins equality with a
+  whole fold.
 
 ## 4. Store and session
 
 `MediaStore` (`lib/media/media_store.dart`) is opened by `WorkspaceSession`
 after Food and attaches its projection stage to `UnifiedHistory`, so Media
-publishes with Task and Food admission. Writes go through
-`apply(plan)`: the plan runs on the freshly admitted state inside the profile
-queue, `canCommit` is checked inside the append, an empty plan writes nothing.
-`undo(records)` writes one `media.undo` per operation of an action (one Undo).
-Change builders (`media_changes.dart`) write only fields that differ.
-Media effects are never mixed with Task or Food effects in one action. The
-history store keeps typed Media fields like Task/Food, so a warm start does
-not re-hash them.
+publishes with Task and Food admission. Writes go through `apply(plan)`: the
+plan runs on the freshly admitted state inside the profile queue, `canCommit`
+is checked inside the append, an empty plan writes nothing. `undo(records)`
+writes one `media.undo` per operation of an action (one Undo). Change
+builders (`media_changes.dart`) write only fields that differ. Media effects
+are never mixed with Task or Food effects in one action. The history store
+keeps typed Media fields like Task/Food, so a warm start does not re-hash
+them.
 
 ## 5. Import plan
 
-`tandemlog.media-import-plan` version 1 (format agreed with the generator in
-Vex's build log; `lib/media/media_import.dart`):
-`{format, version, sources:[{kind,path,sha256}], actions:[{label, entries,
-lists, slots, edits}]}`. Each plan action is **one** Tandemlog action and one
-Undo, with provenance `media.import` (namespace UUIDv5 of plan hash and
-action index, plan hash = SHA-256 of the plan bytes, source hash = SHA-256 of
-the canonical sources). Readers admit every Media family but `media.undo`
-under that provenance, so a later import (notes, playthroughs, owned copies,
-enrichment) needs no format change. One `entry.import` effect per imported entry; edits
-to an entry imported in the same action merge into that effect. Entries,
-lists and slots already present are skipped and edits write only real
-changes, so a retried or regenerated plan writes nothing; the plan's shape is
-still checked in full. Plan hours become whole minutes; numeric source IDs
-become text; `"id:<uuid>"` keys name existing items; an edit may carry
-`manual` (incl. `slots`), `status`, `parkedReason`, `who` and `date`; a slot
-may carry `candidates` (default `series` for a slot named Series, else
-`tags`). A status edit on an existing entry is the app's status command,
-dated with the edit's `date` (YYYY, YYYY-MM or YYYY-MM-DD; null = unknown),
-else the import's local day; a playthrough it opens has an ID of the plan
-hash, action index and status, so a later plan never writes into an earlier
-plan's playthrough. A same-action edit merges into the entry's import
-effect, source IDs per source. Plan keys have no control characters (they
-are joined with newlines into child identities).
+`tandemlog.media-import-plan` **version 2** (`lib/media/media_import.dart`;
+version 1 wrote r1 and is refused):
+
+```
+{format, version: 2, inputs: [{kind, path, sha256}],
+ actions: [{label, sources, entries, lists, runs, queues, slots, edits}]}
+```
+
+Each plan action is **one** Tandemlog action and one Undo, with provenance
+`media.import` (namespace UUIDv5 of plan hash and action index; plan hash =
+SHA-256 of the plan bytes; `sourceSha256` = SHA-256 of the canonical
+`inputs`). Readers admit every Media family but `media.undo` under that
+provenance. People are **names** in the plan; the importer resolves each to
+exactly one person of the workspace (unknown or ambiguous names refuse the
+plan before anything is written).
+
+- `sources[]`: `{id, name, description?, schedule?, notes?}` (source records).
+- `entries[]`: `{key, type?, title, partOf?, added?, addonOf?, manual?,
+  auto?, source?, addons?, owned[], notes[], playthroughs[]}`. `auto` is one
+  layer from `source` (default `import`); with `source: "*"` it is keyed by
+  source. Playthroughs `{key, state, who[], watchers?, with?, goal?,
+  started?, finished?, level?, verdict?, hours?|minutes?, platform?,
+  slots?}`. Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
+  become whole minutes, numeric catalogue ids become text, `watched` maps
+  names to counts.
+- `lists[]`: `{key, name, kind, notes?, owners?, catalog?, members[{entry,
+  auto?, excluded?, manualPosition?, after?}]}`.
+- `runs[]`: `{key, list, person, queue, goal?, scope?, include?[],
+  exclude?[]}`.
+- `queues[]`: `{person, queue, rows[{entry}|{run}, saved?]}`, top first.
+- `slots[]`: `{key, name, person?, position?, candidates?}`.
+- `edits[]`: `{entry, manual?, addons?}` for entries already present (or in
+  the same action, merged into its `entry.import`).
+
+Entries, lists, runs and slots already present are skipped and source
+records, queue rows and edits write only real changes, so a retried or
+regenerated plan writes nothing; the plan's shape is checked in full. Plan
+keys have no control characters; `"id:<uuid>"` keys name existing items.
+The agent runs it as a planned commit: `media import PLAN --dry-run` gives
+the `planHash`, `media import PLAN --expect-plan HASH` writes.
 
 ## 6. Agent interface
 
-See [agent-interface.md](agent-interface.md#media). Reads: `media slots`,
-`media lists`, `media list`, `media show`, `media search`. Writes: `media
-add`, `edit`, `status`, `note add`/`note edit`, `playthrough edit`, `owned`,
-`list add`/`list edit`/`list member`, `slot add`, `auto` (enrichment),
-`import` (planned), `undo`.
+See [agent-interface.md](agent-interface.md#media). Reads (per person,
+default the profile's person): `media inprogress`, `ongoing`, `backlog`,
+`finished`, `show`, `search`, `lists`, `list`, `sources`. Writes: `add`,
+`edit`, `start`, `finish`, `drop`, `plan`, `goal`, `playthrough edit`,
+`played`, `note add`/`edit`, `owned`, `addon`, `queue add`/`move`/`remove`/
+`saved`, `run add`/`edit`, `list add`/`edit`/`member`, `slot add`, `source
+set`, `auto --source`, `setting set`, `import` (planned), `undo`.
 
 ## 7. Performance
 
-Media adds no idle or background work. Status changes and Undo refold only
-what they touch (§3). Coverage: [performance-gate.md](performance-gate.md#media-coverage-added-2026-12-09).
+Media adds no idle or background work. Writes and Undo refold only what they
+touch (§3); person views are derived lazily once per published projection.
+Coverage: [performance-gate.md](performance-gate.md#media-coverage-added-2026-12-09)
+(family `media-tracker`, a synthetic r2 library of 600 games, 2,000 parts, 45
+lists, a run, two queues and five slots).
 
 ## 8. UI: UX brief (written before building, 2026-12-09)
 

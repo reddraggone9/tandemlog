@@ -607,67 +607,119 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
 
 ## Media
 
-Unreleased (branch `vex/media-tracker`, [media.md](media.md)). Vex's use: read
-slots, list Nexts, HowLongToBeat, targets, verdicts and notes for picks when
-Lee asks; write imports, enrichment and edits. Command names may have three
+Unreleased (branch `vex/media-rework`, format r2, [media.md](media.md)). An
+agent's use: read a person's In progress, Ongoing, Backlog and Finished,
+list and run progress, HowLongToBeat, goals, verdicts and notes for picks;
+write imports, outside-source facts and edits. Command names may have three
 words (`media list add` is tried before `media list <name>`; a list literally
-named "add", "edit" or "member" is addressed by ID). Entries, lists and slots
-resolve by ID, unique 8+ character prefix or exact (case-insensitive) title or
-name; ambiguity is `ambiguous_id`.
+named "add", "edit" or "member" is addressed by ID). Entries, lists, runs and
+slots resolve by ID, unique 8+ character prefix or exact (case-insensitive)
+title or name (a run as `<list name> <queue>`); ambiguity is `ambiguous_id`.
+
+**People.** `--for <person>` (name or ID) chooses whose view or playthrough a
+command means; without it the person this profile opens as (`init
+--person`). With neither, commands that need a person fail with
+`validation` naming `--for`; there is no built-in person. `--who`,
+`--watcher` and `--owner` take people the same way; `--with` is free text
+for people outside the household.
 
 Reads (MCP `readOnlyHint`), all with `--format json`:
-- `media slots`: each slot with its In progress entries, `open`, and for an
-  empty slot `candidate` and `candidateList`; `otherInProgress`.
-- `media lists [--limit] [--cursor]`: lists by priority with kind,
-  `done`/`total` (done = Finished or replay) and `nextEntry` (the list's
-  Next, never a replay).
-- `media list <list> [--limit] [--cursor]`: `nextEntry`, members in order
-  with `isNext` (paged like any agent list, default 50), the excluded members
-  (on every page) and notes. The list's Next is `nextEntry` because `next` is
-  the paging cursor in every agent output (a 170-member list passed the
-  32 KB cap in the 12-09 trial import).
-- `media show <entry>`: compact facts plus both layers (`manual`, `auto`),
-  ids, slot overrides and automatic slots, playthroughs (with hours), notes,
-  owned copies and list positions.
-- `media search [query] [--status] [--type] [--who] [--max]`: title, part-of,
-  notes and developer.
+- `media inprogress [--for]`: company `groups` (`company`, `title` such as
+  "Solo", "<name> watching", "Watching <name>", "Together", `rows` with the
+  playthrough and `activity`), Ongoing games with open objectives included;
+  `openSlots` with `candidate` and `run`.
+- `media ongoing [--for]`: Ongoing games with no open objectives.
+- `media backlog [--for] [--queue Solo|Together] [--limit] [--cursor]`: the
+  queue's visible rows top first: `entry` or `run` (with `done`, `total`,
+  `nextEntry`), `saved`, `position`.
+- `media finished [--for] [--dropped] [--limit] [--cursor]`: finished (or
+  dropped) playthroughs newest first.
+- `media show <entry> [--for]`: compact facts plus `display`, `manual`,
+  `auto` (by source), `sources` (which source shows each field), `syncedFrom`
+  (source records verbatim), playthroughs (with names and hours), add-ons with
+  decisions, versions, matches, notes, owned copies and list positions.
+- `media search [query] [--type] [--max] [--for]`: title, part-of, notes and
+  developer.
+- `media lists [--for]`, `media list <list> [--for] [--limit] [--cursor]`:
+  progress for the person (`done`, `total`, `nextEntry`; shared lists count a
+  member done when finished together or by each owner, with per-owner
+  `progress` on each member), members in order (paged), excluded (every
+  page), `hiddenByFilter`, notes and the list's runs. The Next is
+  `nextEntry` because `next` is the paging cursor in every agent output.
+- `media sources`: source records, and which settings are set (true/false;
+  never a value).
 
-Entry rows carry `rev` (8 hex), status, `replay`, released, target,
-`hltbMainHours`/`hltb100Hours`, `opencritic`, owned, slot and list names and
-the last verdict.
+Entry rows carry `rev` (8 hex), and for a person `state`, `playthrough`,
+`goal`, `slots`, `replayPlanned`, `activity`; plus released, target,
+version, `hltbMainHours`/`hltb100Hours`, `metacritic`, `lastPlayed`,
+`playHours`, `objectives`, `episodes`, `watched` (by name), owned, lists,
+`undecidedAddons`, `needsMatch`.
 
 Writes (dry run, one action, result with `actions`, `affected` revs and
 `tandemlog-cli media undo <action>`):
-- `media add <title> [--type] [--status] [--who …] [--part-of] [--added]
-  [--list …] [--set field=JSON …] [--request-id UUID]`.
-- `media edit <entry> [--title] [--type] [--part-of] [--who …] [--added]
-  [--parked-reason] [--set field=JSON …] [--use-auto field …]
-  [--slot <slot>=on|off|auto …] [--delete] [--if-rev]`: manual layer;
-  `--use-auto` removes a manual value; `auto` removes a slot override.
-- `media status <entry> start|park|finish|drop|backlog [--date] [--reason]
-  [--level] [--verdict] [--hours] [--platform] [--if-rev]`. `--date` and the
-  playthrough `--started`/`--finished` take YYYY, YYYY-MM or YYYY-MM-DD.
-  Finish, drop and backlog also close any other open playthrough.
+- `media add <title> [--type] [--part-of] [--added] [--for] [--queue
+  Solo|Together|none] [--bottom] [--list …] [--set field=JSON …]
+  [--request-id UUID]`: lands at the top of the person's Solo queue unless
+  `--queue` says otherwise.
+- `media edit <entry> [--title] [--type] [--part-of] [--added] [--set …]
+  [--use-auto field …] [--version <id>|none] [--counts-for true|false]
+  [--delete] [--if-rev]`: manual layer; `--use-auto` removes a manual value
+  (`ids.<key>`, `watched.<person>` for one key).
+- `media start <entry> [--for] [--who …] [--watcher …] [--with] [--goal]
+  [--date] [--platform] [--slot …] [--ongoing] [--if-rev]` (a planned
+  playthrough becomes the started one); `media finish <entry> [--for]
+  [--date] [--level] [--verdict] [--hours] [--platform] [--playthrough]`
+  (with none active, records a dated finished one); `media drop <entry>
+  [--for] [--date] [--playthrough]`; `media plan <entry> [--for] [--who …]
+  [--watcher …] [--with] [--goal] [--slot …]` (the next playthrough: a
+  replay); `media goal <entry> <goal> [--for]` (an Ongoing game gets a finish
+  line); `media played <entry> [--date]` (manual last played). Dates take
+  YYYY, YYYY-MM or YYYY-MM-DD.
+- `media playthrough edit <entry> <id|new> [--state] [--who …] [--watcher …]
+  [--with] [--goal] [--started] [--finished] [--level] [--verdict] [--hours]
+  [--platform] [--slot … | --no-slots] [--delete]`.
 - `media note add <entry> --text [--date] [--playthrough]`, `media note edit
-  <entry> <note> [--text] [--date] [--delete]`.
-- `media playthrough edit <entry> <id|new> […fields] [--delete]`, `media owned
-  <entry> [--id] [--platform] [--format] [--delete]`.
-- `media list add <name> [--kind] [--notes] [--position]`, `media list edit
-  <list> [--name] [--kind] [--notes] [--position] [--move-to N] [--delete]`,
-  `media list member <list> <entry> [--remove] [--excluded] [--position]`.
-- `media slot add <name> [--position] [--candidates tags|series] [--key]`
-  (`--key` derives the slot ID, so a retry is a no-op).
-- `media auto <entry> [--set field=JSON …] [--auto-slot <slot> … |
-  --no-auto-slots]`: the enrichment write. Automatic layer only; never changes
-  a manual value; writes only real changes.
+  <entry> <note> [--text] [--date] [--delete]`, `media owned <entry> [--id]
+  [--platform] [--format] [--via] [--delete]`.
+- `media addon <entry> [--decide <add-on>=included|skipped|undecided …]
+  [--leave-off]`: one action; including an add-on creates its entry.
+- `media queue add <entry|run> [--queue] [--for] [--bottom] [--saved]`,
+  `media queue move <row> [--queue] [--for] (--to top|bottom | --after <row>
+  | --before <row>)`, `media queue remove <row> [--queue] [--for]`, `media
+  queue saved <row> on|off [--for]`.
+- `media run add <list> [--queue] [--for] [--goal] [--include …] [--exclude
+  …] [--key]` (row at the top of the queue), `media run edit <run> [--goal]
+  [--scope all|chosen] [--include …] [--exclude …] [--delete]`.
+- `media list add <name> [--kind] [--notes] [--owner …] [--key]`, `media list
+  edit <list> [--name] [--kind] [--notes] [--owner … | --no-owners]
+  [--delete]` (deleting removes its runs), `media list member <list> <entry>
+  [--remove] [--excluded true|false] [--after <entry> | --top]`.
+- `media slot add <name> [--for] [--position] [--candidates tags|series]
+  [--key]` (`--key` derives the ID, so a retry is a no-op).
+- `media source set <key> [--name] [--description] [--schedule] [--notes]
+  [--last-run ISO] [--last-change ISO] [--status]`: an outside source
+  registers and updates its own record (shown verbatim on the entry page);
+  writes only fields that differ; `igdb`, `tmdb` and `import` are the app's.
+- `media auto <entry> --source <key> [--set field=JSON …] [--clear field …]
+  [--replace]`: automatic facts from one source; never changes a manual
+  value; writes only real changes (`(nothing to change)` and no action
+  otherwise).
+- `media setting set <name> (--value-file <path>|- | --remove)`: a synced
+  setting (`igdb.clientId`, `igdb.clientSecret`, `tmdb.apiKey`). The value is
+  read from a file or stdin, never from the command line, and never appears
+  in any output: results, dry runs (which show `set` and a digest), `media
+  sources` and history name only the setting.
 - `media import <plan> --dry-run`, then `--expect-plan <planHash>`: a
-  [Media import plan](media.md#5-import-plan); each plan action is one action
-  (and one Undo) with `media.import` provenance; the result lists every step
-  as `written` or `present`. The plan bytes are read once per command like
-  `purchases import`; the plan check binds the state before the first action.
+  [Media import plan](media.md#5-import-plan) version 2; each plan action is
+  one action (and one Undo) with `media.import` provenance; people in the
+  plan are names that must each match one person here; the result lists
+  every step as `written` or `present`. The plan bytes are read once per
+  command; the plan check binds the state before the first action.
 - `media undo <action>`; the generic `undo` routes Media actions here.
 
 `--set` takes layer fields as JSON (`target="100%"`, `released="2006-11"`,
-`genres=["RPG"]`, `hltbMainHours=28.5`, `opencritic=87`, `ids.igdb=1036`);
-hours become whole minutes. MCP marks `media edit`, `note edit`,
-`playthrough edit`, `owned`, `list edit` and `media undo` destructive.
+`genres=["RPG"]`, `hltbMainHours=28.5`, `playHours=12`, `metacritic=87`,
+`objectives={"open":3,"label":"Plan"}`, `lastPlayed="2026-12-01"`,
+`ids.igdb=1036`, `watched.<person>=4`); hours become whole minutes. MCP marks
+`media edit`, `note edit`, `playthrough edit`, `owned`, `queue remove`, `run
+edit`, `list edit`, `setting set` and `media undo` destructive.

@@ -373,6 +373,21 @@ list). Objectives declared before measuring: no frame's build over 16.7ms
 (Lee's 60 fps rule) and each tap's input-to-post-frame under 100ms. Android
 frame timing is pending.
 
+**Format r2 (2026-12-10).** The family now imports a format-r2 library (plan
+v2: two invented people, 600 games with playthroughs, a source with play time
+and objectives, 2,000 parts, 45 lists, a run of the long list, Solo and
+Together queues, five person slots). The labels and their budgets are
+unchanged; what they time follows the r2 screens: `media.view.all` the
+Backlog (the Solo queue, about 400 rows, one a run with its progress),
+`media.view.slots` In progress (company groups, Ongoing, open slots with
+suggestions), `media.view.lists` every list's progress and Next for the
+person, `media.view.longList` the 2,000-member list's progress and Next,
+`media.search` one keystroke, `media.status.start(.undo)` a Start on the long
+list's Next and its Undo. The first r2 measurements start a new baseline.
+The r1 row builders (`lib/media/media_rows.dart`) and the native UI timing
+harness (`integration_test/media_ui_workflow_test.dart`) were retired with
+the r1 screens; the reworked screens bring their own native timing test.
+
 <a id="agent-cli-prospective-coverage-2026-10-29"></a>
 ## Agent CLI coverage (added 2026-10-29)
 
