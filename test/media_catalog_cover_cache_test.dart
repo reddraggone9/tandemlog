@@ -1,0 +1,104 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/catalog/catalog.dart';
+
+import 'support/media_catalog_fake.dart';
+
+/// Per-device cover cache: keyless CDN, size cap, eviction, offline.
+void main() {
+  late Directory dir;
+  late FakeTime time;
+  late FakeCatalogHttp http;
+
+  List<int> jpeg(int size) => [0xFF, 0xD8, 0xFF, ...List.filled(size - 3, 7)];
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('cover-cache');
+    time = FakeTime(catalogNow);
+    http = FakeCatalogHttp(const [], clock: time.call);
+    for (final id in ['coa', 'cob', 'coc', 'cod']) {
+      http.images[id] = jpeg(400);
+    }
+  });
+  tearDown(() => dir.delete(recursive: true));
+
+  CoverCache cache({int maxBytes = 50 * 1024 * 1024}) =>
+      CoverCache(dir, http: http, maxBytes: maxBytes, now: time.call);
+
+  test('downloads keyless from the CDN once, then serves from disk', () async {
+    final c = cache();
+    expect(c.cached('coa', CoverSize.small), isNull);
+    final f = await c.get('coa', CoverSize.small);
+    expect(f, isNotNull);
+    expect(await f!.length(), 400);
+    final r = http.requests.single;
+    expect(
+      r.url.toString(),
+      'https://images.igdb.com/igdb/image/upload/t_cover_small/coa.jpg',
+    );
+    expect(r.headers, isEmpty); // no key, no token
+    expect(c.cached('coa', CoverSize.small)!.path, f.path);
+    await c.get('coa', CoverSize.small);
+    expect(http.requests, hasLength(1));
+    // A new process finds it on disk.
+    expect(cache().cached('coa', CoverSize.small), isNotNull);
+  });
+
+  test('parallel requests for one cover download it once', () async {
+    final c = cache();
+    await Future.wait([
+      for (var i = 0; i < 5; i++) c.get('cob', CoverSize.big),
+    ]);
+    expect(http.requests, hasLength(1));
+  });
+
+  test('size-capped: least recently used covers are evicted', () async {
+    final c = cache(maxBytes: 1000);
+    await c.get('coa', CoverSize.small);
+    time.now = time.now.add(const Duration(minutes: 1));
+    await c.get('cob', CoverSize.small);
+    time.now = time.now.add(const Duration(minutes: 1));
+    c.cached('coa', CoverSize.small); // used again
+    time.now = time.now.add(const Duration(minutes: 1));
+    await c.get('coc', CoverSize.small);
+    expect(c.sizeBytes, lessThanOrEqualTo(1000));
+    expect(c.cached('cob', CoverSize.small), isNull);
+    expect(c.cached('coa', CoverSize.small), isNotNull);
+    expect(c.cached('coc', CoverSize.small), isNotNull);
+  });
+
+  test(
+    'offline or missing: null (the title initial shows), retried later',
+    () async {
+      final c = cache();
+      http.offline = true;
+      expect(await c.get('coa', CoverSize.small), isNull);
+      http.offline = false;
+      expect(await c.get('coa', CoverSize.small), isNull); // not hammered
+      expect(http.requests, hasLength(1));
+      time.now = time.now.add(const Duration(minutes: 11));
+      expect(await c.get('coa', CoverSize.small), isNotNull);
+      expect(await c.get('nosuch', CoverSize.small), isNull);
+    },
+  );
+
+  test('refuses non-images and unsafe ids', () async {
+    http.images['bad'] = [1, 2, 3, 4, 5];
+    final c = cache();
+    expect(await c.get('bad', CoverSize.small), isNull);
+    expect(await c.get('../x', CoverSize.small), isNull);
+    expect(() => coverUrl('a/b', CoverSize.small), throwsArgumentError);
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('prefetch fills what is missing; clear empties', () async {
+    final c = cache();
+    await c.prefetch(['coa', 'cob', 'coc', 'cod'], CoverSize.small);
+    expect(http.requests, hasLength(4));
+    expect(c.sizeBytes, 1600);
+    await c.clear();
+    expect(c.sizeBytes, 0);
+    expect(c.cached('coa', CoverSize.small), isNull);
+  });
+}

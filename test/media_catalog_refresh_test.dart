@@ -1,0 +1,482 @@
+import 'dart:io';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/catalog/catalog.dart';
+
+import 'support/media_catalog_fake.dart';
+
+/// A minimal stand-in for the Media store: entries with a manual link and
+/// an automatic layer, lists with automatic members. Applies catalogue
+/// changes the way the store's automatic actions do.
+class FakeStore implements CatalogWriter {
+  final Map<String, FakeEntry> entries = {};
+  final Map<String, FakeList> lists = {};
+  final List<List<CatalogChange>> writes = [];
+
+  void add(
+    String id,
+    String title, {
+    int? manualLink,
+    int? year,
+    bool personal = false,
+  }) => entries[id] = FakeEntry(
+    title,
+    manualLink: manualLink,
+    year: year,
+    personal: personal,
+  );
+
+  void list(
+    String id,
+    String name,
+    CatalogListKind kind, {
+    Set<String> manual = const {},
+  }) => lists[id] = FakeList(name, kind, manual);
+
+  @override
+  Future<void> apply(List<CatalogChange> changes) async {
+    writes.add(changes);
+    for (final c in changes) {
+      switch (c) {
+        case CatalogEntryAuto(:final entryId, :final set, :final remove):
+          final e = entries[entryId]!;
+          for (final f in remove) {
+            e.auto.remove(f);
+          }
+          set.forEach((k, v) {
+            e.auto[k] = k == 'ids'
+                ? {...?(e.auto['ids'] as Map?), ...(v as Map)}
+                : v;
+          });
+        case CatalogEntryCreate(:final entryId, :final title, :final auto):
+          entries[entryId] = FakeEntry(title)..auto.addAll(auto);
+        case CatalogListAuto(
+          :final listId,
+          :final source,
+          :final add,
+          :final drop,
+        ):
+          final l = lists[listId]!;
+          if (source != null) l.source = source;
+          l.members
+            ..removeWhere(drop.contains)
+            ..addAll(add);
+      }
+    }
+  }
+
+  int get changeCount => writes.fold(0, (n, w) => n + w.length);
+
+  CatalogSnapshot snapshot() => CatalogSnapshot(
+    entries: [
+      for (final MapEntry(key: id, value: e) in entries.entries)
+        CatalogEntryView(
+          id: id,
+          title: e.title,
+          deleted: e.deleted,
+          link:
+              e.manualLink ??
+              int.tryParse('${(e.auto['ids'] as Map?)?['igdb'] ?? ''}'),
+          year: e.year,
+          auto: Map.of(e.auto),
+          personal: e.personal,
+        ),
+    ],
+    lists: [
+      for (final MapEntry(key: id, value: l) in lists.entries)
+        CatalogListView(
+          id: id,
+          name: l.name,
+          kind: l.kind,
+          source: l.source,
+          autoMembers: l.members.toSet(),
+          manualMembers: l.manual,
+        ),
+    ],
+  );
+}
+
+class FakeEntry {
+  FakeEntry(this.title, {this.manualLink, this.year, this.personal = false});
+  final String title;
+  int? manualLink;
+  final int? year;
+  final bool personal;
+  bool deleted = false;
+  final Map<String, Object?> auto = {};
+}
+
+class FakeList {
+  FakeList(this.name, this.kind, this.manual);
+  final String name;
+  final CatalogListKind kind;
+  final Set<String> manual;
+  CatalogListSource? source;
+  List<String> members = [];
+}
+
+void main() {
+  late FakeTime time;
+  late FakeCatalogHttp http;
+  late CatalogService service;
+  late MemoryCatalogLedger ledger;
+  late FakeStore store;
+
+  CatalogRefresh refresh({bool dryRun = false}) =>
+      CatalogRefresh(service, ledger, store, now: time.call, dryRun: dryRun);
+
+  setUp(() {
+    time = FakeTime(catalogNow);
+    http = FakeCatalogHttp(starfallWorld(), clock: time.call);
+    service = fakeService(http, time);
+    ledger = MemoryCatalogLedger();
+    store = FakeStore();
+  });
+
+  test(
+    'an unlinked title links itself and is filled in the same pass',
+    () async {
+      store.add('e1', 'Starfall II');
+      store.add('e2', 'Echo Garden');
+      store.add('e3', 'Never Made');
+      final r = await refresh().run(store.snapshot());
+      expect(r.matched, 1);
+      expect(r.chooseMatch, 1);
+      expect(r.unmatched, 1);
+      final e1 = store.entries['e1']!.auto;
+      expect(e1['ids'], {'igdb': '102'});
+      expect(e1['gameType'], 'main');
+      expect(e1['released'], '2004-11-20');
+      expect(e1['cover'], {'provider': 'igdb', 'id': 'cosf102'});
+      expect((e1['addons'] as List).length, 2);
+      expect(store.entries['e2']!.auto['matches'], hasLength(2));
+      expect(store.entries['e3']!.auto, isEmpty);
+    },
+  );
+
+  test('a second pass writes nothing and makes no request', () async {
+    store.add('e1', 'Starfall', manualLink: 101);
+    await refresh().run(store.snapshot());
+    final writes = store.writes.length;
+    final requests = http.requests.length;
+    final again = await refresh().run(store.snapshot());
+    expect(again.changes, isEmpty);
+    expect(store.writes.length, writes);
+    expect(http.requests.length, requests);
+  });
+
+  test(
+    'a fresh device re-reads only what is due, and writes nothing',
+    () async {
+      store.add('old', 'Starfall', manualLink: 101);
+      store.add('new', 'Starfall Reborn', manualLink: 181);
+      await refresh().run(store.snapshot());
+      // Another device: same data, empty ledger.
+      final other = CatalogRefresh(
+        service,
+        MemoryCatalogLedger(),
+        store,
+        now: time.call,
+      );
+      final before = store.writes.length;
+      final r = await other.run(store.snapshot());
+      expect(r.changes, isEmpty);
+      expect(store.writes.length, before);
+      // Only the recent game (2024) was re-read; the 2001 game was not.
+      final detail = http.igdbRequests.last.body;
+      expect(detail, isNot(contains('101')));
+    },
+  );
+
+  test(
+    'recent and unreleased games are re-read weekly; old ones never',
+    () async {
+      store.add('old', 'Starfall', manualLink: 101);
+      store.add('soon', 'Starfall III', manualLink: 106);
+      await refresh().run(store.snapshot());
+      final n = http.igdbRequests.length;
+      time.now = time.now.add(const Duration(days: 3));
+      await refresh().run(store.snapshot());
+      expect(http.igdbRequests.length, n);
+      // IGDB firms up the date.
+      http.games[106] = {
+        ...http.games[106]!,
+        'release_dates': [
+          {
+            'id': 1,
+            'date': DateTime.utc(2027, 3, 5).millisecondsSinceEpoch ~/ 1000,
+            'date_format': 0,
+          },
+        ],
+      };
+      time.now = time.now.add(const Duration(days: 5));
+      await refresh().run(store.snapshot());
+      expect(http.igdbRequests.length, greaterThan(n));
+      expect(store.entries['soon']!.auto['released'], '2027-03-05');
+      final firstBody = http.igdbRequests[n].body;
+      expect(firstBody, contains('106'));
+      expect(firstBody, isNot(contains('101')));
+    },
+  );
+
+  test('"Wrong game?" relink replaces automatic values only', () async {
+    store.add('e', 'Starfall', manualLink: 181);
+    await refresh().run(store.snapshot());
+    expect(store.entries['e']!.auto['remakeOf'], isNotNull);
+    store.entries['e']!.auto['hltbMainMinutes'] = 600; // another source
+    store.entries['e']!.auto['ids'] = {
+      ...store.entries['e']!.auto['ids'] as Map,
+      'hltb': '77',
+    };
+    store.entries['e']!.manualLink = 101; // the person's pick
+    await refresh().run(store.snapshot());
+    final auto = store.entries['e']!.auto;
+    expect(auto['ids'], {'igdb': '101', 'hltb': '77'});
+    expect(auto.containsKey('remakeOf'), isFalse);
+    expect(auto['gameType'], 'main');
+    expect(auto['hltbMainMinutes'], 600);
+    expect(auto['released'], '2001-03-14');
+  });
+
+  test('a series fill creates rows, folds versions, hides spin-offs', () async {
+    store.add('mine', 'Starfall', manualLink: 101);
+    store.add('gaiden', 'Starfall Gaiden', manualLink: 109);
+    store.list('L', 'Starfall', CatalogListKind.series);
+    final r = await refresh().run(store.snapshot());
+    final l = store.lists['L']!;
+    // A series follows its collection (not the wider franchise).
+    expect(
+      l.source,
+      const CatalogListSource(CatalogListSourceKind.collection, 9001),
+    );
+    final members = [for (final id in l.members) store.entries[id]!.title];
+    // Release order. Old, rarely rated games are members too (the store
+    // files them under "Hidden by filter"); phone-only games, the bundle,
+    // the mod and the cancelled game are not.
+    expect(members, [
+      'Starfall',
+      'Starfall II',
+      'Starfall II: Beyond',
+      'Starfall Tactics',
+      'Starfall Gaiden',
+      'Starfall Reborn',
+      'Starfall III',
+    ]);
+    // The hand-added entries are reused, not duplicated.
+    expect(l.members.first, 'mine');
+    expect(l.members, contains('gaiden'));
+    expect(store.entries.length, 2 + 5);
+    expect(r.created, 5);
+    final created = store.entries[catalogEntryId(181)]!;
+    expect(created.auto['remakeOf'], {'provider': 'igdb', 'id': '101'});
+    expect(store.entries[catalogEntryId(102)]!.auto['addons'], hasLength(2));
+  });
+
+  test(
+    'two devices filling the same series converge on the same ids',
+    () async {
+      store.list('L', 'Starfall', CatalogListKind.series);
+      await refresh().run(store.snapshot());
+      final a = store.lists['L']!.members;
+
+      final store2 = FakeStore()..list('L', 'Starfall', CatalogListKind.series);
+      final http2 = FakeCatalogHttp(starfallWorld(), clock: time.call);
+      await CatalogRefresh(
+        fakeService(http2, time),
+        MemoryCatalogLedger(),
+        store2,
+        now: time.call,
+      ).run(store2.snapshot());
+      expect(store2.lists['L']!.members, a);
+      expect(a, contains(catalogEntryId(102)));
+      expect(catalogEntryId(102), catalogEntryId(102));
+      expect(catalogEntryId(102), isNot(catalogEntryId(101)));
+    },
+  );
+
+  test('a removed fill entry is not brought back', () async {
+    store.list('L', 'Starfall', CatalogListKind.series);
+    await refresh().run(store.snapshot());
+    store.entries[catalogEntryId(211)]!.deleted = true;
+    final r = await refresh().run(
+      store.snapshot(),
+      scope: const CatalogScope(force: true),
+    );
+    expect(store.lists['L']!.members, isNot(contains(catalogEntryId(211))));
+    expect(r.created, 0);
+  });
+
+  test('duplicates are reported, the hand-added entry is used', () async {
+    store.list('L', 'Starfall', CatalogListKind.series);
+    await refresh().run(store.snapshot());
+    store.add('hand', 'Starfall II (my copy)', manualLink: 102);
+    final r = await refresh().run(
+      store.snapshot(),
+      scope: const CatalogScope(force: true),
+    );
+    expect(r.duplicates, [
+      ['hand', catalogEntryId(102)],
+    ]);
+    expect(store.lists['L']!.members, contains('hand'));
+    expect(store.lists['L']!.members, isNot(contains(catalogEntryId(102))));
+  });
+
+  test('a developer list fills from developer credits', () async {
+    store.list('D', 'Brightmoth Works', CatalogListKind.developer);
+    await refresh().run(store.snapshot());
+    final l = store.lists['D']!;
+    expect(
+      l.source,
+      const CatalogListSource(CatalogListSourceKind.company, 7001),
+    );
+    expect(l.members, isNotEmpty);
+  });
+
+  test('membership is checked weekly, not on every open', () async {
+    store.list('L', 'Starfall', CatalogListKind.series);
+    await refresh().run(store.snapshot());
+    final n = http.igdbRequests.length;
+    await refresh().run(store.snapshot());
+    expect(http.igdbRequests.length, n);
+    // A new release appears by itself after a week.
+    http.games[120] = game(
+      120,
+      'Starfall IV',
+      status: 2,
+      collections: [9001],
+      released: DateTime.utc(2028, 1, 1).millisecondsSinceEpoch ~/ 1000,
+    );
+    time.now = time.now.add(const Duration(days: 8));
+    await refresh().run(store.snapshot());
+    expect(store.lists['L']!.members.last, catalogEntryId(120));
+  });
+
+  test('offline: stops, keeps what it has, marks nothing', () async {
+    store.add('e1', 'Starfall II');
+    http.offline = true;
+    final r = await refresh().run(store.snapshot());
+    expect(r.offline, isTrue);
+    expect(store.writes, isEmpty);
+    expect(ledger.times, isEmpty);
+    http.offline = false;
+    final again = await refresh().run(store.snapshot());
+    expect(again.matched, 1);
+  });
+
+  test('a wrong key stops the pass and is reported', () async {
+    final bad = FakeCatalogHttp(starfallWorld(), clock: time.call);
+    final svc = CatalogService(
+      IgdbClient(
+        bad,
+        TwitchTokenClient(bad, const CatalogKey('invented-client', 'nope')),
+        now: time.call,
+        sleep: time.sleep,
+      ),
+      now: time.call,
+    );
+    store.add('e1', 'Starfall II');
+    final r = await CatalogRefresh(
+      svc,
+      ledger,
+      store,
+      now: time.call,
+    ).run(store.snapshot());
+    expect(r.keyRejected, isTrue);
+    expect(store.writes, isEmpty);
+  });
+
+  test('dry run computes changes and writes nothing', () async {
+    store.add('e1', 'Starfall II');
+    final r = await refresh(dryRun: true).run(store.snapshot());
+    expect(r.changes, isNotEmpty);
+    expect(store.writes, isEmpty);
+    expect(ledger.times, isEmpty);
+  });
+
+  test('keepGoing false stops before the next request', () async {
+    store.add('e1', 'Starfall II');
+    store.list('L', 'Starfall', CatalogListKind.series);
+    var calls = 0;
+    final r = await refresh().run(
+      store.snapshot(),
+      keepGoing: () => ++calls < 2,
+    );
+    expect(r.stopped, isTrue);
+    expect(http.igdbRequests.length, lessThanOrEqualTo(1));
+  });
+
+  test('the ledger file survives a restart and damage', () async {
+    final dir = await Directory.systemTemp.createTemp('catalog-ledger');
+    addTearDown(() => dir.delete(recursive: true));
+    final f = File('${dir.path}/ledger.json');
+    final a = FileCatalogLedger(f)..mark('fill:x:1', catalogNow);
+    await a.save();
+    expect(FileCatalogLedger(f).checked('fill:x:1'), catalogNow);
+    await f.writeAsString('{not json');
+    expect(FileCatalogLedger(f).checked('fill:x:1'), isNull);
+  });
+
+  group('scheduler', () {
+    test('never at startup, never with Media closed, never without a key', () {
+      fakeAsync((fa) {
+        // Built inside the fake zone: its request queue is a future.
+        service = fakeService(http, time);
+        var key = true;
+        final s = CatalogScheduler(
+          refresh: () => key ? refresh() : null,
+          snapshot: store.snapshot,
+          settle: const Duration(seconds: 1),
+        );
+        store.add('e1', 'Starfall II');
+        fa.elapse(const Duration(minutes: 5));
+        expect(http.requests, isEmpty); // startup: nothing
+        s.mediaShown();
+        s.mediaHidden();
+        fa.elapse(const Duration(minutes: 5));
+        expect(http.requests, isEmpty); // closed before it settled
+        key = false;
+        s.mediaShown();
+        fa.elapse(const Duration(seconds: 5));
+        expect(http.requests, isEmpty); // no key
+        key = true;
+        s.changed();
+        fa.elapse(const Duration(seconds: 5));
+        expect(store.entries['e1']!.auto['ids'], {'igdb': '102'});
+        final n = http.requests.length;
+        s.changed(); // its own write: nothing due, no request
+        fa.elapse(const Duration(seconds: 5));
+        expect(http.requests.length, n);
+        s.mediaHidden();
+        fa.elapse(const Duration(hours: 3));
+        expect(http.requests.length, n);
+        s.dispose();
+      });
+    });
+
+    test('closing Media stops a pass at the next request', () {
+      fakeAsync((fa) {
+        service = fakeService(http, time);
+        for (var i = 0; i < 30; i++) {
+          store.add('e$i', 'Unknown Title $i');
+        }
+        late CatalogScheduler s;
+        http.intercept = (r) {
+          if (r.url.host == 'api.igdb.com' && http.igdbRequests.length == 2) {
+            s.mediaHidden();
+          }
+          return null;
+        };
+        s = CatalogScheduler(
+          refresh: refresh,
+          snapshot: store.snapshot,
+          settle: const Duration(seconds: 1),
+        );
+        s.mediaShown();
+        fa.elapse(const Duration(seconds: 30));
+        expect(http.igdbRequests, isNotEmpty);
+        expect(http.igdbRequests.length, lessThanOrEqualTo(3));
+      });
+    });
+  });
+}

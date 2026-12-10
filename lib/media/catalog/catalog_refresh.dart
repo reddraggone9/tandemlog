@@ -1,0 +1,708 @@
+/// When the catalogue fetches and what it writes (design/media.md "In-app
+/// catalogue"). The store gives a [CatalogSnapshot]; [CatalogRefresh] finds
+/// what is due, fetches in batches and hands real changes to a
+/// [CatalogWriter], which appends them as automatic, non-undoable actions
+/// with source `igdb`.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import '../media_record.dart' show mediaCatalogEntryId;
+import 'catalog_facts.dart';
+import 'catalog_game.dart';
+import 'catalog_http.dart';
+import 'catalog_rules.dart';
+import 'catalog_service.dart';
+
+/// Unreleased and recent games, and followed lists, are checked this often.
+const catalogRecheck = Duration(days: 7);
+
+/// A game counts as recent this long after release.
+const catalogRecentDays = 365;
+
+/// Entry id of a game a fill creates: derived from its IGDB id, so two
+/// devices filling the same series create the same entry.
+String catalogEntryId(int igdbId) => mediaCatalogEntryId('igdb', '$igdbId');
+
+/// What the catalogue needs to know about one entry.
+class CatalogEntryView {
+  const CatalogEntryView({
+    required this.id,
+    required this.title,
+    this.type = 'Game',
+    this.deleted = false,
+    this.link,
+    this.year,
+    this.auto = const {},
+    this.personal = false,
+    this.tmdbLink,
+    this.tmdbAuto = const {},
+  });
+  final String id, title;
+
+  /// Entry type (Game, Show, Movie…).
+  final String type;
+  final bool deleted;
+  bool get isGame => type == 'Game';
+
+  /// Displayed TMDB link (`tv:ID` / `movie:ID`) and the `tmdb` source's
+  /// automatic values (shows and films).
+  final String? tmdbLink;
+  final Map<String, Object?> tmdbAuto;
+
+  /// Displayed IGDB link (manual beats automatic).
+  final int? link;
+
+  /// Displayed release year, a matching hint.
+  final int? year;
+
+  /// The automatic layer (only catalogue-owned fields are read).
+  final Map<String, Object?> auto;
+
+  /// The person has done something with it (playthrough, note, owned copy,
+  /// queue row, manual value): never hidden by filter.
+  final bool personal;
+
+  bool get fillCreated => link != null && id == catalogEntryId(link!);
+  bool get choosingMatch => auto['matches'] is List;
+}
+
+/// What the catalogue needs to know about one list.
+class CatalogListView {
+  const CatalogListView({
+    required this.id,
+    required this.name,
+    required this.kind,
+    this.deleted = false,
+    this.source,
+    this.autoMembers = const {},
+    this.manualMembers = const {},
+  });
+  final String id, name;
+
+  /// Null for an Other list (never filled).
+  final CatalogListKind? kind;
+  final bool deleted;
+
+  /// Automatic catalogue source (null until resolved).
+  final CatalogListSource? source;
+
+  /// Entries the catalogue filled in (the store orders them by release
+  /// and files old, rarely rated ones under "Hidden by filter").
+  final Set<String> autoMembers;
+
+  /// Entries the person added (never hidden).
+  final Set<String> manualMembers;
+}
+
+class CatalogSnapshot {
+  CatalogSnapshot({required this.entries, this.lists = const []});
+  final List<CatalogEntryView> entries;
+  final List<CatalogListView> lists;
+  late final Map<String, CatalogEntryView> byId = {
+    for (final e in entries) e.id: e,
+  };
+}
+
+/// One write the catalogue wants. All of a pass's changes go to
+/// [CatalogWriter.apply] together.
+sealed class CatalogChange {
+  const CatalogChange();
+  String get subject;
+}
+
+/// Set and clear catalogue-owned automatic fields of an entry.
+class CatalogEntryAuto extends CatalogChange {
+  const CatalogEntryAuto(
+    this.entryId,
+    this.set,
+    this.remove, {
+    this.source = catalogSourceId,
+  });
+  final String entryId;
+
+  /// `igdb` or `tmdb`.
+  final String source;
+  final Map<String, Object?> set;
+  final Set<String> remove;
+  @override
+  String get subject => entryId;
+}
+
+/// A game a list fill adds that has no entry yet (id from
+/// [catalogEntryId]; type Game; title from IGDB).
+class CatalogEntryCreate extends CatalogChange {
+  const CatalogEntryCreate(this.entryId, this.title, this.auto);
+  final String entryId, title;
+  final Map<String, Object?> auto;
+  @override
+  String get subject => entryId;
+}
+
+/// A list's automatic part: its catalogue [source] (when newly resolved)
+/// and the entries the catalogue [add]s to or [drop]s from its automatic
+/// members. The person's own additions and exclusions are untouched.
+class CatalogListAuto extends CatalogChange {
+  const CatalogListAuto(
+    this.listId, {
+    this.source,
+    this.add = const [],
+    this.drop = const [],
+  });
+  final String listId;
+  final CatalogListSource? source;
+  final List<String> add, drop;
+  @override
+  String get subject => listId;
+}
+
+/// Appends catalogue changes as automatic actions (source `igdb`, not on
+/// the Undo stack, collapsed in Activity). Implemented by the store.
+abstract interface class CatalogWriter {
+  Future<void> apply(List<CatalogChange> changes);
+}
+
+/// Per-device memory of what was checked when. Private profile, never
+/// synced: checking without a change writes nothing to the history.
+abstract interface class CatalogLedger {
+  DateTime? checked(String key);
+  void mark(String key, DateTime at);
+  Future<void> save();
+}
+
+class MemoryCatalogLedger implements CatalogLedger {
+  final Map<String, DateTime> times = {};
+  @override
+  DateTime? checked(String key) => times[key];
+  @override
+  void mark(String key, DateTime at) => times[key] = at;
+  @override
+  Future<void> save() async {}
+}
+
+/// JSON file in the device's private profile.
+class FileCatalogLedger implements CatalogLedger {
+  FileCatalogLedger(this.file);
+  final File file;
+  Map<String, DateTime>? _times;
+
+  Map<String, DateTime> get _map {
+    if (_times != null) return _times!;
+    final out = <String, DateTime>{};
+    try {
+      final j = jsonDecode(file.readAsStringSync());
+      if (j is Map) {
+        j.forEach((k, v) {
+          final t = v is String ? DateTime.tryParse(v) : null;
+          if (k is String && t != null) out[k] = t;
+        });
+      }
+    } on Object {
+      // Missing or damaged: everything is simply due again.
+    }
+    return _times = out;
+  }
+
+  @override
+  DateTime? checked(String key) => _map[key];
+  @override
+  void mark(String key, DateTime at) => _map[key] = at.toUtc();
+  @override
+  Future<void> save() async {
+    final tmp = File('${file.path}.tmp');
+    await file.parent.create(recursive: true);
+    await tmp.writeAsString(
+      jsonEncode({
+        for (final e in _map.entries) e.key: e.value.toIso8601String(),
+      }),
+      flush: true,
+    );
+    await tmp.rename(file.path);
+  }
+}
+
+class CatalogRefreshResult {
+  int requests = 0;
+  int matched = 0, chooseMatch = 0, unmatched = 0;
+  int filled = 0, created = 0, listsChanged = 0;
+  bool offline = false, keyRejected = false, stopped = false;
+
+  /// Entries linked to the same catalogue game (merge candidates).
+  final List<List<String>> duplicates = [];
+  final List<CatalogChange> changes = [];
+  bool get wroteSomething => changes.isNotEmpty;
+
+  Map<String, Object?> toJson() => {
+    'requests': requests,
+    'matched': matched,
+    'chooseMatch': chooseMatch,
+    'unmatched': unmatched,
+    'filled': filled,
+    'created': created,
+    'listsChanged': listsChanged,
+    'changes': changes.length,
+    if (duplicates.isNotEmpty) 'duplicates': duplicates,
+    if (offline) 'offline': true,
+    if (keyRejected) 'keyRejected': true,
+    if (stopped) 'stopped': true,
+  };
+}
+
+/// What a refresh may do.
+class CatalogScope {
+  const CatalogScope({
+    this.match = true,
+    this.fill = true,
+    this.lists = true,
+    this.force = false,
+    this.entries,
+    this.listIds,
+  });
+
+  /// Due work only, everything (the scheduler's pass).
+  static const due = CatalogScope();
+  final bool match, fill, lists;
+
+  /// Ignore the ledger (CLI `--force`, a relink).
+  final bool force;
+
+  /// Limit to these entries / lists (null = all).
+  final Set<String>? entries, listIds;
+}
+
+/// One catalogue pass over a snapshot (IGDB games, TMDB shows and films).
+abstract interface class CatalogPass {
+  Future<CatalogRefreshResult> run(
+    CatalogSnapshot snap, {
+    CatalogScope scope,
+    bool Function()? keepGoing,
+  });
+}
+
+/// Runs several passes in turn on fresh snapshots (each pass sees what the
+/// previous one wrote); stops after one goes offline or is stopped.
+class CatalogPasses implements CatalogPass {
+  CatalogPasses(this.passes, this.snapshot);
+  final List<CatalogPass> passes;
+  final CatalogSnapshot Function() snapshot;
+
+  @override
+  Future<CatalogRefreshResult> run(
+    CatalogSnapshot snap, {
+    CatalogScope scope = CatalogScope.due,
+    bool Function()? keepGoing,
+  }) async {
+    final total = CatalogRefreshResult();
+    for (var i = 0; i < passes.length; i++) {
+      final r = await passes[i].run(
+        i == 0 ? snap : snapshot(),
+        scope: scope,
+        keepGoing: keepGoing,
+      );
+      total
+        ..requests += r.requests
+        ..matched += r.matched
+        ..chooseMatch += r.chooseMatch
+        ..unmatched += r.unmatched
+        ..filled += r.filled
+        ..created += r.created
+        ..listsChanged += r.listsChanged
+        ..offline = total.offline || r.offline
+        ..keyRejected = total.keyRejected || r.keyRejected
+        ..stopped = total.stopped || r.stopped;
+      total.duplicates.addAll(r.duplicates);
+      total.changes.addAll(r.changes);
+      if (r.offline || r.stopped) break;
+    }
+    return total;
+  }
+}
+
+/// One pass: match unlinked games, fill due linked ones, update followed
+/// lists. Writes after each phase so an interrupted pass keeps its work.
+class CatalogRefresh implements CatalogPass {
+  CatalogRefresh(
+    this.service,
+    this.ledger,
+    this.writer, {
+    DateTime Function()? now,
+    this.maxRequests = 600,
+    this.dryRun = false,
+  }) : _now = now ?? DateTime.now;
+
+  final CatalogService service;
+  final CatalogLedger ledger;
+  final CatalogWriter writer;
+  final DateTime Function() _now;
+
+  /// Stop starting new work past this many requests (a pass is ~6 for a
+  /// whole library fill once linked; matching is ~1 per unknown title).
+  final int maxRequests;
+
+  /// Compute and report the changes; write nothing, mark nothing.
+  final bool dryRun;
+
+  bool _due(String key, Duration every, {bool force = false}) {
+    if (force) return true;
+    final t = ledger.checked(key);
+    return t == null || _now().difference(t) >= every;
+  }
+
+  void _mark(String key) {
+    if (!dryRun) ledger.mark(key, _now());
+  }
+
+  @override
+  Future<CatalogRefreshResult> run(
+    CatalogSnapshot snap, {
+    CatalogScope scope = CatalogScope.due,
+    bool Function()? keepGoing,
+  }) async {
+    final result = CatalogRefreshResult();
+    _newLinks.clear();
+    final start = service.igdb.requests;
+    bool go() {
+      final ok =
+          (keepGoing == null || keepGoing()) &&
+          service.igdb.requests - start < maxRequests;
+      if (!ok) result.stopped = true;
+      return ok;
+    }
+
+    try {
+      if (scope.match) await _matchPhase(snap, scope, result, go);
+      if (scope.fill && go()) await _fillPhase(snap, scope, result, go);
+      if (scope.lists && go()) await _listPhase(snap, scope, result, go);
+    } on CatalogOffline {
+      result.offline = true;
+    } on CatalogKeyRejected {
+      result.keyRejected = true;
+    } on CatalogNoKey {
+      result.keyRejected = true;
+    } finally {
+      result.requests = service.igdb.requests - start;
+      if (!dryRun) await ledger.save();
+    }
+    return result;
+  }
+
+  Iterable<CatalogEntryView> _games(CatalogSnapshot snap, CatalogScope scope) =>
+      snap.entries.where(
+        (e) =>
+            e.isGame &&
+            !e.deleted &&
+            (scope.entries == null || scope.entries!.contains(e.id)),
+      );
+
+  Future<void> _emit(
+    List<CatalogChange> changes,
+    CatalogRefreshResult r,
+  ) async {
+    if (changes.isEmpty) return;
+    r.changes.addAll(changes);
+    if (!dryRun) await writer.apply(changes);
+  }
+
+  // Unlinked games: exact single match links itself; ambiguous → Choose
+  // match; none → retried weekly.
+  Future<void> _matchPhase(
+    CatalogSnapshot snap,
+    CatalogScope scope,
+    CatalogRefreshResult r,
+    bool Function() go,
+  ) async {
+    final due = [
+      for (final e in _games(snap, scope))
+        if (e.link == null &&
+            !e.choosingMatch &&
+            _due('match:${e.id}', catalogRecheck, force: scope.force))
+          e,
+    ];
+    if (due.isEmpty) return;
+    final matches = await service.matchMany([
+      for (final e in due) (title: e.title, year: e.year),
+    ], keepGoing: go);
+    final changes = <CatalogChange>[];
+    for (final e in due) {
+      final m = matches[e.title];
+      if (m == null) continue;
+      _mark('match:${e.id}');
+      if (m.isConfident) {
+        r.matched++;
+        changes.add(
+          CatalogEntryAuto(e.id, {
+            'ids': {'igdb': '${m.game!.id}'},
+          }, {}),
+        );
+      } else if (m.isAmbiguous) {
+        r.chooseMatch++;
+        changes.add(
+          CatalogEntryAuto(e.id, {
+            'matches': [
+              for (final g in m.candidates.take(8)) CatalogRef(g).match(),
+            ],
+          }, {}),
+        );
+      } else {
+        r.unmatched++;
+      }
+    }
+    await _emit(changes, r);
+    // Newly linked entries are filled in this same pass.
+    for (final c in changes) {
+      if (c is CatalogEntryAuto && c.set['ids'] is Map) {
+        final id = int.parse((c.set['ids'] as Map)['igdb'] as String);
+        _newLinks[c.entryId] = id;
+      }
+    }
+  }
+
+  final Map<String, int> _newLinks = {};
+
+  bool _recent(Map<String, Object?> auto) {
+    final released = auto['released'];
+    if (released is! String) return true; // unknown date: keep checking
+    final y = int.tryParse(released.split('-').first);
+    if (y == null) return true;
+    final parts = released.split('-');
+    final m = parts.length > 1 ? int.tryParse(parts[1]) : null;
+    final d = parts.length > 2 ? int.tryParse(parts[2]) : null;
+    final date = CatalogDate(y, m, d);
+    return _now().difference(date.earliest).inDays <= catalogRecentDays;
+  }
+
+  // Linked games: first fill (or relink) now; unreleased/recent weekly.
+  Future<void> _fillPhase(
+    CatalogSnapshot snap,
+    CatalogScope scope,
+    CatalogRefreshResult r,
+    bool Function() go,
+  ) async {
+    final due = <String, int>{};
+    for (final e in _games(snap, scope)) {
+      final link = _newLinks[e.id] ?? e.link;
+      if (link == null) continue;
+      final filledFor = e.auto['ids'] is Map
+          ? (e.auto['ids'] as Map)['igdb']
+          : null;
+      final filled = filledFor == '$link' && e.auto.containsKey('gameType');
+      final key = 'fill:${e.id}:$link';
+      if (!filled ||
+          scope.force ||
+          (_recent(e.auto) && _due(key, catalogRecheck))) {
+        due[e.id] = link;
+      }
+    }
+    if (due.isEmpty) return;
+    final facts = await service.facts(due.values, keepGoing: go);
+    final changes = <CatalogChange>[];
+    for (final MapEntry(key: id, value: link) in due.entries) {
+      final f = facts[link];
+      if (f == null) continue;
+      _mark('fill:$id:$link');
+      final current = snap.byId[id]?.auto ?? const {};
+      final diff = catalogAutoDiff(current, f.toAuto());
+      if (diff.isEmpty) continue;
+      r.filled++;
+      changes.add(CatalogEntryAuto(id, diff.set, diff.remove));
+    }
+    await _emit(changes, r);
+  }
+
+  // Series/Developer lists: resolve the source by name once, then the
+  // membership weekly.
+  Future<void> _listPhase(
+    CatalogSnapshot snap,
+    CatalogScope scope,
+    CatalogRefreshResult r,
+    bool Function() go,
+  ) async {
+    // Entries by displayed link; a hand-added entry beats a fill-created one.
+    final byLink = <int, List<CatalogEntryView>>{};
+    for (final e in snap.entries) {
+      final link = _newLinks[e.id] ?? e.link;
+      if (e.deleted || link == null) continue;
+      byLink.putIfAbsent(link, () => []).add(e);
+    }
+    for (final group in byLink.values) {
+      if (group.length > 1) {
+        group.sort((a, b) => (a.fillCreated ? 1 : 0) - (b.fillCreated ? 1 : 0));
+        r.duplicates.add([for (final e in group) e.id]);
+      }
+    }
+    // Versions an entry links to count as their original.
+    final versionOf = <int, int>{};
+    for (final e in snap.entries) {
+      final versions = e.auto['versions'];
+      final link = e.link;
+      if (versions is! List || link == null) continue;
+      for (final v in versions) {
+        final id = v is Map ? int.tryParse('${v['igdb']}') : null;
+        if (id != null) versionOf[id] = link;
+      }
+    }
+
+    for (final list in snap.lists) {
+      if (!go()) return;
+      if (list.deleted || list.kind == null) continue;
+      if (scope.listIds != null && !scope.listIds!.contains(list.id)) continue;
+      var source = list.source;
+      CatalogListSource? resolved;
+      if (source == null) {
+        final key = 'resolve:${list.id}:${catalogNorm(list.name)}';
+        if (!_due(key, const Duration(days: 30), force: scope.force)) continue;
+        resolved = await service.resolveList(list.name, list.kind!);
+        _mark(key);
+        if (resolved == null) continue;
+        source = resolved;
+      } else if (!_due('list:${list.id}', catalogRecheck, force: scope.force)) {
+        continue;
+      }
+      // Never hidden: what the person added or did something with.
+      final own = <int>{};
+      for (final e in snap.entries) {
+        final link = _newLinks[e.id] ?? e.link;
+        if (link == null || e.deleted) continue;
+        if (!e.fillCreated || e.personal || list.manualMembers.contains(e.id)) {
+          own.add(versionOf[link] ?? link);
+          own.add(link);
+        }
+      }
+      final members = await service.listMembers(
+        source,
+        own: own,
+        keepGoing: go,
+      );
+      if (!go()) return;
+      _mark('list:${list.id}');
+      final memberIds = <String>[];
+      final creates = <int, CatalogGame>{};
+      for (final m in members) {
+        final g = m.game;
+        // Rows, and rows the store hides by age and ratings ("Hidden by
+        // filter"). Crossovers, sub-games and phone-only games stay out.
+        final hiddenByStore =
+            m.kind == CatalogMemberKind.hidden && m.why == 'few ratings';
+        if (m.kind != CatalogMemberKind.row && !hiddenByStore) continue;
+        final existing = byLink[g.id]?.first;
+        if (existing != null) {
+          memberIds.add(existing.id);
+          continue;
+        }
+        final derived = catalogEntryId(g.id);
+        final prior = snap.byId[derived];
+        if (prior != null && prior.deleted) continue; // the person removed it
+        memberIds.add(derived);
+        if (prior == null) creates[g.id] = g;
+      }
+      final changes = <CatalogChange>[];
+      if (creates.isNotEmpty) {
+        final facts = await service.facts(creates.keys, keepGoing: go);
+        for (final g in creates.values) {
+          final id = catalogEntryId(g.id);
+          // Filled here: the fill phase need not read it again this week.
+          if (facts[g.id] != null) _mark('fill:$id:${g.id}');
+          final auto = (facts[g.id] ?? CatalogFacts(g)).toAuto();
+          changes.add(CatalogEntryCreate(id, g.name, auto));
+          final view = CatalogEntryView(
+            id: id,
+            title: g.name,
+            link: g.id,
+            auto: auto,
+          );
+          byLink[g.id] = [view];
+          r.created++;
+        }
+      }
+      final want = memberIds.toSet();
+      final add = [
+        for (final id in memberIds)
+          if (!list.autoMembers.contains(id)) id,
+      ];
+      final drop = [
+        for (final id in list.autoMembers)
+          if (!want.contains(id)) id,
+      ]..sort();
+      if (resolved != null || add.isNotEmpty || drop.isNotEmpty) {
+        r.listsChanged++;
+        changes.add(
+          CatalogListAuto(list.id, source: resolved, add: add, drop: drop),
+        );
+      }
+      await _emit(changes, r);
+    }
+  }
+}
+
+/// Runs [CatalogRefresh] while Media is open: after it opens, after the
+/// data changes (debounced), and again every [recheckEvery] while it stays
+/// open. Never at startup, never while Media is closed, never without a
+/// key; one pass at a time; a closed Media stops the pass at the next
+/// request.
+class CatalogScheduler {
+  CatalogScheduler({
+    required this.refresh,
+    required this.snapshot,
+    this.settle = const Duration(seconds: 3),
+    this.recheckEvery = const Duration(hours: 1),
+    this.onResult,
+  });
+
+  /// Null while no key is set (no request is made).
+  final CatalogPass? Function() refresh;
+  final CatalogSnapshot Function() snapshot;
+  final Duration settle, recheckEvery;
+  final void Function(CatalogRefreshResult)? onResult;
+
+  bool _open = false, _running = false, _again = false;
+  Timer? _timer;
+  bool get running => _running;
+
+  void mediaShown() {
+    _open = true;
+    _schedule(settle);
+  }
+
+  void mediaHidden() {
+    _open = false;
+    _timer?.cancel();
+  }
+
+  /// The Media data changed (an Add, an edit, a sync).
+  void changed() {
+    if (_open) _schedule(settle);
+  }
+
+  void dispose() => mediaHidden();
+
+  void _schedule(Duration after) {
+    _timer?.cancel();
+    _timer = Timer(after, _run);
+  }
+
+  Future<void> _run() async {
+    if (!_open) return;
+    if (_running) {
+      _again = true;
+      return;
+    }
+    final r = refresh();
+    if (r == null) return;
+    _running = true;
+    try {
+      final result = await r.run(snapshot(), keepGoing: () => _open);
+      onResult?.call(result);
+    } finally {
+      _running = false;
+    }
+    if (!_open) return;
+    if (_again) {
+      _again = false;
+      _schedule(settle);
+    } else {
+      _schedule(recheckEvery);
+    }
+  }
+}

@@ -1,0 +1,261 @@
+/// Per-device cover cache (design/media.md "Pictures"): the history holds
+/// only the image id; bytes come from IGDB's keyless image CDN and live in
+/// a size-capped, evictable folder in the device's private profile. A
+/// cover that is not cached shows the title's initial (UI).
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'catalog_http.dart';
+
+enum CoverSize {
+  /// List rows and Add results (IGDB 90×128, TMDB 185 wide).
+  small('t_cover_small', 'w185'),
+
+  /// Entry page header (IGDB 264×374, TMDB 500 wide).
+  big('t_cover_big', 'w500');
+
+  const CoverSize(this.preset, this.tmdbPreset);
+  final String preset, tmdbPreset;
+}
+
+final _imageId = RegExp(r'^[a-z0-9_]{1,64}$');
+final _tmdbImageId = RegExp(r'^[A-Za-z0-9]{1,64}$');
+
+/// Whether [id] is a safe cover id for [provider] (`igdb` or `tmdb`).
+bool isCoverImageId(String id, {String provider = 'igdb'}) =>
+    switch (provider) {
+      'igdb' => _imageId.hasMatch(id),
+      'tmdb' => _tmdbImageId.hasMatch(id),
+      _ => false,
+    };
+
+/// Keyless image URL: IGDB's CDN or TMDB's.
+Uri coverUrl(String imageId, CoverSize size, {String provider = 'igdb'}) {
+  if (!isCoverImageId(imageId, provider: provider)) {
+    throw ArgumentError.value(imageId, 'imageId');
+  }
+  return provider == 'tmdb'
+      ? Uri.https('image.tmdb.org', '/t/p/${size.tmdbPreset}/$imageId.jpg')
+      : Uri.https(
+          'images.igdb.com',
+          '/igdb/image/upload/${size.preset}/$imageId.jpg',
+        );
+}
+
+class CoverCache {
+  CoverCache(
+    this.dir, {
+    CatalogHttp? http,
+    this.maxBytes = 50 * 1024 * 1024,
+    this.maxImageBytes = 2 * 1024 * 1024,
+    this.retryAfter = const Duration(minutes: 10),
+    this.concurrency = 4,
+    DateTime Function()? now,
+  }) : _http = http,
+       _now = now ?? DateTime.now;
+
+  final Directory dir;
+  final int maxBytes, maxImageBytes, concurrency;
+
+  /// A failed or offline download is not retried before this.
+  final Duration retryAfter;
+  final DateTime Function() _now;
+  CatalogHttp? _http;
+  CatalogHttp get _client =>
+      _http ??= IoCatalogHttp(timeout: const Duration(seconds: 15));
+
+  final Map<String, Future<File?>> _inFlight = {};
+  final Map<String, DateTime> _failed = {};
+  Map<String, _Item>? _index;
+  int _bytes = 0;
+  int _active = 0;
+  final List<Completer<void>> _waiting = [];
+
+  /// Bytes on disk (after the index is loaded).
+  int get sizeBytes {
+    _load();
+    return _bytes;
+  }
+
+  String _name(String id, CoverSize size, String provider) => provider == 'igdb'
+      ? '${size.preset}_$id.jpg'
+      : '${provider}_${size.tmdbPreset}_$id.jpg';
+
+  Map<String, _Item> _load() {
+    if (_index != null) return _index!;
+    final index = <String, _Item>{};
+    _bytes = 0;
+    if (dir.existsSync()) {
+      for (final f in dir.listSync().whereType<File>()) {
+        final name = f.uri.pathSegments.last;
+        if (name.endsWith('.tmp')) {
+          _quietDelete(f);
+          continue;
+        }
+        final stat = f.statSync();
+        index[name] = _Item(f, stat.size, stat.modified);
+        _bytes += stat.size;
+      }
+    }
+    return _index = index;
+  }
+
+  /// The cached file, or null. Synchronous for list rows; marks it used.
+  File? cached(String imageId, CoverSize size, {String provider = 'igdb'}) {
+    if (!isCoverImageId(imageId, provider: provider)) return null;
+    final item = _load()[_name(imageId, size, provider)];
+    if (item == null) return null;
+    item.used = _now();
+    return item.file;
+  }
+
+  /// The cover, downloading it when needed; null when offline, failed
+  /// recently, or not an image. One download per image at a time.
+  Future<File?> get(
+    String imageId,
+    CoverSize size, {
+    String provider = 'igdb',
+  }) {
+    final hit = cached(imageId, size, provider: provider);
+    if (hit != null) return Future.value(hit);
+    if (!isCoverImageId(imageId, provider: provider)) {
+      return Future.value(null);
+    }
+    final name = _name(imageId, size, provider);
+    final failed = _failed[name];
+    if (failed != null && _now().difference(failed) < retryAfter) {
+      return Future.value(null);
+    }
+    final url = coverUrl(imageId, size, provider: provider);
+    return _inFlight[name] ??= _download(url, name).whenComplete(() {
+      // A block body: remove() returns this future, and whenComplete would
+      // wait on it (deadlock).
+      _inFlight.remove(name);
+    });
+  }
+
+  /// Downloads covers that are missing (rows coming into view), at most
+  /// [concurrency] at a time; stops when [keepGoing] turns false.
+  Future<void> prefetch(
+    Iterable<String> imageIds,
+    CoverSize size, {
+    String provider = 'igdb',
+    bool Function()? keepGoing,
+  }) async {
+    final pending = <Future<File?>>[];
+    for (final id in imageIds) {
+      if (keepGoing != null && !keepGoing()) break;
+      if (cached(id, size, provider: provider) != null) continue;
+      pending.add(get(id, size, provider: provider));
+    }
+    await Future.wait(pending);
+  }
+
+  Future<File?> _download(Uri url, String name) async {
+    await _slot();
+    try {
+      final r = await _client.send('GET', url);
+      if (r.status != 200 ||
+          r.body.isEmpty ||
+          r.body.length > maxImageBytes ||
+          !_looksLikeImage(r.body)) {
+        _failed[name] = _now();
+        return null;
+      }
+      await dir.create(recursive: true);
+      final file = File('${dir.path}/$name');
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(r.body, flush: true);
+      await tmp.rename(file.path);
+      final index = _load();
+      final old = index[name];
+      if (old != null) _bytes -= old.size;
+      index[name] = _Item(file, r.body.length, _now());
+      _bytes += r.body.length;
+      _failed.remove(name);
+      _evict();
+      return file;
+    } on CatalogOffline {
+      _failed[name] = _now();
+      return null;
+    } on FileSystemException {
+      _failed[name] = _now();
+      return null;
+    } finally {
+      _release();
+    }
+  }
+
+  /// Removes least recently used covers until under 90% of [maxBytes].
+  void _evict() {
+    if (_bytes <= maxBytes) return;
+    final items = _load().entries.toList()
+      ..sort((a, b) => a.value.used.compareTo(b.value.used));
+    for (final e in items) {
+      if (_bytes <= maxBytes * 0.9) break;
+      _quietDelete(e.value.file);
+      _bytes -= e.value.size;
+      _index!.remove(e.key);
+    }
+  }
+
+  /// Empties the cache (Settings, or a test).
+  Future<void> clear() async {
+    for (final item in _load().values) {
+      _quietDelete(item.file);
+    }
+    _index!.clear();
+    _bytes = 0;
+    _failed.clear();
+  }
+
+  Future<void> _slot() async {
+    if (_active < concurrency) {
+      _active++;
+      return;
+    }
+    final c = Completer<void>();
+    _waiting.add(c);
+    await c.future;
+  }
+
+  void _release() {
+    if (_waiting.isNotEmpty) {
+      _waiting.removeAt(0).complete();
+    } else {
+      _active--;
+    }
+  }
+
+  void close() => _http?.close();
+
+  static bool _looksLikeImage(List<int> b) =>
+      (b.length > 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) ||
+      (b.length > 8 &&
+          b[0] == 0x89 &&
+          b[1] == 0x50 &&
+          b[2] == 0x4E &&
+          b[3] == 0x47) ||
+      (b.length > 12 &&
+          b[0] == 0x52 &&
+          b[1] == 0x49 &&
+          b[8] == 0x57 &&
+          b[9] == 0x45);
+}
+
+class _Item {
+  _Item(this.file, this.size, this.used);
+  final File file;
+  final int size;
+  DateTime used;
+}
+
+void _quietDelete(File f) {
+  try {
+    f.deleteSync();
+  } on FileSystemException {
+    // Already gone.
+  }
+}

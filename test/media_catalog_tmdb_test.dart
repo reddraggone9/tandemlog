@@ -1,0 +1,251 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/catalog/catalog.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_state.dart';
+
+import 'support/media_catalog_fake.dart';
+import 'support/media_ops.dart';
+
+/// Shows and films from TMDB (invented titles), on the real records.
+class _Records implements CatalogWriter {
+  final ops = MediaOps();
+  final projection = MediaProjection();
+  var clock = 1;
+  late MediaState state = projection.update(const [], today: '2026-12-10');
+
+  void write(List<MediaChange> changes) {
+    for (final c in changes) {
+      ops.op(writerA, clock++, c.family, c.subject, c.value);
+    }
+    state = projection.update(ops.all, today: '2026-12-10');
+  }
+
+  @override
+  Future<void> apply(List<CatalogChange> changes) async {
+    final out = catalogMediaChanges(state, changes, today: '2026-12-10');
+    if (out.isNotEmpty) write(out);
+  }
+}
+
+Map<String, Object?> _show(
+  int id,
+  String name,
+  String first, {
+  int? episodes,
+  String? poster,
+}) => {
+  'id': id,
+  'media_type': 'tv',
+  'name': name,
+  'first_air_date': first,
+  'poster_path': ?poster,
+  'vote_count': 40,
+  'genres': [
+    {'id': 1, 'name': 'Drama'},
+  ],
+  'number_of_episodes': ?episodes,
+};
+
+Map<String, Object?> _movie(int id, String title, String date) => {
+  'id': id,
+  'media_type': 'movie',
+  'title': title,
+  'release_date': date,
+  'poster_path': '/PcMv${id}Ab.jpg',
+  'vote_count': 900,
+  'genres': [
+    {'id': 2, 'name': 'Animation'},
+  ],
+};
+
+void main() {
+  late FakeTime time;
+  late FakeCatalogHttp http;
+  late Map<String, Map<String, Object?>> titles;
+  late List<String> paths;
+  var episodes = 10;
+  const token = 'invented-read-token';
+
+  setUp(() {
+    time = FakeTime(catalogNow);
+    http = FakeCatalogHttp(const [], clock: time.call);
+    paths = [];
+    episodes = 10;
+    titles = {
+      'tv:501': _show(
+        501,
+        'Harbor Lights',
+        '2019-03-01',
+        poster: '/HbL501x.jpg',
+      ),
+      'tv:502': _show(502, 'Harbor Lights', '2024-09-12'),
+      'tv:503': _show(503, 'Lantern Street', '2025-10-01'),
+      'movie:701': _movie(701, 'Paper Comet', '2003-07-19'),
+      'movie:702': _movie(702, 'Paper Comet 2', '2026-06-01'),
+    };
+    http.intercept = (r) {
+      if (r.url.host != 'api.themoviedb.org') return null;
+      paths.add(r.url.path);
+      if (r.headers['authorization'] != 'Bearer $token') {
+        return const CatalogHttpResponse(401, []);
+      }
+      final path = r.url.path.replaceFirst('/3/', '');
+      final q = r.url.queryParameters['query'] ?? '';
+      Map<String, Object?>? body;
+      List<Map<String, Object?>> found(String? kind) => [
+        for (final t in titles.values)
+          if ((kind == null || t['media_type'] == kind) &&
+              '${t['name'] ?? t['title']}'.toLowerCase().contains(
+                q.toLowerCase(),
+              ))
+            t,
+      ];
+      if (path == 'search/multi') body = {'results': found(null)};
+      if (path == 'search/tv') body = {'results': found('tv')};
+      if (path == 'search/movie') body = {'results': found('movie')};
+      final m = RegExp(r'^(tv|movie)/(\d+)$').firstMatch(path);
+      if (m != null) {
+        final t = titles['${m[1]}:${m[2]}'];
+        if (t == null) return const CatalogHttpResponse(404, []);
+        body = {...t, if (m[1] == 'tv') 'number_of_episodes': episodes};
+      }
+      return CatalogHttpResponse(200, utf8.encode(jsonEncode(body ?? {})));
+    };
+  });
+
+  TmdbService service() => TmdbService(TmdbClient(http, token));
+
+  test('Add search: same title first, shows and films, poster ids', () async {
+    final r = (await service().search('Paper Comet'))!;
+    expect([for (final t in r) t.ref.key], ['movie:701', 'movie:702']);
+    expect(r.first.entryType, 'Movie');
+    expect(r.first.posterId, 'PcMv701Ab');
+    expect(r.first.year, 2003);
+    final shows = (await service().search('Harbor Lights'))!;
+    expect(shows.first.entryType, 'Show');
+    // The token travels only as a bearer header.
+    for (final q in http.requests) {
+      expect(q.url.toString(), isNot(contains(token)));
+    }
+  });
+
+  test('link by title once, fill, then quiet; shows re-read monthly', () async {
+    final store = _Records();
+    store.write([
+      addEntryChange(id: uid(1), title: 'Lantern Street', type: 'Show'),
+      addEntryChange(id: uid(2), title: 'Paper Comet', type: 'Movie'),
+      addEntryChange(id: uid(3), title: 'Harbor Lights', type: 'Show'),
+      addEntryChange(id: uid(4), title: 'Never Aired', type: 'Show'),
+      addEntryChange(id: uid(5), title: 'Paper Comet'), // a Game: not TMDB's
+    ]);
+    final ledger = MemoryCatalogLedger();
+    TmdbRefresh refresh() =>
+        TmdbRefresh(service(), ledger, store, now: time.call);
+    final r = await refresh().run(catalogSnapshotOf(store.state));
+    expect(r.matched, 2);
+    expect(r.chooseMatch, 1);
+    expect(r.unmatched, 1);
+    final street = store.state.entries[uid(1)]!;
+    expect(street.ids['tmdb'], 'tv:503');
+    expect(street.autoBySource['ids']!['tmdb']!.value, {'tmdb': 'tv:503'});
+    expect(street.episodes, 10);
+    expect(street.released, '2025-10-01');
+    final comet = store.state.entries[uid(2)]!;
+    expect(comet.cover, {'provider': 'tmdb', 'id': 'PcMv701Ab'});
+    expect(comet.list('genres'), ['Animation']);
+    final harbor = store.state.entries[uid(3)]!;
+    expect([for (final m in harbor.matches) m.id], ['tv:501', 'tv:502']);
+    expect(store.state.entries[uid(5)]!.ids, isEmpty);
+
+    final n = paths.length;
+    final again = await refresh().run(catalogSnapshotOf(store.state));
+    expect(again.changes, isEmpty);
+    expect(paths.length, n);
+
+    // A month later the show has more episodes; the 2003 film is not re-read.
+    episodes = 12;
+    time.now = time.now.add(const Duration(days: 31));
+    await refresh().run(catalogSnapshotOf(store.state));
+    expect(store.state.entries[uid(1)]!.episodes, 12);
+    // The unmatched title is retried weekly; the old film is not re-read.
+    expect(paths.sublist(n), ['/3/search/tv', '/3/tv/503']);
+  });
+
+  test('one famous title among obscure namesakes links itself', () async {
+    titles['movie:703'] = {
+      ..._movie(703, 'Paper Comet', '1961-01-01'),
+      'vote_count': 12,
+    };
+    final m = await service().match('Paper Comet', 'movie');
+    expect(m.link?.ref.key, 'movie:701');
+    final shows = await service().match('Harbor Lights', 'tv');
+    expect(shows.link, isNull); // 40 and 40 votes: the person chooses
+    expect(shows.choices, hasLength(2));
+  });
+
+  test('a person\'s link is filled; a wrong key stops the pass', () async {
+    final store = _Records();
+    store.write([
+      addEntryChange(id: uid(6), title: 'Harbor Lights', type: 'Show'),
+    ]);
+    store.write([
+      editEntryChange(
+        store.state,
+        uid(6),
+        manual: {
+          'ids': {'tmdb': 'tv:502'},
+        },
+      )!,
+    ]);
+    await TmdbRefresh(
+      service(),
+      MemoryCatalogLedger(),
+      store,
+      now: time.call,
+    ).run(catalogSnapshotOf(store.state));
+    expect(store.state.entries[uid(6)]!.released, '2024-09-12');
+    expect(store.state.entries[uid(6)]!.matches, isEmpty);
+
+    final bad =
+        await TmdbRefresh(
+          TmdbService(TmdbClient(http, 'wrong')),
+          MemoryCatalogLedger(),
+          store,
+          now: time.call,
+        ).run(
+          catalogSnapshotOf(store.state),
+          scope: const CatalogScope(force: true),
+        );
+    expect(bad.keyRejected, isTrue);
+  });
+
+  test('Add from TMDB creates a Show or Movie with the derived id', () async {
+    final store = _Records();
+    store.write([settingChange(store.state, 'tmdb.apiKey', token)!]);
+    expect(catalogTmdbTokenOf(store.state), token);
+    final pick = (await service().search('Lantern Street'))!.single;
+    final add = tmdbAddChanges(store.state, pick, today: '2026-12-10');
+    expect(add.id, mediaCatalogEntryId('tmdb', 'tv:503'));
+    store.write(add.changes);
+    final e = store.state.entries[add.id]!;
+    expect(e.type, 'Show');
+    expect(e.manual['ids'], {'tmdb': 'tv:503'});
+    // Adding it again reuses it.
+    expect(
+      tmdbAddChanges(store.state, pick, today: '2026-12-10').changes,
+      isEmpty,
+    );
+  });
+
+  test('posters come keyless from TMDB\'s image host', () {
+    expect(
+      coverUrl('PcMv701Ab', CoverSize.small, provider: 'tmdb').toString(),
+      'https://image.tmdb.org/t/p/w185/PcMv701Ab.jpg',
+    );
+    expect(isCoverImageId('../x', provider: 'tmdb'), isFalse);
+    expect(isCoverImageId('PcMv701Ab'), isFalse); // not an IGDB id
+  });
+}
