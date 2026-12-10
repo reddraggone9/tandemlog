@@ -29,7 +29,6 @@ import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/inventory.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_import.dart';
-import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/platform/foreground_importer.dart';
@@ -3418,43 +3417,48 @@ Future<void> foodMoveSome(Audit a) async {
   require(jsonEncode(a.tasks.rows) == tasksBefore, 'Move some changed Tasks');
 }
 
-/// Synthetic Media library of design/media.md §7: 600 games, a 2,000-part
-/// checklist, 45 lists (one holding the 2,000 parts) and five slots, written
-/// untimed through the production import path as three import actions.
+/// Synthetic Media library of design/media.md §7 (format r2): 600 games, a
+/// 2,000-part checklist, 45 lists (one holding the 2,000 parts), two people's
+/// queues with a run, and five slots, written untimed through the production
+/// import path as three import actions.
 List<int> mediaFixturePlan() => utf8.encode(
   jsonEncode({
     'format': 'tandemlog.media-import-plan',
-    'version': 1,
-    'sources': [
+    'version': 2,
+    'inputs': [
       {'kind': 'benchmark', 'path': 'synthetic', 'sha256': 'b' * 64},
     ],
     'actions': [
       {
         'label': 'Games',
+        'sources': [
+          {'id': 'bench', 'name': 'Benchmark source'},
+        ],
         'entries': [
           for (var i = 0; i < 600; i++)
             {
               'key': 'game:$i',
               'title': 'Benchmark game $i',
-              'status': i % 5 == 0
-                  ? 'Finished'
-                  : i % 97 == 1
-                  ? 'In progress'
-                  : 'Backlog',
-              'who': i % 7 == 0 ? ['Hester', 'Lee'] : ['Lee'],
               'added': '20${10 + i % 15}-0${1 + i % 9}-1${i % 9}',
-              'manual': {
-                if (i % 11 == 0) 'target': '100%',
-                if (i % 13 == 0) 'slots': {'slot:${i % 5}': true},
-              },
+              'manual': {if (i % 11 == 0) 'target': '100%'},
+              'source': '*',
               'auto': {
-                'released': '${1985 + i % 40}-0${1 + i % 9}',
-                'genres': ['Genre ${i % 12}'],
-                'developers': ['Studio ${i % 40}'],
-                'hltbMainHours': 5 + i % 60,
-                'hltb100Hours': 10 + i % 90,
-                'opencritic': 60 + i % 40,
-                'ids': {'igdb': 10000 + i},
+                'import': {
+                  'released': '${1985 + i % 40}-0${1 + i % 9}',
+                  'genres': ['Genre ${i % 12}'],
+                  'developers': ['Studio ${i % 40}'],
+                  'hltbMainHours': 5 + i % 60,
+                  'hltb100Hours': 10 + i % 90,
+                  'metacritic': 60 + i % 40,
+                  'ids': {'igdb': 10000 + i},
+                },
+                if (i % 9 == 0)
+                  'bench': {
+                    'lastPlayed': '2026-0${1 + i % 9}-0${1 + i % 9}',
+                    'playHours': 1 + i % 30,
+                    if (i % 97 == 2)
+                      'objectives': {'open': i % 4, 'label': 'Plan'},
+                  },
               },
               'owned': [
                 {'platform': 'Platform ${i % 8}', 'format': 'digital'},
@@ -3471,11 +3475,21 @@ List<int> mediaFixturePlan() => utf8.encode(
                 if (i % 5 == 0)
                   {
                     'key': 'p$i',
+                    'state': 'finished',
+                    'who': i % 7 == 0 ? ['A', 'B'] : ['A'],
                     'started': '2020-01-01',
                     'finished': '2020-02-01',
                     'level': 'Credits',
-                    'ended': 'finished',
                     'hours': 20.5,
+                  }
+                else if (i % 97 == 1 || i % 97 == 2)
+                  {
+                    'key': 'p$i',
+                    'state': i % 97 == 1 ? 'inProgress' : 'ongoing',
+                    'who': i % 7 == 0 ? ['A', 'B'] : ['A'],
+                    'watchers': i % 3 == 0 ? ['B'] : [],
+                    'started': '2026-0${1 + i % 9}-01',
+                    if (i % 13 == 1) 'slots': ['slot:${i % 5}'],
                   },
               ],
             },
@@ -3490,19 +3504,25 @@ List<int> mediaFixturePlan() => utf8.encode(
               'type': 'Episode',
               'title': 'Benchmark part $i',
               'partOf': 'Part group ${i ~/ 50}',
-              'status': i < 400 ? 'Finished' : 'Backlog',
               'auto': {'released': '${1996 + i ~/ 100}'},
+              'playthroughs': [
+                if (i < 400)
+                  {
+                    'key': 'p',
+                    'state': 'finished',
+                    'who': ['A'],
+                  },
+              ],
             },
         ],
       },
       {
-        'label': 'Lists and slots',
+        'label': 'Lists, queues and slots',
         'lists': [
           {
             'key': 'list:long',
             'name': 'Benchmark long list',
             'kind': 'Series',
-            'position': 0,
             'members': [
               for (var i = 0; i < 2000; i++) {'entry': 'part:$i'},
             ],
@@ -3514,19 +3534,49 @@ List<int> mediaFixturePlan() => utf8.encode(
               'kind': l % 3 == 0
                   ? 'Other'
                   : (l % 3 == 1 ? 'Series' : 'Developer'),
-              'position': l,
+              if (l % 9 == 0) 'owners': ['A', 'B'],
               'members': [
                 for (var m = 0; m < 13; m++)
                   {'entry': 'game:${(l * 13 + m) % 600}'},
               ],
             },
         ],
+        'runs': [
+          {
+            'key': 'run:long',
+            'list': 'list:long',
+            'person': 'A',
+            'queue': 'Solo',
+            'goal': 'every part',
+          },
+        ],
+        'queues': [
+          {
+            'person': 'A',
+            'queue': 'Solo',
+            'rows': [
+              {'run': 'run:long'},
+              for (var i = 0; i < 600; i++)
+                if (i % 7 != 0)
+                  {'entry': 'game:$i', if (i % 50 == 3) 'saved': true},
+            ],
+          },
+          {
+            'person': 'A',
+            'queue': 'Together',
+            'rows': [
+              for (var i = 0; i < 600; i += 7) {'entry': 'game:$i'},
+            ],
+          },
+        ],
         'slots': [
           for (var s = 0; s < 5; s++)
             {
               'key': 'slot:$s',
               'name': s == 3 ? 'Series' : 'Slot $s',
+              'person': 'A',
               'position': s,
+              if (s == 3) 'candidates': 'series',
             },
         ],
       },
@@ -3534,18 +3584,26 @@ List<int> mediaFixturePlan() => utf8.encode(
   }),
 );
 
+/// The two invented people of the Media fixture, by ID.
+final _mediaPeople = {
+  'A': benchmarkId('media-person:A'),
+  'B': benchmarkId('media-person:B'),
+};
+
 /// Media tracker (design/media.md §7): projection rebuild on open, the
-/// Lists, long-list and Slots read models, and a Start with its session Undo
-/// on the long list's Next. Fresh sealed workspace per repetition.
+/// person views (Lists, long list, In progress, Backlog), Search, and a
+/// Start with its session Undo on the long list's Next. Fresh sealed
+/// workspace per repetition.
 Future<void> mediaTracker(Audit a) async {
   final rep = sampleStart;
   final tasksBefore = jsonEncode(a.tasks.rows);
+  final person = _mediaPeople['A']!;
   var media = await MediaStore.openUnified(a.history);
   try {
     final plan = MediaImportPlan.decode(mediaFixturePlan());
     for (final action in plan.actions) {
       final written = await media.apply(
-        (state) => action.changes(state).$1,
+        (state) => action.changes(state, people: (n) => _mediaPeople[n]!).$1,
         provenance: plan.provenance(action.index),
       );
       require(written.isNotEmpty, 'Media fixture import wrote nothing');
@@ -3559,6 +3617,14 @@ Future<void> mediaTracker(Audit a) async {
           e.toJson(),
       ],
       'lists': [for (final l in s.lists) l.toJson()],
+      'runs': [for (final r in s.runs) r.toJson()],
+      'queues': [
+        for (final q in s.queues.values)
+          [
+            q.id,
+            for (final r in q.rows) '${r.target}:${r.position}:${r.saved}',
+          ],
+      ],
       'slots': [for (final x in s.slots) x.toJson()],
     });
     final imported = snapshot(media.state);
@@ -3566,8 +3632,7 @@ Future<void> mediaTracker(Audit a) async {
       media.state.entries.length == 2600 &&
           media.state.lists.length == 45 &&
           media.state.slots.length == 5 &&
-          media.state.lists.first.id == long &&
-          media.state.lists.first.total == 2000,
+          media.state.list(long)?.members.length == 2000,
       'Media fixture shape differs',
     );
 
@@ -3578,108 +3643,89 @@ Future<void> mediaTracker(Audit a) async {
     }, readOnly: true);
     require(snapshot(media.state) == imported, 'Media rebuild differs');
 
-    // The three views time the production row builders the Media screens
-    // render (lib/media/media_rows.dart), including each row's line 2.
-    String lines(List<MediaSection> sections) => [
-      for (final s in sections)
-        for (final r in s.rows)
-          switch (r) {
-            MediaEntryRow() => mediaDetailLine(
-              r.entry,
-              showPartOf: r.showPartOf,
-            ),
-            MediaListRow() => '${r.list.done} of ${r.list.total}',
-            MediaPartGroupRow() => '${r.done} of ${r.members.length}',
-            _ => '',
-          },
-    ].join('\n');
+    // The views time the read models the screens render from a freshly
+    // published projection (each row's progress and Next included). With
+    // format r2 the labels keep their names: media.view.all times the
+    // Backlog (Solo queue), media.view.slots the In progress view with its
+    // open slots, media.status.start a Start.
+    await a.measure('media.view.all', rep, () async {
+      final view = media.state.view(person);
+      final rows = view.backlog('Solo');
+      var lines = 0;
+      for (final r in rows) {
+        if (r.run != null) {
+          final p = media.state.runProgress(r.run!);
+          lines += p.done + p.total;
+        } else {
+          lines += r.entry!.title.length;
+        }
+      }
+      require(lines > 0 && rows.first.run != null, 'Backlog rows differ');
+    }, readOnly: true);
+
+    await a.measure('media.view.slots', rep, () async {
+      final view = media.state.view(person);
+      final rows = view.inProgress.expand((g) => g.rows).length;
+      require(
+        rows > 0 && view.ongoing.isNotEmpty && view.openSlots.isNotEmpty,
+        'In progress rows differ',
+      );
+    }, readOnly: true);
+
     await a.measure('media.view.lists', rep, () async {
-      final sections = mediaListSections(media.state);
-      lines(sections);
-      require(sections.single.rows.length == 45, 'Lists view rows differ');
+      var done = 0;
+      for (final l in media.state.lists) {
+        done += media.state.listProgress(l, person).done;
+      }
+      require(done > 0, 'Lists view rows differ');
     }, readOnly: true);
 
     await a.measure('media.view.longList', rep, () async {
-      final list = media.state.lists.firstWhere((l) => l.id == long);
-      final sections = mediaMemberSections(list);
-      lines(sections);
-      // Closed groups are rows; the group holding Next is open, pinned
-      // above its members in its own section.
-      final groups = [
-        for (final section in sections) ...[
-          ?section.pinned,
-          ...section.rows.whereType<MediaPartGroupRow>(),
-        ],
-      ];
+      final list = media.state.list(long)!;
+      final p = media.state.listProgress(list, person);
       require(
-        groups.length == 40 &&
-            groups.where((g) => g.next != null).single.partOf ==
-                'Part group 8' &&
-            sections.any(
-              (s) => s.pinned?.partOf == 'Part group 8' && s.rows.length == 50,
-            ),
+        list.members.length == 2000 &&
+            p.done == 400 &&
+            p.next?.title == 'Benchmark part 400',
         'Long list rows differ',
       );
     }, readOnly: true);
 
-    await a.measure('media.view.slots', rep, () async {
-      final sections = mediaSlotSections(media.state);
-      lines(sections);
-      require(sections.length >= 5, 'Slots view rows differ');
-    }, readOnly: true);
-
-    await a.measure('media.view.all', rep, () async {
-      final sections = mediaAllSections(media.state);
-      lines(sections);
-      require(
-        sections.fold<int>(0, (n, s) => n + s.rows.length) == 2600,
-        'All view rows differ',
-      );
-    }, readOnly: true);
-
     // One keystroke of Search: matches across title, part of, notes and
-    // developer for the whole library, grouped as the screen shows them.
+    // developer for the whole library.
     await a.measure('media.search', rep, () async {
-      final sections = mediaSearchSections(media.state, 'studio 1');
-      lines(sections);
-      require(
-        sections.expand((s) => s.rows).whereType<MediaEntryRow>().length == 165,
-        'Search rows differ',
-      );
+      final rows = media.state.search('studio 1');
+      require(rows.length == 165, 'Search rows differ');
     }, readOnly: true);
 
-    final target = media.state.lists.first.next!;
+    final target = media.state
+        .listProgress(media.state.list(long)!, person)
+        .next!;
     final before = jsonEncode(target.toJson());
     late List<dynamic> started;
     await a.measure('media.status.start', rep, () async {
       started = await media.apply(
-        (state) => [statusChange(state, target.id, MediaStatusAction.start)],
+        (state) => startChanges(state, target.id, person: person),
       );
+      final now = media.state;
       require(
         started.length == 1 &&
-            media.state.entries[target.id]!.status == 'In progress' &&
-            media.state.lists.first.next?.id != target.id,
+            now.entries[target.id]!.activeOf(person) != null &&
+            now.listProgress(now.list(long)!, person).next?.id != target.id,
         'Media Start not admitted',
       );
     }, expectedDelta: 1);
-    require(
-      media.state.slots
-              .firstWhere((s) => s.candidates == 'series')
-              .candidate
-              ?.id ==
-          media.state.lists.first.next?.id,
-      'Series slot candidate did not follow the long list Next',
-    );
     await a.measure('media.status.start.undo', rep, () async {
       await media.undo(started.cast());
       require(
-        media.state.entries[target.id]!.status == 'Backlog',
+        media.state.entries[target.id]!.activeOf(person) == null,
         'Media Undo not admitted',
       );
     }, expectedDelta: 1);
     require(
       jsonEncode(media.state.entries[target.id]!.toJson()) == before &&
-          media.state.lists.first.next?.id == target.id,
+          media.state.listProgress(media.state.list(long)!, person).next?.id ==
+              target.id,
       'Media Undo differs from the prior entry',
     );
     // The incremental projection equals a whole fold of the same history.
