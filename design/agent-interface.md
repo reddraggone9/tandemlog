@@ -79,7 +79,7 @@ for whole-action text Undo across process restarts (sections 6 and 9).
    only with exclusive ownership forever. The accepted direction is a fresh agent
    installation; do not reuse it.
 5. **"A local copy" is the device's synced folder itself.** On Bender that is
-   the Syncthing hub folder `mypool/sync/tandemlog`, which is owned by a household member's account (ACL
+   the Syncthing hub folder on the home server, which is owned by a household member's account (ACL
    grants both household accounts rwx), so Vex can append to its own file there. The CLI never writes
    any other writer's file, and staging names like `.syncthing.*.tmp` are already
    skipped.
