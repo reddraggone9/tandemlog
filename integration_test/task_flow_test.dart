@@ -1483,7 +1483,7 @@ void main() {
         () => find.byType(TextField).evaluate().isNotEmpty,
       );
       expect(find.byType(AlertDialog), findsNothing);
-      await tester.enterText(find.byType(TextField), 'Lee');
+      await tester.enterText(find.byType(TextField), 'Kim');
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await tester.pumpAndSettle();
@@ -1680,7 +1680,7 @@ void main() {
       isNull,
     );
     expect(find.text('Review errors'), findsNothing);
-    await tester.enterText(find.byType(TextField), 'Lee');
+    await tester.enterText(find.byType(TextField), 'Kim');
     final manifest = File('${profile.path}/shared-data/tandemlog-space.json');
     final originalManifest = await manifest.readAsString();
     await manifest.rename('${manifest.path}.removed');
@@ -1694,7 +1694,7 @@ void main() {
               ?.hasFocus ==
           true,
     );
-    expect(find.text('Lee'), findsOneWidget);
+    expect(find.text('Kim'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
       isTrue,
@@ -1708,10 +1708,10 @@ void main() {
     profileOwner.database.execute(
       "CREATE TRIGGER fail_name_preferences BEFORE UPDATE ON protected_settings BEGIN SELECT RAISE(ABORT,'synthetic preference failure'); END",
     );
-    submit('Lee');
-    submit('Lee');
+    submit('Kim');
+    submit('Kim');
     await tester.pumpAndSettle();
-    expect(find.text('Lee'), findsOneWidget);
+    expect(find.text('Kim'), findsOneWidget);
     final setupState = tester.state(find.byType(TasksPage)) as dynamic;
     expect(
       tester.widget<TextField>(find.byType(TextField)).readOnly,
@@ -1961,7 +1961,7 @@ void main() {
         LocalLogFolder(folder.path),
         '${root.path}/remote',
       );
-      await remote.command(user, 'user.created', {'name': 'Lee'});
+      await remote.command(user, 'user.created', {'name': 'Kim'});
       await remote.createNativeFixtureTask(task, {
         'title': 'Original task',
         'description': 'Original notes',

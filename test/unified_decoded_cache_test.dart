@@ -20,7 +20,7 @@ void main() {
   String storeKey(LogFolder folder) =>
       sha256.convert(utf8.encode(folder.location)).toString();
 
-  // Lee 11-05 (design/history-store.md): the fast check catches a changed
+  // Request 2026-11-05 (design/history-store.md): the fast check catches a changed
   // binding/generation, a missing store, a changed last record and a seal
   // that differs from the protected head; each opens strictly and rebuilds.
   // Other stored row contents are trusted until Verify Logs rewrites them.

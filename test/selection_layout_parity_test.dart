@@ -558,7 +558,7 @@ void registerSelectionLayoutParityTests({
                 ? find.byType(FoodEditor)
                 : find.byType(TaskEditor);
             final pane = tester.element(bulkEditor);
-            // Search keeps selected rows that remain visible (Lee
+            // Search keeps selected rows that remain visible (request,
             // 2026-11-12): while all of them show, nothing else changes.
             final showsBoth = food ? 'Pane beans' : 'section task';
             await tester.enterText(search, showsBoth);

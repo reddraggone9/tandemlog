@@ -137,11 +137,11 @@ void main() {
         'futureField': {'unsupported': true},
       }),
       LogEvent(id, id, 1, testClock(1, 0), id, 'user.created', {
-        'name': 'Lee',
+        'name': 'Kim',
         'future': true,
       }),
       LogEvent(id, id, 1, testClock(9007199254740992, 0), id, 'user.created', {
-        'name': 'Lee',
+        'name': 'Kim',
       }),
     ]) {
       expect(() => LogEvent.decode(e.encode()), throwsA(isA<FormatFailure>()));

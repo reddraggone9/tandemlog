@@ -59,7 +59,7 @@ void main() {
   Future<String> task() async {
     final id = const Uuid().v4();
     final user = const Uuid().v4();
-    await a!.command(user, 'user.created', {'name': 'Lee'});
+    await a!.command(user, 'user.created', {'name': 'Kim'});
     await a!.command(id, 'task.created', {
       'title': 'Groceries',
       'description': '',
@@ -1036,7 +1036,7 @@ void main() {
     final id = const Uuid().v4();
     final raw = encodeEvent(
       LogEvent(a!.space, remote, 1, testClock(1, 0), id, 'user.created', {
-        'name': 'Lee',
+        'name': 'Kim',
       }),
     );
     await aFolder.create(
@@ -1050,7 +1050,7 @@ void main() {
       Uint8List.fromList(utf8.encode('${raw.substring(20)}\n')),
     );
     await a!.refresh();
-    expect(state(a!, id)['name'], 'Lee');
+    expect(state(a!, id)['name'], 'Kim');
   });
   test(
     'explicit integrity check rejects changed same-length committed prefix',

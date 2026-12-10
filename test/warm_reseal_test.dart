@@ -50,7 +50,7 @@ void main() {
       '${root.path}/profile',
       nativeLibraryPath: Platform.environment['TANDEMLOG_TEXT_LIBRARY'],
     );
-    await store.command(person, 'user.created', {'name': 'Synthetic Lee'});
+    await store.command(person, 'user.created', {'name': 'Synthetic Kim'});
     for (var i = 0; i < 5; i++) {
       await store.createNativeFixtureTask(const Uuid().v4(), {
         'title': 'Synthetic chore $i',
@@ -101,7 +101,7 @@ void main() {
     await store.close();
   });
 
-  // Lee's history passed 4 MB in November 2026, and the old decoded-history
+  // A real household history passed 4 MB in November 2026, and the old decoded-history
   // blob's size estimate then skipped it silently. The store has no cap
   // beyond the log limits: twice the phone's history still reopens warm.
   test('a history twice the phone copy still reopens warm', () async {
@@ -113,7 +113,7 @@ void main() {
       '${root.path}/profile',
       nativeLibraryPath: Platform.environment['TANDEMLOG_TEXT_LIBRARY'],
     );
-    await store.command(person, 'user.created', {'name': 'Synthetic Lee'});
+    await store.command(person, 'user.created', {'name': 'Synthetic Kim'});
     var bytes = 0;
     for (var i = 0; bytes <= 2 * 4300 * 1024; i++) {
       await store.createNativeFixtureTask(const Uuid().v4(), {

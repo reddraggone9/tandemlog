@@ -18,7 +18,7 @@ const _writer = '00000000-0000-4000-8000-000000000051';
 String _id(int i) =>
     '00000000-0000-4000-8000-${(900 + i).toString().padLeft(12, '0')}';
 
-// The same product entered three ways, as in Lee's unification goal.
+// The same product entered three ways, as in the household's unification goal.
 const _variants = [
   FoodDetails(
     name: 'Protein bars',

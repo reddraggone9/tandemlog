@@ -10,18 +10,18 @@ void main() {
       try {
         await File(
           '${root.path}/settings.json',
-        ).writeAsString('{"folder":"chosen","user":"lee"}');
+        ).writeAsString('{"folder":"chosen","user":"kim"}');
         final settings = LocalSettings(root.path);
         await settings.load();
         expect(settings.folder, 'chosen');
-        expect(settings.user, 'lee');
+        expect(settings.user, 'kim');
         expect(settings.appearance, Appearance.system);
         settings.appearance = Appearance.dark;
         await settings.save();
         final loaded = LocalSettings(root.path);
         await loaded.load();
         expect(loaded.folder, 'chosen');
-        expect(loaded.user, 'lee');
+        expect(loaded.user, 'kim');
         expect(loaded.appearance, Appearance.dark);
       } finally {
         await root.delete(recursive: true);

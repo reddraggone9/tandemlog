@@ -100,7 +100,7 @@ void registerTagInputWorkflowTests() {
           peer.rows.singleWhere((row) => row['id'] == id);
       Process? recording;
       try {
-        await peer.command(user, 'user.created', {'name': 'Lee'});
+        await peer.command(user, 'user.created', {'name': 'Kim'});
         for (final entry in [
           (first, 'Plan weekend'),
           (second, 'Review supplies'),

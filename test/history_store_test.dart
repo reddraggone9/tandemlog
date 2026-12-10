@@ -13,7 +13,7 @@ import 'package:uuid/uuid.dart';
 
 import '../integration_test/native_text_fixtures.dart';
 
-/// Lee 11-05 (design/history-store.md): the profile database holds the whole
+/// Request 2026-11-05 (design/history-store.md): the profile database holds the whole
 /// decoded history; a warm start checks each writer's seal (size and the
 /// exact last record) and reads only what follows it.
 void main() {
@@ -62,7 +62,7 @@ void main() {
       profile,
       nativeLibraryPath: Platform.environment['TANDEMLOG_TEXT_LIBRARY'],
     );
-    await store.command(person, 'user.created', {'name': 'Synthetic Lee'});
+    await store.command(person, 'user.created', {'name': 'Synthetic Kim'});
     for (var i = 0; i < tasks; i++) {
       await store.createNativeFixtureTask(const Uuid().v4(), {
         'title': 'Synthetic chore $i',
@@ -283,7 +283,7 @@ void main() {
       expect(i, lessThan(firstLine));
       damaged[i] = damaged[i] == 0x61 ? 0x62 : 0x61;
       await file.writeAsBytes(damaged, flush: true);
-      // Lee's accepted blind spot: the warm start trusts the sealed prefix.
+      // The household's accepted blind spot: the warm start trusts the sealed prefix.
       final warm = await open(copy);
       expect(warm.unified!.decodedRecords, 0);
       // An explicit full audit reads every byte and refuses it.

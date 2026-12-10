@@ -11,7 +11,7 @@ import 'native_text_fixtures.dart';
 import 'profile_fixture.dart';
 
 /// Choosing another user from the top-right menu shows that user's tasks right
-/// away, without another rebuild (Lee 2026-11-03, seen on Windows rc.1).
+/// away, without another rebuild (request, 2026-11-03, seen on Windows rc.1).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   registerUserSwitchRefreshTests();

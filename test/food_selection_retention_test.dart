@@ -219,7 +219,7 @@ void main() {
   });
 
   testWidgets('Search keeps selected rows that remain visible', (tester) async {
-    // Lee 2026-11-12: Tasks and Food keep selected rows that remain visible
+    // Request 2026-11-12: Tasks and Food keep selected rows that remain visible
     // when Search changes.
     final page = await _pump(tester);
     await _toggle(tester, 'Beans');

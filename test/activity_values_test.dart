@@ -58,7 +58,7 @@ void main() {
   test('values: names, assignee, old → new food and native title', () async {
     final (tasks, food) = await open('${root.path}/data', 'a');
     final person = const Uuid().v4(), task = const Uuid().v4();
-    await tasks.command(person, 'user.created', {'name': 'Synthetic Lee'});
+    await tasks.command(person, 'user.created', {'name': 'Synthetic Kim'});
     await tasks.createNativeFixtureTask(task, {
       'title': 'Buy milk',
       'description': '',
@@ -80,8 +80,8 @@ void main() {
     );
     final rows = describeAll(tasks);
     expect(rows, [
-      'User added\nSynthetic Lee',
-      'Task added\nBuy milk\nAssignee: Synthetic Lee',
+      'User added\nSynthetic Kim',
+      'Task added\nBuy milk\nAssignee: Synthetic Kim',
       // Rows do not replay shared text; details do.
       'Task edited\nTitle: changed',
       'Food added\nSynthetic milk (Synthetic dairy)',
@@ -119,7 +119,7 @@ void main() {
     () async {
       final (tasks, _) = await open('${root.path}/data', 'a');
       final person = const Uuid().v4();
-      await tasks.command(person, 'user.created', {'name': 'Synthetic Lee'});
+      await tasks.command(person, 'user.created', {'name': 'Synthetic Kim'});
       // Capture positions a task among existing ones with a second effect.
       await tasks.createTasks({const Uuid().v4(): 'Synthetic first'}, person);
       final id = const Uuid().v4();
@@ -320,7 +320,7 @@ void main() {
       () async {
         final (tasks, food) = await open('${root.path}/data', 'a');
         final person = const Uuid().v4();
-        await tasks.command(person, 'user.created', {'name': 'Synthetic Lee'});
+        await tasks.command(person, 'user.created', {'name': 'Synthetic Kim'});
         await tasks.createTasks({const Uuid().v4(): 'Synthetic first'}, person);
         await tasks.createTasks({
           const Uuid().v4(): 'Synthetic second',

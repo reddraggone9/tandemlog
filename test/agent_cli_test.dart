@@ -105,14 +105,14 @@ void main() {
 
   test('init, capture, list and show; reads change no bytes', () async {
     await setUpAgent();
-    expect((await cli(['people', 'add', 'Lee'])).$1, 0);
+    expect((await cli(['people', 'add', 'Kim'])).$1, 0);
     final added = await json([
       'tasks',
       'add',
       'Pay water bill',
       'Buy milk',
       '--for',
-      'Lee',
+      'Kim',
     ]);
     expect(added['affected'], hasLength(2));
     final before = await bytes();
@@ -131,13 +131,13 @@ void main() {
     'expanded recurrence through CLI keeps revision4, successor and Undo',
     () async {
       await setUpAgent();
-      await cli(['people', 'add', 'Lee']);
+      await cli(['people', 'add', 'Kim']);
       final added = await json([
         'tasks',
         'add',
         'General monthly task',
         '--for',
-        'Lee',
+        'Kim',
       ]);
       final task = (added['affected'] as List).single as Map;
       final id = task['id'] as String;
@@ -201,8 +201,8 @@ void main() {
 
   test('every existing-item write requires a current rev', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
-    final added = await json(['tasks', 'add', 'Water plants', '--for', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
+    final added = await json(['tasks', 'add', 'Water plants', '--for', 'Kim']);
     final task = (added['affected'] as List).single as Map;
     final missing = await json(['tasks', 'complete', task['id'] as String]);
     expect(missing['error']['kind'], 'validation');
@@ -231,7 +231,7 @@ void main() {
 
   test('request ID retry does not duplicate a capture', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
     const request = '0d6c1f3e-5c55-4c8a-9a39-7a1f0b8e2f11';
     for (var i = 0; i < 2; i++) {
       expect(
@@ -240,7 +240,7 @@ void main() {
           'add',
           'Once',
           '--for',
-          'Lee',
+          'Kim',
           '--request-id',
           request,
         ])).$1,
@@ -355,8 +355,8 @@ void main() {
     // A copy in temp costs the whole profile per call and outlives a killed
     // call; the real profile is opened instead and left byte-identical.
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
-    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
+    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Kim']);
     final task = (added['affected'] as List).single as Map;
     final agent = AgentProfile.resolve(selection: 'default', environment: env);
     final real = await Directory(agent.root).resolveSymbolicLinks();
@@ -396,8 +396,8 @@ void main() {
 
   test('a killed dry run or read leaves nothing past the next call', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
-    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
+    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Kim']);
     final task = (added['affected'] as List).single as Map;
     final agent = AgentProfile.resolve(selection: 'default', environment: env);
     // A dry run works in the identity's own scratch folder, not in temp.
@@ -435,14 +435,14 @@ void main() {
     () async {
       await setUpAgent();
       await setUpAgent(profile: 'peer', create: false);
-      await cli(['people', 'add', 'Lee'], profile: 'peer');
+      await cli(['people', 'add', 'Kim'], profile: 'peer');
       for (var i = 0; i < 3; i++) {
         await cli([
           'tasks',
           'add',
           'Peer task $i',
           '--for',
-          'Lee',
+          'Kim',
         ], profile: 'peer');
       }
       final reuses = <int>[];
@@ -480,8 +480,8 @@ void main() {
 
   test('dry run appends nothing and reports a stable plan', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
-    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
+    final added = await json(['tasks', 'add', 'Recycle', '--for', 'Kim']);
     final task = (added['affected'] as List).single as Map;
     final before = await bytes();
     final args = [
@@ -500,8 +500,8 @@ void main() {
 
   test('whole-action undo across processes, including text', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
-    final added = await json(['tasks', 'add', 'Sweep', '--for', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
+    final added = await json(['tasks', 'add', 'Sweep', '--for', 'Kim']);
     final task = (added['affected'] as List).single as Map;
     final id = task['id'] as String;
     String rev(Map result) =>
@@ -602,13 +602,13 @@ void main() {
   test('text undo keeps another agent\'s later edit', () async {
     await setUpAgent(profile: 'one');
     await setUpAgent(profile: 'two', create: false);
-    await cli(['people', 'add', 'Lee'], profile: 'one');
+    await cli(['people', 'add', 'Kim'], profile: 'one');
     final added = await json([
       'tasks',
       'add',
       'Review notes',
       '--for',
-      'Lee',
+      'Kim',
     ], profile: 'one');
     final task = (added['affected'] as List).single as Map;
     final id = task['id'] as String;
@@ -650,9 +650,9 @@ void main() {
     () async {
       await setUpAgent(profile: 'one');
       await setUpAgent(profile: 'two', create: false);
-      await cli(['people', 'add', 'Lee'], profile: 'one');
-      await cli(['tasks', 'add', 'From one', '--for', 'Lee'], profile: 'one');
-      await cli(['tasks', 'add', 'From two', '--for', 'Lee'], profile: 'two');
+      await cli(['people', 'add', 'Kim'], profile: 'one');
+      await cli(['tasks', 'add', 'From one', '--for', 'Kim'], profile: 'one');
+      await cli(['tasks', 'add', 'From two', '--for', 'Kim'], profile: 'two');
       final context = await json(['context'], profile: 'one');
       final writers = (context['writers'] as List)
           .map((w) => w['name'])
@@ -665,7 +665,7 @@ void main() {
   test('newer history stops reads and writes with update_required', () async {
     await setUpAgent(profile: 'one');
     await setUpAgent(profile: 'two', create: false);
-    await cli(['people', 'add', 'Lee'], profile: 'two');
+    await cli(['people', 'add', 'Kim'], profile: 'two');
     final ws = Directory('${root.path}/ws');
     final context = await json(['context'], profile: 'two');
     final two =
@@ -680,20 +680,20 @@ void main() {
     final read = await json(['tasks', 'list'], profile: 'one');
     expect(read['error']['kind'], 'update_required', reason: '$read');
     expect(read['exit'], 3);
-    final write = await json(['people', 'add', 'Hester'], profile: 'one');
+    final write = await json(['people', 'add', 'Dana'], profile: 'one');
     expect(write['error']['kind'], 'update_required', reason: '$write');
     expect(await bytes(canonicalOnly: true), before);
   });
 
   test('JSON output is capped with an explicit marker', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
     await cli([
       'tasks',
       'add',
       for (var i = 0; i < 60; i++) 'Task $i ${'x' * 400}',
       '--for',
-      'Lee',
+      'Kim',
     ]);
     final (_, out) = await cli([
       'tasks',
@@ -723,8 +723,8 @@ void main() {
     'bulk edit needs the dry-run planHash and applies as one action',
     () async {
       await setUpAgent();
-      await cli(['people', 'add', 'Lee']);
-      final added = await json(['tasks', 'add', 'A', 'B', '--for', 'Lee']);
+      await cli(['people', 'add', 'Kim']);
+      final added = await json(['tasks', 'add', 'A', 'B', '--for', 'Kim']);
       final revs = [
         for (final a in added['affected'] as List)
           '--rev=${a['id']}=${a['rev']}',
@@ -752,9 +752,9 @@ void main() {
 
   test('checklist add, check and delete with revisions', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
     final task =
-        ((await json(['tasks', 'add', 'Pack', '--for', 'Lee']))['affected']
+        ((await json(['tasks', 'add', 'Pack', '--for', 'Kim']))['affected']
                     as List)
                 .single
             as Map;
@@ -1153,13 +1153,13 @@ void main() {
       // record of a's that it depends on.
       await setUpAgent(profile: 'a');
       await setUpAgent(profile: 'b', create: false);
-      expect((await cli(['people', 'add', 'Lee'], profile: 'a')).$1, 0);
+      expect((await cli(['people', 'add', 'Kim'], profile: 'a')).$1, 0);
       final control = await json([
         'tasks',
         'add',
         'control capture',
         '--for',
-        'Lee',
+        'Kim',
       ], profile: 'a');
       expect(control['error'], isNull, reason: '$control');
       final ws = Directory('${root.path}/ws');
@@ -1194,7 +1194,7 @@ void main() {
         'add',
         'dep-parent',
         '--for',
-        'Lee',
+        'Kim',
       ], profile: 'a');
       final id = parent['affected'][0]['id'] as String;
       final rev = (await json(['tasks', 'show', id], profile: 'b'))['rev'];
@@ -1219,9 +1219,9 @@ void main() {
               .single;
 
       for (final args in [
-        ['tasks', 'add', 'held-time capture', '--for', 'Lee'],
+        ['tasks', 'add', 'held-time capture', '--for', 'Kim'],
         ['tasks', 'edit', old['id'], '--if-rev', old['rev'], '--notes', 'x'],
-        ['people', 'add', 'Hester'],
+        ['people', 'add', 'Dana'],
       ]) {
         final held = await json(args.cast<String>(), profile: 'c');
         expect(held['exit'], 7, reason: '$args $held');
@@ -1237,7 +1237,7 @@ void main() {
         'add',
         'held-time capture 2',
         '--for',
-        'Lee',
+        'Kim',
       ], profile: 'c');
       expect(code, 7, reason: text);
       expect(text, isNot(contains('Added')));
@@ -1250,7 +1250,7 @@ void main() {
         'add',
         'after arrival',
         '--for',
-        'Lee',
+        'Kim',
       ], profile: 'c');
       expect(after['error'], isNull, reason: '$after');
       expect(after['actions'], hasLength(1));
@@ -1415,8 +1415,8 @@ void main() {
 
   test('dry runs report moves and product changes in the plan', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
-    await cli(['tasks', 'add', 'A1', 'A2', 'A3', '--for', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
+    await cli(['tasks', 'add', 'A1', 'A2', 'A3', '--for', 'Kim']);
     final list = (await json(['tasks', 'list']))['tasks'] as List;
     final first = list.first as Map, last = list.last as Map;
     final args = [
@@ -1474,14 +1474,14 @@ void main() {
     () async {
       await setUpAgent(profile: 'one');
       await setUpAgent(profile: 'two', create: false);
-      await cli(['people', 'add', 'Lee'], profile: 'one');
+      await cli(['people', 'add', 'Kim'], profile: 'one');
       final added = await json([
         'tasks',
         'add',
         'A',
         'B',
         '--for',
-        'Lee',
+        'Kim',
       ], profile: 'one');
       final args = [
         'tasks',
@@ -1499,7 +1499,7 @@ void main() {
           'add',
           'Peer',
           '--for',
-          'Lee',
+          'Kim',
         ], profile: 'two');
         expect(code, 0, reason: out);
       };
@@ -1534,9 +1534,9 @@ void main() {
 
   test('Undo and checklist add check their guard inside the append', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
     final task =
-        ((await json(['tasks', 'add', 'Pack', '--for', 'Lee']))['affected']
+        ((await json(['tasks', 'add', 'Pack', '--for', 'Kim']))['affected']
                     as List)
                 .single
             as Map;
@@ -1599,14 +1599,14 @@ void main() {
     () async {
       await setUpAgent(profile: 'one');
       await setUpAgent(profile: 'two', create: false);
-      await cli(['people', 'add', 'Lee'], profile: 'one');
+      await cli(['people', 'add', 'Kim'], profile: 'one');
       final task =
           ((await json([
                         'tasks',
                         'add',
                         'Pack',
                         '--for',
-                        'Lee',
+                        'Kim',
                       ], profile: 'one'))['affected']
                       as List)
                   .single
@@ -1701,14 +1701,14 @@ void main() {
       expect(page2['error'], isNull, reason: '$page2');
       expect(page2['rows'].single['name'], 'Beans');
 
-      await cli(['people', 'add', 'Lee']);
+      await cli(['people', 'add', 'Kim']);
       await cli([
         'tasks',
         'add',
         for (var i = 0; i < 130; i++)
           'T${i.toString().padLeft(3, '0')} ${'é' * 300}',
         '--for',
-        'Lee',
+        'Kim',
       ]);
       final (_, all) = await cli(['tasks', 'list', '--format', 'jsonl']);
       final ids = [
@@ -1967,14 +1967,14 @@ void main() {
     () async {
       await setUpAgent(profile: 'one');
       await setUpAgent(profile: 'two', create: false);
-      await cli(['people', 'add', 'Lee'], profile: 'one');
+      await cli(['people', 'add', 'Kim'], profile: 'one');
       final task =
           ((await json([
                         'tasks',
                         'add',
                         'Pack',
                         '--for',
-                        'Lee',
+                        'Kim',
                       ], profile: 'one'))['affected']
                       as List)
                   .single
@@ -2021,14 +2021,14 @@ void main() {
     () async {
       await setUpAgent(profile: 'one');
       await setUpAgent(profile: 'two', create: false);
-      await cli(['people', 'add', 'Lee'], profile: 'one');
+      await cli(['people', 'add', 'Kim'], profile: 'one');
       final added =
           ((await json([
                         'tasks',
                         'add',
                         'Pack',
                         '--for',
-                        'Lee',
+                        'Kim',
                       ], profile: 'one'))['affected']
                       as List)
                   .single
@@ -2116,9 +2116,9 @@ void main() {
     'an inherited item re-seeded after Undo and re-complete gets a new rev',
     () async {
       await setUpAgent();
-      await cli(['people', 'add', 'Lee']);
+      await cli(['people', 'add', 'Kim']);
       final added =
-          ((await json(['tasks', 'add', 'Pack', '--for', 'Lee']))['affected']
+          ((await json(['tasks', 'add', 'Pack', '--for', 'Kim']))['affected']
                       as List)
                   .single
               as Map;
@@ -2269,9 +2269,9 @@ void main() {
 
   test('undo of an undo is refused cleanly and never advertised', () async {
     await setUpAgent();
-    final person = await json(['people', 'add', 'Lee']);
+    final person = await json(['people', 'add', 'Kim']);
     expect(person['undo'], isNull);
-    final added = await json(['tasks', 'add', 'Mop', '--for', 'Lee']);
+    final added = await json(['tasks', 'add', 'Mop', '--for', 'Kim']);
     expect(added['undo'], isNull);
     final task = (added['affected'] as List).single as Map;
     final done = await json([
@@ -2516,9 +2516,9 @@ void main() {
 
   test('checklist item revs reach JSON clients', () async {
     await setUpAgent();
-    await cli(['people', 'add', 'Lee']);
+    await cli(['people', 'add', 'Kim']);
     final task =
-        ((await json(['tasks', 'add', 'Trip', '--for', 'Lee']))['affected']
+        ((await json(['tasks', 'add', 'Trip', '--for', 'Kim']))['affected']
                     as List)
                 .single
             as Map;
@@ -2557,14 +2557,14 @@ void main() {
     'reads and dry runs reuse the warm cache; writes still seal it',
     () async {
       await setUpAgent();
-      await cli(['people', 'add', 'Lee']);
+      await cli(['people', 'add', 'Kim']);
       final added = await json([
         'tasks',
         'add',
         'Sweep',
         'Mop',
         '--for',
-        'Lee',
+        'Kim',
       ]);
       final task = (added['affected'] as List).first as Map;
       final opened = <({bool disposable, int reuses})>[];
@@ -2688,15 +2688,15 @@ void main() {
     'tasks list renders people and revs identically in both formats',
     () async {
       await setUpAgent();
-      await cli(['people', 'add', 'Lee']);
-      await cli(['people', 'add', 'Hester']);
-      await json(['tasks', 'add', 'Water plants', '--for', 'Lee']);
-      await json(['tasks', 'add', 'Call vet', '--for', 'Hester']);
+      await cli(['people', 'add', 'Kim']);
+      await cli(['people', 'add', 'Dana']);
+      await json(['tasks', 'add', 'Water plants', '--for', 'Kim']);
+      await json(['tasks', 'add', 'Call vet', '--for', 'Dana']);
       final listed = await json(['tasks', 'list']);
       final (code, text) = await cli(['tasks', 'list']);
       expect(code, 0);
       final tasks = (listed['tasks'] as List).cast<Map>();
-      expect(tasks.map((t) => t['assigneeName']).toSet(), {'Lee', 'Hester'});
+      expect(tasks.map((t) => t['assigneeName']).toSet(), {'Kim', 'Dana'});
       for (final t in tasks) {
         final line = text
             .split('\n')
@@ -2704,9 +2704,9 @@ void main() {
         expect(line, contains('@${t['assigneeName']}'));
         expect(line, contains('rev ${t['rev']}'));
       }
-      final forLee = await json(['tasks', 'list', '--for', 'Lee']);
-      expect(forLee['view'], 'Open tasks for Lee');
-      expect(forLee['total'], 1);
+      final forKim = await json(['tasks', 'list', '--for', 'Kim']);
+      expect(forKim['view'], 'Open tasks for Kim');
+      expect(forKim['total'], 1);
     },
   );
 
