@@ -69,6 +69,13 @@ class ActivityEntry {
       labels.removeAll(const ['Product changed', 'Purchase recorded']);
     }
     if (labels.contains('Food added')) labels.remove('Food linked to product');
+    // A Media add, start, finish or drop places or reveals its queue row in
+    // the same action; that is not a second user action either.
+    if (labels.any(
+      (l) => l.startsWith('Media ') && l != 'Media change undone',
+    )) {
+      labels.remove('Backlog changed');
+    }
     return labels.join(', ');
   }
 

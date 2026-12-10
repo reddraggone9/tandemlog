@@ -14,7 +14,7 @@ import 'package:tandemlog/presentation/section_menu.dart';
 import 'section_navigation_host_test.dart' as host;
 
 /// The Media section inside the real app shell: remembered section, launcher
-/// shortcut, Add → editor → Start, session Undo and the Activity labels of
+/// shortcut, Add → Start, session Undo and the Activity labels of
 /// those actions, against a real workspace folder and the native text engine.
 void main() {
   final configured = Platform.environment['TANDEMLOG_TEXT_LIBRARY'];
@@ -74,8 +74,8 @@ void main() {
       final app = tester.state(find.byType(TasksPage)) as dynamic;
       expect(app.mediaVisible, isTrue);
       expect(find.byTooltip('Switch section (current: Media)'), findsOneWidget);
-      // No slots in this workspace: Lists is the default view.
-      expect(find.text('No lists yet'), findsOneWidget);
+      // In progress is the default view.
+      expect(find.text('Nothing in progress'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('media-add')));
       await tester.pumpAndSettle();
@@ -86,28 +86,31 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('media-add-confirm')));
       final media = app.mediaStore as MediaStore;
-      await host.ready(
-        tester,
-        () => find
-            .byKey(const ValueKey('media-editor-title'))
-            .evaluate()
-            .isNotEmpty,
-      );
+      await host.ready(tester, () => media.state.visible.isNotEmpty);
       final entry = media.state.visible.single;
+      final person = app.user as String;
       expect(entry.title, 'Synthetic quest');
-      expect(entry.who, ['Synthetic section user']);
       expect(entry.added, media.today());
+      expect(
+        media.state.view(person).backlog('Solo').single.entry!.id,
+        entry.id,
+        reason: 'Add lands at the top of the Solo queue',
+      );
 
-      await tester.tap(find.byKey(const ValueKey('media-status-start')));
+      final page = tester.state<MediaPageState>(find.byType(MediaPage));
+      expect(page.openEntry(entry.id), isTrue);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-start')));
       await host.ready(
         tester,
-        () => media.state.entries[entry.id]!.status == 'In progress',
+        () => media.state.entries[entry.id]!.activeOf(person) != null,
       );
+      expect(find.text('Synthetic quest'), findsOneWidget);
       expect(find.byTooltip('Undo Start Synthetic quest'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('undo-media-action')));
       await host.ready(
         tester,
-        () => media.state.entries[entry.id]!.status == 'Backlog',
+        () => media.state.entries[entry.id]!.activeOf(person) == null,
       );
       expect(find.byTooltip('Undo Add Synthetic quest'), findsOneWidget);
 
@@ -129,7 +132,7 @@ void main() {
       await native(tester, 1, 'media');
       await host.ready(tester, () => app.mediaVisible == true);
       expect(app.settings.lastSection, AppSection.media);
-      expect(find.text('Synthetic quest'), findsNothing); // Lists view.
+      expect(find.text('Nothing in progress'), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       final resources = host.hostResources(tester);

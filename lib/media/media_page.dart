@@ -178,31 +178,10 @@ class MediaPageState extends State<MediaPage> {
 
   Future<void> _add() async {
     final person = widget.person!;
-    final controller = TextEditingController();
     final title = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add'),
-        content: TextField(
-          key: const ValueKey('media-add-title'),
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Title'),
-          onSubmitted: (v) => Navigator.of(context).pop(v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+      builder: (context) => const _AddDialog(),
     );
-    controller.dispose();
     final t = title?.trim() ?? '';
     if (t.isEmpty) return;
     final queue = view == MediaView.backlogTogether ? 'Together' : 'Solo';
@@ -426,6 +405,45 @@ class MediaPageState extends State<MediaPage> {
       ),
     );
   }
+}
+
+class _AddDialog extends StatefulWidget {
+  const _AddDialog();
+  @override
+  State<_AddDialog> createState() => _AddDialogState();
+}
+
+class _AddDialogState extends State<_AddDialog> {
+  final controller = TextEditingController();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Add'),
+    content: TextField(
+      key: const ValueKey('media-add-title'),
+      controller: controller,
+      autofocus: true,
+      decoration: const InputDecoration(labelText: 'Title'),
+      onSubmitted: (v) => Navigator.of(context).pop(v),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-add-confirm'),
+        onPressed: () => Navigator.of(context).pop(controller.text),
+        child: const Text('Add'),
+      ),
+    ],
+  );
 }
 
 /// Rebuilds [builder] with each published Media projection, and recomputes
