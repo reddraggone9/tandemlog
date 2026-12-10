@@ -3,12 +3,12 @@
 Current-client supersession: [ADR0031](0031-coordinated-unified-cutover.md) replaces this transition/reader mechanism. This record remains historical rationale and released-source attribution; it does not require current live old decoders, conversion UI or durable unfinished intent.
 
 Status: published experimentally as 2026.10.7-rc.2/build91 for isolated disposable trials. Superseded by [ADR0031](0031-coordinated-unified-cutover.md), released in stable 2026.10.7/build101.
-Adoption/consolidation of abandoned writers is deferred by Lee (2026-10-18).
+Adoption/consolidation of abandoned writers is deferred by the household (2026-10-18).
 
 ## Context and decision
 
 Tasks and Food have separate canonical streams and append/recovery authorities.
-Lee approved replacing them with one complete app-wide linear history for each
+The household approved replacing them with one complete app-wide linear history for each
 immutable installation writer, including original Tasks and Food history.
 Coordinated conversion must preserve original semantic IDs, bytes, hashes,
 clocks, conflict ordering, Undo references and native text lineage.

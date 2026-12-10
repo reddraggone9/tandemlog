@@ -1,12 +1,12 @@
 # 0007 — Canonical record chains and explicit integrity checks
 
-Status: accepted by Lee on 2026-10-03; implemented and released (the wire format is now protocol v5, [schema](../schema.md)). This replaces the v2-only integrity decision in the earlier Android reconciliation review. No stable release, data reset, conversion or real-data cutover is authorized by this decision.
+Status: accepted by the household on 2026-10-03; implemented and released (the wire format is now protocol v5, [schema](../schema.md)). This replaces the v2-only integrity decision in the earlier Android reconciliation review. No stable release, data reset, conversion or real-data cutover is authorized by this decision.
 
 ## Context and goals
 
 Canonical logs must carry their own checkable continuity information. Private SQLite prefix/range receipts alone compare against bytes previously seen by one installation: a fresh device has no such baseline. The application must also keep normal startup and foreground reconciliation incremental. Re-reading all history on each launch is not required to add chain verification for new records.
 
-Lee approved retaining JSONL, embedding a predecessor and current record hash, and exposing **Check data integrity** in Settings. Binary encoding and compression were suggestions, not requirements. Keep the inspectable existing format: no measured size/performance problem justifies additional framing, seeking, indexing or recovery machinery in this change.
+The household approved retaining JSONL, embedding a predecessor and current record hash, and exposing **Check data integrity** in Settings. Binary encoding and compression were suggestions, not requirements. Keep the inspectable existing format: no measured size/performance problem justifies additional framing, seeking, indexing or recovery machinery in this change.
 
 ## Wire contract
 
@@ -40,7 +40,7 @@ All participating apps must use the new protocol. V1/v2 manifests and envelopes 
 
 The approved pre-stable cleanup removes the tests-only `setTags` API and separate `task.tagsChanged` wire meaning; real edits already use atomic `task.edited.tagChanges`. Materialized `tagOrigin` remains necessary for stable successor tag tokens and is not a canonical payload field. Generic `task.operationUndone` can no longer target recurring completion with a successor: true Undo uses `task.recurringCompletionUndone`, while checkbox Reopen continues to use active `task.completionUndone` and preserves successor work. No draft event is silently reinterpreted as another meaning.
 
-Lee additionally approved the installation-level exact sequence/head guard, Linux parent-directory barriers and Android duplicate canonical-name rejection. A guard independent of folder location closes the restored-backup/new-path event-ID fork; prepared exact candidate prefixes survive uncertain append acknowledgments. Linux creation and atomic replacement flush files and parent directories, with interrupted barriers retried. Android refuses ambiguous canonical display names before selecting a document URI, including before cached unchanged-file skipping. These safeguards do not make arbitrary providers power-loss durable or authenticate writers.
+The household additionally approved the installation-level exact sequence/head guard, Linux parent-directory barriers and Android duplicate canonical-name rejection. A guard independent of folder location closes the restored-backup/new-path event-ID fork; prepared exact candidate prefixes survive uncertain append acknowledgments. Linux creation and atomic replacement flush files and parent directories, with interrupted barriers retried. Android refuses ambiguous canonical display names before selecting a document URI, including before cached unchanged-file skipping. These safeguards do not make arbitrary providers power-loss durable or authenticate writers.
 
 An unresolved prepared suffix remains reserved even if a scan finds only the older complete prefix. Otherwise a delayed provider write could collide with a different new payload using the same event ID. This conservative safety choice can require coordinated recovery after an append failure whose bytes never arrive; the app does not silently rotate the writer or clear pending state. Exact observed prefixes may be acknowledged while their missing suffix remains reserved. The guard is safety metadata, not a second task source or automatic durable outbox; it contains sequence/hash pairs rather than user content.
 

@@ -1,9 +1,9 @@
 # ADR0033 — controlled reference performance, mandatory hosted correctness
 
-Status: **accepted by Lee 2026-10-25; implemented and in force** (required `reference-performance` job). The reference host is Bender, registered as `farnsworth`, its name until 2026-11-08.
+Status: **accepted by the household 2026-10-25; implemented and in force** (required `reference-performance` job). The reference host is Bender, registered as `farnsworth`, its name until 2026-11-08.
 Supersedes ADR0032's gate placement only. Its budgets,action/history coverage,
 correctness and source/fixture seals remain mandatory. New timing results use the
-[current gate rule](../performance-gate.md#the-gate-rule-lee-2026-10-31); the original retry policy below is historical.
+[current gate rule](../performance-gate.md#the-gate-rule-request-2026-10-31); the original retry policy below is historical.
 
 ## Context and decision
 
@@ -13,10 +13,10 @@ Farnsworth observations were reported0/0;they were measure-only evidence,not an
 enforcing pass. Cross-operation median scales and maximum tails do not support
 one reliable hardware multiplier. See the [retained normalization analysis](../../evidence/rc4-cloud-attribution-20261024/hosted-normalization-analysis.md).
 
-Lee approved the clarified separation: hosted correctness/build/replay/integrity/
+The household approved the clarified separation: hosted correctness/build/replay/integrity/
 source/fixture/completeness remain mandatory; raw hosted timings are advisory;
 unchanged absolute **and both history-growth** budgets qualify on controlled
-Farnsworth. No hardware multipliers or time normalization. Lee's approval was:
+Farnsworth. No hardware multipliers or time normalization. The household's approval was:
 “Sounds reasonable. Please continue forward like that, then.”
 
 The hosted AOT job still runs every registered case/shape and rejects structural,
@@ -71,12 +71,12 @@ See [identity schemes](../performance-reference-qualification.md#relevant-source
 
 Revisit on material host/toolchain/dependency/source change,repeated qualified
 misses,coverage change or measured cost demonstrating a genuine product tradeoff.
-Only Lee may approve looser existing limits. Native full-action acceptance and
+Only the household may approve looser existing limits. Native full-action acceptance and
 all signing/candidate/editorial/release/live gates remain separate.
 
 ## Amendment 2026-10-26 — official rerun after non-reproduction
 
-Accepted by Lee 2026-10-26 17:00. A repeatable qualification failure is a real
+Accepted by the household 2026-10-26 17:00. A repeatable qualification failure is a real
 problem: profile it only in separate diagnostic runs, fix the cause and qualify
 the changed source. An isolated failure that diagnostics cannot reproduce may
 receive exactly one official rerun of the unchanged relevant source.
@@ -96,11 +96,11 @@ would indicate a host-control problem rather than isolated noise. Details:
 ## Amendment 2026-10-31 — single sample with automatic confirmation
 
 The controlled host's qualification now follows
-[the gate rule](../performance-gate.md#the-gate-rule-lee-2026-10-31). Host roles, caps, the
+[the gate rule](../performance-gate.md#the-gate-rule-request-2026-10-31). Host roles, caps, the
 fail-closed verifier and hosted advisory timing are unchanged. The official-rerun amendment above
 applies only to results sealed before this date.
 
-## Host runtime observations (Lee, 2026-11-12)
+## Host runtime observations (request, 2026-11-12)
 
 Schema-v2 reference-host registration keeps CPU, caps and filesystem exact but
 records kernel and Python versions in each result/reference binding instead of

@@ -9,7 +9,7 @@ Status: Accepted design, 2026-10-20; the required revision2 time zone names ship
 The reviewed timezone0.11.2 package adds CST6CDT, EST5EDT, MST7MDT and PST8PDT.
 Older applications reject those names. Its2026e database also changes effective
 rules for existing names, so replacing the default database would reinterpret
-unversioned durable schedules. Lee delegated a compatibility mechanism requiring
+unversioned durable schedules. The household delegated a compatibility mechanism requiring
 older readers to update before consuming unsupported data. Merely rejecting the
 new names forever is an interim hold, not that requested outcome.
 

@@ -11,9 +11,9 @@ Historical preparation status (superseded by the build64 milestone above): publi
 
 ## Context and approved direction
 
-Lee wants one permanent local-state DB across workspaces, with migrated legacy files removed after verified import. Downgrade support and permanent rollback copies are unnecessary. SQLite-managed recovery sidecars are explicitly accepted, including after a crash until recovery completes. Hourly workspace snapshots do not capture all installation identity, writer safety or pending intent state; Lee acknowledged that local-only recovery risk.
+The household wants one permanent local-state DB across workspaces, with migrated legacy files removed after verified import. Downgrade support and permanent rollback copies are unnecessary. SQLite-managed recovery sidecars are explicitly accepted, including after a crash until recovery completes. Hourly workspace snapshots do not capture all installation identity, writer safety or pending intent state; the household acknowledged that local-only recovery risk.
 
-Use the existing private installation/profile root. Explicit `TANDEMLOG_PROFILE` remains an isolated installation override, not a per-workspace DB. Native Linux keeps its established path-provider discovery. For Flatpak, Lee subsequently approved the sandbox-private XDG default and explicitly declined automatic host-profile migration: he will reset that installation and reselect the synced folder. The launcher preserves a deliberately supplied `TANDEMLOG_PROFILE` but no longer chooses either populated host root. New sandbox setup creates a fresh writer rather than copying the old identity. Existing host files remain untouched. [Packaging guidance](../../packaging/README.md) records narrowly scoped custom-folder access.
+Use the existing private installation/profile root. Explicit `TANDEMLOG_PROFILE` remains an isolated installation override, not a per-workspace DB. Native Linux keeps its established path-provider discovery. For Flatpak, the household subsequently approved the sandbox-private XDG default and explicitly declined automatic host-profile migration: that installation will be reset and reselect the synced folder. The launcher preserves a deliberately supplied `TANDEMLOG_PROFILE` but no longer chooses either populated host root. New sandbox setup creates a fresh writer rather than copying the old identity. Existing host files remain untouched. [Packaging guidance](../../packaging/README.md) records narrowly scoped custom-folder access.
 
 ## Isolated implementation boundary
 
@@ -39,7 +39,7 @@ Cleanup releases legacy leases before unlinking their lock files. A validated ex
 
 The old profile and session locks are keyed by private roots, not canonical workspace paths. Different installation writers legitimately collaborate in the same workspace. A DB lease preserves same-profile exclusion, but cannot prevent two different profiles carrying a copied writer UUID from racing one canonical stream. That pre-existing identity-contract limitation is exposed by synthetic tests; this proof does not claim shared writer exclusion or weaken hash/reservation checks. A separate shared writer lease would require provider-compatible design and additional evidence; locking all writers out of a shared workspace would break collaboration.
 
-Old binaries do not honor the new DB lease after legacy lock/settings cleanup. Concurrent use of those old binaries and downgrade in place are unsupported, consistent with Lee's decision. Legacy leases must span migration before cleanup.
+Old binaries do not honor the new DB lease after legacy lock/settings cleanup. Concurrent use of those old binaries and downgrade in place are unsupported, consistent with the household's decision. Legacy leases must span migration before cleanup.
 
 ## Completed rollout contract and new Flatpak gates
 

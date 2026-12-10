@@ -2,7 +2,7 @@
 
 ## Where timing is judged (ADR0033)
 
-[ADR0033](decisions/0033-controlled-reference-performance.md) (Lee, 2026-10-25): absolute
+[ADR0033](decisions/0033-controlled-reference-performance.md) (request, 2026-10-25): absolute
 and both history-growth budgets are judged only on the controlled reference host, Bender
 (registered as `farnsworth`, its name until 2026-11-08), under the reference caps and with
 no hardware multiplier. Hosted CI keeps correctness, build, replay, integrity, source,
@@ -11,7 +11,7 @@ required `reference-performance` job verifies the committed bundle in
 `evidence/reference-performance/current/`; missing or stale qualification fails it and never
 counts as a pass. Procedure: [operating protocol](performance-reference-qualification.md).
 
-## The gate rule (Lee, 2026-10-31)
+## The gate rule (request, 2026-10-31)
 
 Goal: much faster qualification runs and far fewer false failures and investigations,
 with no significant added risk of missing a real, user-facing slowdown.
@@ -22,7 +22,7 @@ with no significant added risk of missing a real, user-facing slowdown.
    `maxMs` and the maximum-growth fields no longer decide the gate. They stay in
    `limits-v1.json`, unchanged and marked non-deciding, because keeping them is the smallest
    honest change: the file's diff shows no budget moved, and restoring them needs no
-   reconstruction. Only Lee may change these numbers.
+   reconstruction. Only the household may change these numbers.
 3. `run_gate.py` collects every first-pass miss, then, in the same invocation with no agent
    or manual step, reruns each one once. Actions chain within a family, so the whole family
    reruns in a fresh process with a fresh copy of the sealed workspace
@@ -81,11 +81,11 @@ The standalone Dart executable measures production storage, application commands
 
 The three versioned shapes share the SAME first 1,320 historical physical records, three writers, entity IDs and current Task/Food values. The dense-1 baseline and dense-2 Task-growth shape retain their integer specifications and three physical owners. Prospective fixture schema v2 (exact completion instants) gives Task-growth edits a separate normalized logical namespace, attributed to those same owners, so the continuing writer retains identical next logical IDs and completion order across shapes. Previously sealed v1 canonical bytes and evidence remain immutable; v2 is freshly generated and sealed, not a rewrite of accepted fixtures. An additive dense-food shape uses {baseRecords: 2640, growthKind: food}, normalized to the closed CLI food:2640. Dense-2 adds 1,320 bounded Task Notes edits alternating with exact restores; dense-food instead adds 1,320 Food brand edits alternating with exact restores on existing containers, each carrying its actual observed creation reference. Neither Food contents nor deletion state changes. All three then receive production native-text initialization and the same native checklist/recurring operations. Enforce equal initial-prefix hashes, full current-state digest, Task rows and Food container counts before treating this as history-only scaling. Actual record, effect and row counts are recorded. Both pairs must prove their growth module: Task effects grow only in dense-2, Food effects grow only in dense-food, and the other module's effect count stays equal to the baseline. Missing, unknown or mismatched growth claims fail correctness. The additional pair closes Food-own-history coverage; it does not test a growing number of recurring descriptors. Scalar synthetic IDs and strings are deterministic; production native actor allocation may vary between fixture generations. Generate each fixture once, seal its actual bytes, and reuse exactly those bytes for a timing rerun. Profiles and workload copies are always fresh; existing output is refused.
 
-Each action takes one measured observation per shape with no warmups (Lee, 2026-10-31; earlier receipts have two warmups and five samples), and nothing is discarded as an outlier. Each recurring repetition starts a separate fresh workspace/profile copied from the same sealed fixture and creates equivalent new parent inputs. Actions within that repetition accumulate canonical descriptors and native owners; later repetitions do not retain the previous repetition's history or owners. Newly allocated IDs and actors can vary. Cold startup means a fresh profile, not a flushed operating-system cache. Warm startup separately reports canonical/cache proof, cache restore and Task attachment. All three shapes must report the same 257 expected actions (the original146,45 converted-existing,33 Food-cardinality,2 confirmation-inclusive Food,6 first-point cases,12 Food-product cases,2 Food Move some cases 8 agent CLI calls,2 writer300 refreshes and1 Activity read derivation). Both comparisons (dense-1 to dense-2, and dense-1 to dense-food) retain their own per-action bounds and results. Versioned per-action paired rules check the large-size sample against the small-size sample multiplied by a fixed ratio plus a fixed additive allowance; report both sides and the computed bound. A paired shape/coverage failure is correctness failure.
+Each action takes one measured observation per shape with no warmups (request, 2026-10-31; earlier receipts have two warmups and five samples), and nothing is discarded as an outlier. Each recurring repetition starts a separate fresh workspace/profile copied from the same sealed fixture and creates equivalent new parent inputs. Actions within that repetition accumulate canonical descriptors and native owners; later repetitions do not retain the previous repetition's history or owners. Newly allocated IDs and actors can vary. Cold startup means a fresh profile, not a flushed operating-system cache. Warm startup separately reports canonical/cache proof, cache restore and Task attachment. All three shapes must report the same 257 expected actions (the original146,45 converted-existing,33 Food-cardinality,2 confirmation-inclusive Food,6 first-point cases,12 Food-product cases,2 Food Move some cases 8 agent CLI calls,2 writer300 refreshes and1 Activity read derivation). Both comparisons (dense-1 to dense-2, and dense-1 to dense-food) retain their own per-action bounds and results. Versioned per-action paired rules check the large-size sample against the small-size sample multiplied by a fixed ratio plus a fixed additive allowance; report both sides and the computed bound. A paired shape/coverage failure is correctness failure.
 
-`limits-v1.json` contains the initial calibrated AOT storage/application/readmodel regression bounds, pinned by literal SHA in the workflow. The initial calibration combines current-source local and hosted Ubuntu observations, two warmups and five measured samples on each of the three shapes. Ordinary per-action median/maximum ceilings retain roughly 50% observed headroom, rounded to 5 ms with small-operation floors, and every ordinary maximum was additionally capped at 100 ms during calibration (a historical calibration cap, not a responsiveness target; see [What sets acceptable latency](#what-sets-acceptable-latency-lee-2026-10-27)). Both history-growth pairs enforce 1.25× + 3 ms for the ordinary labels; their 1.40× + 5 ms maximum rule is retained but no longer decides. The eight startup labels have separately calibrated size-specific absolute ceilings. Their existing paired guards remain unchanged at 2.25× + 100 ms (and the non-deciding 2.50× + 200 ms maximum): loose historical proof-growth bounds, without a history-independence claim. Startup remains history-scaled; these limits do not excuse avoidable work. Finite calibration is not a percentile guarantee. Actual native UI paint/interaction acceptance is separate and remains unresolved. Loosening an activated limit requires Lee's explicit approval; tooling has no automatic baseline-update switch.
+`limits-v1.json` contains the initial calibrated AOT storage/application/readmodel regression bounds, pinned by literal SHA in the workflow. The initial calibration combines current-source local and hosted Ubuntu observations, two warmups and five measured samples on each of the three shapes. Ordinary per-action median/maximum ceilings retain roughly 50% observed headroom, rounded to 5 ms with small-operation floors, and every ordinary maximum was additionally capped at 100 ms during calibration (a historical calibration cap, not a responsiveness target; see [What sets acceptable latency](#what-sets-acceptable-latency-request-2026-10-27)). Both history-growth pairs enforce 1.25× + 3 ms for the ordinary labels; their 1.40× + 5 ms maximum rule is retained but no longer decides. The eight startup labels have separately calibrated size-specific absolute ceilings. Their existing paired guards remain unchanged at 2.25× + 100 ms (and the non-deciding 2.50× + 200 ms maximum): loose historical proof-growth bounds, without a history-independence claim. Startup remains history-scaled; these limits do not excuse avoidable work. Finite calibration is not a percentile guarantee. Actual native UI paint/interaction acceptance is separate and remains unresolved. Loosening an activated limit requires the household's explicit approval; tooling has no automatic baseline-update switch.
 
-A correctness, coverage, source, tool or fixture failure is terminal. Timing follows [the gate rule](#the-gate-rule-lee-2026-10-31); never retry until green.
+A correctness, coverage, source, tool or fixture failure is terminal. Timing follows [the gate rule](#the-gate-rule-request-2026-10-31); never retry until green.
 
 This executable does not measure editor mounting, sidebar response, widget paint, keyboard input or first visible rows. Section preferences and projections are labelled storage/readmodel measurements. The actual release GUI needs a separate isolated GTK/Xvfb job with owned-window input, visible-pixel acknowledgments, finite cleanup and explicit capture overhead. Windows offscreen input probes are not substituted for that job.
 
@@ -107,11 +107,11 @@ before accepting the implementation. Do not measure a slow first implementation
 and add headroom to turn it into an approved baseline. A passing storage-only
 measurement does not establish visible responsiveness.
 
-### What sets acceptable latency (Lee, 2026-10-27)
+### What sets acceptable latency (request, 2026-10-27)
 
 Responsiveness sets what is acceptable, judged in human time first: an ordinary
 action should feel immediate to the person using it. The "100 ms" figure in
-earlier documents was Lee's rough guess at an upper limit for a local save, not
+earlier documents was the household's rough guess at an upper limit for a local save, not
 a target, objective or ceiling, and is no longer used as one. The calibrated
 regression bounds in `limits-v1.json` (measured cost plus headroom) are the
 enforced contract; they keep fast actions from drifting toward any such
@@ -127,9 +127,9 @@ history-growth comparisons. Reconcile exclusive wall-time costs, state timing
 and instrumentation boundaries, and review repeated scans, decoding, validation,
 SQL work and refresh/render work for redundancy. Optimize demonstrated misses
 within existing integrity and durability guarantees. A genuinely necessary
-exception requires Lee's informed approval of the measured cost and guarantee
+exception requires the household's informed approval of the measured cost and guarantee
 tradeoff; calibration must not approve it automatically. Existing limits stay
-in force until Lee explicitly approves a change.
+in force until the household explicitly approves a change.
 
 Startup and bulk actions may need distinct, justified budgets and visible
 responsiveness checks. Define the operation size, useful-progress endpoint and
@@ -152,7 +152,7 @@ lifecycle. Update the same change with:
   imported/converted entities when those are supported.
 - Explicit versioned per-case budgets for every applicable fixture shape, plus
   matched-history growth checks where history can affect the path. Investigate
-  redundant work before proposing a larger budget. Only Lee may approve loosening
+  redundant work before proposing a larger budget. Only the household may approve loosening
   an existing limit; neither calibration nor a new metric name bypasses that rule.
 - Faithful release-mode UI-path coverage for user-facing behavior: use the actual
   callback, editor/capture lifetime, refresh/maintenance and visible acknowledgment
@@ -172,7 +172,7 @@ budgets and both growth-rule sets. Runtime evaluation also rejects missing or
 unknown observed cases, invalid values and incomplete sample sequences. A stale
 registered ID therefore cannot be silently skipped by a workload. These checks
 complement the human inventory review; they do not replace it. Correctness and
-coverage failures are terminal; timing follows [the gate rule](#the-gate-rule-lee-2026-10-31).
+coverage failures are terminal; timing follows [the gate rule](#the-gate-rule-request-2026-10-31).
 
 ## Cost accounting
 
@@ -361,7 +361,7 @@ view labels now run the production row builders the screens render
 (`lib/media/media_rows.dart`, each row's line 2 included). Two labels were
 added: `media.view.all` (the All screen's 2,600 rows by status) and
 `media.search` (one Search keystroke over the whole library), each 8ms
-median/12ms maximum: half of one 60 fps frame (16.7ms, Lee 2026-11-13),
+median/12ms maximum: half of one 60 fps frame (16.7ms, request 2026-11-13),
 because the screen derives them inside a frame and layout and paint need the
 rest; ordinary paired growth. Native UI (diagnostic, not a gate):
 `integration_test/media_ui_workflow_test.dart` runs the real app on Linux
@@ -370,7 +370,7 @@ five slots) and records every frame's UI-thread build time per interaction
 (open Media, Lists, the 2,000-member list with its Next scrolled into view,
 All, a Search keystroke, editor open, Start, Undo, a fling through the long
 list). Objectives declared before measuring: no frame's build over 16.7ms
-(Lee's 60 fps rule) and each tap's input-to-post-frame under 100ms. Android
+(the household's 60 fps rule) and each tap's input-to-post-frame under 100ms. Android
 frame timing is pending.
 
 <a id="agent-cli-prospective-coverage-2026-10-29"></a>
@@ -459,10 +459,10 @@ details or incoming-history visible refresh; native workflows must assess these.
 No work runs while the dialog is closed. No physical occurrence/skew correction
 or missing actor-user reconstruction is claimed.
 
-## Native cold process start to first usable list (Lee 2026-11-03, coverage correction 11-05)
+## Native cold process start to first usable list (request, 2026-11-03, coverage correction 11-05)
 
 **Goal:** show a usable Task list promptly while opening the shared Task + Food
-workspace. **Budget remains 1,000 ms median**; only Lee may change it.
+workspace. **Budget remains 1,000 ms median**; only the household may change it.
 
 ### Workload and correctness
 
@@ -818,7 +818,7 @@ Even on a quiet host the label has only about 5% headroom (475.6 ms at `e212575`
 quiet-host qualification also misses it, treat that as a repeatable miss: the remaining
 cost is the shared warm open and close seal, not the command.
 
-### Qualification scope (Lee 2026-11-12)
+### Qualification scope (request, 2026-11-12)
 
 New requests use relevant-source v3: only benchmark-compiled Dart code,
 `tool/performance/`, `pubspec.lock` and the native engine (`native/`) void a

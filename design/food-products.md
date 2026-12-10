@@ -1,14 +1,14 @@
 # Food as products
 
 Status: **Shipped in stable 2026.10.9** (row-level selection and Move some… in
-2026.10.10; store names on links in 2026.11.1). Lee settled every open decision on
+2026.10.10; store names on links in 2026.11.1). The household settled every open decision on
 2026-10-27 (section 8). This page records the goals and the decisions, which change
-only with Lee, separately from the method, which can change when a better one turns
+only with the household, separately from the method, which can change when a better one turns
 up. Current behavior is in [product-behavior.md](product-behavior.md),
 [schema.md](schema.md) and [storage-and-sync.md](storage-and-sync.md); this page is
 the rationale.
 
-## 1. Goals (Lee, 2026-10-27)
+## 1. Goals (request, 2026-10-27)
 
 - Unify containers that are the same SKU.
 - Link what was paid (receipt prices) to the inventory, so that cost per meal is
@@ -18,7 +18,7 @@ the rationale.
   low-stock alert.
 - Keep the existing Food UX ("less is more"). Change only what these goals need.
 
-## 2. Requirements and decisions (change only with Lee)
+## 2. Requirements and decisions (change only with the household)
 
 Product model:
 - A **Product** describes a SKU. Containers belong to a product.
@@ -30,7 +30,7 @@ Product model:
 - "Container size" moves to the Product **unchanged** (freeform text). It gets
   restructured only together with consumption logging. Variable-weight packages
   use the store's listed range for now, e.g. a Walmart chicken tray `3.0-7.3 lb`,
-  which "works for now in terms of differentiating SKUs" (Lee, 2026-11-01); a
+  which "works for now in terms of differentiating SKUs" (request, 2026-11-01); a
   package's actual weight waits for consumption logging.
 - Products show only derived money figures (last and typical price).
 - Meal cost and partial containers wait for consumption logging. Cost per meal
@@ -39,7 +39,7 @@ Product model:
 - Receipts arrive through Vex's YNAB itemization workflow. Tandemlog doesn't parse
   receipts.
 
-Settled decisions (numbers match the proposal Lee answered):
+Settled decisions (numbers match the proposal the household answered):
 1. **Existing containers migrate by derivation.** Nothing is written at upgrade.
 2. **Name, Brand and Container size are product-level.** Editing them in any row
    changes every container of that SKU.
@@ -49,11 +49,11 @@ Settled decisions (numbers match the proposal Lee answered):
    Unmerge command; Undo covers mistakes.
 5. **On hand** = every non-deleted container of the product (Stock, Inbox and
    Retained, expired or not).
-6. **The low-stock alert is in the app only:** a conditional Running low view (Lee, 2026-10-28). No
-   notifications and no background work. Vex can read the synced folder if Lee
+6. **The low-stock alert is in the app only:** a conditional Running low view (request, 2026-10-28). No
+   notifications and no background work. Vex can read the synced folder if the household
    later wants alerts outside the app.
 7. **Receipt imports create containers.** An import creates each purchased
-   container in the Food Inbox (no expiration yet; Lee dates it there). It does
+   container in the Food Inbox (no expiration yet; a household member dates it there). It does
    **not** duplicate a container already entered by hand: recent hand entries of
    the same product are linked to the purchase instead. A container entered by
    hand never links itself to a purchase silently. Hand entry stays the route for
@@ -67,7 +67,7 @@ Settled decisions (numbers match the proposal Lee answered):
     months, shown once there are at least 2. The editor offers one store link;
     the protocol allows up to 4 for later.
 
-Also in scope (Lee, 2026-10-27; see [batch selection](batch-selection.md)):
+Also in scope (request, 2026-10-27; see [batch selection](batch-selection.md)):
 - (j) Food rows get arrow-key row navigation, and Shift+Arrow range selection,
   like Tasks.
 - (k) On wide windows a Food selection opens the bulk editor in the side pane,
@@ -76,7 +76,7 @@ Also in scope (Lee, 2026-10-27; see [batch selection](batch-selection.md)):
   IDs and the hidden anchor, and preserve captured IDs while editing. Pruning to
   zero keeps explicit selecting mode; widening the view does not resurrect IDs.
   The 2026-10-28 native parity audit found that Tasks' search / filter handlers
-  explicitly clear selection before recomputation. Per Lee's newer direction to
+  explicitly clear selection before recomputation. Per the household's newer direction to
   keep Tasks as the reference, Food search / Clear search now close the guarded
   draft and clear selection too. Food view-menu / More-filters retain the shared
   recomputation policy. The broader search / filter retention intent remains an
@@ -195,7 +195,7 @@ dry-run, then committed as one action with
   container always has one), created from the day before the purchase date
   through 14 days after it, using **UTC civil-day boundaries**, oldest UTC
   creation instant first (container UUID breaks equal-instant ties), deleted ones included (an eaten hand
-  entry is still that receipt's container). The window is a method choice; Lee
+  entry is still that receipt's container). The window is a method choice; the household
   can change it. It creates the remaining units as new containers
   in the Inbox, linked to the product and the purchase.
 - The dry run reports per line: product, purchase present or new, containers
@@ -278,7 +278,7 @@ Changes:
   outside the selection, because "same SKU" is a fact about the product; the scope
   line states it ("Merges 3 products, 12 containers"). Location and Retention
   reason stay per container.
-- **Running low (Lee, 2026-10-28):** a view in the Stock/Retained/Deleted menu, offered only while a product is below its minimum; a warning dot on the closed filter button signals this. The menu entry repeats the warning dot and shows the number of low products (for example, “Running low · 2”); the filter and entry announce the product count to screen readers, including while search pauses saved filters. If the active view empties, return to Stock. No low-stock section in Stock. Product rows use the normal Food row name line with warning-colored “1 of 3”, omit container expiry/location/retention, then show brand · size. Linked low rows keep the open-link button, labelled with the store's name (“Walmart”); linked container rows offer “Open Walmart link” only in their menu (store names: Lee, 2026-11-03).
+- **Running low (request, 2026-10-28):** a view in the Stock/Retained/Deleted menu, offered only while a product is below its minimum; a warning dot on the closed filter button signals this. The menu entry repeats the warning dot and shows the number of low products (for example, “Running low · 2”); the filter and entry announce the product count to screen readers, including while search pauses saved filters. If the active view empties, return to Stock. No low-stock section in Stock. Product rows use the normal Food row name line with warning-colored “1 of 3”, omit container expiry/location/retention, then show brand · size. Linked low rows keep the open-link button, labelled with the store's name (“Walmart”); linked container rows offer “Open Walmart link” only in their menu (store names: request, 2026-11-03).
 
 - **Keyboard (j):** Up/Down move focus between Food rows; Shift+Up/Down extend
   the selection from the anchor, using the shared selection rules.
@@ -291,7 +291,7 @@ Changes:
 Deliberately not added: a Products screen or list; product rows outside Running
 low; Unmerge; a purchase list or price
 entry; store links on ordinary rows; product deletion; a category. (A split
-command was left out here too; Lee added **Move some…** on 2026-10-29, below.)
+command was left out here too; the household added **Move some…** on 2026-10-29, below.)
 
 Shared with Tasks: autocomplete, the sticky group header, bulk Apply controls,
 selection rules (`list_selection.dart`), field help and validation, and the
@@ -325,7 +325,7 @@ responsive editor pane.
 ## 8. Decision record
 
 The proposal (`vex/food-products-design-20261027`, 65b957e) listed ten
-decisions. Lee, 2026-10-27: 1–6, 9 and 10 as recommended. #7 changed (19:45):
+decisions. Answer, 2026-10-27: 1–6, 9 and 10 as recommended. #7 changed (19:45):
 imports create Inbox containers and match recent hand entries, instead of new
 hand entries silently linking to recent purchases. #8 changed (19:52): one
 release, older installs fail closed. (j) and (k) were added the same evening.
@@ -340,35 +340,35 @@ Method changes from the proposal, made while implementing (no goal changes):
 - No silent purchase auto-link on Add (decision 7).
 - No Products help paragraph (see section 6).
 
-### Selection presentation parity (Lee, 2026-10-28)
+### Selection presentation parity (request, 2026-10-28)
 
 Food uses Tasks' shared entry area: Search stays available alongside the wide
 selection editor; narrow selection replaces Search with count/Clear/Edit. One
 whole selected row uses its single editor; multiple rows open the bulk editor.
 Opening, closing and resizing follow the Tasks reference. Search keeps the
-selected rows it still shows, as on Tasks (Lee, 2026-11-12; see
+selected rows it still shows, as on Tasks (request, 2026-11-12; see
 [batch selection](batch-selection.md#audit-outcomes)).
 
-Food's entry area sits above the list, outside its scroll view, as on Tasks (Lee,
+Food's entry area sits above the list, outside its scroll view, as on Tasks (request,
 2026-10-31): Search and the narrow count/Clear/Edit bar stay put while rows scroll.
 An action error stays directly below it, scrolling within at most a third of the space
 beneath it so a long message at large text can't exhaust the rows' space.
 
 A sticky group heading's opaque background spans the list's full width, with only
-its text inset on narrow layouts (Lee, 2026-10-31), so edge-to-edge rows scrolling
+its text inset on narrow layouts (request, 2026-10-31), so edge-to-edge rows scrolling
 under it don't show at its sides. Both sections pass the inset to the shared widget,
 which subtracts it when measuring so a wrapped title keeps the right height.
 
-### Row-level selection and Move some (Lee, 2026-10-29)
+### Row-level selection and Move some (request, 2026-10-29)
 
 A selected row means its current containers, so arrivals join and departures
 leave; the bulk editor counts them live and there is no checkbox or partial
 state. Row ⋮ Move some… splits a number of containers into their own row with a
 new Location as one Undo action. Rules and rationale are in
-[batch selection](batch-selection.md#row-level-food-selection-lee-2026-10-29)
+[batch selection](batch-selection.md#row-level-food-selection-request-2026-10-29)
 and [product behavior](product-behavior.md#approved-rc3-food-editing-refinements).
 
-## Undated-first ordering (Lee, 2026-11-14; next release)
+## Undated-first ordering (request, 2026-11-14; next release)
 
 **UX brief / goal:** Find the container in front of you and set its expiration,
 including when Search matches similar products. Rows without an expiration come

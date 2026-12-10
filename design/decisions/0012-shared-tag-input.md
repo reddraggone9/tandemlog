@@ -1,6 +1,6 @@
 # Shared tag input
 
-Status: Lee approved shared B-style implementation on 2026-10-08 at13:01:08UTC.
+Status: The household approved shared B-style implementation on 2026-10-08 at13:01:08UTC.
 Implementation, independent review and native acceptance completed before
 stable2026.10.2/build53. [The stable receipt](../../evidence/stable-2026.10.2/README.md)
 records the accepted shared control and publication; the earlier isolated
@@ -10,7 +10,7 @@ implementation checkpoints below remain historical evidence.
 
 The task editor and bulk fields used space-separated text, while Filter already
 provided selected chips and an accessible, keyboard-bounded suggestion overlay.
-Two lightweight native Linux trials were shown before adoption. Lee preferred B
+Two lightweight native Linux trials were shown before adoption. The household preferred B
 and requested a common implementation and interaction with Filter.
 
 One shared component places removable selected chips above a full-width query.
@@ -49,4 +49,4 @@ Independent correctness/accessibility review and actual native Linux visual
 evidence are required; Android affected-flow acceptance remains a separate gate.
 No persisted tag meanings, canonical v3 bytes, native text implementation or
 dependency versions change. Owner: Tandemlog implementation coordinated with
-Lee. Revisit after actual native use or before expanding tag semantics.
+The household. Revisit after actual native use or before expanding tag semantics.

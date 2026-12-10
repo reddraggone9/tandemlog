@@ -1,6 +1,6 @@
 # Coordinated Android toolchain maintenance — 2026-10-09
 
-Status: reviewed dependency integration approved by Lee; PR #4 rebase-merged
+Status: reviewed dependency integration approved by the household; PR #4 rebase-merged
 at `912a4a28fda84399294ed15717ca181f0140d6eb` and released in stable 2026.10.3
 (AGP 9.2.1, Gradle 9.4.1 and Kotlin 2.4.20 are still the pins at 2026.11.1). The integrated tree equals reviewed PR head
 `c4a155f18b1fc157ba71a58e79123aa619fb8ff7`. Baseline is
@@ -125,7 +125,7 @@ and exact NDK28.2 are host accommodations; repository selections are unchanged.
 Release shrinking and exact Android runtime/ABI/SAF workflow acceptance remain
 separate gates. AGP 9.2 changes R8 wildcard keep-attribute semantics, so debug
 packaging cannot establish release shrinking behavior. The existing release
-signing guard is retained. Lee authorized dependency integration and unpublished
+signing guard is retained. The household authorized dependency integration and unpublished
 candidate validation separately from release acceptance. Published tags and
 successful signed candidates both have build floor53, selecting development
 2026.10.3+54. The unchanged trusted-main candidate workflow must build and verify

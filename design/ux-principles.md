@@ -1,9 +1,9 @@
 # UX principles
 
-Lee's accumulated UI preferences as short rules. Every UX brief and independent
+The household's accumulated UI preferences as short rules. Every UX brief and independent
 screenshot review checks against this list (see the UX pass in `AGENTS.md`).
-Add a rule, with its date, whenever Lee corrects a UI; replace a rule instead of
-contradicting it. Rules dated 9-30–10-24 come from Lee's earlier decisions with Nibbler.
+Add a rule, with its date, whenever a household member corrects a UI; replace a rule instead of
+contradicting it. Rules dated 9-30–10-24 come from earlier decisions made with Nibbler, the previous maintainer agent.
 
 ## Content
 1. Less is more: every label, line and control earns its place; drop what says the same thing on every row (11-02).
@@ -47,8 +47,10 @@ contradicting it. Rules dated 9-30–10-24 come from Lee's earlier decisions wit
 33. Error screens lead with what happened and what to do, in plain words; technical details are collapsed, with Copy (11-03).
 34. Startup never freezes the UI: the progress bar keeps moving (11-03).
 
-## Evidence for Lee
+## Evidence for review
 35. Review captures: dark theme, real native build, cropped Before | After; label widget or synthetic captures as such (10-26).
 36. Release notes: user-visible changes only, one change per bullet (10-27).
 
-37. Suggestions live in the field they change: dimmed until accepted, with an in-field apply button; no separate offer line (Lee 11-13).
+37. Suggestions live in the field they change: dimmed until accepted, with an in-field apply button; no separate offer line (request, 2026-11-13).
+38. Above a list there is the app bar and at most one full-width control, normally search. Modes, scopes and filters go into the app bar, its title or a menu, or a chip inside the list; a new full-width row needs a reason that beats the list space it costs (12-10).
+39. No explanatory paragraphs or captions in the UI, such as a footer under a list or a caption under a section; explain through labels and empty states (12-10).

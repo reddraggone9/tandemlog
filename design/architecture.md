@@ -114,7 +114,7 @@ Exact Windows/Android acceptance completed before stable2026.10.2; see
 
 Checklist validation currently revisits existing completion prefixes during
 reconciliation/commands. Impact: larger checklists add work to the separately
-documented historical prefix CPU debt. Owner: Tandemlog implementation with Lee;
+documented historical prefix CPU debt. Owner: Tandemlog implementation with the household;
 exit: measured checklist native workflows meet the agreed device budget or a
 bounded indexed verifier is independently reviewed. Revisit before another
 checklist expansion or measured performance regression; do not claim linear

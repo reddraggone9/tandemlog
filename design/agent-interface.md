@@ -1,14 +1,14 @@
 # Agent interface
 
-Status: **Accepted (Lee, 2026-10-28 22:10 CDT); released in stable
-2026.10.10.** Lee: “For the separate binaries/logs for
+Status: **Accepted (request, 2026-10-28 22:10 CDT); released in stable
+2026.10.10.** The request: “For the separate binaries/logs for
 agentic access, I think you've convinced me. Do what you think is best.”
 [ADR0036](decisions/0036-agent-interface.md) records the choice and
 alternatives. Section 11 records how the implementation answered section 9 and
 where it differs from this text; the [feasibility record](archive/agent-interface-feasibility.md)
 holds the evidence.
 
-## 1. Goal (Lee, 2026-10-28)
+## 1. Goal (request, 2026-10-28)
 
 Make it easy for an LLM agent (mainly Vex, but not tied to OpenClaw) to read and
 change Tandemlog data, with minimal configuration:
@@ -66,21 +66,21 @@ for whole-action text Undo across process restarts (sections 6 and 9).
    operations. The exception is title/notes text: native text Undo is refused
    outside "its retained editing session". Section 6 covers this.
 4. **Reusing the home server's installation (Bender; called Bender until 2026-11-08) e52144b5 isn't recommended.** Its profile
-   is a 32 KB `local.sqlite` in **Hester's** Flatpak data
-   (`/home/hester/.var/app/com.reddraggone9.tandemlog/data/...`, mode 0600,
-   hester-owned), last written 10-21, before the cutover. Reusing it would mean:
-   running as Hester or copying her account's profile; a one-way upgrade of a
+   is a 32 KB `local.sqlite` in **another household member's** Flatpak data
+   (`~/.var/app/com.reddraggone9.tandemlog/data/...` in their account, mode 0600,
+   owned by them), last written 10-21, before the cutover. Reusing it would mean:
+   running as that person or copying their account's profile; a one-way upgrade of a
    profile the cutover deliberately preserved; mixing agent writes into the history
    that holds the historical importer and initial task import; and, if a GUI is
-   ever installed for Hester on Bender, Vex and that GUI fighting over one
+   ever installed for that person on Bender, Vex and that GUI fighting over one
    profile lock. The only gain is avoiding one more `.applog`. Purchase-import
    idempotency comes from source-derived purchase IDs in canonical history, not
    from a private ledger, so nothing ties imports to e52144b5. It would be safe
    only with exclusive ownership forever. The accepted direction is a fresh agent
    installation; do not reuse it.
 5. **"A local copy" is the device's synced folder itself.** On Bender that is
-   the Syncthing hub folder `mypool/sync/tandemlog`, which is lee-owned (ACL
-   lee/hester rwx), so Vex can append to its own file there. The CLI never writes
+   the Syncthing hub folder `mypool/sync/tandemlog`, which is owned by a household member's account (ACL
+   grants both household accounts rwx), so Vex can append to its own file there. The CLI never writes
    any other writer's file, and staging names like `.syncthing.*.tmp` are already
    skipped.
 
@@ -116,7 +116,7 @@ tandemlog-cli (dart build cli; no Flutter)
   after 60 s idle. It runs no timers while the workspace is closed.
 - **Time and people.** Dates render the way the app shows them, in the host's
   zone (`--tz` overrides). Capture needs an assignee, as in the app, because the
-  app uses its active user: `--for Lee|Hester`, defaulting to the profile's person
+  app uses its active user: `--for <person>`, defaulting to the profile's person
   setting if one is set. Attribution stays with the installation.
 
 ## 5. Read interface
@@ -144,7 +144,7 @@ Media Undo is listed under the item it reverted), and `verify` (the Settings int
   long fields are truncated in lists (`show` returns them whole). `--format
   jsonl` streams everything without the cap, for scripts and analysis.
 - **Example (text):**
-  `3f9a1c20 Pay water bill · Due Oct 30 · ↻ monthly · @Lee #bills · rev 7c1e`
+  `3f9a1c20 Pay water bill · Due Oct 30 · ↻ monthly · @Alex #bills · rev 7c1e`
   and `9b2d40aa Milk · Great Value · 1 gal ×2 · exp Nov 3 · Fridge`. The first
   line states the view, filters and count; the last line gives `next:` when more
   rows exist.
@@ -354,7 +354,7 @@ that audit exclusion only; cross-writer Undo remains excluded.
 
 ## 9. Settled requirements and implementation questions
 
-**Settled (Lee's accepted direction, 2026-10-28):** separate headless Dart
+**Settled (the household's accepted direction, 2026-10-28):** separate headless Dart
 `tandemlog-cli`, CLI and stdio MCP using shared domain commands, shipped together
 with the GUI in Flatpak/Windows installer/Windows ZIP; no extra download. One
 installation/private profile/log per agent identity, not per host, without an

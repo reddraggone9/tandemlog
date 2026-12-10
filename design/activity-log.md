@@ -3,7 +3,7 @@
 Shipped in stable 2026.10.11; values, day headings and details in 2026.11.0;
 full-height list, expandable batches and store names in 2026.11.1.
 
-Accepted scope (2026-10-30): Lee requested a visible, read-only cross-writer Activity log,
+Accepted scope (2026-10-30): the household requested a visible, read-only cross-writer Activity log,
 interleaved by occurrence, with device attribution. This supersedes only
 the browsable-audit exclusion in agent-interface.md §6; cross-writer Undo stays
 excluded. Bulk-editor Cancel continues to exit selection.
@@ -15,11 +15,11 @@ published frontier; dependency-blocked validated records are omitted), not direc
 arrival or a new log. One atomic record is one activity; historical envelopes
 retain their original semantic writer and clock. Canonical history records the
 writing installation, not the active person, and the app does not start
-recording one (Lee 11-02): rows show the device only, with no repeated
+recording one (request, 2026-11-02): rows show the device only, with no repeated
 "user not recorded" line. Names are advisory, not authenticated identities;
 assignees are not actors.
 
-## Values (Lee 11-02)
+## Values (request, 2026-11-02)
 
 Goal: the log says what changed in plain terms. Rows and details name the item
 as the action recorded it (food name and brand, task title, person name) and
@@ -43,7 +43,7 @@ row or opened details, never during list derivation):
 - Measured on a private copy of real history (1,990 records): row values for all
   records 10 ms in total, text replay 3–32 ms per action.
 
-## UX brief: list, details and Open (Lee 11-02 23:20–23:31)
+## UX brief: list, details and Open (request, 2026-11-02 23:20–23:31)
 
 Checked against [ux-principles.md](ux-principles.md).
 
@@ -90,7 +90,7 @@ pre-existing and queued separately.
   and filters that would hide it). Hidden when the event has no single item or
   the item no longer exists (a removed food still exists, in Deleted). Close.
 
-## UX brief: dialog height, batched entries, store links (Lee 11-03)
+## UX brief: dialog height, batched entries, store links (request, 2026-11-03)
 
 Checked against [ux-principles.md](ux-principles.md).
 
@@ -112,19 +112,19 @@ food per line, a bulk edit changes several foods.
   `, 2 other changes` when kinds are mixed. Below it the first item names
   (`Oat milk, Beans and 4 more`) and the usual meta line. A chevron right
   after the summary's last word shows it expands: it wraps with that word, so
-  a two-line summary at 390 px isn't split by it (Lee 2026-11-05). Expanded,
-  the names line goes: the parts name the items (Lee 2026-11-05).
+  a two-line summary at 390 px isn't split by it (request, 2026-11-05). Expanded,
+  the names line goes: the parts name the items (request, 2026-11-05).
 - Tap (or Enter) expands it inline; the parts appear indented under it, each a
   normal row built by the same row/details code as a single-change record.
   Parts leave out the meta line: time and device are the parent's (a heading
   states what's shared). For the same reason a part of the kind the summary
   counts leaves out that kind: `Oat milk`, not `Food added: Oat milk` under
-  `3 foods added` (it also wrapped after `Food added:` at 2x, Lee 2026-11-05);
+  `3 foods added` (it also wrapped after `Food added:` at 2x, request 2026-11-05);
   other parts (`, 2 other changes`) and the part's details keep the full line.
   Parts are in the names line's smaller text (they're the group's contents,
   not entries of their own), and each ends in a small `›` chevron: tapping a
   part opens the ordinary details dialog for just that change, with Open
-  (Lee 2026-11-05). Tap the parent again to collapse.
+  (request, 2026-11-05). Tap the parent again to collapse.
 - Left out: a special batch dialog, per-part times, purchase bookkeeping lines.
 - Product name/brand/size lines that only repeat a new food's own description
   are left out of a food add; store link and Keep at least stay.
@@ -135,15 +135,15 @@ URL: Activity change lines, and the Running low and row menu actions
 Inside an expanded batch whose summary already names the store (`from a
 Walmart purchase`), a part leaves out a store link to that same store; a link
 to another store stays, and the part's details still show the link to open
-(Lee 2026-11-03).
+(request, 2026-11-03).
 
 Independent screenshot review (2026-11-03, 24 native GTK captures, dark/light,
 1000/390 px, 1x/2x): fixed the item-names line losing its count at 2x (now
 every name when three or fewer, and it wraps), change lines cut at 390 px 2x,
 the chevron squeezing the summary (it now shares line 1) and even spacing inside
-an expanded group (parts sit tighter). Judgment calls left for Lee: the pale notice bar in light theme (app-wide),
+an expanded group (parts sit tighter). Judgment calls left for the household: the pale notice bar in light theme (app-wide),
 title and icon sizing at 2x (app-wide). The completion wording below is
-Lee's choice (2026-11-03).
+The household's choice (2026-11-03).
 
 **Completion notice.** `Completed 1 task. Next due 2026-11-10.` (or `Next
 starts …`; `Next occurrence scheduled.` without a date or for several).

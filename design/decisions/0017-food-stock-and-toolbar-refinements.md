@@ -7,7 +7,7 @@ artifact, parent Android native and independent readiness acceptance. Actual pub
 installer identities/source/notes/signature and prior-release preservation verified.
 [Accepted evidence](../../evidence/food-2026.10.4-rc.2/candidate/build64/README.md).
 
-Historical preparation status (superseded by the build64 milestone above): accepted by Lee on2026-10-11 and implemented for RC2/build62 with
+Historical preparation status (superseded by the build64 milestone above): accepted by the household on2026-10-11 and implemented for RC2/build62 with
 independent source review and native Linux checks. The full frozen candidate and
 exact Android acceptance remain pending.
 
@@ -19,7 +19,7 @@ adding an empty vertical row.
 
 ## Context
 
-Food's separate Inbox and view tabs consume persistent space. Lee wants missing
+Food's separate Inbox and view tabs consume persistent space. The household wants missing
 dates highlighted within Stock and action-bar parity with Tasks. The old Obsidian
 date colors are an established urgency cue whose calendar thresholds were verified.
 
@@ -39,7 +39,7 @@ small dot rather than Food numeric counts, without moving controls. Retain
 selected-view indication, accessible active-filter labels, responsive text and
 full targets. Pure presentation helpers own the common control policy while
 Stock/Retained/Deleted and Task filter contents remain distinct. Retention-reason
-assignment and filter autocomplete remain available. Lee's subsequent explicit
+assignment and filter autocomplete remain available. The household's subsequent explicit
 search correction supersedes the separate Deleted search scope: **Search food**
 always searches all matching active, retained, undated and deleted food, pausing
 every saved view/reason filter and its active dot. Active results preserve their
@@ -63,7 +63,7 @@ elapsed24-hour durations.
 
 ## Manual expiration correction
 
-Lee additionally requires an expiration date for manual Add and manual detail
+The household additionally requires an expiration date for manual Add and manual detail
 editing. Undated historical/imported records remain readable for the Inbox and
 future receipt automation; this does not introduce that automation or make the
 published canonical date field required. Saving an existing undated record
@@ -101,7 +101,7 @@ contents, dates, legacy certainty, operation bytes and history are retained.
 
 Revisit after actual desktop/Android use if missing-date retained food is hard
 to find, view state/search scope is unclear, or enlarged-text controls obstruct
-rows. Stable promotion still needs Lee's acceptance.
+rows. Stable promotion still needs the household's acceptance.
 
 
 ## Subsequent approved RC3 refinements
@@ -111,5 +111,5 @@ fields use the same internal label/value inset as ordinary inputs; the Tasks
 responsive date-row measurement includes that inset. Suggestions, Brand/Location
 filters, exact-container bulk editing and conservative expansion cleanup are
 recorded in [ADR0019](0019-food-field-editing-and-contents-defaults.md).
-Lee's explicit RC-only contents removal supersedes the earlier unspecified
+The household's explicit RC-only contents removal supersedes the earlier unspecified
 state; numeric partials and measured amounts remain supported.

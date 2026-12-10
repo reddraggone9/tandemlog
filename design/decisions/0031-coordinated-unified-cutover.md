@@ -1,12 +1,12 @@
 # ADR 0031: Coordinated unified-only cutover and required operation revisions
 
-Status: implementation authorized by Lee on 2026-10-20; released in stable 2026.10.7/build101, and the live cutover ran on 2026-10-27 with Lee's approval.
+Status: implementation authorized by the household on 2026-10-20; released in stable 2026.10.7/build101, and the live cutover ran on 2026-10-27 with the household's approval.
 
 ## Decision
 
 Use one current unified append authority per writing installation. A private, one-time tool outside this repository validates and normalizes old canonical formats into the current operation format. The app does not coordinate a distributed history conversion or expose a time-zone opt-in. Unknown future operation families or revisions fail closed.
 
-The September/October v3 backward-reader commitment is superseded for this separately coordinated cutover by Lee's explicit authorization to normalize historical records and remove the old wire decoders. Immutable originals, frozen decoders and a conversion report stay outside the live workspace and app repository. Existing published releases and tags are unchanged.
+The September/October v3 backward-reader commitment is superseded for this separately coordinated cutover by the household's explicit authorization to normalize historical records and remove the old wire decoders. Immutable originals, frozen decoders and a conversion report stay outside the live workspace and app repository. Existing published releases and tags are unchanged.
 
 A retired importer's output may be consolidated only under explicit reviewed authorship mapping; actual household/device assignments remain in the private conversion report. Other historical-to-current installation assignments must be established from actual profiles or explicitly decided; sync node names and user/person IDs are not installation identity. Missing mappings stop conversion. Five active devices are not proof of five historical writers.
 
@@ -28,7 +28,7 @@ There is no separate mutable time-zone floor to race the first Task write. The r
 
 Remove legacy live Task/Food file backends, the in-app upgrade dialog/session/participant protocol, runtime legacy conversion and the capability opt-in. Current domain reducers and native semantics remain even where an old operation normalized into the same current meaning. A domain action is not a legacy wire decoder.
 
-Retain one private SQLite owner, protected settings/writer identity, common acknowledged heads, ordered shutdown, byte bounds, conflict/corruption fences and same-session uncertain-write/native capture safety. Unfinished Save bytes live only in memory. Canonical complete records determine what survived restart. Lee accepts loss of unacknowledged unfinished work; no durable outbox or restart retry is required.
+Retain one private SQLite owner, protected settings/writer identity, common acknowledged heads, ordered shutdown, byte bounds, conflict/corruption fences and same-session uncertain-write/native capture safety. Unfinished Save bytes live only in memory. Canonical complete records determine what survived restart. The household accepts loss of unacknowledged unfinished work; no durable outbox or restart retry is required.
 
 One atomic user action/Save is one LF-terminated action with multiple typed effects. Logical effect IDs are independent of physical action positions. Bounds are16MiB/action,32MiB/file,256MiB/workspace and10000effects. The current bounded1000-item Food import fits one action. Conversion preserves each old committed operation rather than inventing atomic grouping.
 

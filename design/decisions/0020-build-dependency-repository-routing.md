@@ -5,7 +5,7 @@ Status: accepted bounded build-security mitigation, 2026-10-12; released in 2026
 Context: Gradle9.4.1 can continue to a later repository after some SSL failures.
 The signed build resolves dependencies while owner signing credentials are
 present. Fresh single-tenant runners mitigate separate local daemon attacks,
-but do not address repository fallback. Lee approved auditing and validating a
+but do not address repository fallback. The household approved auditing and validating a
 bounded fix before signing.
 
 Decision: keep the existing toolchain pins and enforce strict disjoint group

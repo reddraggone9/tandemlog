@@ -1,6 +1,6 @@
 # Food field editing and Full defaults
 
-Status: accepted by Lee on 2026-10-11; shipped in stable 2026.10.4. The
+Status: accepted by the household on 2026-10-11; shipped in stable 2026.10.4. The
 expanded/contents interface was superseded by [ADR0022](0022-food-whole-container-rows.md)
 in 2026.10.5. Acceptance is in [status](../status.md). No live-data replacement is authorized in the cloud.
 
@@ -12,12 +12,12 @@ values from Deleted, without a catalog or forced values. Reuse the shared tag
 selection control for multiple-value filters: OR within each field, AND between
 fields. Empty means any. Inclusive Food search pauses these saved filters too.
 
-Lee approved filtering, selecting matching active physical containers and bulk
+The household approved filtering, selecting matching active physical containers and bulk
 editing only Brand/Location. Capture exact IDs; exclude hidden/deleted rows and
 later arrivals. Allow partial selection and show an explicit selected count.
-(Superseded 2026-10-29 by Lee: Food selection is row-level and includes later
+(Superseded 2026-10-29 by the household: Food selection is row-level and includes later
 arrivals in a selected row; there is no partial selection. See
-[batch selection](../batch-selection.md#row-level-food-selection-lee-2026-10-29).)
+[batch selection](../batch-selection.md#row-level-food-selection-request-2026-10-29).)
 Each field has Apply and Clear controls, so mixed values remain unchanged unless
 chosen. Reuse the existing host command, batched append and one Undo receipt.
 Cancel/no-op writes nothing; changed selection/workspace guards reject stale
@@ -27,9 +27,9 @@ Keep inline Inspect and the existing lower overflow location. Remove duplicate
 container counts and opaque visible ID prefixes, retain remaining contents and
 distinct accessible per-container actions, and reduce separator spacing without
 shrinking targets. Moving overflow into a third header slot and replacing inline
-expansion with a details view are deferred at Lee's direction.
+expansion with a details view are deferred at the household's direction.
 
-Lee explicitly removed the RC-only Unspecified contents state. New/imported
+The household explicitly removed the RC-only Unspecified contents state. New/imported
 containers default Full (1/1), independently of optional nominal size. Existing
 numeric partial fractions and measured amounts retain their exact meaning.
 All-null contents fail decoding; never normalize signed record or import-plan
@@ -38,7 +38,7 @@ independently generated Full-default vector.
 
 ## Additional accepted workflows
 
-Lee approved trying one shared centered 1450px content limit for standalone
+The household approved trying one shared centered 1450px content limit for standalone
 Tasks and Food, with the existing padding. Keep the existing one-level Task
 editor layout: a 420px side panel at its current breakpoint and modal editing
 below it. Opening that panel does not widen the outer frame.
@@ -50,7 +50,7 @@ workflow is introduced. Active and retained groups offer Add another…, Edit an
 Remove; deleted groups offer only Add another… alongside their existing Restore
 control. Stale workspace/member observations cannot act on a different group.
 
-Lee approved the label Add another… and a prefilled Add draft: copy name, Brand,
+The household approved the label Add another… and a prefilled Add draft: copy name, Brand,
 nominal container size and Location; clear expiration and retention; focus the
 empty expiration; start with count 1. Reuse the normal editor, suggestions,
 calendar, validation and Add command. Opening, Cancel/Back and invalid submission
@@ -81,7 +81,7 @@ wildcard update could include arrivals the user never selected. Those approaches
 are rejected in favor of exact observed IDs and explicit field choices.
 
 Preserving the development-only unspecified state through a migration would add
-compatibility Lee does not need. A throwaway trial with any old all-null history
+compatibility the household does not need. A throwaway trial with any old all-null history
 or protected receipt needs a fresh separate path, workspace/profile identity and
 immutable import plan coordinated locally. The old files, receipt bindings and
 established Tasks persistence remain intact. This is not an in-place cache reset.

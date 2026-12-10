@@ -9,7 +9,7 @@ historical attribution and do not describe current release status.
 
 ## Accepted behavior
 
-Lee approved uncovered legacy whole-field text edits losing after activation
+The household approved uncovered legacy whole-field text edits losing after activation
 (Sentinel_17d7070781648191be317081ef30c28e). Their original records remain intact.
 He approved one chosen-device shared baseline for existing fields, with the
 condition that newly created upgraded tasks work offline without that setup
@@ -22,7 +22,7 @@ No canonical history is rewritten, deleted or timestamped at reception.
 
 ## Shared basis and captured editing
 
-Lee subsequently requested automatic shared-text initialization for genuinely
+The household subsequently requested automatic shared-text initialization for genuinely
 new workspaces and removal of the obsolete Settings migration workflow. App
 opening now opts into `TaskStore.open(initializeNewWorkspaceText: true)` with
 native text support. Only a manifest created by that opening, with no admitted
@@ -117,7 +117,7 @@ the same acknowledged Undo can consequently fail the exact native-state check.
 No check is weakened and no canonical packet is regenerated to hide this.
 The [isolated patch proposal](../../evidence/production-text/undo/README.md)
 sorts that traversal by immutable `(client, clock)` IDs and passes the observed
-regression plus the frozen native corpus. Lee subsequently approved carrying
+regression plus the frozen native corpus. The household subsequently approved carrying
 this patch (Sentinel_d979d6961af481918adb9e972c57a5e6). The exact official crate
 and one-file patch are now vendored with mandatory integrity checks and retained
 MIT notices; see [dependency maintenance](../dependencies.md). This establishes
@@ -156,13 +156,13 @@ Independent legacy snapshot activation cannot safely pick one acknowledged root.
 Rendered-string checkpoints discard identity and pending dependencies. Automatic
 old-draft rebasing cannot recover character intent from full strings.
 
-Lee approved completion-observed text union on 2026-10-05
+The household approved completion-observed text union on 2026-10-05
 (Sentinel_c7fb9a6f19ec8191960444879687d3a5). The new additive completion contract
 below replaces the temporary native-recurrence guard. Historical scalar
 completion records retain their original snapshot selection and Undo meaning.
 Mixing a historical scalar successor initialization with the new native lineage
 is explicitly rejected before local receipt preparation; neither history nor
-existing character identities are rebased. Lee subsequently accepted a parent-only historical recompletion record that
+existing character identities are rebased. The household subsequently accepted a parent-only historical recompletion record that
 retains the independently initialized child unchanged. The explicit native
 inheritance guard remains; the normal completion action uses the accepted
 [historical policy](../archive/historical-recurring-text-policy.md).
@@ -192,7 +192,7 @@ remains historical; passing it alone is not production acceptance.
 
 The following proposal and decision brief record the pre-approval checkpoint.
 Their pending statuses, unpatched build and missing tests describe that earlier
-snapshot. Lee subsequently accepted both choices; the active implemented
+snapshot. The household subsequently accepted both choices; the active implemented
 contract is above and under **Accepted successor inheritance** below. Original
 anchors and investigation evidence are retained for audit.
 
@@ -215,7 +215,7 @@ the existing behavior. One immutable selected snapshot is an alternative, but
 requires a shared selection gate or explicitly excluding offline contributions.
 Old scalar completion payloads and accepted v3 fixtures retain their meaning.
 
-This choice is Lee's product decision, not implicit approval of the recommended
+This choice is the household's product decision, not implicit approval of the recommended
 contract. Native Windows/Android packaging and workflow work can proceed without
 it. Startup checkpoint and exact limitations are recorded in the linked evidence.
 
@@ -394,7 +394,7 @@ That is relevant precedent, not upstream approval of Tandemlog's exact patch.
 Our isolated failure establishes identity/state divergence; it does not alone
 establish different visible text or predict maintainers' judgment. No upstream
 issue, PR or contact was created. The earlier decision brief above remains the
-historical proposal; Lee's approvals and implemented behavior here supersede its
+historical proposal; the household's approvals and implemented behavior here supersede its
 pending status.
 
 
@@ -463,7 +463,7 @@ Historical mixed-lineage behavior remains [a separate decision](../archive/histo
 
 ## Shared-history redesign foundation — 2026-10-08
 
-Lee approved replacing repeated inherited-history reconstruction with shared
+The household approved replacing repeated inherited-history reconstruction with shared
 original-operation references, incremental unowned native documents and sparse
 historical checkpoints. The recovered workspace now implements and tests those
 primitives, resolver integration, explicit new prototype adapter2 reference proofs

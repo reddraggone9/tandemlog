@@ -5,7 +5,7 @@ First taken at app source `fa4b166a5fb2ea43fe44cd2c8117cc91993f3921` (`2026.10.2
 
 ## Forked Flutter CalendarDatePicker — 2026-10-27
 
-Lee approved forking one Flutter framework file for the date-picker redesign
+The household approved forking one Flutter framework file for the date-picker redesign
 (2026-10-27). `lib/presentation/calendar_date_picker_fork.dart` carries
 `packages/flutter/lib/src/material/calendar_date_picker.dart` from **Flutter
 3.47.5**, framework revision `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`, git blob
@@ -69,7 +69,7 @@ The isolated remediation branch changes the main Android KGP request from 2.4.0 
 ## Coordinated Android tooling integration — 2026-10-09
 
 The independently reviewed [AGP/Gradle change](android-toolchain-maintenance.md)
-was approved by Lee and merged through PR #4 at `912a4a2`. It integrates AGP
+was approved by the household and merged through PR #4 at `912a4a2`. It integrates AGP
 9.2.1 with its required Gradle 9.4.1 and an official distribution checksum,
 retaining Kotlin 2.4.20. Bot proposals AGP 9.4.1 and Gradle 9.8.0 remain held
 outside the retained KGP's published fully supported range. Exact source,
@@ -222,7 +222,7 @@ Yrs's omitted MIT text from its exact upstream source commit, and retained the
 Unicode/parking and supplied Rust standard-library notices. Four offline tests
 check the locked notices graph; source and target-feature review remains required.
 
-Lee approved carrying the narrowly patched Yrs0.28.0 source on 2026-10-05
+The household approved carrying the narrowly patched Yrs0.28.0 source on 2026-10-05
 (Sentinel_d979d6961af481918adb9e972c57a5e6). The official 67-file crate is
 vendored in `native/text_engine/vendor/yrs-0.28.0`; only `src/undo.rs` changes:
 Undo restoration sorts its HashSet candidates by immutable `(client, clock)`
@@ -349,7 +349,7 @@ Inventory anchor hashes: `pubspec.lock` SHA-256 `15c472203a380705001c26a759d0e47
 
 ## Flatpak AppStream packaging tools — 2026-10-11
 
-Lee authorized complete AppStream metadata/catalogs and sandbox-private profile defaults for the next preview. These changes introduce host build tooling only, with no Flutter/native application or GNOME runtime upgrade. The existing Ubuntu24.04 workflow installs `appstream`, `appstream-compose`, `libappstream5` and `libappstream-compose0`, each pinned to `1.0.2-1build6`, using normal authenticated apt and `--no-install-recommends`. No new ffmpeg/optipng recommendation is pulled in. The four official amd64 deb hashes, corresponding upstream source/debian packaging archives, native payloads and exact install hooks are bound in the [bounded review evidence](../evidence/flatpak-2026.10.4-rc.2/README.md) and its manifest. The AppStream upstream/debian tar hashes match the official source descriptor. Archive signatures were not verified locally; CI uses apt's authenticated Ubuntu repositories.
+The household authorized complete AppStream metadata/catalogs and sandbox-private profile defaults for the next preview. These changes introduce host build tooling only, with no Flutter/native application or GNOME runtime upgrade. The existing Ubuntu24.04 workflow installs `appstream`, `appstream-compose`, `libappstream5` and `libappstream-compose0`, each pinned to `1.0.2-1build6`, using normal authenticated apt and `--no-install-recommends`. No new ffmpeg/optipng recommendation is pulled in. The four official amd64 deb hashes, corresponding upstream source/debian packaging archives, native payloads and exact install hooks are bound in the [bounded review evidence](../evidence/flatpak-2026.10.4-rc.2/README.md) and its manifest. The AppStream upstream/debian tar hashes match the official source descriptor. Archive signatures were not verified locally; CI uses apt's authenticated Ubuntu repositories.
 
 The new native tools are `appstreamcli` and its `appstreamcli-compose` delegate, plus `libappstream.so.5` and `libappstream-compose.so.0`. Exact package control files declare host libc/GLib/GIO, curl-GnuTLS, XML2/XMLB, YAML, systemd, Zstd, Snowball stemming, Cairo, FreeType/fontconfig, GdkPixbuf, Pango and librsvg. These are distro host tooling dependencies; none are copied into the application payload. The additional execution closure `libxmlb2=0.3.18-1` and `libstemmer0d=2.2.0-4build1` is explicitly pinned in the same tooling step and was fetched from the official Noble index, byte-verified, extracted, and its official source/debian build rules reviewed. Both library packages have only ldconfig triggers. Other OS rendering/compression/crypto libraries are the existing execution environment, not an app dependency update. The candidate log must retain the actual installed tool versions and successful composition; a pinned package no longer available causes a gated build failure, rather than accepting an unaudited version.
 

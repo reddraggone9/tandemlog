@@ -27,8 +27,8 @@ centers such as Bazaar; the bundle is not submitted to Flathub.
 The default private profile now follows Flatpak's `XDG_DATA_HOME`, normally
 `~/.var/app/com.reddraggone9.tandemlog/data/com.reddraggone9.tandemlog`.
 New setup creates a fresh installation writer there. The previous host profile
-is not discovered, copied or migrated. For this transition Lee chose to reset
-his Flatpak installation and reselect the existing synced folder himself.
+is not discovered, copied or migrated. For this transition the household chose to reset
+that Flatpak installation and reselect the existing synced folder by hand.
 Updating this package does not reset or delete either old or new data. A saved
 selection in an existing sandbox-private profile remains selected. Native
 non-Flatpak profile behavior is unchanged.
@@ -130,7 +130,7 @@ Linux (Flatpak):
 
 ```sh
 flatpak override --user --filesystem=/absolute/sync/folder com.reddraggone9.tandemlog
-flatpak run --command=tandemlog-cli com.reddraggone9.tandemlog init --workspace /absolute/sync/folder --name "Vex" --person Lee
+flatpak run --command=tandemlog-cli com.reddraggone9.tandemlog init --workspace /absolute/sync/folder --name "Vex" --person Alex
 flatpak run --command=tandemlog-cli com.reddraggone9.tandemlog context
 ```
 

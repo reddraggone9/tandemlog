@@ -1,16 +1,16 @@
 # Local history store and fast start
 
-Status: accepted direction (Lee, 2026-11-05); released in 2026.11.1-rc.1 (build 115), stable 2026.11.1 (build 116).
+Status: accepted direction (request, 2026-11-05); released in 2026.11.1-rc.1 (build 115), stable 2026.11.1 (build 116).
 
-## Lee's decisions
+## Household decisions
 
-These are Lee's. Changing them needs his approval.
+These are the household's. Changing them needs the household's approval.
 
-- **Startup (Lee 11-05):** a warm start trusts the sealed state. Per writer: the file size is at least the sealed offset, and the hash of the last record at that offset matches. Then only the records after the offset are read, validated and applied. No periodic or background full audits ("not worth the cost"). A strict full open happens only when there is no valid seal or the fast check fails, and then the store is rebuilt from the logs.
-- **Lists during catch-up (Lee 11-05):** lists are usable immediately from the stored state while new records are applied, edits included. That is no different from editing before another device's offline or in-flight changes arrive. Other writers' new records merge under the existing rules; this device's own writes append after its own sealed head. A first open with no store loads strictly first.
-- **History store (Lee 11-05 11:04):** the local SQLite database holds the whole decoded history as persistent rows, so the app never has to parse the full logs again (for example to replay after an older event syncs in). It is not an optional, size-capped cache. It is appended incrementally, with a per-writer sealed offset and last-record hash, and rebuilt from the logs only when the fast check fails or the store's schema generation changes.
-- **Release scope (Lee 11-05 10:38):** this ships in the next release; startup time is its main goal. Moving the open off the UI isolate (only keeps the spinner animating) waits for the release after.
-- **Local state (Lee, earlier):** one local SQLite database, no downgrade path, no permanent legacy backups. A rebuild from the logs is acceptable.
+- **Startup (request, 2026-11-05):** a warm start trusts the sealed state. Per writer: the file size is at least the sealed offset, and the hash of the last record at that offset matches. Then only the records after the offset are read, validated and applied. No periodic or background full audits ("not worth the cost"). A strict full open happens only when there is no valid seal or the fast check fails, and then the store is rebuilt from the logs.
+- **Lists during catch-up (request, 2026-11-05):** lists are usable immediately from the stored state while new records are applied, edits included. That is no different from editing before another device's offline or in-flight changes arrive. Other writers' new records merge under the existing rules; this device's own writes append after its own sealed head. A first open with no store loads strictly first.
+- **History store (request, 2026-11-05 11:04):** the local SQLite database holds the whole decoded history as persistent rows, so the app never has to parse the full logs again (for example to replay after an older event syncs in). It is not an optional, size-capped cache. It is appended incrementally, with a per-writer sealed offset and last-record hash, and rebuilt from the logs only when the fast check fails or the store's schema generation changes.
+- **Release scope (request, 2026-11-05 10:38):** this ships in the next release; startup time is its main goal. Moving the open off the UI isolate (only keeps the spinner animating) waits for the release after.
+- **Local state (request, earlier):** one local SQLite database, no downgrade path, no permanent legacy backups. A rebuild from the logs is acceptable.
 
 These supersede the earlier [storage](storage-and-sync.md) rule that every startup re-reads and re-verifies all canonical bytes. The store replaces the decoded-history blob (`UnifiedDecodedCache` in `profile_metadata`), which was rewritten whole at each seal and fully re-verified (SHA-256 plus JSON of every record) on every start.
 
@@ -40,7 +40,7 @@ Forced full audits (Settings → Verify Logs, `refresh(forceFullAudit: true)`) i
 
 ## Task projection proof
 
-The Task projection witness (`app5.task.cache.<key>`) is still sealed at pause/close and consumed on open, but it no longer carries a digest of the projection rows. Instead, SQLite triggers on the nine sealed projection tables delete the witness in the same statement as any row change (for the metadata table, only its two sealed keys). A witness present at open therefore proves the rows are unchanged since the seal, and the open checks the event/row bijection and canonical revision but does not re-hash the projection (Lee 11-05: no full re-verification at start). The open requires all 27 triggers to exist; an older witness generation takes the strict path once.
+The Task projection witness (`app5.task.cache.<key>`) is still sealed at pause/close and consumed on open, but it no longer carries a digest of the projection rows. Instead, SQLite triggers on the nine sealed projection tables delete the witness in the same statement as any row change (for the metadata table, only its two sealed keys). A witness present at open therefore proves the rows are unchanged since the seal, and the open checks the event/row bijection and canonical revision but does not re-hash the projection (request, 2026-11-05: no full re-verification at start). The open requires all 27 triggers to exist; an older witness generation takes the strict path once.
 
 ## What each check catches and misses
 
@@ -49,7 +49,7 @@ The Task projection witness (`app5.task.cache.<key>`) is still sealed at pause/c
 | Binding (generation, layout, space, epoch, manifest, writer, native flag) | A different installation identity, a decoder or layout change between app versions (generation bump), a store left from a different workspace | Nothing about file contents. A changed manifest or epoch at a bound location already refuses the open before this |
 | Seals equal `protected_app_heads` (same writers both ways, same sequence, hash, end) | A store left behind while an older app version kept admitting; a store whose transaction was lost | Rows edited consistently with both tables (not a malicious-rewrite defence) |
 | `size >= end` | Truncation below the sealed offset; a shorter replacement | A same-length or longer replacement |
-| Exact last-record bytes at `[last_start, end)` | Replacement or rewrite that changes the last sealed record; any length change earlier in the file (the record no longer sits at that offset) | A same-length change strictly inside the prefix that leaves the last record byte-identical (bit rot, a hand edit keeping its length). Lee accepted this; Verify Logs and any strict open read every byte |
+| Exact last-record bytes at `[last_start, end)` | Replacement or rewrite that changes the last sealed record; any length change earlier in the file (the record no longer sits at that offset) | A same-length change strictly inside the prefix that leaves the last record byte-identical (bit rot, a hand edit keeping its length). The household accepted this; Verify Logs and any strict open read every byte |
 | Stored row contents other than the last record | — | Damage to other `raw` or `typed` values inside the store (SQLite page damage, a bug). They are served as stored until Verify Logs rewrites them or a generation bump rebuilds the store |
 | Directory listing (every open) | Sync-conflict copies, unknown or legacy files, a missing expected writer file; symlinks and non-regular files on local folders | — |
 | Catch-up and own-file validation | Everything for new bytes: UTF-8, canonical JSON, record hash, chain continuity from the sealed head, sequence/clock order, semantic rules | — |
@@ -59,6 +59,6 @@ The Task projection witness (`app5.task.cache.<key>`) is still sealed at pause/c
 
 - An older app can still open the profile (schema 6). If it keeps admitting, its heads move past the store seals and the next open of this version is strict and rebuilds the store.
 - Bump `HistoryStore.generation` whenever record decoding, the typed layout or admission rules change so that stored rows are no longer equivalent to a strict decode.
-- A strict open or rebuild inserts every row in one synchronous transaction on the UI isolate (about 100 ms more than the old strict open on Lee's 2,055-record history). The profile grows by roughly 1-2x the log bytes, and agent read and dry-run commands, which copy the profile, copy that too.
+- A strict open or rebuild inserts every row in one synchronous transaction on the UI isolate (about 100 ms more than the old strict open on a real 2,055-record household history). The profile grows by roughly 1-2x the log bytes, and agent read and dry-run commands, which copy the profile, copy that too.
 - Each distinct folder location spelling keeps its own store, like the Task projection tables. Stores for locations that are no longer used are not cleaned up yet.
 - A crash in the foreground (no pause seal) still reopens the history from the store, but the Task projection is rebuilt strictly (about 1.1 s on the desktop harness).

@@ -4,27 +4,27 @@ How a Tandemlog release is made today. This file holds the procedure and its rul
 
 ## Who decides what
 
-- **Lee decides:** promoting an RC to stable; any live data migration or cutover; replacing or rotating the Android signing key; paid runners; branch-protection changes; history rewrites; loosening a performance budget.
-- **The maintainer (currently Vex) decides without asking:** pushing development branches, running CI, signing candidates with the existing key, and publishing an RC as an experimental prerelease once the candidate has passed every check below. Lee tries the RC and gives feedback; stable follows only after he reports no problems (Lee, 2026-10-26).
-- Standing exception (Lee, 2026-10-04): a reviewed stable update that changes no user-facing behavior may be published after every gate without a fresh acceptance. Record why behavior is unchanged in the candidate receipt before setting `lee_accepted`.
+- **The household decides:** promoting an RC to stable; any live data migration or cutover; replacing or rotating the Android signing key; paid runners; branch-protection changes; history rewrites; loosening a performance budget.
+- **The maintainer (currently Vex) decides without asking:** pushing development branches, running CI, signing candidates with the existing key, and publishing an RC as an experimental prerelease once the candidate has passed every check below. A household member tries the RC and gives feedback; stable follows only after they report no problems (request, 2026-10-26).
+- Standing exception (request, 2026-10-04): a reviewed stable update that changes no user-facing behavior may be published after every gate without a fresh acceptance. Record why behavior is unchanged in the candidate receipt before setting `lee_accepted`.
 
 ## Rules that shape a release
 
-- **Scope freezes at validation (Lee, 2026-10-26).** Once an RC is in validation it proceeds with minimal changes unless Lee says otherwise or there is a real blocker. New fixes go on their own branch and into the next release; if none is open, start one and take it to a published RC without waiting for Lee.
+- **Scope freezes at validation (request, 2026-10-26).** Once an RC is in validation it proceeds with minimal changes unless the household says otherwise or there is a real blocker. New fixes go on their own branch and into the next release; if none is open, start one and take it to a published RC without waiting for the household.
 - **Release branches stay linear: rebase, never merge.** `main` requires linear history with no bypass, and the reference-performance verifier requires the qualified commit to be an ancestor of HEAD. A merge commit in an RC branch forces a flatten and a fresh qualification.
-- **A format change ships in one release (Lee, 2026-10-27).** New clients read all old history; an older install that meets something new stops with the Update screen and every device gets updated. Never split a feature into a reader release and a writer release.
-- **A format-changing RC gets an isolated trial.** Anything that makes going back to the last stable hard is tried on a separate workspace and profile with a copy of the data, never on the live synced folder (see [RC handoff](#6-hand-the-rc-to-lee)).
-- **Local checks precede CI (Lee, 2026-11-14).** Before every CI-triggering push or dispatch, search both `test/` and `integration_test/` for the changed behaviors and run all affected local tests, including existing native workflows. For Search/selection and Food ordering changes, include Search, selection, sort, undated and expiration coverage. Reproduce and fix failures locally, then rerun affected tests before pushing; CI confirms the local result. Check for an open PR before manually dispatching: its push already triggers CI, so do not launch a duplicate manual run.
+- **A format change ships in one release (request, 2026-10-27).** New clients read all old history; an older install that meets something new stops with the Update screen and every device gets updated. Never split a feature into a reader release and a writer release.
+- **A format-changing RC gets an isolated trial.** Anything that makes going back to the last stable hard is tried on a separate workspace and profile with a copy of the data, never on the live synced folder (see [RC handoff](#6-hand-the-rc-over-for-a-trial)).
+- **Local checks precede CI (request, 2026-11-14).** Before every CI-triggering push or dispatch, search both `test/` and `integration_test/` for the changed behaviors and run all affected local tests, including existing native workflows. For Search/selection and Food ordering changes, include Search, selection, sort, undated and expiration coverage. Reproduce and fix failures locally, then rerun affected tests before pushing; CI confirms the local result. Check for an open PR before manually dispatching: its push already triggers CI, so do not launch a duplicate manual run.
 - **CI runs once per commit under test.** Batch work before dispatching. Never redispatch unchanged source to get a green result. One `rerun --failed` is allowed, without asking, for a diagnosed infrastructure failure (runner download error, slow-runner timeout); keep the original failure in the evidence. A deterministic app, test or packaging failure needs a source fix and a fresh run.
-- **Reference performance** follows [the gate rule](performance-gate.md#the-gate-rule-lee-2026-10-31): one sample per action, an automatic same-invocation rerun of misses, and a failure only when the same label misses twice. There are no manual timing reruns, noise evidence or owner overrides in the current rule. A repeatable miss is profiled and fixed; a budget is loosened only by Lee.
+- **Reference performance** follows [the gate rule](performance-gate.md#the-gate-rule-request-2026-10-31): one sample per action, an automatic same-invocation rerun of misses, and a failure only when the same label misses twice. There are no manual timing reruns, noise evidence or owner overrides in the current rule. A repeatable miss is profiled and fixed; a budget is loosened only by the household.
 
 ## The release, step by step
 
 ### 1. Before the candidate
 
-- Every new or non-trivially changed screen, row or dialog has had its UX pass (brief before building, independent screenshot review after; see `AGENTS.md` and [UX principles](ux-principles.md)), and Lee has seen review captures of UI changes.
+- Every new or non-trivially changed screen, row or dialog has had its UX pass (brief before building, independent screenshot review after; see `AGENTS.md` and [UX principles](ux-principles.md)), and the household has seen review captures of UI changes.
 - New or materially changed actions are in the performance inventory with budgets, correctness assertions and history-growth coverage where relevant ([maintenance contract](performance-gate.md#maintaining-action-coverage)). A slow first implementation is not its own baseline.
-- The release source has a passing controlled-reference qualification ([protocol](performance-reference-qualification.md)). New qualifications use identity v3 (Lee 11-12): only the benchmark's compiled Dart import/export/part closure, `tool/performance/`, `pubspec.lock` and the native engine (`native/`) void them. Tests, platform packaging, workflows and unrelated app code do not. Budgets are unchanged. Old receipts retain their recorded scheme. Run `python3 tool/performance/reference_receipt.py verify --repo .` before reusing a qualification. Qualify once, last, after correctness and build CI is green; development reference reports are advisory. Use the model-free quiet-window controller rather than polling for idle. Then commit the receipt and dispatch the candidate; reuse it when the identity verifier permits (including version-only promotion).
+- The release source has a passing controlled-reference qualification ([protocol](performance-reference-qualification.md)). New qualifications use identity v3 (request, 2026-11-12): only the benchmark's compiled Dart import/export/part closure, `tool/performance/`, `pubspec.lock` and the native engine (`native/`) void them. Tests, platform packaging, workflows and unrelated app code do not. Budgets are unchanged. Old receipts retain their recorded scheme. Run `python3 tool/performance/reference_receipt.py verify --repo .` before reusing a qualification. Qualify once, last, after correctness and build CI is green; development reference reports are advisory. Use the model-free quiet-window controller rather than polling for idle. Then commit the receipt and dispatch the candidate; reuse it when the identity verifier permits (including version-only promotion).
 - Architecture, duplication, stale code, docs drift and migration/recovery behavior have been reviewed for the changes in this release; fixes or remaining risks are recorded in the release's evidence README.
 - `pubspec.yaml` carries the release version and a new, higher build number, and the Flatpak metainfo has the release entry. When a stable replaces its RC, **replace** the same-base `-rc.N` entries in the metainfo instead of adding the stable above them: strict AppStream ordering can treat the stable name as older than its RCs (this failed stable 2026.10.9's first candidate).
 - `design/prerelease-notes.md` (RC) or `design/stable-notes.md` (stable) is written for this release and has passed the [notes review](#release-notes-and-media).
@@ -41,7 +41,7 @@ Acceptance is of the downloaded candidate bytes, not of a local build:
 
 - **Android:** install the exact APK over the previous stable (and over the previous RC when one exists) on the retained synthetic emulator labs; check that the install identity, folder grant and history survive, exercise the changed workflows, cold-reopen, and confirm the canonical logs only grew.
 - **Linux:** install the exact Flatpak over the previous version in the isolated GTK lab; same checks, plus a clean normal exit.
-- **Windows:** the candidate workflow installs, launches, replaces, uninstalls and reinstalls the setup EXE on a hosted runner and verifies the portable ZIP's inventory. No release step drives the Windows GUI; Lee's own trial on his Windows PC is the only Windows GUI coverage. Say so in the receipt rather than claiming more.
+- **Windows:** the candidate workflow installs, launches, replaces, uninstalls and reinstalls the setup EXE on a hosted runner and verifies the portable ZIP's inventory. No release step drives the Windows GUI; a household member's own trial on their Windows PC is the only Windows GUI coverage. Say so in the receipt rather than claiming more.
 - Emulators and labs use synthetic data. A cross-build, a browser preview or a debug build is not native evidence.
 
 Record what was and was not covered in `evidence/<prerelease|stable>-<version>/README.md` with the machine-readable receipts beside it.
@@ -50,7 +50,7 @@ Record what was and was not covered in `evidence/<prerelease|stable>-<version>/R
 
 Dispatch **Experimental prerelease** (`prerelease.yml`) on `main` with the tag, the successful candidate run ID and the SHA-256 of the APK that passed step 3 (an operator attestation, not an automated device test). The job re-verifies provenance, source, version, signer pin, APK hash, the complete asset set and checksums, then publishes the already-tested artifacts without rebuilding, as `--prerelease --latest=false`. The job takes its gate scripts and `design/prerelease-notes.md` from the dispatch commit on `main`, and source and artifacts from the candidate, so a notes-only fix can land on `main` after the candidate. Only the publication job has contents-write permission; signing secrets never enter it.
 
-The public assets are the three versioned installers plus the Windows portable ZIP. Releases are immutable once published and reject later uploads, so all four must be attached before publication (Lee, 2026-10-28).
+The public assets are the three versioned installers plus the Windows portable ZIP. Releases are immutable once published and reject later uploads, so all four must be attached before publication (request, 2026-10-28).
 
 **Private-draft path.** When the candidate's workflow files differ from `main`'s, the Actions token cannot create the release. Create a private draft for the exact tag and candidate commit with the maintainer's own GitHub credential, pass its numeric ID as `draft_release_id`, let the workflow attach and verify the assets, then finalize the draft with the same credential after checking source and digests. The same gates run; nothing is clobbered. The [reusable private-draft commands](#reusable-private-draft-commands) do the whole path for an RC tag without the workflow: they run the same gates from `main`'s policy, pin the notes' media links, and finalize the draft as a prerelease that leaves Latest unchanged.
 
@@ -58,26 +58,26 @@ The public assets are the three versioned installers plus the Windows portable Z
 
 Anonymously download every asset and compare hash and size with the accepted candidate; verify the public APK's signer against `android/signing-certificate.sha256`, its version and non-debuggable flag; check tag, target commit, notes, images and the prerelease/Latest flags. Record the result in the release's evidence folder.
 
-### 6. Hand the RC to Lee
+### 6. Hand the RC over for a trial
 
-Every RC comes with a ready-to-use isolated installation, not only a download link (Lee, 2026-11-07). Choose his Android phone or his Windows PC by what changed, availability and setup effort; honor a device he names. No fresh permission is needed for this step.
+Every RC comes with a ready-to-use isolated installation, not only a download link (request, 2026-11-07). Choose the household's Android phone or Windows PC by what changed, availability and setup effort; honor a device the household names. No fresh permission is needed for this step.
 
 - Keep the stable installation, its settings and its data untouched.
-- **Android:** build the exact accepted RC source in release mode with a distinct application ID and a clear test label. Record source, the packaging-only changes, signer and hash, and tell Lee it is a test variant, not the byte-identical published APK.
+- **Android:** build the exact accepted RC source in release mode with a distinct application ID and a clear test label. Record source, the packaging-only changes, signer and hash, and tell the household it is a test variant, not the byte-identical published APK.
 - **Windows:** use the accepted portable ZIP with a separate profile and shortcut (the installer shares stable's AppId, so it cannot sit beside stable).
 - Bind the test install only to a private, non-synced copy of realistic data, never the live workspace.
 - When refreshing an existing trial, preserve its **current mutable** workspace/profile, not an initial preparation byte hash. Retain immutable original-snapshot provenance and baseline current trial data before the refresh. Inspect SQLite metadata read-only so verification cannot checkpoint the profile being preserved.
 - Verify version, coexistence, the isolated binding and a usable launch. Report a locked or unavailable device as a blocker instead of skipping the step.
-- Tell him the app or shortcut name and what first use will ask for.
+- Tell the household the app or shortcut name and what first use will ask for.
 
 Send short notes and review media with the handoff. This trial does not replace step 3 and does not authorize stable.
 
 ### 7. Promote to stable
 
-After Lee accepts the RC:
+After the household accepts the RC:
 
 1. Change only the version/build in `pubspec.yaml`, the metainfo release entry, `design/stable-notes.md` (the reviewed RC notes body, unless something changed) and, if needed, the README (below). Verify the reference qualification still matches; do not requalify a version-only change.
-2. Build a signed candidate for the stable name (step 2) and run scripted hash, signing and upgrade checks on its exact artifacts from the RC and previous stable. A version-only promotion needs no new reviewer agents or manual lab walkthroughs (Lee, 2026-11-12). Do not relabel or rebuild RC artifacts inside publication.
+2. Build a signed candidate for the stable name (step 2) and run scripted hash, signing and upgrade checks on its exact artifacts from the RC and previous stable. A version-only promotion needs no new reviewer agents or manual lab walkthroughs (request, 2026-11-12). Do not relabel or rebuild RC artifacts inside publication.
 3. Publish as Latest. **The reusable private-draft tools** below replace unused `stable.yml`: run the same `candidate_source.py`, `publish_gate.py` and `release_assets.py` gates from the candidate source, create a private draft with all four assets, verify it, then finalize it as Latest. No artifact is rebuilt during publication.
 4. Verify the public release (step 5), including that earlier releases and tags are unchanged.
 5. Review the README against the released workflows and update it for meaningful user-visible capabilities. Keep it about what the app does, with a short accurate folder-sync explanation and install links.
@@ -132,11 +132,11 @@ Installation and runtime guidance: [packaging](../packaging/README.md).
 
 ## Release notes and media
 
-- Notes say what changed for the user: changes, fixes and improvements since the previous release of the same kind. One change per bullet (Lee missed a second change joined to another by a semicolon). No expected behavior, preservation assurances, testing statements or signing boilerplate; those belong in evidence.
+- Notes say what changed for the user: changes, fixes and improvements since the previous release of the same kind. One change per bullet (a household member missed a second change joined to another by a semicolon). No expected behavior, preservation assurances, testing statements or signing boilerplate; those belong in evidence.
 - Do not warn about routine cross-device updates, even when the release adds event types: the app's Update screen explains that. Keep compatibility notes for exceptional, actionable requirements (a manual migration, an unsupported upgrade path, a risk the app cannot explain), state the action, and do not carry older warnings forward.
 - The Windows portable ZIP needs no mention.
 - Images: one tightly cropped, labeled Before/After per change by default, only where it explains something prose does not. Real app, matching synthetic data, theme, viewport and text scale; Dark theme unless the change is about Light. Canvas close to the app background with enough contrast to show the crop edge; centered Before/After labels only; descriptive alt text. Images live in the repository and are linked at an exact commit; they are not release assets. Record source revisions, raw captures and the crop recipe in the evidence.
-- **Notes review (asked for by Lee; goal: notes that are complete and free of detail users do not need).** Before any publication a separate reviewer (not the author) gets the draft notes and media, these rules, and the exact covered commit range and diff. They check that meaningful user-visible changes are covered accurately, that implementation and testing detail is gone, that images are real, readable and free of private data. The author fixes findings and the reviewer rechecks material revisions. Record the outcome with the candidate evidence. A stable whose notes body is byte-identical to its single RC's reviewed notes has had its review; a stable that combines several RCs or changes the text is reviewed again.
+- **Notes review (asked for by the household; goal: notes that are complete and free of detail users do not need).** Before any publication a separate reviewer (not the author) gets the draft notes and media, these rules, and the exact covered commit range and diff. They check that meaningful user-visible changes are covered accurately, that implementation and testing detail is gone, that images are real, readable and free of private data. The author fixes findings and the reviewer rechecks material revisions. Record the outcome with the candidate evidence. A stable whose notes body is byte-identical to its single RC's reviewed notes has had its review; a stable that combines several RCs or changes the text is reviewed again.
 - Editing these rules or a draft does not change already published notes.
 
 ## Waiting for an already-dispatched signed candidate
@@ -165,7 +165,7 @@ after manager activation, **not** after download success. Do not append `&`,
 Use an absolute output directory outside the checkout. Requires a running Linux
 user manager, `gh` in its PATH and an authenticated `gh` credential store. On the
 engineering host, the existing private credential can instead be read by the worker:
-append `--token-file /home/lee/.config/vex-github/token --direct-network`. This
+append `--token-file <path to the private token file> --direct-network`. This
 passes only a file path, not a token value, to systemd. `--direct-network` removes
 inherited proxy variables; use it only where direct GitHub access is intended.
 Never put credential values in command arguments, logs or unit properties. The
@@ -220,7 +220,7 @@ Historical cause and local/live read-only evidence:
 
 ## Android signing
 
-Lee authorized a dedicated durable signing key generated/stored under the engineering account on the engineering host (called Farnsworth in older documents and in the registered reference-host ID; renamed Bender on 2026-11-08). The repository's Actions secrets hold a copy for hosted signing; maintaining them and the signing tooling is routine maintainer work, while replacing or rotating the key is Lee's decision (installed copies refuse updates signed by a different key). The public SHA-256 certificate fingerprint is pinned in `android/signing-certificate.sha256`; the supplied fingerprint is now pinned, and the owner-provisioned inputs successfully signed candidate run `36762053783`. Android release builds fail without all signing inputs; there is no generated-key or debug-key fallback.
+The household authorized a dedicated durable signing key generated/stored under the engineering account on the engineering host (called Farnsworth in older documents and in the registered reference-host ID; renamed Bender on 2026-11-08). The repository's Actions secrets hold a copy for hosted signing; maintaining them and the signing tooling is routine maintainer work, while replacing or rotating the key is the household's decision (installed copies refuse updates signed by a different key). The public SHA-256 certificate fingerprint is pinned in `android/signing-certificate.sha256`; the supplied fingerprint is now pinned, and the owner-provisioned inputs successfully signed candidate run `36762053783`. Android release builds fail without all signing inputs; there is no generated-key or debug-key fallback.
 
 At [repository Actions secrets](https://github.com/reddraggone9/tandemlog/settings/secrets/actions), choose **New repository secret** for each:
 

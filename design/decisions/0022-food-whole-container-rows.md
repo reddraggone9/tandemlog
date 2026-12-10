@@ -1,6 +1,6 @@
 # Food whole-container rows
 
-Status: accepted by Lee on 2026-10-14; implementation and exact-candidate native acceptance complete at `fe3f7ca36b50772abfaded7238a02f38d8fe9c73`. Published experimentally as [2026.10.5-rc.2/build76](../../evidence/prerelease-2026.10.5-rc.2/publication/README.md); shipped in stable 2026.10.5. This supersedes the expanded/contents interface in ADR 0019, without changing canonical history.
+Status: accepted by the household on 2026-10-14; implementation and exact-candidate native acceptance complete at `fe3f7ca36b50772abfaded7238a02f38d8fe9c73`. Published experimentally as [2026.10.5-rc.2/build76](../../evidence/prerelease-2026.10.5-rc.2/publication/README.md); shipped in stable 2026.10.5. This supersedes the expanded/contents interface in ADR 0019, without changing canonical history.
 
 ## Context and decision
 
@@ -8,7 +8,7 @@ Food is managed as physical containers. Remaining contents has no interface: no 
 
 The existing dedicated minus removes one observed container. In Deleted the same position restores one observed container. The ellipsis occupies the old expansion position: Add another plus Remove N for active groups, Add another plus Restore N for Deleted, using the same observed group quantity. Right-click has identical items. Whole-group removal retains its confirmation and Cancel. Group restoration retains its existing direct behavior. Existing Undo applies to one or many containers through additive records.
 
-Keep group-level Brand/Location selection and filtering. No individual selection, split-group editor or edit-count interface is added. Lee accepts Add another… then Remove one container for the uncommon expiration/splitting case. Add another copies descriptive defaults, leaves expiration blank and retention empty, starts at one, creates fresh IDs on successful Add, and never mutates its template on cancellation.
+Keep group-level Brand/Location selection and filtering. No individual selection, split-group editor or edit-count interface is added. The household accepts Add another… then Remove one container for the uncommon expiration/splitting case. Add another copies descriptive defaults, leaves expiration blank and retention empty, starts at one, creates fresh IDs on successful Add, and never mutates its template on cancellation.
 
 Rows, gestures and popup state are bound to workspace identity, observed physical IDs and deletion tokens. An open editor retains its captured targets; later arrivals cannot silently join the edit. Child minus/restore/menu controls act independently from row editing. Size/Location remain directly visible rather than disappearing with expansion.
 
@@ -16,7 +16,7 @@ Food's Android shortcut uses the existing Material kitchen_outlined fridge glyph
 
 ## Alternatives
 
-Retaining inspection or contents controls would keep the unwanted fractional model visible. A split/count editor would add a workflow Lee explicitly declined. Moving Restore one into the menu while keeping Restore all on the row was superseded by Lee's symmetric deletion/restoration instruction. A new image asset style was unnecessary because Food already has a fridge glyph.
+Retaining inspection or contents controls would keep the unwanted fractional model visible. A split/count editor would add a workflow the household explicitly declined. Moving Restore one into the menu while keeping Restore all on the row was superseded by the household's symmetric deletion/restoration instruction. A new image asset style was unnecessary because Food already has a fridge glyph.
 
 ## Compatibility and consequences
 

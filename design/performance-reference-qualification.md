@@ -1,7 +1,7 @@
 # Controlled reference qualification — operating protocol
 
 Implements [ADR0033](decisions/0033-controlled-reference-performance.md) under the
-[gate rule](performance-gate.md#the-gate-rule-lee-2026-10-31). The sections before
+[gate rule](performance-gate.md#the-gate-rule-request-2026-10-31). The sections before
 [History](#history) are the current procedure. History keeps earlier rules, overrides,
 controller revisions and per-release outcomes; none of it is a step to follow.
 
@@ -16,7 +16,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   2026-11-08. The id is a constant in the verifier and its tests, not a different
   machine. There is no hardware multiplier (`hardwareMultiplier: 1`).
 - **Runtime observations:** kernel and Python versions are recorded in every result
-  and reference binding, not pinned (Lee, 2026-11-12). CPU model, architecture,
+  and reference binding, not pinned (request, 2026-11-12). CPU model, architecture,
   logical CPU count and measurement filesystem still match exactly. An OS/runtime
   update may produce a slower or failed benchmark instead of blocking it up front.
   Historical schema-v1 registrations/receipts retain their exact version checks;
@@ -55,7 +55,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   comparisons become advisory; every raw miss/log remains. No timing rerun.
 - Bender runs the **same** uninstrumented enforcing harness, without
   measure-only/advisory/diagnostic flags. Absolute and both growth-rule sets decide
-  under the [gate rule](performance-gate.md#the-gate-rule-lee-2026-10-31): one sample,
+  under the [gate rule](performance-gate.md#the-gate-rule-request-2026-10-31): one sample,
   no warmups, one automatic rerun of first-pass misses inside the invocation, and a
   run fails only when the same label misses twice. Never retry-until-pass.
 - Hosted `reference-performance` independently verifies the committed bundle.
@@ -66,7 +66,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
 ## When a fresh qualification is needed
 
 A bundle qualifies the relevant-source identity its request recorded, and the request
-commit must remain an ancestor. New requests use v3 (Lee 11-12): only benchmark-compiled
+commit must remain an ancestor. New requests use v3 (request, 2026-11-12): only benchmark-compiled
 Dart code (transitive import/export/part closure, including conditional alternatives),
 `tool/performance/`, `pubspec.lock` and the native engine (`native/`) void a qualification.
 Tests outside that closure, workflows, platform packaging, docs and unrelated app code
@@ -308,7 +308,7 @@ in force at its own commit.
 Implements [ADR0033](decisions/0033-controlled-reference-performance.md). No
 hardware multiplier. `limits-v1.json` SHA256 is
 `142b4e4f9cb15f2ab064ee0bcd83f9102035821e9d65245c87e1813f9e3673a8`, which differs
-from `553896b3…` only in the [gate rule](performance-gate.md#the-gate-rule-lee-2026-10-31)
+from `553896b3…` only in the [gate rule](performance-gate.md#the-gate-rule-request-2026-10-31)
 fields (`gateRule`, `gateRuleSource`, `warmups: 0`, `samples: 1`); every budget number is
 unchanged. The next-release 257-label inventory added only Activity derivation (15ms median,
 30ms maximum) to the previous bounds.
@@ -423,19 +423,19 @@ After the parent has reviewed the bounded controller adaptation and its hash:
 
 Before 2026-10-31 each result took two warmups and five samples, and medians and maxima both
 decided. Three routes around a timing failure existed; the
-[gate rule](performance-gate.md#the-gate-rule-lee-2026-10-31) replaced all of them for new
+[gate rule](performance-gate.md#the-gate-rule-request-2026-10-31) replaced all of them for new
 qualifications, and their code was removed from the tree at that point:
 
 - **Noise retry** (ADR0032): at most one full-suite rerun inside the invocation with recorded
   external CPU pressure overlapping every failing process.
-- **Official rerun** (Lee, 2026-10-26): exactly one fresh qualification of unchanged source after
+- **Official rerun** (request, 2026-10-26): exactly one fresh qualification of unchanged source after
   a recorded diagnostic failed to reproduce any failing label; a failed rerun counted as
   repeatable. Bundles carry `official-rerun.json` and `prior-gate-result.json`.
-- **Borderline** (Lee, 2026-10-27; absolute misses 2026-10-28): a miss within 5% of its bound on
+- **Borderline** (request, 2026-10-27; absolute misses 2026-10-28): a miss within 5% of its bound on
   an identity that already held a passing qualification. q9/q10/q11 measured the same
   `sync.peerTask.whileFood.storageAdmission` growth at 99.8%/96.3%/101.6% of its bound on
   identical product code. No borderline bundle was ever sealed.
-- **Disk-stall resample** (Lee, 2026-10-28): one label resample when durable-append time
+- **Disk-stall resample** (request, 2026-10-28): one label resample when durable-append time
   accounted for the overrun and CPU time fit the bound (RC.2 q1:
   `dense-food:food.product.merge.undo` 25.494ms against 20ms, 17.573ms of it append).
 
@@ -461,8 +461,8 @@ The last full text of these rules is `design/performance-reference-qualification
 The q10 qualification of `dfb2260` failed one task-own-history growth timing;its
 single official rerun q11 failed a different one
 (`sync.peerTask.whileFood.storageAdmission` large median 27.997ms > bound
-27.5675ms). Under the rule above that is a repeatable failure. Lee, as release
-owner, accepted `dfb2260` for stable 2026.10.7+101 on 2026-10-27 14:56 CDT
+27.5675ms). Under the rule above that is a repeatable failure. The household
+accepted `dfb2260` for stable 2026.10.7+101 on 2026-10-27 14:56 CDT
 despite it. **The qualification remains failed**;budgets,limits,coverage and
 the rerun limit are unchanged,and nothing is relabelled passed.
 
@@ -511,7 +511,7 @@ and failed a different label: food-own-history growth maximum for
 that is a repeatable failure. Separate profiling attributed every failing sample
 to one durable append whose fsync coincided with a ~10ms NVMe preflush+FUA
 journal-commit outlier, with normal CPU time; a source-free fsync probe on the
-same filesystem showed the same outliers at the same rate. Lee, as release owner,
+same filesystem showed the same outliers at the same rate. The household
 accepted `634cd9c` for this prerelease only on 2026-10-28 16:14 CDT. **Both
 qualifications remain failed**;budgets,limits,coverage and the rerun limit are
 unchanged.
@@ -526,7 +526,7 @@ three reviewed policy files plus `.gitattributes`,which only keeps the frozen
 SHA-256 pin failed under autocrlf in CI 40771007898). `verify` routes to it only while `pubspec.yaml` is
 exactly `2026.10.9-rc.1+104`. It is not a precedent and accepts no native-visible,
 signing,candidate,release or live gate. The I/O-attribution gate rule proposed by
-the profiling report is a separate change needing Lee's approval.
+the profiling report is a separate change needing the household's approval.
 
 ### Hosted consumption and Vex cutover (2026-10-26)
 

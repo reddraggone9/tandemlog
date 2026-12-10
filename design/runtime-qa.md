@@ -26,8 +26,8 @@ to run QA (UX pass, review captures) are in [AGENTS.md](../AGENTS.md).
   acceptance uses the installed Flatpak bundle in an isolated lab.
 - **Android:** hardware-accelerated API 30 x86_64 emulator on the engineering host for
   candidate acceptance and retained upgrade labs. Cloud software emulation is
-  unusable. RC owner testing uses the side-by-side install on Lee's phone or Leela
-  described in [releases.md](releases.md#6-hand-the-rc-to-lee);
+  unusable. RC trial testing uses the side-by-side install on a household member's phone or Windows desktop
+  described in [releases.md](releases.md#6-hand-the-rc-over-for-a-trial);
   it does not replace exact-artifact lab acceptance.
 - **Windows:** hosted CI builds and unit tests, installer lifecycle (install,
   launch, replace, uninstall with data kept, reinstall) and payload inventory.

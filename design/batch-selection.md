@@ -7,7 +7,7 @@ this document records the 2026-10-27 consistency audit and its outcomes.
 
 ## Why
 
-Lee reported on 2026-10-27 that long press and Ctrl+click on deleted Food rows did
+A household member reported on 2026-10-27 that long press and Ctrl+click on deleted Food rows did
 not start batch editing, and that Ctrl+click did nothing on regular Food rows
 either. He also asked for a Tasks/Food batch-selection consistency audit and for
 bulk Food editing of every field except expiration, so that containers of one
@@ -31,7 +31,7 @@ components rather than drifting apart.
 ## Audit outcomes
 
 Each difference found between Tasks and Food is listed as fixed, deliberate (with
-the reason) or an open question for Lee.
+the reason) or an open question for the household.
 
 Entry gestures:
 - Long press, Ctrl/Cmd-click, Space and the Select actions on Deleted Food rows:
@@ -44,7 +44,7 @@ Entry gestures:
   the clicked group. Fixed; Food now starts with the edited group after the usual
   unsaved-draft decision.
 - Shift+Arrow range: Tasks only, because Food rows had no arrow-key row
-  navigation at all. Resolved (Lee, 2026-10-27): Up/Down
+  navigation at all. Resolved (request, 2026-10-27): Up/Down
   move focus between Food rows and Shift+Up/Down extend the selection from its
   anchor (the focused row when there is none), using the shared rules.
 - Filter → Select matching containers: Food only. Deliberate: Food's unification
@@ -61,14 +61,14 @@ Views that allow selection:
 Selection affordances:
 - Both highlight selected rows and swap the selected count, Clear Selection and
   Edit into the shared entry area on narrow layouts.
-- Checkbox column: removed (Lee, 2026-10-29). Food used a tristate checkbox per
+- Checkbox column: removed (request, 2026-10-29). Food used a tristate checkbox per
   row because selection held exact container IDs, so an arrival left a row
   partially selected. Food selection is now row-level like Tasks (see
-  [Row-level Food selection](#row-level-food-selection-lee-2026-10-29)), so no
+  [Row-level Food selection](#row-level-food-selection-request-2026-10-29)), so no
   partial state exists and neither section has a checkbox column.
 - Wide layouts: Tasks opens the bulk editor in the side pane as soon as a
   selection exists; Food kept a modal bulk editor opened from Edit. Resolved
-  (Lee, 2026-10-27 and 10-28: "standardize on tasks' behavior"): at pane widths a Food selection
+  (request, 2026-10-27 and 10-28: "standardize on tasks' behavior"): at pane widths a Food selection
   opens the editor immediately in the side pane (one whole row uses its single
   editor; multiple rows use the bulk editor). Changing selection first resolves
   an unsaved draft. Search remains visible, with no redundant count/Clear/Edit
@@ -91,7 +91,7 @@ Bulk actions:
 - Fields offered: Tasks excludes title and notes (per-item collaborative text);
   Food now offers every descriptive field except Expiration. Deliberate: each
   follows its own goal (Food unifies one product's entries; expiration stays per
-  container, as Lee specified).
+  container, as the household specified).
 - Reorder: Tasks only. Deliberate: Food is ordered by expiration, not by hand.
 
 Exit:
@@ -109,9 +109,9 @@ Exit:
 - Native audit of `5721659` (2026-10-28): Tasks' search-input and Clear search
   handlers closed the guarded editor and cleared selection, even when all
   selected rows still matched, and Food was made to match. Item (l)'s retention
-  intent disagreed; Lee approved the recommended follow-up on 2026-11-12:
+  intent disagreed; the household approved the recommended follow-up on 2026-11-12:
   "Tasks and Food keep selected rows that remain visible when Search changes".
-- **Search keeps visible selected rows (Lee, 2026-11-12).** Typing in or
+- **Search keeps visible selected rows (request, 2026-11-12).** Typing in or
   clearing Search, in both sections:
   - When every selected row (or the plain-edited row) still shows, nothing
     else changes: no prompt, the same editor keeps its draft.
@@ -136,9 +136,9 @@ Undo:
   in a reopened and a fresh profile. Undo history itself is session-local
   (ADR0018), so it does not survive a restart by design.
 
-## Row-level Food selection (Lee, 2026-10-29)
+## Row-level Food selection (request, 2026-10-29)
 
-Lee: "Food selection = row-level, like Tasks: remove selection checkboxes (no
+The request: "Food selection = row-level, like Tasks: remove selection checkboxes (no
 column shift); a selected row means all containers currently in it, so a
 container that joins a selected group is included and no partial state/'3 of 4'
 display exists; the bulk editor shows the live container count. Add 'Move some…'
@@ -188,7 +188,7 @@ remove and restore-batch commands. The `food.details.3` benchmark now measures
 and asserts the full five-field edit the editor can send; its limits are
 unchanged, and no new benchmark label is needed.
 
-### Completion and stale selection (Lee 2026-10-30)
+### Completion and stale selection (request, 2026-10-30)
 
 A successfully completed Task leaves the selection, like a deleted Task; other selected rows remain. The last completion ends selection mode. An undisplayed selection editor is released first, so its completed-task snapshot cannot become a modal when selection ends. A subsequent selection gesture drops any hidden IDs before applying the gesture, even if an editor retained a snapshot. Existing post-editor visibility guards still refuse changed or invisible bulk targets. Food already intersects new gestures with its current visible row keys.
 

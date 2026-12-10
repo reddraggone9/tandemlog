@@ -1,13 +1,13 @@
 # ADR0036 — Agent interface shipped with the GUI
 
-Status: **Accepted** (Lee, 2026-10-28 22:10 CDT). Released in
+Status: **Accepted** (request, 2026-10-28 22:10 CDT). Released in
 [stable 2026.10.10](../../evidence/stable-2026.10.10/README.md); see
 [section 11](../agent-interface.md#11-implementation-2026-10-29) for
 implementation deviations.
 
 ## Context and decision
 
-Lee accepted separate binaries/logs for agentic access: “I think you've convinced
+The household accepted separate binaries/logs for agentic access: “I think you've convinced
 me. Do what you think is best.” The goal is low-configuration, provider-independent
 agent access to the same Tandemlog actions, not another data writer implementation.
 

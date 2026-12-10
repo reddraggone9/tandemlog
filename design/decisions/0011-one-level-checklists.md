@@ -1,9 +1,9 @@
 # One-level task checklists
 
-Status: accepted product scope from Lee. The inline interaction revision was
+Status: accepted product scope from the household. The inline interaction revision was
 approved on 2026-10-08 and published with the accepted inline interaction in
 stable2026.10.2/build53. [The stable receipt](../../evidence/stable-2026.10.2/README.md)
-records completed review, exact native acceptance and Lee's stable approval.
+records completed review, exact native acceptance and the household's stable approval.
 
 ## Scope and interaction
 
@@ -26,7 +26,7 @@ revalidates history against current UI/time.
 
 ## Inline interaction revision accepted 2026-10-08
 
-Lee approved moving checklist controls out of the parent editor. A parent with
+The household approved moving checklist controls out of the parent editor. A parent with
 items shows completed/total plus disclosure and defaults to collapsed; its
 expanded children are below the row, outside parent selection, keyboard focus
 handling and task reorder/drop geometry. Item drag data is typed and scoped to
@@ -62,7 +62,7 @@ Android discoverability after bounded native use. The2026-10-09 follow-up matche
 parent/child drag icons, removes child long-hold tooltips, aligns trailing targets,
 and uses the actual available content width for compact rows/dividers below600px.
 Disclosure content starts two pixels after the last body line; its visible arrow
-edge starts at the text column. Lee approved a disclosure-specific compact target
+edge starts at the text column. The household approved a disclosure-specific compact target
 on2026-10-09 to match the ordinary secondary-text bottom gap:2px above the count
 and6px below it. Its minimum width remains48 logical pixels; its content-driven
 height is about28 at normal text and48 at200% text. This is an intentional
@@ -137,7 +137,7 @@ gates before implementation. Final compatibility/security/correctness review,
 native narrow/enlarged/themed inspection, pointer-visible Linux demonstration
 and exact Android affected-flow acceptance remain required.
 
-Owner: Tandemlog implementation coordinated with Lee. Revisit item/payload bounds
+Owner: Tandemlog implementation coordinated with the household. Revisit item/payload bounds
 or editor interaction after actual native use, and before stable checklist
 promotion. The existing quadratic prefix-processing debt remains separately
 documented; do not start an open-ended optimization loop within this feature.
