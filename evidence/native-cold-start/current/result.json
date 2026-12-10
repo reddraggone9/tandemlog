@@ -18,25 +18,29 @@
       "purchaseLines": 34
     }
   },
-  "sourceRevision": "9b2778fd4b0498066b896d822b811ada4f5245fe",
+  "sourceRevision": "bbf50b58d1f4cd0cf3a51a450100110923ba94bf",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "f10e7dcea9f5a4e302574b1d0ba6be79e40c3a281178bc413cec25182cc66f5e",
+    "sha256": "61572726d3468a66ba24aa3525021d67aacd26d5319f57474d82c50deb18a9c2",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
         "mode": "100644"
       },
       "lib/agent/agent_workspace.dart": {
-        "sha256": "6ec0ad10425d41e99feef0fdd5c4f9bd3d6b1396bc0325b06b8c523a7b8cdb31",
+        "sha256": "3d56d35412f89b376f21db864cbbdacaad24d2cf60ade350eef63612cff189ed",
         "mode": "100644"
       },
       "lib/agent/cli.dart": {
-        "sha256": "84da655fa9fdb1e76e3c5ace160914096b08f6a70b2ae98eea9dc38f75f8191e",
+        "sha256": "872bb021e1ad7aa81aa9d06a96ed9e1bf6933af12508a315b9442c9ad79ce228",
         "mode": "100644"
       },
       "lib/agent/command.dart": {
         "sha256": "713204d199f5ff8c40aed5a5ebdc5d3411767161bb9356714dd79a477e2beffe",
+        "mode": "100644"
+      },
+      "lib/agent/commands_media.dart": {
+        "sha256": "6760478c45e49a25040105bfaa84a6dfa86f47ae60a545ad1eb47b8f7594680b",
         "mode": "100644"
       },
       "lib/agent/commands_more.dart": {
@@ -44,11 +48,11 @@
         "mode": "100644"
       },
       "lib/agent/commands_read.dart": {
-        "sha256": "5541b62f7d35610b0387b8ff615a8a33c70f85f7e482e12d51cd6c9194ebbda8",
+        "sha256": "b764e9ce1a6b80a19357e171940f342699ba72fae116ce76b152116c575d84e9",
         "mode": "100644"
       },
       "lib/agent/commands_write.dart": {
-        "sha256": "03069a235b84da89543beb683a45526707ee2213d3a0093c0b00220bedd8376d",
+        "sha256": "7bde013c2091d437a3d47976ffe854e61a8ba4707fa01b2bf4509cefe2023e20",
         "mode": "100644"
       },
       "lib/agent/overlay_folder.dart": {
@@ -56,7 +60,7 @@
         "mode": "100644"
       },
       "lib/agent/registry.dart": {
-        "sha256": "ca23d3a944045e27c029f52c2fefaee8c20c10fa67dba6dde4807a5b19e5559d",
+        "sha256": "1fd75f6399ecc039dfb4bab8f404b491c56451fb8f80fe01e8f4d653e50f7455",
         "mode": "100644"
       },
       "lib/agent/render.dart": {
@@ -72,7 +76,7 @@
         "mode": "100644"
       },
       "lib/application/activity_log.dart": {
-        "sha256": "50602fab920d4ba92a71bae6d4d3d03716005b3cd285bd0d6c9877ee19171923",
+        "sha256": "7cba3108153e987d4a92e5d90c7fd0bc6663bdffe5583a66b75ea0cce91829a2",
         "mode": "100644"
       },
       "lib/application/checklist_completion_command.dart": {
@@ -96,7 +100,7 @@
         "mode": "100644"
       },
       "lib/application/workspace_session.dart": {
-        "sha256": "4ea7e212558e6501e984dfdee5f20dd5a423b869ef85152d25a16cf95ea2b8a3",
+        "sha256": "8609b59cfd2a5c168ca6add79f5ffa2505e7b2f356ad5ae6ab1162a2aedad970",
         "mode": "100644"
       },
       "lib/diagnostics/operation_observer.dart": {
@@ -188,7 +192,7 @@
         "mode": "100644"
       },
       "lib/domain/validated_action_cache.dart": {
-        "sha256": "34467a5872a13bf4abc69181bba699305c90575367c9a97e810b04e53c955746",
+        "sha256": "be57d7c713418d2863215ce7893a35f4946c351a5bb5ee55909d023a4fee4026",
         "mode": "100644"
       },
       "lib/domain/wall_time.dart": {
@@ -231,6 +235,30 @@
         "sha256": "4f99e4684c30cfdd995a76f08a173535832eeaa9dcb4f4f61e1e6c1d4b385b4e",
         "mode": "100644"
       },
+      "lib/media/media_changes.dart": {
+        "sha256": "fb9e2362f9b80d5e2c506085bc9926536c3487713eed6c189c5fa475efdcdb41",
+        "mode": "100644"
+      },
+      "lib/media/media_import.dart": {
+        "sha256": "8ec910c2b7fcea8ccda7f221450ae2afb6e57f85248b361d478db53cb63406ea",
+        "mode": "100644"
+      },
+      "lib/media/media_record.dart": {
+        "sha256": "c1816f1fc68ae5e979adda652545070835606a5dc16194bd19087babb38a3478",
+        "mode": "100644"
+      },
+      "lib/media/media_rows.dart": {
+        "sha256": "105693ec1f39e4c5557f71b3e34fc26b40bc583976914c66a227d969b39395ef",
+        "mode": "100644"
+      },
+      "lib/media/media_state.dart": {
+        "sha256": "6f1d40e88493b8718d63b4373951a546059ecbf3a76f76a7f0fcc4d33dff4952",
+        "mode": "100644"
+      },
+      "lib/media/media_store.dart": {
+        "sha256": "97e5b4c682519fb9d367db9caecfb34744577c27cdc2ec15053b31232df3044c",
+        "mode": "100644"
+      },
       "lib/platform/foreground_importer.dart": {
         "sha256": "a61df034f31273f84e4aa9ac75d2d6e763d252e29da0bc5c79d9e615536b3bbc",
         "mode": "100644"
@@ -264,7 +292,7 @@
         "mode": "100644"
       },
       "lib/storage/local_settings.dart": {
-        "sha256": "a9ff3fdf5b362d933aa86be4abdbd5317554b5c555fb96c2a1426d977c966342",
+        "sha256": "b90f8bd949591449f8689ee3197c7e973d28537d533a7ae661b8686cbc9f6ac0",
         "mode": "100644"
       },
       "lib/storage/log_folder.dart": {
@@ -292,7 +320,7 @@
         "mode": "100644"
       },
       "lib/storage/unified_history.dart": {
-        "sha256": "0d469a6eebb108dffc83201b9720798db294d2da3b1500319c9c5b7fcdb929b1",
+        "sha256": "2d3f58b0fc7e44ed8b73b5899c5eb62bbffa4a593cdd7efb1d769d7bab144ddf",
         "mode": "100644"
       },
       "lib/storage/unified_manifest.dart": {
@@ -300,7 +328,7 @@
         "mode": "100644"
       },
       "lib/storage/unified_record.dart": {
-        "sha256": "e2166f9c94d0ecf903744a6db5c7819319ebc3a47f82263219fd2587be495ad1",
+        "sha256": "83d84ba94582daedd35ff9e79d0872c7eb6127a166a1a5cb6e8d16ba7c3c17a8",
         "mode": "100644"
       },
       "lib/storage/workspace_view.dart": {
@@ -628,7 +656,7 @@
         "mode": "100644"
       },
       "tool/performance/benchmark.dart": {
-        "sha256": "a6be845c9da839e122b52f9e7e7a296b857cae6f6ef393816e0df16a776be9d9",
+        "sha256": "dcddfe428ff8a33e7d78e756b0886bced1f2ed03108adbdbf7c28876f5cbedc4",
         "mode": "100644"
       },
       "tool/performance/cost_trace.dart": {
@@ -636,7 +664,7 @@
         "mode": "100644"
       },
       "tool/performance/coverage-v1.json": {
-        "sha256": "41f51e6af8ab561e28dcb03219062eedb1bd28b25dbc5053b6579a81475a7eb8",
+        "sha256": "14b505ec655fbc9330455a0cdd646d78fef688b1c60aa332da3849aa9c51ee80",
         "mode": "100644"
       },
       "tool/performance/food_tail_diagnostic.dart": {
@@ -648,7 +676,7 @@
         "mode": "100644"
       },
       "tool/performance/limits-v1.json": {
-        "sha256": "6045b956a7cc2392716da847927ddc3213a9fa8723f0a8a48b3f09a3a2eb90fc",
+        "sha256": "e02af7c82104d43c40cb5042d3e2e611a7ba3343710efe30272586522360cdc7",
         "mode": "100644"
       },
       "tool/performance/native-cold-start-v1.json": {
@@ -672,7 +700,7 @@
         "mode": "100644"
       },
       "tool/performance/reference-host-v1.json": {
-        "sha256": "bbcf414ea2fa433172605ec3417769c1bde87157c95b21c5010ed51b1e9d5246",
+        "sha256": "21f1574b0375206dde361220bcee3cfaa5778b58e6d2181d130815c8b8462983",
         "mode": "100644"
       },
       "tool/performance/reference_receipt.py": {
@@ -697,9 +725,9 @@
       }
     }
   },
-  "binarySHA256": "44cd019c114abb5b0f84db17cb33f4a9fc20948d4986b0d930225b2d648b7e28",
-  "appSHA256": "52a1874e554c14268dacf909e121aefcf7304a24b9b5164aad7e222a91f9be25",
-  "hostProfileSHA256": "bbcf414ea2fa433172605ec3417769c1bde87157c95b21c5010ed51b1e9d5246",
+  "binarySHA256": "223e7a2f17b7610ba6f18fdff4e0872ab1dee093f05f3748bad9c5c02437367d",
+  "appSHA256": "b7069cc2a63959695854a4a9c8b8b8eae5b9ba32de02f67900f475c4edbf5988",
+  "hostProfileSHA256": "21f1574b0375206dde361220bcee3cfaa5778b58e6d2181d130815c8b8462983",
   "host": {
     "architecture": "x86_64",
     "kernel": "7.3.6-arch1-2",
@@ -714,8 +742,8 @@
     "initialized": true,
     "format": "app-action-v5",
     "workload": "mixed-v2",
-    "writer": "a5b716c3-dfeb-42de-a86e-4c9a96e494de",
-    "user": "34c561d0-dfe7-48d3-ad2c-afaf733cb623",
+    "writer": "129cddce-398a-453b-8f3f-5ad0187b728a",
+    "user": "f783abd0-dd22-4dd7-a85b-1a5d0ac33594",
     "rows": 2001,
     "records": 3667,
     "effectFamilies": {
@@ -733,111 +761,111 @@
     },
     "food": {
       "activeContainers": 522,
-      "groups": 475,
+      "groups": 480,
       "products": 550,
       "purchases": 34
     },
     "files": 4,
-    "historyBytes": 6418353,
-    "settings_sha256": "833eb8ccff37b1e59255425482e1f1499b3cdce4a0610b0b33a5f70a0aa239c6",
+    "historyBytes": 6418260,
+    "settings_sha256": "eecfa790960b8a2639d303175ce23e7cf644d172113228664b5eba3d962a2147",
     "native_sha256": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201"
   },
   "loadAverage1m": {
-    "before": 1.720703125,
-    "after": 1.8232421875
+    "before": 1.15673828125,
+    "after": 1.06396484375
   },
   "strictFirstLaunch": {
     "run": 1,
-    "processMs": 2360,
-    "appMs": 1856,
+    "processMs": 2650,
+    "appMs": 2378,
     "food": {
       "activeContainers": 522,
-      "groups": 475,
+      "groups": 480,
       "products": 550,
       "purchases": 34
     },
-    "externalMs": 2362,
+    "externalMs": 2659,
     "cleanWitnessVerified": false
   },
   "warmStarts": [
     {
       "run": 2,
-      "processMs": 580,
-      "appMs": 457,
-      "food": {
-        "activeContainers": 522,
-        "groups": 475,
-        "products": 550,
-        "purchases": 34
-      },
-      "externalMs": 581,
-      "cleanWitnessVerified": true
-    },
-    {
-      "run": 3,
       "processMs": 550,
       "appMs": 424,
       "food": {
         "activeContainers": 522,
-        "groups": 475,
+        "groups": 480,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 545,
+      "externalMs": 559,
+      "cleanWitnessVerified": true
+    },
+    {
+      "run": 3,
+      "processMs": 580,
+      "appMs": 456,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 550,
+        "purchases": 34
+      },
+      "externalMs": 578,
       "cleanWitnessVerified": true
     },
     {
       "run": 4,
-      "processMs": 550,
-      "appMs": 422,
+      "processMs": 540,
+      "appMs": 419,
       "food": {
         "activeContainers": 522,
-        "groups": 475,
+        "groups": 480,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 553,
+      "externalMs": 533,
       "cleanWitnessVerified": true
     },
     {
       "run": 5,
-      "processMs": 550,
-      "appMs": 434,
+      "processMs": 560,
+      "appMs": 440,
       "food": {
         "activeContainers": 522,
-        "groups": 475,
+        "groups": 480,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 553,
+      "externalMs": 562,
       "cleanWitnessVerified": true
     },
     {
       "run": 6,
-      "processMs": 550,
-      "appMs": 437,
+      "processMs": 570,
+      "appMs": 449,
       "food": {
         "activeContainers": 522,
-        "groups": 475,
+        "groups": 480,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 552,
+      "externalMs": 575,
       "cleanWitnessVerified": true
     }
   ],
   "decision": {
     "case": "native.coldStart.firstList",
-    "medianMs": 550,
+    "medianMs": 560,
     "budgetMs": 1000,
     "passed": true,
     "samplesMs": [
+      550,
       580,
-      550,
-      550,
-      550,
-      550
+      540,
+      560,
+      570
     ],
-    "strictFirstLaunchMs": 2360
+    "strictFirstLaunchMs": 2650
   }
 }

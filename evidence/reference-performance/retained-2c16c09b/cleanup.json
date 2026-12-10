@@ -1,0 +1,17 @@
+{
+  "requestId": "2c16c09b28b916858e633f750855360e",
+  "controllerSHA256": "ce07993d13b38b4de9c5ac34f473ed257ce41b8e30e18ed6312bb1243ef4dde5",
+  "ownedUnitsInactive": true,
+  "ownedProcessesAbsent": true,
+  "inputPinsUnchanged": true,
+  "withinDeadline": true,
+  "activeProcesses": 0,
+  "workloadSwapBytes": 0,
+  "oomKills": 0,
+  "resourceCaptureBoundary": "work-complete/pre-exit",
+  "verifiedCompletionCapture": true,
+  "completionCaptureSHA256": "77768ef4cb807872e3419137c4bdaafb5943d465686259e5cb36976a27112039",
+  "completedAtUTC": "2026-12-07T17:43:28.149795+00:00",
+  "deadlineUTC": "2026-12-07T18:05:37.086003+00:00",
+  "errors": []
+}
