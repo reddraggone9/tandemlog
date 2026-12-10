@@ -3,7 +3,7 @@
 Stable 2026.11.3/build123 is Latest; `main`'s unreleased changes are listed in
 [status.md](status.md), which also says what that release contains.
 
-Stack (Lee, 2026-09-30, [ADR0001](decisions/0001-client-and-storage.md)):
+Stack (decision, 2026-09-30, [ADR0001](decisions/0001-client-and-storage.md)):
 Flutter/Dart, a private SQLite cache and canonical per-installation JSON logs in
 one shared household folder synced by any file-sync tool (Syncthing, Dropbox).
 Each subject below has one source of truth; link to it rather than repeating it.
@@ -13,7 +13,7 @@ Each subject below has one source of truth; link to it rather than repeating it.
 - [status.md](status.md): what is released, what is on `main` unreleased, build/test
   commands, known limitations.
 - [../AGENTS.md](../AGENTS.md): repository working rules.
-- [ux-principles.md](ux-principles.md): Lee's UI rules; every UX brief and
+- [ux-principles.md](ux-principles.md): the household's UI rules; every UX brief and
   screenshot review checks against it.
 
 ## Product

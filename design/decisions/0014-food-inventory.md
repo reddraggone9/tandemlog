@@ -1,6 +1,6 @@
 # Food inventory alongside tasks
 
-Status: shipped in stable 2026.10.4 (partial contents later removed by [ADR0022](0022-food-whole-container-rows.md); products added by [Food as products](../food-products.md) in 2026.10.9). Lee approved phased implementation on the stable2026.10.3 base and an
+Status: shipped in stable 2026.10.4 (partial contents later removed by [ADR0022](0022-food-whole-container-rows.md); products added by [Food as products](../food-products.md) in 2026.10.9). The household approved phased implementation on the stable2026.10.3 base and an
 early working preview before layout freeze. Product scope below is accepted;
 visual refinements remain provisional. The original slice is synthetic and
 process-local; the durable implementation now uses production navigation and the
@@ -64,13 +64,13 @@ reordered delivery. Its DTO is a prototype, not an accepted canonical wire forma
 `lib/food/food_page.dart` captures observed targets and delegates changes to its
 host. `tool/food_preview.dart` supplies synthetic process-local stock, bounded
 command batches and session Undo. It opens no profile or sync folder. The preview
-offers full, half, third and quarter contents. Lee’s RC3 correction removes the development-only unspecified state: new/imported containers default Full, independently of optional nominal container size. Explicit fractions and measured amounts remain supported. Arbitrary measured-amount
+offers full, half, third and quarter contents. The household's RC3 correction removes the development-only unspecified state: new/imported containers default Full, independently of optional nominal container size. Explicit fractions and measured amounts remain supported. Arbitrary measured-amount
 editing remains later implementation. Production navigation now offers Tasks and
 Food in the same selected workspace. Container inspection labels use stable ID
 suffixes rather than list positions. The wide Food surface caps at900px and expiry
 has a stronger scan emphasis.
 
-Lee's early-preview feedback requested materially shorter rows. Collapsed rows
+The household's early-preview feedback requested materially shorter rows. Collapsed rows
 now pair name and stock summary, then expiration and brand. Size, location,
 physical count and group-detail/whole-group actions appear after Inspect; quick
 Remove one remains directly available for identical full containers. No text size
@@ -193,7 +193,7 @@ from production durability.
 Before publication: final storage/recovery and production host acceptance, both themes and large text, keyboard
 and touch flows, exact artifacts, actual Windows/Android affected workflows and
 visible-input demos, and independent notes/media review. Linux narrow captures
-do not establish Android acceptance. Lee's quota overrides apply only to this
+do not establish Android acceptance. The household's quota overrides apply only to this
 food release; quality, security and artifact gates remain mandatory.
 
 ## Alternatives, consequences and revisit trigger
@@ -206,7 +206,7 @@ JSONL would break existing task stream discovery.
 
 Revisit density/wording after the denser preview and larger real inventories.
 The menu behind Inspect trades direct secondary-action discovery for compact
-everyday scanning; retain this as provisional until Lee sees the revised preview. Revisit
+everyday scanning; retain this as provisional until the household sees the revised preview. Revisit
 record/receipt boundaries if crash, replay or native-provider evidence requires
 change before the unreleased format is frozen.
 
@@ -218,7 +218,7 @@ the original selector's keyboard-visibility rule and retains protected drafts.
 
 ## Accepted simplification: expiration date only
 
-Lee removed expiration certainty from the next preview on2026-10-11. Editors and
+The household removed expiration certainty from the next preview on2026-10-11. Editors and
 Inspect display just the date; hidden legacy certainty no longer splits or sorts
 visible groups. View filters already depended only on the date and retention.
 

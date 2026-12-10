@@ -1,10 +1,10 @@
 # Shared Tasks and Food row surfaces
 
-Status: accepted by Lee on 2026-10-15 and published experimentally as [2026.10.5-rc.3/build79](../../evidence/prerelease-2026.10.5-rc.3/publication/README.md) after native acceptance; shipped in stable 2026.10.5.
+Status: accepted by the household on 2026-10-15 and published experimentally as [2026.10.5-rc.3/build79](../../evidence/prerelease-2026.10.5-rc.3/publication/README.md) after native acceptance; shipped in stable 2026.10.5.
 
 ## Context and decision
 
-Tasks already used compact rows while Food added rounded cards and vertical gaps. Lee approved a shared flat surface with subtle dividers, consistent hover/press/focus feedback, and edge-to-edge row backgrounds below600px. Existing internal spacing and each module's controls remain responsible for content and interaction. Standalone content stays centered with a maximum width of1450px; search retains its existing16px horizontal inset. Matched native captures found identical search bounds at the same actual viewport, so no search alignment change is warranted.
+Tasks already used compact rows while Food added rounded cards and vertical gaps. The household approved a shared flat surface with subtle dividers, consistent hover/press/focus feedback, and edge-to-edge row backgrounds below600px. Existing internal spacing and each module's controls remain responsible for content and interaction. Standalone content stays centered with a maximum width of1450px; search retains its existing16px horizontal inset. Matched native captures found identical search bounds at the same actual viewport, so no search alignment change is warranted.
 
 A presentation-only ListRowSurface owns paint and hover observation. Existing action widgets own gestures, keyboard actions and focus. The Tasks body InkWell explicitly forwards secondary-pointer invocation to the existing guarded task context menu; the ancestor handler covers other row areas. Scope row ink styling to body InkWells so popup routes and child controls keep the app theme. Tasks retain selection, separate completion/menu/reorder controls and inline checklists; Food retains its own metadata, count, single-container actions and whole-group editor/menu.
 

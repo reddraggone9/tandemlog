@@ -8,7 +8,7 @@ The dated log of every earlier build, trial and checkpoint is in
 ## Released
 
 Stable **2026.12.0 / build 129** is Latest, published 2026-12-07 from `f4be8389`
-(promotion of Lee-accepted 2026.12.0-rc.1/build128). [Receipts](../evidence/stable-2026.12.0/README.md).
+(promotion of the accepted 2026.12.0-rc.1/build128). [Receipts](../evidence/stable-2026.12.0/README.md).
 It contains, at feature level (first stable release in brackets):
 
 - **Tasks:** quick capture into Inbox, one or several at a time; tags; separate
@@ -56,7 +56,7 @@ checks passed. [Evidence](../evidence/stable-2026.12.0/README.md).
 ## Unreleased since 2026.12.0
 
 [2026.12.1-rc.1](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.1)
-(build 130, prerelease 2026-12-09, in Lee's trial): the Media module
+(build 130, prerelease 2026-12-09, in a household trial): the Media module
 ([media.md](media.md)): format (new `media` effect kind, ten required
 families; stable 2026.12.0 refuses it with the update message), incremental
 projection, store, import plans, `tandemlog-cli media …`/MCP, frozen fixtures;
