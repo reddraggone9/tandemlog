@@ -43,7 +43,7 @@ void main() {
               )
               .single;
           final proof = jsonDecode(proofRow['value'] as String) as Map;
-          // Lee 11-05: no full re-hash at start. Row triggers delete the
+          // Request 2026-11-05: no full re-hash at start. Row triggers delete the
           // witness on any sealed-row change instead of a row digest.
           expect(proof['generation'], 6);
           expect(proof.containsKey('digest'), isFalse);

@@ -54,13 +54,13 @@ void main() {
       ]))['exit'],
       0,
     );
-    await json(['people', 'add', 'Lee']);
+    await json(['people', 'add', 'Kim']);
     final added = await json([
       'tasks',
       'add',
       for (var i = 0; i < 24; i++) 'Synthetic task $i',
       '--for',
-      'Lee',
+      'Kim',
     ]);
     final all = [for (final a in added['affected'] as List) a['id'] as String];
     final ids = all.sublist(0, 12), others = all.sublist(12);

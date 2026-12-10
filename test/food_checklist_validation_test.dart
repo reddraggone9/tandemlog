@@ -104,7 +104,7 @@ void main() {
     'Food modal opens vertically centered and keeps its actions through review',
     (tester) async {
       // Tall enough that the narrow modal is shorter than the window: RC.5
-      // anchored it to the bottom edge instead (Lee, 10-27).
+      // anchored it to the bottom edge instead (request, 2026-10-27).
       await pane.mountFoodPane(tester, width: 420, height: 1600);
       await pane.openPaneAdd(tester);
       final dialog = find
