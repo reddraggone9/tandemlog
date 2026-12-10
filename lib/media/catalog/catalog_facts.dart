@@ -53,6 +53,8 @@ class CatalogRef {
     if (game.platforms.isNotEmpty)
       'platforms': [for (final p in game.platforms) p.short],
     'gameType': game.type.token,
+    if (game.coverImageId != null)
+      'cover': {'provider': 'igdb', 'id': game.coverImageId},
   };
 
   Map<String, Object?> _base() => {

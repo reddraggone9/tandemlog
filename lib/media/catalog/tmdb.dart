@@ -121,6 +121,7 @@ class TmdbTitle {
     'id': ref.key,
     'name': name,
     'released': ?released,
+    if (posterId != null) 'cover': {'provider': 'tmdb', 'id': posterId},
   };
 }
 

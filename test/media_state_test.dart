@@ -377,6 +377,175 @@ void main() {
     expect([for (final m in l.hidden) m.entry.title], ['Old Rare']);
   });
 
+  test('a Together run counts only finishes done together', () {
+    final ops = MediaOps();
+    final a = ops.add('Rift One', auto: {'released': '2001-01-01'});
+    final b = ops.add('Rift Two', auto: {'released': '2002-01-01'});
+    final c = ops.add('Rift Three', auto: {'released': '2003-01-01'});
+    final list = uid(0x110);
+    ops.apply(
+      (s) => [
+        createListChange(id: list, name: 'Rift series', kind: 'Series'),
+        listChange(
+          list,
+          members: [
+            for (final e in [a, b, c]) {'entry': e, 'in': true},
+          ],
+        ),
+      ],
+    );
+    final together = uid(0x210), solo = uid(0x211);
+    ops.apply(
+      (s) => createRunChanges(
+        s,
+        id: together,
+        list: list,
+        person: kim,
+        queue: 'Together',
+      ),
+    );
+    ops.apply(
+      (s) =>
+          createRunChanges(s, id: solo, list: list, person: kim, queue: 'Solo'),
+    );
+    // Kim finished all three alone: done solo, not together.
+    for (final e in [a, b, c]) {
+      ops.apply((s) => finishChanges(s, e, person: kim, date: '2025-01-01'));
+    }
+    var state = ops.state;
+    var t = state.runProgress(state.run(together)!);
+    expect((t.done, t.total, t.next?.title), (0, 3, 'Rift One'));
+    final s0 = state.runProgress(state.run(solo)!);
+    expect((s0.done, s0.next), (3, null));
+
+    // Finished with Dana, and one with someone from outside.
+    ops.apply(
+      (s) =>
+          startChanges(s, a, person: kim, who: [kim, dana], started: '2026-01'),
+    );
+    ops.apply((s) => finishChanges(s, a, person: kim, date: '2026-02'));
+    ops.apply(
+      (s) => startChanges(
+        s,
+        b,
+        person: kim,
+        withText: 'a friend',
+        started: '2026-03',
+      ),
+    );
+    ops.apply((s) => finishChanges(s, b, person: kim, date: '2026-04'));
+    state = ops.state;
+    t = state.runProgress(state.run(together)!);
+    expect((t.done, t.next?.title), (2, 'Rift Three'));
+  });
+
+  test('hidden by filter never hides what a person added or touched', () {
+    final ops = MediaOps(today: '2026-12-10');
+    Map<String, Object?> old() => {'released': '2010-01-01', 'igdbRatings': 2};
+    final plain = ops.add('Dust Plain', auto: old());
+    final noted = ops.add('Dust Noted', auto: old());
+    final owned = ops.add('Dust Owned', auto: old());
+    final manual = ops.add('Dust Manual', auto: old());
+    final queued = ops.add('Dust Queued', auto: old());
+    final list = uid(0x410);
+    ops.apply(
+      (s) => [
+        createListChange(id: list, name: 'Dust studio', kind: 'Developer'),
+        listChange(
+          list,
+          members: [
+            for (final e in [plain, noted, owned, manual, queued])
+              {'entry': e, 'auto': true},
+          ],
+        ),
+      ],
+    );
+    List<String> hidden() =>
+        [for (final m in ops.state.list(list)!.hidden) m.entry.title]..sort();
+    expect(hidden(), hasLength(5));
+    ops.apply(
+      (s) => [
+        noteChange(s, noted, {'id': uid(0x501), 'text': 'try co-op'}),
+        ownedChange(s, owned, {
+          'id': uid(0x502),
+          'platform': 'PC',
+          'format': 'digital',
+        }),
+        editEntryChange(s, manual, manual: {'metacritic': 70})!,
+        queueAddChange(s, kim, 'Solo', queued, kind: 'entry'),
+      ],
+    );
+    expect(hidden(), ['Dust Plain']);
+    // Removing the queue row hides it again.
+    ops.apply((s) => [queueRemoveChange(s, kim, 'Solo', queued)]);
+    expect(hidden(), ['Dust Plain', 'Dust Queued']);
+  });
+
+  test('Choose match: any catalogue link settles it; matches carry covers', () {
+    final ops = MediaOps();
+    final show = ops.add(
+      'Quiet Harbor',
+      type: 'Show',
+      auto: {
+        'matches': [
+          {
+            'id': 'tv:11',
+            'name': 'Quiet Harbor',
+            'released': '2019-04-01',
+            'cover': {'provider': 'tmdb', 'id': 'abc123'},
+          },
+          {'id': 'tv:12', 'name': 'Quiet Harbor (2024)'},
+        ],
+      },
+      source: 'tmdb',
+    );
+    var e = ops.state.entries[show]!;
+    expect(e.needsMatch, isTrue);
+    expect(e.matches.first.cover, {'provider': 'tmdb', 'id': 'abc123'});
+    expect(ops.state.view(kim).counts['chooseMatch'], 1);
+    ops.apply(
+      (s) => [
+        editEntryChange(
+          s,
+          show,
+          manual: {
+            'ids': {'tmdb': 'tv:11'},
+          },
+        )!,
+      ],
+    );
+    e = ops.state.entries[show]!;
+    expect(e.needsMatch, isFalse);
+    expect(ops.state.view(kim).counts['chooseMatch'], 0);
+  });
+
+  test('unreleased add-ons are not offered until they are out', () {
+    final ops = MediaOps(today: '2026-12-10');
+    final g = ops.add(
+      'Ash Crown',
+      auto: {
+        'addons': [
+          {'id': '601', 'name': 'Ash Crown: Soon', 'released': '2027-03-01'},
+          {'id': '602', 'name': 'Ash Crown: Rated', 'ratings': 50},
+          {
+            'id': '603',
+            'name': 'Ash Crown: Rated Soon',
+            'released': '2027-01-01',
+            'ratings': 50,
+          },
+        ],
+      },
+      source: 'igdb',
+    );
+    final e = ops.state.entries[g]!;
+    expect(e.offeredAddons('2026-12-10').map((a) => a.id), ['602']);
+    expect(e.offeredAddons('2027-03-02').map((a) => a.id), [
+      '601',
+      '602',
+      '603',
+    ]);
+  });
+
   test('sources and settings: own records, real changes only', () {
     final ops = MediaOps();
     expect(

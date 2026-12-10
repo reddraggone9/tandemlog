@@ -131,11 +131,15 @@ class MediaCatalogItem {
       released = raw['released'] as String?,
       ratings = raw['ratings'] as int?,
       gameType = raw['gameType'] as String?,
+      cover = raw['cover'] as Map?,
       platforms = ((raw['platforms'] as List?) ?? const []).cast<String>();
   final String id, name;
   final String? label, released, gameType;
   final int? ratings;
   final List<String> platforms;
+
+  /// `{provider, id}` of the item's cover (matches), if the catalogue has one.
+  final Map? cover;
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -144,6 +148,7 @@ class MediaCatalogItem {
     'ratings': ?ratings,
     'gameType': ?gameType,
     if (platforms.isNotEmpty) 'platforms': platforms,
+    'cover': ?cover,
   };
 }
 
@@ -336,17 +341,17 @@ class MediaEntry {
   MediaCatalogItem? get versionPick =>
       versions.where((v) => v.id == version).firstOrNull;
 
-  /// Add-ons this entry offers as of [today]: rated at least
-  /// [mediaAddonMinimumRatings] times, or released within [mediaRecentDays]
-  /// (a decided add-on always stays listed).
+  /// Add-ons this entry offers as of [today]: released, and rated at least
+  /// [mediaAddonMinimumRatings] times or released within [mediaRecentDays]
+  /// (a decided add-on always stays listed). An unreleased add-on is offered
+  /// once it is out.
   List<MediaCatalogItem> offeredAddons(String today) => [
     for (final a in addons)
       if (addonDecisions.containsKey(a.id) ||
-          (a.ratings ?? 0) >= mediaAddonMinimumRatings ||
-          (a.released != null &&
-              mediaReleased(a.released, today) &&
-              mediaDaysSince(a.released!, today) <= mediaRecentDays) ||
-          (a.released != null && !mediaReleased(a.released, today)))
+          (mediaReleased(a.released, today) &&
+              ((a.ratings ?? 0) >= mediaAddonMinimumRatings ||
+                  (a.released != null &&
+                      mediaDaysSince(a.released!, today) <= mediaRecentDays))))
         a,
   ];
 
@@ -356,8 +361,20 @@ class MediaEntry {
       if (!addonDecisions.containsKey(a.id)) a,
   ];
 
-  /// "Choose match": the catalogue offered several and none is linked.
-  bool get needsMatch => matches.isNotEmpty && !ids.containsKey('igdb');
+  /// "Choose match": the catalogue offered several and none is linked (by
+  /// any catalogue: IGDB for games, TMDB for shows and films).
+  bool get needsMatch =>
+      matches.isNotEmpty &&
+      !ids.containsKey('igdb') &&
+      !ids.containsKey('tmdb');
+
+  /// A person added or touched this entry: a playthrough, note, owned copy
+  /// or manual value (a queue row is checked by the projection).
+  bool get personal =>
+      playthroughs.isNotEmpty ||
+      notes.isNotEmpty ||
+      owned.isNotEmpty ||
+      manual.isNotEmpty;
 
   bool get owns => owned.isNotEmpty;
 
@@ -898,34 +915,64 @@ class MediaState {
   MediaEntry? byCatalog(String provider, String id) =>
       _byCatalog['$provider:$id'];
 
+  /// Done together by [person] (a Together run): a finish involving them
+  /// with at least two household people (players or watchers) or people
+  /// from outside the household. A solo finish does not count.
+  bool doneTogether(MediaEntry entry, String person) => entry.playthroughs.any(
+    (p) =>
+        p.state == 'finished' &&
+        p.involves(person) &&
+        ({...p.who, ...p.watchers}.length >= 2 || p.hasOutsidePeople),
+  );
+
+  bool _done(
+    MediaEntry e,
+    String person,
+    List<String>? shared,
+    bool together,
+  ) => shared != null
+      ? doneShared(e, shared)
+      : together
+      ? doneTogether(e, person)
+      : doneFor(e, person);
+
   /// A member is a candidate for Next for [person]: released, not playing
   /// now, and not done (or done with a planned replay).
-  bool _nextFor(MediaEntry e, String person, {List<String>? shared}) {
+  bool _nextFor(
+    MediaEntry e,
+    String person, {
+    List<String>? shared,
+    bool together = false,
+  }) {
     if (!mediaReleased(e.released, today)) return false;
     if (e.activeOf(person) != null) return false;
-    final done = shared == null ? doneFor(e, person) : doneShared(e, shared);
-    return !done || e.plannedOf(person) != null;
+    return !_done(e, person, shared, together) || e.plannedOf(person) != null;
   }
 
   ({int done, int total, MediaEntry? next}) _progress(
     List<MediaMember> members,
     String person, {
     List<String>? shared,
+    bool together = false,
   }) {
     var done = 0;
     MediaEntry? next;
     for (final m in members) {
       final e = m.entry;
-      final d = shared == null ? doneFor(e, person) : doneShared(e, shared);
+      final d = _done(e, person, shared, together);
       if (d) done++;
-      if (next == null && _nextFor(e, person, shared: shared)) next = e;
+      if (next == null &&
+          _nextFor(e, person, shared: shared, together: together)) {
+        next = e;
+      }
     }
     return (done: done, total: members.length, next: next);
   }
 
   final _runProgress = <String, ({int done, int total, MediaEntry? next})>{};
 
-  /// "N of M" and Next of [run] for its person.
+  /// "N of M" and Next of [run] for its person. A Together run counts only
+  /// finishes done together ([doneTogether]).
   ({int done, int total, MediaEntry? next}) runProgress(MediaRun run) =>
       _runProgress.putIfAbsent(
         run.id,
@@ -933,6 +980,7 @@ class MediaState {
           run.members,
           run.person,
           shared: run.list.shared ? run.list.owners : null,
+          together: run.queue == 'Together',
         ),
       );
 
@@ -1406,11 +1454,15 @@ class MediaProjection {
     switch (op.family) {
       case 'list.edit':
         lists.add(op.subject);
-      case 'run.edit' ||
-          'queue.edit' ||
-          'slot.edit' ||
-          'source.edit' ||
-          'setting.edit':
+      case 'queue.edit':
+        // A queued entry is never hidden by filter: its lists rebuild.
+        for (final r in (op.value['rows'] as List?) ?? const []) {
+          final target = (r as Map)['target'];
+          if (target is String && _entries.containsKey(target)) {
+            entries.add(target);
+          }
+        }
+      case 'run.edit' || 'slot.edit' || 'source.edit' || 'setting.edit':
         break;
       default:
         entries.add(op.subject);
@@ -1418,6 +1470,12 @@ class MediaProjection {
   }
 
   _EntryBuilder _entry(String id) => _entries[id] ??= _EntryBuilder(id);
+
+  /// [entry] has a row in some queue (never hidden by filter).
+  bool _queued(String entry) => _queues.values.any((q) {
+    final r = q.rows[entry];
+    return r != null && r['removed'] != true;
+  });
 
   void _apply(MediaRecord op, {bool replaying = false}) {
     final v = op.value;
@@ -1736,7 +1794,8 @@ class MediaProjection {
   /// Hidden by filter: old and rarely rated, or a type never shown. Only
   /// for catalogue-filled members nobody has played.
   bool _filtered(MediaEntry e) {
-    if (e.playthroughs.isNotEmpty) return false;
+    // Never hide what a person added or touched.
+    if (e.personal || _queued(e.id)) return false;
     if (mediaNeverShownTypes.contains(e.gameType)) return true;
     final released = e.released;
     if (released == null || !mediaReleased(released, _today)) return false;

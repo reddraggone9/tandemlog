@@ -580,6 +580,8 @@ void _catalogItems(
           _int(e.value, '$what.ratings', 0, 100000000);
         case 'gameType':
           _choice(e.value, mediaGameTypes, '$what.gameType', nullable: true);
+        case 'cover':
+          _ref(e.value, '$what.cover', providers: mediaImageProviders);
       }
     }
   }
@@ -655,7 +657,7 @@ void validateMediaLayerField(
       _catalogItems(
         value,
         'matches',
-        fields: {'id', 'name', 'released', 'platforms', 'gameType'},
+        fields: {'id', 'name', 'released', 'platforms', 'gameType', 'cover'},
         maxItems: 20,
       );
     case 'lastPlayed':
