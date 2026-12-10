@@ -1,22 +1,22 @@
 # ADR0032: release performance regression gate
 
-Status: accepted by Lee on 2026-10-22; implemented. Gate placement superseded by [ADR0033](0033-controlled-reference-performance.md); sampling and retry rules superseded by the 2026-10-31 amendment below ([the gate rule](../performance-gate.md#the-gate-rule-lee-2026-10-31)).
+Status: accepted by the household on 2026-10-22; implemented. Gate placement superseded by [ADR0033](0033-controlled-reference-performance.md); sampling and retry rules superseded by the 2026-10-31 amendment below ([the gate rule](../performance-gate.md#the-gate-rule-request-2026-10-31)).
 
 [ADR0033](0033-controlled-reference-performance.md) prospectively changes host
-roles after Lee's2026-10-25 approval:controlled reference absolute/growth
+roles after the household's 2026-10-25 approval: controlled reference absolute/growth
 qualification,mandatory hosted correctness and advisory hosted timing. Existing
 limits,coverage,seals,retry constraints and separate native/release gates remain.
 
 
 ## Context
 
-RC4 exposed seconds of delay in ordinary local editing. Correctness tests did not detect this. Lee approved release benchmarks across Task and Food actions, with action-specific limits, owner approval before loosening them, investigation of redundant work first, and bounded retries for external load.
+RC4 exposed seconds of delay in ordinary local editing. Correctness tests did not detect this. The household approved release benchmarks across Task and Food actions, with action-specific limits, owner approval before loosening them, investigation of redundant work first, and bounded retries for external load.
 
 ## Decision
 
 Use a separate required release-mode AOT performance job alongside correctness tests. The versioned public synthetic inventory includes explicit and inherited Task text, capture, metadata, completion, recurrence, checklist operations, bulk actions, Food changes and Undo, readmodels, navigation preferences, peer admission and cold/warm startup. Matched history sizes must keep entity IDs and current state identical. Record dimensions, canonical bytes, warmups, every measured observation, median/maximum and paired scaling. Preserve timing boundaries and coverage gaps.
 
-Initial limits must be calibrated and reviewed for the stated runner class before activation. Intended responsiveness on representative realistic data is separate from bulk, startup and larger synthetic regression budgets with justified headroom. Passing a generous bound does not establish responsiveness or prove history-independent complexity. (2026-10-27: the earlier "roughly 100 ms" figure was Lee's rough upper guess for a local save, not a target; see [What sets acceptable latency](../performance-gate.md#what-sets-acceptable-latency-lee-2026-10-27).) Once activated, loosening any limit requires Lee's explicit approval. Do not discard cases, redefine metrics or regenerate baselines to obtain a pass.
+Initial limits must be calibrated and reviewed for the stated runner class before activation. Intended responsiveness on representative realistic data is separate from bulk, startup and larger synthetic regression budgets with justified headroom. Passing a generous bound does not establish responsiveness or prove history-independent complexity. (2026-10-27: the earlier "roughly 100 ms" figure was the household's rough upper guess for a local save, not a target; see [What sets acceptable latency](../performance-gate.md#what-sets-acceptable-latency-request-2026-10-27).) Once activated, loosening any limit requires the household's explicit approval. Do not discard cases, redefine metrics or regenerate baselines to obtain a pass.
 
 One timing rerun is permitted only with independently recorded external CPU pressure and unrelated work for every implicated failing size, unchanged bindings and fresh workload processes. Repeat the entire three-shape suite and both comparisons once; retain both attempts. Correctness, coverage, integrity or binding failures are terminal and do not qualify as noise.
 
@@ -34,7 +34,7 @@ CI takes additional time and requires source-bound timing artifacts even on fail
 
 ## Amendment 2026-10-26 — official rerun after non-reproduction
 
-Lee approved one further, separate allowance on 2026-10-26: when an enforcing
+The household approved one further, separate allowance on 2026-10-26: when an enforcing
 reference qualification fails on timing only and separately recorded diagnostic
 runs of the same source cannot reproduce any failing label, one official rerun of
 that unchanged source is allowed. Pass proceeds; a second failure is repeatable
@@ -45,7 +45,7 @@ limit and the recorded-diagnostic precondition; see
 
 ## Amendment 2026-10-27 — borderline result on already qualified source
 
-Lee approved on 2026-10-27 14:56 CDT: when identical relevant source (same
+The household approved on 2026-10-27 14:56 CDT: when identical relevant source (same
 relevant-source identity) has already passed a qualifying check, a timing
 failure within normal run-to-run variation is a borderline limit, not a
 regression. It does not block the release and is queued for a look at the limit
@@ -67,9 +67,9 @@ same metric: that is a limit or scaling problem to fix, not noise. Details:
 
 ## Amendment 2026-10-31 — single sample with automatic confirmation
 
-Lee replaced the sampling and retry rules for new qualifications: one sample per action per
+The household replaced the sampling and retry rules for new qualifications: one sample per action per
 shape with no warmups, judged against the existing median limits, and each first-pass miss rerun
 once automatically in the same invocation; a run fails only when the same label misses twice.
 Budgets are unchanged, and maxima no longer decide. This supersedes the noise retry above and the
 official-rerun and borderline amendments for new results; sealed results keep their meaning and
-verify at their own commits. See [the gate rule](../performance-gate.md#the-gate-rule-lee-2026-10-31).
+verify at their own commits. See [the gate rule](../performance-gate.md#the-gate-rule-request-2026-10-31).

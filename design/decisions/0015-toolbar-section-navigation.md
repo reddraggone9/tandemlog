@@ -1,12 +1,12 @@
 # Toolbar section navigation
 
-Status: accepted by Lee on 2026-10-11; shipped in stable 2026.10.4.
+Status: accepted by the household on 2026-10-11; shipped in stable 2026.10.4.
 
 ## Context and choice
 
 The initial Food preview placed a full-width Tasks/Food switch above the existing
 Tasks identity/count toolbar. This repeated the current section and consumed
-vertical space on narrow screens. Lee approved using that existing identity as
+vertical space on narrow screens. The household approved using that existing identity as
 the switch instead.
 
 The toolbar trigger shows the current section icon, name and downward triangle

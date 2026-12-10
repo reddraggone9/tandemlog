@@ -1,10 +1,10 @@
 # Visible task drop gaps
 
-Status: accepted by Lee on 2026-10-15; published experimentally in [2026.10.5-rc.4/build80](../../evidence/prerelease-2026.10.5-rc.4/publication/README.md) after exact-source native acceptance; shipped in stable 2026.10.5.
+Status: accepted by the household on 2026-10-15; published experimentally in [2026.10.5-rc.4/build80](../../evidence/prerelease-2026.10.5-rc.4/publication/README.md) after exact-source native acceptance; shipped in stable 2026.10.5.
 
 ## Context and decision
 
-Tasks hidden by completion, assignee or tags can lie between adjacent visible rows in the shared manual sequence. The previous upper-row/lower-row approach could choose different global anchors for one apparent gap and paint boundaries a few pixels apart. Lee approved resolving drops by the visible eligible neighbors while retaining relative insertion and existing durable event meaning.
+Tasks hidden by completion, assignee or tags can lie between adjacent visible rows in the shared manual sequence. The previous upper-row/lower-row approach could choose different global anchors for one apparent gap and paint boundaries a few pixels apart. The household approved resolving drops by the visible eligible neighbors while retaining relative insertion and existing durable event meaning.
 
 Exclude every moving row before finding the neighbors in the same effective date/time, precision, Inbox and completion bucket. Between visible rows, insert immediately before the later row. At the beginning, insert immediately before the first eligible visible row. At the end, insert immediately after the last eligible visible row: the canonical anchor is its first non-moving global successor, which can be hidden or in another bucket. Only true global end uses a null anchor. Preserve the moving block's global relative order and every unaffected row's relative order. If the resulting visible order is unchanged, perform no write and retain existing Undo history.
 

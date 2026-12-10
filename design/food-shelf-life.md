@@ -1,6 +1,6 @@
 # Food shelf life ("Keeps for")
 
-Status: **approved by Lee 2026-11-10 (revision 2); being built on branch
+Status: **approved by the household 2026-11-10 (revision 2); being built on branch
 `vex/food-keeps-for`, not released.** What is built, and where the build
 departs from the method below, is under [Build notes](#build-notes).
 Mock-ups: `design/mockups/food-shelf-life/` (list at the end).
@@ -10,23 +10,23 @@ Mock-ups: `design/mockups/food-shelf-life/` (list at the end).
 Keeps for is for fresh food with no printed date. A product has a Keeps for
 only when:
 
-1. it is one of the fresh foods seeded from Lee's `Kitchen Reference.md` table
-   (he confirms that list before it is applied), or
-2. he pressed **Remember** in the editor after dating it (one press, one
+1. it is one of the fresh foods seeded from the household's kitchen reference table
+   (the household confirms that list before it is applied), or
+2. the person pressed **Remember** in the editor after dating it (one press, one
    product), or
-3. he typed a Keeps for into the product's editor.
+3. the person typed a Keeps for into the product's editor.
 
 Nothing else ever sets it. Every other product, including all food with a
-printed date, keeps arriving undated in the Inbox exactly as today, so Lee
+printed date, keeps arriving undated in the Inbox exactly as today, so the person
 reads the label. Dating an Inbox item never sets Keeps for by itself.
 
 ## Goal
 
-Lee, 2026-11-09: imported and hand-entered fresh food arrives already dated
-from a per-product shelf life, so he stops dating those Inbox items by hand.
+Request, 2026-11-09: imported and hand-entered fresh food arrives already dated
+from a per-product shelf life, so the person stops dating those Inbox items by hand.
 Pot weights are not part of this.
 
-Lee, 2026-11-10: "I primarily want it for fresh foods that aren't labeled with
+Request, 2026-11-10: "I primarily want it for fresh foods that aren't labeled with
 an expiration date. In particular, I don't want labeled foods to skip the inbox
 since they sometimes come in already expired, having sat on a store shelf for
 months before we bought them. That said, I'm not sure having an approximate
@@ -37,30 +37,30 @@ much never edit the store link and rarely click its button from this screen.
 In terms of use, I would expect something like: Location, Keep at least, Store
 link." "I agree the imports (and manual entry) should fill in the location."
 
-Agreed shape (Lee 11-09 20:45 and 21:12; 11-10 07:31):
+Agreed shape (request, 2026-11-09 20:45 and 21:12; 11-10 07:31):
 
 - A product can have an optional **Keeps for** duration, limited as above.
 - Receipt imports of a product with Keeps for arrive dated purchase day + Keeps
   for, marked **estimated**. Everything else arrives undated in the Inbox, as
   today.
 - Keeps for is seeded from the "How long food keeps" table in the vault note
-  `Kitchen Reference.md`, set by hand, or **remembered** when Lee presses the
+  the kitchen reference table, set by hand, or **remembered** when the person presses the
   editor's Remember offer after dating an Inbox item. It is **offered for
-  update** when he changes an estimate.
+  update** when the person changes an estimate.
 - v1 counts from the purchase day only.
 - Cut, opened, cooked or frozen food is its own product with its own Keeps for,
-  counted from the day it is entered by hand. Lee adds the new entry and removes
+  counted from the day it is entered by hand. The person adds the new entry and removes
   the old one with the existing commands. So hand entry autofills the date too.
-- **Usual location is in v1** (agreed by Lee 11-10): imports and hand entry fill
+- **Usual location is in v1** (agreed 2026-11-10): imports and hand entry fill
   in where the product's food usually goes.
 - Labeled food stays in the Inbox, but dating it gets easier: the editor
-  suggests a date from the product's earlier gap, never filled in until Lee
+  suggests a date from the product's earlier gap, never filled in until the person
   picks it.
 - In the editor, Location sits directly under Expiration and Store link is
   last.
 
 Everything below "Method" can change if a better way turns up; the goal and the
-agreed shape change only with Lee.
+agreed shape change only with the household.
 
 ## UX brief
 
@@ -96,15 +96,15 @@ suggestion on Inbox items that have one.
   product fields, now under Store link, next to the store it names.
 - For an estimated row, Expiration's helper line says where the date came from:
   `Estimated: bought 2026-11-07 + 3 weeks`. It hides once Expiration changes,
-  since Save then makes the date Lee's own. Keeps for shows `3 weeks`; it is a
+  since Save then makes the date the person's own. Keeps for shows `3 weeks`; it is a
   product field like Store link and Keep at least, so the existing "Also changes
   N other containers" scope rule does not apply to it (it changes no container).
 - **Left out:** no explanation paragraph, no "confirm estimate" button (the date
-  stays estimated until Lee changes it, which is harmless), no unit picker
+  stays estimated until the person changes it, which is harmless), no unit picker
   (one text field takes `5 days`, `2 weeks`, `3 months`).
 - **Next action:** fix the date or location, Save.
 
-### 3. In-field suggestions (Lee 2026-11-13)
+### 3. In-field suggestions (request, 2026-11-13)
 
 Suggestions live in the field they change, dimmed until applied, with an
 accessible in-field apply button. Remember shows a dimmed duration in an empty
@@ -127,10 +127,10 @@ Suggestions must stay single-line and usable at 412 dp and 200% text.
   suggestions, or typed exactly), Expiration fills in as today + Keeps for with
   helper `Keeps 2 weeks from today`. A blank Location fills in with the
   product's usual location. Add another (row menu) prefills both instead of
-  leaving Expiration blank. A date or location Lee typed himself is never
-  overwritten. If he changes the autofilled date, the helper line goes away and
+  leaving Expiration blank. A date or location the person typed themselves is never
+  overwritten. If they change the autofilled date, the helper line goes away and
   nothing else happens.
-- **Left out:** no `est.` on hand entries (Lee saw and accepted the date), and
+- **Left out:** no `est.` on hand entries (the person saw and accepted the date), and
   no Keeps for for brand new products in v1 (see "Out of v1").
 - **Next action:** Add.
 
@@ -143,7 +143,7 @@ Suggestions must stay single-line and usable at 412 dp and 200% text.
 | Usual location | derived from the product's containers | nothing stored |
 | Suggested date | derived from the product's containers | nothing stored |
 
-- **Keeps for** keeps Lee's own unit, so "1 month" displays as "1 month" and
+- **Keeps for** keeps the person's own unit, so "1 month" displays as "1 month" and
   adds a calendar month (Jan 31 + 1 month = Feb 28/29). Bounds: count 1 to 999;
   months at most 120. Per-field last writer wins, like the other product fields.
   Setting it on an implicit product is that product's first `product.edit`, which
@@ -163,7 +163,7 @@ Suggestions must stay single-line and usable at 412 dp and 200% text.
   in days, added to this container's purchase day. Only gaps of 1 day or more
   count.
 - **Sync and compatibility:** one release that both reads and writes, per the
-  format rule (Lee 10-27, 11-02). `product.edit` r2 is the only new revision.
+  format rule (request, 2026-10-27, 11-02). `product.edit` r2 is the only new revision.
   Older installs meeting it stop with "Update the app; history was preserved",
   the existing fail-closed path, and write nothing. Estimated containers alone
   are readable by older installs (they show the date and ignore the flag), but
@@ -202,7 +202,7 @@ Suggestions must stay single-line and usable at 412 dp and 200% text.
   usual location when Location is empty or still holds a previous autofill.
   Picking another product replaces an autofill, never typed text.
 - Saved hand entries are not estimated.
-- Transformed food: "Carrots, cut" is an ordinary product. Lee adds it (date
+- Transformed food: "Carrots, cut" is an ordinary product. The person adds it (date
   fills from today + 2 weeks, location from where cut carrots went last) and
   removes the whole-carrots container with Remove one. Nothing links the two.
 
@@ -231,7 +231,7 @@ editor never offers Remember, Update or a suggested date for them.
   purchase before).
   Text `Remember: keeps N days`, as weeks when the day difference divides by 7.
 - **Update** shows when all hold: single-row editor on an estimated row; the
-  product has Keeps for; Lee changed the date; the new date is after the
+  product has Keeps for; the person changed the date; the new date is after the
   purchase day; it implies a different duration than Keeps for in the form.
   Same text as Remember.
 - **Suggested date** shows when all hold: single-row editor; the row was in the
@@ -246,9 +246,9 @@ editor never offers Remember, Update or a suggested date for them.
 
 ## Seed data
 
-Source: `Kitchen Reference.md`, "How long food keeps" (36 entries, all fresh
-food without a printed date). Lee's real product list stays private, so Vex
-matches it on a private copy and sends Lee the proposed list before applying.
+Source: the household's kitchen reference note, "How long food keeps" (36 entries, all fresh
+food without a printed date). The household's real product list stays private, so Vex
+matches it on a private copy and sends the household the proposed list before applying.
 Applying is one action (one Undo) through the agent CLI: a `product.edit` per
 matched product, plus new empty products for transformed foods that don't exist
 yet, so Add suggests them. Packaged products that merely share a name with a
@@ -263,7 +263,7 @@ Blueberries 2 weeks, Blackberries 5 days, Romaine lettuce (whole) 2 weeks,
 Bananas (fresh whole) 5 days, Onions 3 months, Celery 2 weeks, Peaches (fridge)
 5 days, Potatoes 3 months, Garlic (whole, fridge) 2 months.
 
-Entries that need a call (Vex's proposal in brackets; Lee confirms with the
+Entries that need a call (Vex's proposal in brackets; the household confirms with the
 list):
 
 - **Counted from cutting, opening, cooking or freezing**, so they become their
@@ -274,30 +274,30 @@ list):
   date.]
 - **Cupboard vs fridge:** Oranges 1 week cupboard / 3 weeks fridge; Limes 1
   week / 3 weeks; Apples only listed for the cupboard (2 weeks). [Oranges and
-  limes 3 weeks, since they go in the fridge now; Apples 2 weeks until Lee has a
+  limes 3 weeks, since they go in the fridge now; Apples 2 weeks until the household has a
   fridge number.] v1 has one Keeps for per product, not per location.
 - **Possibly bought ready-made:** Coleslaw 5 days, Cooked sausage 4 days.
   [A bagged or tubbed coleslaw has a printed date, so it gets no Keeps for; the
-  Coleslaw entry applies only to a hand-entered product for coleslaw he makes,
-  counted from that day. Cooked sausage likewise applies only to sausage he
+  Coleslaw entry applies only to a hand-entered product for coleslaw made at home,
+  counted from that day. Cooked sausage likewise applies only to sausage the household
   cooks.]
 - **Generic names covering several products** (for example cherry and Roma
   tomatoes, red and green grapes, "Peppers" vs "Bell peppers"): [apply to all
   name matches; "Peppers" only where the name isn't "Bell peppers"]; the list
-  Lee sees names each product.
+  the person sees names each product.
 
 ## Edge cases
 
 - **No Keeps for:** behavior identical to today, plus the usual location on
   imports and Add, and the suggested-date offer on Inbox items.
 - **Labeled food that arrives already expired:** it is in the Inbox, undated;
-  Lee dates it from the label, so it shows as expired. The suggested date may be
-  later than the label; it is only a button and he checks it against the label.
+  the person dates it from the label, so it shows as expired. The suggested date may be
+  later than the label; it is only a button and the person checks it against the label.
 - **Labeled food dated repeatedly:** Remember is offered the first time only.
-  From the second time on he gets `Like last time` and no Remember; the product
+  From the second time on the person gets `Like last time` and no Remember; the product
   keeps arriving in the Inbox.
-- **Fresh food where he skipped Remember the first time:** later imports offer
-  `Like last time` (one press). To stop it coming to the Inbox he types Keeps
+- **Fresh food where the person skipped Remember the first time:** later imports offer
+  `Like last time` (one press). To stop it coming to the Inbox the person types Keeps
   for in the editor.
 - **Remembered by mistake:** clear Keeps for in the product's editor; the next
   import arrives undated. Containers already estimated keep their dates.
@@ -359,7 +359,7 @@ list):
   review against this brief and `ux-principles.md`.
 - Performance: import and product-edit actions keep their budgets under the
   performance gate's coverage contract.
-- Native acceptance on Linux and Android, and an RC side by side on Lee's phone.
+- Native acceptance on Linux and Android, and an RC side by side on a household member's phone.
 
 ## Build notes
 
@@ -395,7 +395,7 @@ Where the build differs from the method above:
    app" at either. The sentence above that older installs can read estimated
    containers no longer holds.
 3. **Only the app's own estimates read `est.`** The container flag `estimated`
-   also exists on records from before 2026-10-11, when Lee removed date
+   also exists on records from before 2026-10-11, when the household removed date
    certainty from the interface (ADR0014): hidden, never splitting rows. Showing
    the flag again would have brought those back. A row is an estimate only when
    its container was born prefilled and still has `estimated: true`; legacy
@@ -429,7 +429,7 @@ decoder frozen before this format also reads every other record of the same
 history (`test/food_products_test.dart`).
 
 Still to do: the first qualifying run of the new performance labels on the
-reference host (release time), native Linux and Android runs, and Lee's review
+reference host (release time), native Linux and Android runs, and the household's review
 of the captures. The product-behavior summary is updated when this ships.
 
 ## Rough build size
@@ -474,7 +474,7 @@ appear.
 Known and unchanged by this feature: the dialog's tight side padding at 2x,
 Food name autofocus in the row editor, and the centered "Also changes N other
 containers" line (all existing app behavior; the padding is already on the open
-UX list). If Lee finds "Keeps for" and "Keep at least"
+UX list). If the household finds "Keeps for" and "Keep at least"
 confusable even apart, the fallback label is "Shelf life".
 
 ## Review corrections (2026-11-16)

@@ -7,7 +7,7 @@ artifact, parent Android native and independent readiness acceptance. Actual pub
 installer identities/source/notes/signature and prior-release preservation verified.
 [Accepted evidence](../../evidence/food-2026.10.4-rc.2/candidate/build64/README.md).
 
-Historical preparation status (superseded by the build64 milestone above): Lee approved the full session stack and additive Food v2 operation on
+Historical preparation status (superseded by the build64 milestone above): the household approved the full session stack and additive Food v2 operation on
 2026-10-11. Core implementation and independent review are complete; host/native
 and exact candidate acceptance remain in progress for2026.10.4-rc.2/build62.
 

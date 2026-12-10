@@ -1,6 +1,6 @@
 # ADR0034 — bounded input, calendar and history refinements
 
-Status: Lee-requested scope accepted 2026-10-26; shipped in stable 2026.10.8. Supersedes ADR0016's outgoing-text clearing rule.
+Status: requested scope accepted 2026-10-26; shipped in stable 2026.10.8. Supersedes ADR0016's outgoing-text clearing rule.
 
 ## Context and decision
 
@@ -15,7 +15,7 @@ The confirmed next24h Today rule includes timed tomorrow values, not untimed one
 - Reuse physical Food IDs, details field masks, receipts and selective Undo.
   Long-press is selection-only; deleted editing never emits Restore/Delete.
   A Restore arriving while a draft is open invalidates its observed deletion context.
-- Use a small app-owned dialog. Amended2026-10-27 (Lee approved a fork): the
+- Use a small app-owned dialog. Amended2026-10-27 (the household approved a fork): the
   dialog now hosts `CivilCalendarDatePicker`, a fork of Flutter3.47.5's
   CalendarDatePicker whose only changes are the "October ▾ 2026 ▾ ‹ ›" header
   and day/month/year flow; the redundant input-mode toggle and the separate
@@ -27,9 +27,9 @@ The confirmed next24h Today rule includes timed tomorrow values, not untimed one
   private, so an outer month jump cannot reliably preserve the selected day.
   Originally rejected SDK forks, private-state traversal, shadow selection and
   dependencies; the 2026-10-27 amendment accepts one narrowly changed fork
-  because the header flow Lee asked for lives in CalendarDatePicker's private
+  because the header flow the household asked for lives in CalendarDatePicker's private
   state. Revisit if a future Flutter exposes the header or mode flow publicly.
-- Completion-date presentation was the initial bounded implementation. Lee's
+- Completion-date presentation was the initial bounded implementation. The household's
   subsequent exact-instant/viewer-local decision is implemented in [ADR0035](0035-exact-completion-instants.md).
 - Today changes derived grouping only. Preserve original pinned instants through
   DST folds; if a sort bound changed the day, resolve that effective local value.

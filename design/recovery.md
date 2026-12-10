@@ -12,13 +12,13 @@ The [current action format](schema.md) shipped in stable 2026.10.7. [Earlier rec
 
 The exclusive local DB stores installation identity, preferences and acknowledged common observations as well as disposable projections. Do not clone that profile onto another active device or delete SQLite as a cache reset. WAL/recovery sidecars belong with a stopped profile during investigation. Current/future damaged authority fails closed.
 
-The coordinated cutover deliberately retains simple settings and resets other private state, including drafts/pending saves. Full stopped-profile collection is optional precaution, not a prerequisite. Converting any remaining pre-2026.10.7 workspace still needs accepted frozen canonical originals, explicit mapping and Lee's approval. No implementation or QA instruction authorizes a real reset.
+The coordinated cutover deliberately retains simple settings and resets other private state, including drafts/pending saves. Full stopped-profile collection is optional precaution, not a prerequisite. Converting any remaining pre-2026.10.7 workspace still needs accepted frozen canonical originals, explicit mapping and the household's approval. No implementation or QA instruction authorizes a real reset.
 
 A separate process-scoped TANDEMLOG_PROFILE selects separate Tandemlog app data, not a new Windows user. Moving just SQLite does not isolate settings, writer identity, native caches, WAL/SHM and instance ownership. Confirm actual native/Flatpak roots rather than assuming they share data.
 
 No automated backup/repair UI, encryption, compaction or universal provider guarantee is claimed. A process crash typically leaves an incomplete suffix; power/storage failure can also damage a complete record. Integrity checks must preserve that evidence. Deliberate loss of the entire private profile also loses its older trusted-head baseline.
 
-## UX brief: startup, open failure and "Update Tandemlog" (Lee 11-03)
+## UX brief: startup, open failure and "Update Tandemlog" (request, 2026-11-03)
 
 Checked against [ux-principles.md](ux-principles.md). Each state answers one
 question and says nothing it doesn't know yet.
@@ -27,8 +27,8 @@ question and says nothing it doesn't know yet.
   bar, nothing else. No onboarding or error copy while the workspace opens;
   decoding yields between bounded slices so the bar keeps moving. A strict open
   or rebuild still runs one synchronous transaction on the UI isolate and can
-  stall the bar briefly; moving the open off the UI isolate is deferred (Lee
-  11-05, [history store](history-store.md)).
+  stall the bar briefly; moving the open off the UI isolate is deferred (request,
+  2026-11-05, [history store](history-store.md)).
 - **No folder set** ("what is this, what do I do?"): the existing onboarding
   (headline, one line, Start / Choose an existing folder). Only here.
 - **Open failed** ("what broke, what can I do?"): title "Can't open your data

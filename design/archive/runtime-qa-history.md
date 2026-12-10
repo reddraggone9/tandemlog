@@ -1211,7 +1211,7 @@ planned action counts/current inventory, and checks actual Food counts after
 each first-list marker. The 1,000 ms budget is unchanged. Process-cold/warm-cache
 and uncached first launches are separate; the marker ends at the UI post-frame
 callback, before raster/presentation. See [boundaries, paired diagnostics and
-safety evidence](../performance-gate.md#native-cold-process-start-to-first-usable-list-lee-2026-11-03-coverage-correction-11-05).
+safety evidence](../performance-gate.md#native-cold-process-start-to-first-usable-list-request-2026-11-03-coverage-correction-11-05).
 Loaded diagnostic runs are not qualification. Candidate 42111287310 and its
 113→114 labs remain historical; changed source requires fresh qualification and
 exact signed-candidate lab acceptance. No live data, phone, release draft or
