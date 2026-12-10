@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Media's catalogue (design/media.md "In-app catalogue"): requests go
+         only to Twitch/IGDB and their image CDN (TMDB for shows and films),
+         and only once a key is set in Settings. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application android:allowBackup="false"
         android:label="Tandemlog"
         android:name="${applicationName}"

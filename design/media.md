@@ -366,4 +366,97 @@ add/rename, selection and bulk edit, a parts editor.
 ## 9. Not yet
 
 Enrichment job (IGDB, HowLongToBeat, OpenCritic) on Vex's side; Pokémon
-checklist and parts UI; list fills from IGDB.
+checklist and parts UI.
+
+## 10. In-app catalogue (request, 2026-12-10)
+
+Games link to IGDB inside the app; the same code runs `tandemlog-cli media
+fetch`; shows and films link to TMDB the same way ("TMDB" below). Code:
+`lib/media/catalog/` (`catalog_store.dart` is the seam to the store).
+
+**Key.** The IGDB client id and secret are the synced settings
+`igdb.clientId` / `igdb.clientSecret` (Settings → IGDB key, Replace /
+Remove). With no key the app makes no request. The key goes only to Twitch
+in a form body (never a URL); the minted token lives in memory. Cover images
+come from IGDB's keyless image CDN. Android has the INTERNET permission for
+this; requests go only to `id.twitch.tv`, `api.igdb.com`,
+`images.igdb.com`, `api.themoviedb.org` and `image.tmdb.org` (a fixed host
+list in `catalog_http.dart`).
+
+**Linking.** Always by IGDB id (`ids.igdb`), never by title. An unlinked game
+is matched once (exact name, year as a hint): one confident match links
+itself (automatic `ids.igdb`); several write `matches` ("Choose match");
+none is retried weekly. A person's pick (Add, Choose match, "Wrong game?")
+is a manual `ids.igdb`. A port, remaster or edition picked in Add links its
+original and records the pick as `version`.
+
+**What it writes.** Automatic values with source `igdb`, only on a real
+change: `ids.igdb`, `released`, `platforms`, `genres`, `developers`,
+`publishers`, `gameType`, `igdbRatings`, `cover` `{provider: igdb, id}`,
+`remakeOf` `{provider: igdb, id}`, `versions`, `addons`, `matches`. A relink
+replaces exactly these (other sources' values stay). These writes are
+automatic actions: no Undo entry, collapsed in Activity.
+
+- *Versions:* remasters, ports, expanded editions and IGDB version children
+  fold into the game's `versions`. Remakes are their own entries with
+  `remakeOf`.
+- *Add-ons:* DLC goes into `addons` when it has at least 10 ratings, or came
+  out within the last year. Unreleased DLC is not offered until it is out.
+  Expansions and standalone expansions are ordinary entries (list rows), not
+  add-ons. Bundles, packs, mods and updates are never offered.
+
+**Lists.** A Series list follows one IGDB collection of the same name (else
+the franchise of that name); a Developer list follows the company (games it
+developed). The `catalog` value `{provider: igdb, kind, id}` is written once
+resolved. Each game of the source becomes an entry with the ID derived from
+its IGDB id (`mediaCatalogEntryId('igdb', id)`), so two devices filling the
+same list create the same entries, and an automatic member of the list. An
+entry a person already has for that game is reused. Old, rarely rated games
+are members too: the projection files them under "Hidden by filter".
+Crossovers (franchise-only, 3+ franchises), sub-games and phone- or
+browser-only games are left out. Membership changes only the catalogue's own
+member flags; a person's additions, exclusions and deletions stay.
+
+**When.** Only while Media is open: shortly after it opens or after a
+change, then hourly while it stays open. Never at startup, never with Media
+closed, never without a key, no refresh button. A per-device ledger (private
+profile, not synced) remembers what was checked: unreleased and recent
+(under a year) games and followed lists are re-read weekly, older games
+never. A fresh device re-reads only what is due and writes nothing new.
+Closing Media stops a pass at the next request; offline stops it and keeps
+what it has. IGDB's limit is 4 requests a second; the client keeps to 3.8,
+retries 429/5xx with backoff and renews the token once on 401.
+
+**Add.** Typing in Add searches own entries first, then the catalogue
+(about two requests per pause in typing; a newer search supersedes an older
+one): same-name games first, main games before versions, with cover, year,
+platforms and a type label (Remake, Remaster, Port…). "Add as typed" saves
+just the title; it links later.
+
+**Covers.** The history holds only the image id. Bytes are cached per
+device in a size-capped (50 MB), least-recently-used folder; an uncached
+cover shows the title's initial; a failed download is retried after ten
+minutes.
+
+**`tandemlog-cli media fetch`.** One pass now: `--entry` / `--list` narrow
+it, `--force` ignores the ledger, `--max-requests` caps it (default 600),
+`--dry-run` reports the effects without writing or updating the ledger,
+`--search TEXT` shows Add's results and writes nothing (`--kind show` for
+shows and films). It runs the IGDB pass, then the TMDB pass, for whichever
+keys are set. The ledger is per agent profile. Without synced keys it falls
+back to `TANDEMLOG_IGDB_CLIENT_ID` / `TANDEMLOG_IGDB_CLIENT_SECRET` and
+`TANDEMLOG_TMDB_TOKEN`.
+
+**TMDB.** Shows and films mirror the above with TMDB: the key is the synced
+setting `tmdb.apiKey` (a TMDB API Read Access Token, sent only as a bearer
+header). Links are `ids.tmdb` = `tv:ID` or `movie:ID`; values carry source
+`tmdb`: `released` (first air / release date), `genres`, `episodes` (shows),
+`cover` `{provider: tmdb, id}` (poster). Matching is by same title and kind
+(Show → tv, Movie → film), the year deciding between several, and one title
+with at least 100 votes and ten times the next wins over obscure namesakes;
+otherwise `matches` (Choose match). Films are re-read weekly within a year
+of release, shows every 30 days (episode counts grow). Add's Shows & movies
+search is one request. Entries added from TMDB get the ID derived from
+`tmdb:<kind>:<id>`. Seasons and episodes are not fetched. The TMDB credit
+shows next to the key setting, only while the key is set (request,
+2026-12-10).
