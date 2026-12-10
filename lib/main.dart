@@ -1042,11 +1042,13 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     if (origin == null) {
       return const Center(child: Text('Media is unavailable'));
     }
-    final people = [
+    final people = {
       for (final u in users)
-        if (u['name'] is String && (u['name'] as String).trim().isNotEmpty)
-          (u['name'] as String).trim(),
-    ];
+        if (u['deleted'] != true &&
+            u['name'] is String &&
+            (u['name'] as String).trim().isNotEmpty)
+          u['id'] as String: (u['name'] as String).trim(),
+    };
     final undo = mediaUndoHistory.latest;
     return MediaStoreBuilder(
       store: origin,
@@ -1055,7 +1057,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         state: state,
         workspaceIdentity: origin,
         today: origin.today,
-        people: people.isEmpty ? const ['Lee'] : people,
+        person: people.containsKey(user) ? user : null,
+        people: people,
         progress: toolbarProgress(
           busy: busy && !awaitingCompletionConfirmation,
         ),

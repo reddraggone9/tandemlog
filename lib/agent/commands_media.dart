@@ -1769,7 +1769,7 @@ List<AgentCommand> _playCommands() => [
 ];
 
 /// A queue row target: an entry or a run (ID, prefix, entry title, or
-/// "<list name> <queue>" for a run).
+/// `<list name> <queue>` for a run).
 ({String id, String kind}) _rowTarget(AgentCall call, String input) {
   final state = mediaState(call);
   final lower = input.trim().toLowerCase();
