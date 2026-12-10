@@ -460,3 +460,78 @@ search is one request. Entries added from TMDB get the ID derived from
 `tmdb:<kind>:<id>`. Seasons and episodes are not fetched. The TMDB credit
 shows next to the key setting, only while the key is set (request,
 2026-12-10).
+
+## 11. Media pages: UX briefs (request, 2026-12-10)
+
+Written before building the list, entry and key pages (UX pass, AGENTS.md).
+Above a list there is the app bar and at most one full-width control. No
+explanatory paragraphs or captions anywhere: labels and empty states
+explain. Code: `lib/media/ui/`.
+
+**List page** (a Series, Developer or Other list; also a run's list).
+Question: *what's in this list, in order, where am I and what's next?*
+- Own app bar: back, list name, `3 of 31`, search, ⋮ (Hidden by filter
+  (N), only when N > 0). When the viewing person has two runs of the list
+  (Solo and Together), a compact Solo | Together switch sits in the app bar
+  and the page shows that run's members, count and Next.
+- Rows in list order (long-press drag to reorder; the projection keeps the
+  manual placement): cover thumbnail; line 1 title, the status mark on the
+  right (✓ done, ▶ playing, ↻ replay planned, `Next`); line 2 only values
+  that exist: year (the full date while unreleased) · version chip `[DX]`
+  · `Remake of X`. Unreleased rows are dimmed.
+- Under a game with undecided add-ons: one link line `N add-ons not
+  decided ›` with their names; it opens the game's page at Add-ons. No
+  buttons on the line.
+- Included add-ons follow their game, indented, with their own mark.
+- `Excluded` heading and its members at the end; members a run leaves out
+  are excluded for that run.
+- **Shared list** (two or more owners): instead of one mark, each owner's
+  progress on the right: initial badge with ✓, or `24/33` episodes for a
+  show. No source header, no per-row source lines.
+- Left out: kind, notes, sources, any caption.
+- Empty states: `No members yet`; search with no match: `No match`.
+- Next action: open an entry (tap), the add-ons link, drag.
+
+**Entry page.** Question: *where am I with this, what do I do next, and
+where do its facts come from?*
+- App bar: back, title, ⋮ (Wrong game?, only when a catalogue search is
+  available).
+- Header: cover, then year · platforms, developer, genres, the first list
+  as a link, `Ongoing` for a no-finish-line game.
+- **Choose match** (only while the catalogue found several): candidates
+  with year and type; tap links one.
+- **Your playthrough** (heading = its state: Playing now / Ongoing):
+  With (`Kim plays · Dana watches`, `Together with Dana`, outside people),
+  Since (start · platform), Goal, Slot, then the source-fed rows: objectives
+  (`N objectives open` under the source's label), Last played, Hours,
+  Watched (shows, per person). Each automatic value has `<source> ·
+  automatic` under it. Actions: Finish, Drop, Note (its dialog also has
+  Played today); Ongoing: Set a goal, Note; nothing active: Start.
+- **Next playthrough** (a planned one): who and goal; Start, Remove.
+- **Add-ons** `· N not decided`, **Leave off** beside the title: one
+  switch per offered add-on, line 2 year · type · `not decided` while
+  undecided. No caption.
+- **Notes** newest first (date · text).
+- **Lists**: each list with `N of M`; tap opens it.
+- **Owned**: platform · format · store.
+- **Earlier playthroughs**: finished/dropped, newest first: date · level
+  · verdict · hours · company.
+- **Details**: Main story / 100% (HLTB ↗), Critic score (MC ↗), Released,
+  Developer, Publisher, Genres, Platforms, Version; each automatic value
+  `<source> · automatic`; a person's override shows **Use automatic**.
+- **Synced from**: one card per outside source feeding this entry, its
+  record verbatim (name, last run / last change, description, schedule,
+  notes, status). Tandemlog writes none of that text.
+- Left out: IDs, rating counts, cards for the app's own sources, captions,
+  a manual "Watched together" button (together comes from both people's
+  watched state).
+- Next action: Finish / Drop / Note, an add-on switch, open a list, the
+  link-outs.
+
+**Settings: catalogue keys.** Question: *is the catalogue connected, and
+how do I change or remove a key?* Two rows, `IGDB key` and `TMDB key`,
+value `Set` or `Not set` (never the key). Not set: tap asks for the key
+(IGDB: client ID and secret; TMDB: read access token), Save. Set: Replace /
+Remove. The provider's credit shows under its row only while its key is
+set. Writes go through one function (`writeMediaKey`), so where the value
+is stored can change in one place.

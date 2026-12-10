@@ -1,0 +1,912 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
+import 'package:tandemlog/media/ui/media_key_settings.dart';
+import 'package:tandemlog/media/ui/media_list_page.dart';
+import 'package:tandemlog/media/ui/media_ui_common.dart';
+import 'package:tandemlog/presentation/tandemlog_theme.dart';
+
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
+import 'support/media_ops.dart';
+import 'support/ux_capture.dart';
+
+// The Media list, entry and key pages (design/media.md §11) on invented
+// data: people Kim and Dana, invented titles, sources and studios.
+
+const people = {kim: 'Kim', dana: 'Dana'};
+
+/// An invented household library for the pages.
+class Library {
+  Library() {
+    ops.apply(
+      (s) => [
+        ?sourceChange(s, 'playlog', {
+          'name': 'Play log',
+          'description':
+              'Sessions from the console activity feed and the PC launcher.',
+          'schedule': 'Checked every 15 minutes.',
+          'lastRun': '2026-12-10T12:52:00Z',
+        }),
+        ?sourceChange(s, 'quests', {
+          'name': 'Quest board',
+          'description':
+              'Open objectives in the planner’s last save. The game saves '
+              'only on logout, so this can lag a session.',
+          'lastChange': '2026-12-07T11:33:00Z',
+        }),
+        ?sourceChange(s, 'shelf', {
+          'name': 'Media shelf',
+          'description': 'Watched episodes per account on the home server.',
+          'schedule': 'Every 15 minutes.',
+          'lastRun': '2026-12-10T12:45:00Z',
+        }),
+      ],
+    );
+    String game(
+      String title,
+      String released, {
+      int ratings = 200,
+      Map<String, Object?> extra = const {},
+    }) => ops.add(
+      title,
+      auto: {
+        'released': released,
+        'igdbRatings': ratings,
+        'platforms': ['Lumen Station'],
+        'developers': ['Brightmoth Works'],
+        'genres': ['Adventure'],
+        ...extra,
+      },
+      source: 'igdb',
+    );
+    first = game('Starfall Saga', '1987-02-21');
+    second = game('Starfall Saga II', '1988-01-14');
+    third = game(
+      'Starfall: Echo Bell',
+      '1993-06-06',
+      extra: {
+        'versions': [
+          {'id': '5101', 'name': 'Echo Bell DX', 'label': 'DX'},
+        ],
+      },
+    );
+    fourth = game(
+      'Starfall: Tidecaller',
+      '2017-03-03',
+      extra: {
+        'ids': {'igdb': '5200'},
+        'addons': [
+          {
+            'id': '5201',
+            'name': 'The Glass Trials',
+            'released': '2017-06-30',
+            'ratings': 300,
+          },
+          {
+            'id': '5202',
+            'name': 'The Lantern Ballad',
+            'released': '2017-12-07',
+            'ratings': 250,
+          },
+        ],
+      },
+    );
+    fifth = game(
+      'Starfall: Ember Crown',
+      '2023-06-22',
+      extra: {
+        'ids': {'igdb': '5300'},
+        'addons': [
+          {
+            'id': '5301',
+            'name': 'Ashes of the Spire',
+            'released': '2023-12-11',
+            'ratings': 120,
+          },
+          {
+            'id': '5302',
+            'name': 'The Rising Gale',
+            'released': '2024-04-18',
+            'ratings': 90,
+          },
+        ],
+        'hltbMainMinutes': 2310,
+        'hltb100Minutes': 4950,
+        'metacritic': 87,
+      },
+    );
+    remake = game(
+      'Starfall: Echo Bell',
+      '2019-09-20',
+      extra: {
+        'remakeOf': {'provider': 'igdb', 'id': '5100'},
+      },
+    );
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          third,
+          source: 'igdb',
+          auto: {
+            'ids': {'igdb': '5100'},
+          },
+        ),
+        ?editEntryChange(s, third, manual: {'version': '5101'}),
+      ],
+    );
+    spinoff = game('Starfall Pinball', '2004-04-01');
+    unreleased = game('Starfall: Moonward', '2027-03-18');
+    hidden = game('Starfall Picross', '2001-01-01', ratings: 3);
+    // Ember Crown's sources: an outside play log and critic scores.
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          fifth,
+          source: 'playlog',
+          auto: {'lastPlayed': '2026-11-07', 'playMinutes': 948},
+        ),
+      ],
+    );
+
+    // Progress for Kim.
+    ops.apply(
+      (s) => finishChanges(
+        s,
+        first,
+        person: kim,
+        date: '2025-05-02',
+        verdict: 'Loved it',
+      ),
+    );
+    ops.apply((s) => finishChanges(s, third, person: kim, date: '2014-08-09'));
+    ops.apply(
+      (s) => [
+        planChange(s, third, person: kim, who: [kim, dana]),
+      ],
+    );
+    ops.apply(
+      (s) => finishChanges(
+        s,
+        fifth,
+        person: kim,
+        date: '2024-02-11',
+        verdict: 'Glad I played it',
+        minutes: 2700,
+      ),
+    );
+    ops.apply(
+      (s) => startChanges(
+        s,
+        fifth,
+        person: kim,
+        watchers: [dana],
+        started: '2026-08-30',
+        platform: 'PC',
+        goal: 'Credits',
+      ),
+    );
+    ops.apply(
+      (s) => [
+        noteChange(s, fifth, {
+          'id': uid(901),
+          'date': '2026-11-02',
+          'text': 'Stopped at the harbor gate; the forge quest is next.',
+        }),
+      ],
+    );
+    ops.apply(
+      (s) => [
+        ownedChange(s, fifth, {
+          'id': uid(902),
+          'platform': 'PC',
+          'format': 'digital',
+          'via': 'Launcher',
+        }),
+      ],
+    );
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          fifth,
+          source: 'igdb',
+          auto: {
+            'ids': {
+              'igdb': '5300',
+              'hltb': '99001',
+              'metacritic': 'ember-crown',
+            },
+          },
+        ),
+      ],
+    );
+
+    // The series list with an excluded member and an included add-on.
+    ops.apply(
+      (s) => [
+        createListChange(id: series, name: 'Starfall', kind: 'Series'),
+        listChange(
+          series,
+          members: [
+            for (final e in [
+              first,
+              second,
+              third,
+              fourth,
+              fifth,
+              remake,
+              spinoff,
+              unreleased,
+            ])
+              {'entry': e, 'in': true},
+            {'entry': hidden, 'auto': true},
+          ],
+        ),
+      ],
+    );
+    ops.apply(
+      (s) => [
+        listChange(
+          series,
+          members: [
+            {'entry': spinoff, 'excluded': true},
+          ],
+        ),
+      ],
+    );
+    ops.apply((s) => addonDecisionChanges(s, fifth, {'5301': 'included'}));
+
+    // An ongoing game fed by outside sources.
+    forever = ops.add(
+      'Skyhold Online',
+      auto: {
+        'released': '2004-11-23',
+        'platforms': ['PC'],
+        'developers': ['Northgate'],
+        'genres': ['MMO'],
+      },
+      source: 'igdb',
+    );
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          forever,
+          source: 'quests',
+          auto: {
+            'objectives': {'open': 0, 'label': 'Quest board'},
+          },
+        ),
+        ?autoEntryChange(
+          s,
+          forever,
+          source: 'playlog',
+          auto: {'lastPlayed': '2026-12-07', 'playMinutes': 34560},
+        ),
+      ],
+    );
+    ops.apply(
+      (s) => startChanges(
+        s,
+        forever,
+        person: kim,
+        started: '2025-12-01',
+        ongoing: true,
+      ),
+    );
+
+    // A shared watch list of shows and films.
+    show = ops.add(
+      'Harbor Lights',
+      type: 'Show',
+      auto: {'released': '2016-07-15', 'episodes': 33},
+      source: 'tmdb',
+    );
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          show,
+          source: 'shelf',
+          auto: {
+            'watched': {kim: 33, dana: 24},
+          },
+        ),
+      ],
+    );
+    final films = [
+      for (final (t, y) in [
+        ('The Long Orbit', '2025-11-14'),
+        ('Paper Moons', '1991-07-03'),
+        ('Copper Street', '2001-12-07'),
+        ('Copper Street Twice', '2004-12-10'),
+      ])
+        ops.add(t, type: 'Movie', auto: {'released': y}, source: 'tmdb'),
+    ];
+    show2 = ops.add(
+      'Quiet Valley',
+      type: 'Show',
+      auto: {'released': '2017-02-08', 'episodes': 27},
+      source: 'tmdb',
+    );
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          show2,
+          source: 'shelf',
+          auto: {
+            'watched': {kim: 6},
+          },
+        ),
+      ],
+    );
+    ops.apply(
+      (s) => finishChanges(s, films[1], person: kim, date: '2026-03-01'),
+    );
+    ops.apply(
+      (s) => [
+        playthroughChange(s, films[2], {
+          'id': uid(903),
+          'state': 'finished',
+          'who': [dana],
+          'watchers': [kim],
+          'finished': '2026-05-01',
+          'level': 'Watched',
+        }),
+      ],
+    );
+    ops.apply(
+      (s) => finishChanges(s, films[3], person: dana, date: '2026-06-01'),
+    );
+    ops.apply(
+      (s) => [
+        createListChange(id: path, name: 'Couch Path', owners: [kim, dana]),
+        listChange(
+          path,
+          members: [
+            for (final e in [
+              films[0],
+              show,
+              films[1],
+              films[2],
+              films[3],
+              show2,
+            ])
+              {'entry': e, 'in': true},
+          ],
+        ),
+      ],
+    );
+  }
+
+  final ops = MediaOps();
+  final series = uid(800), path = uid(801);
+  late final String first, second, third, fourth, fifth, remake, spinoff;
+  late final String unreleased, hidden, forever, show, show2;
+
+  MediaState get state => ops.state;
+}
+
+/// Hosts a page over the library; writes go through the app's change
+/// builders and rebuild the page, like `MediaStoreBuilder`.
+class _Host extends StatefulWidget {
+  const _Host(this.lib, this.page);
+  final Library lib;
+  final Widget Function(MediaState, MediaWrite) page;
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  final labels = <String>[];
+  Future<void> write(
+    String label,
+    List<MediaChange> Function(MediaState) plan,
+  ) async {
+    labels.add(label);
+    setState(() => widget.lib.ops.apply(plan));
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.page(widget.lib.ops.state, write);
+}
+
+Future<void> pump(
+  WidgetTester tester,
+  Library lib,
+  Widget Function(MediaState, MediaWrite) page, {
+  double height = 1600,
+}) async {
+  tester.view.physicalSize = Size(390, height);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: const ValueKey('ux-root'),
+      child: MaterialApp(
+        theme: tandemlogTheme(Brightness.dark),
+        debugShowCheckedModeBanner: false,
+        home: _Host(lib, page),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
+
+  group('List page', () {
+    testWidgets('series rows: marks, version chip, add-ons link, excluded', (
+      tester,
+    ) async {
+      final lib = Library();
+      final opened = <(String, MediaEntrySection?)>[];
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaListPage(
+          state: s,
+          listId: lib.series,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenEntry: (id, {section}) => opened.add((id, section)),
+        ),
+      );
+      await captureUx(tester, 'list-series');
+      // Done: Starfall Saga, Echo Bell (replay planned), Ember Crown (playing);
+      // the add-on counts in the total.
+      expect(find.text('3 of 8'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byIcon(Icons.replay), findsOneWidget);
+      expect(find.byIcon(Icons.play_circle_outline), findsOneWidget);
+      expect(find.text('Next'), findsOneWidget);
+      expect(find.text('DX'), findsOneWidget);
+      expect(find.text('Remake of Starfall: Echo Bell'), findsOneWidget);
+      expect(find.text('Mar 2027'), findsNothing);
+      expect(find.text('Excluded'), findsOneWidget);
+      // Tidecaller has two undecided add-ons; Ember Crown one (the other is
+      // included and shown indented).
+      expect(find.text('2 add-ons not decided'), findsOneWidget);
+      expect(find.text('1 add-on not decided'), findsOneWidget);
+      expect(find.text('Ashes of the Spire'), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('media-addons-link-${lib.fourth}')));
+      expect(opened.single, (lib.fourth, MediaEntrySection.addons));
+      // No caption or explanatory text anywhere.
+      expect(find.textContaining('automatic'), findsNothing);
+      // Hidden by filter in the menu.
+      await tester.tap(find.byKey(const ValueKey('media-list-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hidden by filter (1)'), findsOneWidget);
+      await tester.tap(find.text('Hidden by filter (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Starfall Picross'), findsOneWidget);
+    });
+
+    testWidgets('search narrows rows; no match says so', (tester) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaListPage(
+          state: s,
+          listId: lib.series,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenEntry: (_, {section}) {},
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('media-list-search-toggle')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-list-search')),
+        'tide',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Starfall: Tidecaller'), findsOneWidget);
+      expect(find.text('Starfall Saga II'), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('media-list-search')),
+        'zzz',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No match'), findsOneWidget);
+    });
+
+    testWidgets('dragging a row writes its placement (one Undo)', (
+      tester,
+    ) async {
+      final lib = Library();
+      late _HostState host;
+      await pump(tester, lib, (s, w) {
+        return MediaListPage(
+          state: s,
+          listId: lib.series,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenEntry: (_, {section}) {},
+        );
+      });
+      host = tester.state<_HostState>(find.byType(_Host));
+      final from = tester.getCenter(
+        find.byKey(ValueKey('media-member-row-${lib.second}')),
+      );
+      final gesture = await tester.startGesture(from);
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.moveBy(const Offset(0, -60));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(host.labels, ['Move Starfall Saga II']);
+      final order = [
+        for (final m in lib.state.list(lib.series)!.members) m.entry.id,
+      ];
+      expect(order.indexOf(lib.second), lessThan(order.indexOf(lib.first)));
+    });
+
+    testWidgets('shared list: each owner’s progress, no source lines', (
+      tester,
+    ) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaListPage(
+          state: s,
+          listId: lib.path,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenEntry: (_, {section}) {},
+        ),
+        height: 800,
+      );
+      await captureUx(tester, 'list-shared');
+      Finder mark(String name, {bool done = true, int? watched}) =>
+          find.byWidgetPredicate(
+            (w) =>
+                w is MediaPersonMark &&
+                w.name == name &&
+                w.done == done &&
+                (watched == null || w.watched == watched),
+          );
+      expect(mark('Kim'), findsNWidgets(3));
+      expect(mark('Dana', done: false, watched: 24), findsOneWidget);
+      expect(find.text('24/33'), findsOneWidget);
+      expect(mark('Dana'), findsNWidgets(2));
+      expect(mark('Kim', done: false, watched: 6), findsOneWidget);
+      // Copper Street was watched together: done for the list.
+      expect(find.text('1 of 6'), findsOneWidget);
+      expect(find.textContaining('automatic'), findsNothing);
+      expect(find.textContaining('Media shelf'), findsNothing);
+    });
+
+    testWidgets('two runs: Solo | Together switch picks the run', (
+      tester,
+    ) async {
+      final lib = Library();
+      lib.ops.apply(
+        (s) => createRunChanges(
+          s,
+          id: uid(810),
+          list: lib.series,
+          person: kim,
+          queue: 'Solo',
+        ),
+      );
+      lib.ops.apply(
+        (s) => createRunChanges(
+          s,
+          id: uid(811),
+          list: lib.series,
+          person: kim,
+          queue: 'Together',
+          scope: 'chosen',
+          members: {lib.second: true, lib.fourth: true},
+        ),
+      );
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaListPage(
+          state: s,
+          listId: lib.series,
+          runId: uid(810),
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenEntry: (_, {section}) {},
+        ),
+      );
+      expect(find.text('3 of 8'), findsOneWidget);
+      await tester.tap(find.text('Tog.'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 2'), findsOneWidget);
+      await captureUx(tester, 'list-run-together');
+      // Members the Together run leaves out are excluded for it.
+      expect(find.text('Excluded'), findsOneWidget);
+    });
+  });
+
+  group('Entry page', () {
+    testWidgets(
+      'game: playthrough, add-ons, lists, earlier, details, sources',
+      (tester) async {
+        final lib = Library();
+        final links = <Uri>[];
+        await pump(
+          tester,
+          lib,
+          (s, w) => MediaEntryPage(
+            state: s,
+            entryId: lib.fifth,
+            person: kim,
+            people: people,
+            onApply: w,
+            onOpenList: (_, {runId}) {},
+            onOpenLink: links.add,
+            searchCatalog: (q, e) async => const [],
+          ),
+          height: 2000,
+        );
+        await captureUx(tester, 'entry-game');
+        expect(find.text('Playing now'), findsOneWidget);
+        expect(find.text('Kim plays · Dana watches'), findsOneWidget);
+        expect(find.text('Credits'), findsOneWidget);
+        expect(find.text('Play log · automatic'), findsNWidgets(2));
+        expect(find.text('Add-ons · 1 not decided'), findsOneWidget);
+        expect(find.text('Leave off'), findsOneWidget);
+        expect(find.text('2024 · DLC · not decided'), findsOneWidget);
+        expect(find.text('Earlier playthroughs'), findsOneWidget);
+        expect(find.text('Credits · Glad I played it · 45 h'), findsOneWidget);
+        expect(find.text('Synced from'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('media-source-playlog')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Sessions from the console activity feed and the PC launcher.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('IGDB · automatic'), findsWidgets);
+        expect(find.textContaining('Watched together'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('media-link-HLTB')));
+        expect(links.single.host, 'howlongtobeat.com');
+      },
+    );
+
+    testWidgets('add-on switch and Leave off decide; line disappears', (
+      tester,
+    ) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: lib.fourth,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+          section: MediaEntrySection.addons,
+        ),
+      );
+      expect(find.text('Add-ons · 2 not decided'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-addon-5201')));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[lib.fourth]!.addonDecisions['5201'], 'included');
+      await tester.tap(find.byKey(const ValueKey('media-addons-leave-off')));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[lib.fourth]!.addonDecisions['5202'], 'skipped');
+      expect(find.text('Add-ons'), findsOneWidget);
+      expect(find.text('Leave off'), findsNothing);
+      expect(
+        lib.state.entries[lib.fourth]!.undecidedAddons(lib.state.today),
+        isEmpty,
+      );
+    });
+
+    testWidgets('finish, note and played today write through the builders', (
+      tester,
+    ) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: lib.fifth,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+        height: 2000,
+      );
+      await tester.tap(find.byKey(const ValueKey('media-entry-note')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-played-today')));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[lib.fifth]!.manual['lastPlayed'], '2026-12-10');
+      await tester.tap(find.byKey(const ValueKey('media-entry-finish')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-verdict-Loved it')));
+      await tester.pumpAndSettle();
+      final e = lib.state.entries[lib.fifth]!;
+      expect(e.activeOf(kim), isNull);
+      expect(e.playthroughs.last.verdict, 'Loved it');
+      expect(find.text('Playing now'), findsNothing);
+    });
+
+    testWidgets('ongoing: source rows, Set a goal, no explanatory text', (
+      tester,
+    ) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: lib.forever,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+        height: 1100,
+      );
+      await captureUx(tester, 'entry-ongoing');
+      expect(find.text('Ongoing'), findsNWidgets(2));
+      expect(find.text('0 objectives open'), findsOneWidget);
+      expect(find.text('Quest board · automatic'), findsOneWidget);
+      expect(find.text('576 h'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-entry-set-goal')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-goal-text')),
+        'Glider mount',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-goal-save')));
+      await tester.pumpAndSettle();
+      final p = lib.state.entries[lib.forever]!.activeOf(kim)!;
+      expect((p.state, p.goal), ('inProgress', 'Glider mount'));
+    });
+
+    testWidgets('show: watched per person from its source', (tester) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: lib.show,
+          person: dana,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+        height: 900,
+      );
+      await captureUx(tester, 'entry-show');
+      expect(find.text('24 of 33 episodes'), findsOneWidget);
+      expect(find.text('33 of 33 episodes'), findsOneWidget);
+      expect(find.text('Media shelf · automatic'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('media-source-shelf')), findsOneWidget);
+      expect(find.textContaining('Watched together'), findsNothing);
+    });
+
+    testWidgets('choose match and Wrong game? write a manual link', (
+      tester,
+    ) async {
+      final lib = Library();
+      final e = lib.ops.add(
+        'Hollow Tide',
+        auto: {
+          'matches': [
+            {'id': '7001', 'name': 'Hollow Tide', 'released': '1999'},
+            {'id': '7002', 'name': 'Hollow Tide', 'released': '2021'},
+          ],
+        },
+        source: 'igdb',
+      );
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: e,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+          searchCatalog: (q, entry) async => const [
+            MediaCatalogPick(key: 'igdb', id: '7003', title: 'Hollow Tide DX'),
+          ],
+        ),
+      );
+      expect(find.text('Choose match'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-match-7002')));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[e]!.ids['igdb'], '7002');
+      expect(find.text('Choose match'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('media-entry-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wrong game?'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-relink-igdb-7003')));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[e]!.ids['igdb'], '7003');
+    });
+  });
+
+  group('Key settings', () {
+    testWidgets('enter, replace and remove a key; value never shown', (
+      tester,
+    ) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: MediaKeySettings(state: s, onApply: w),
+          ),
+        ),
+        height: 500,
+      );
+      expect(find.text('Not set'), findsNWidgets(2));
+      expect(find.textContaining('IGDB.com'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('media-key-igdb')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-key-field-igdb.clientId')),
+        'invented-client',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('media-key-field-igdb.clientSecret')),
+        'invented-secret',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-key-save')));
+      await tester.pumpAndSettle();
+      final host = tester.state<_HostState>(find.byType(_Host));
+      expect(host.labels, ['IGDB key changed']);
+      expect(lib.state.setting('igdb.clientSecret'), 'invented-secret');
+      expect(find.text('Set'), findsOneWidget);
+      expect(find.textContaining('invented'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('media-key-credit-igdb')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('media-key-credit-tmdb')), findsNothing);
+      await captureUx(tester, 'settings-keys');
+      await tester.tap(find.byKey(const ValueKey('media-key-igdb')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-key-remove')));
+      await tester.pumpAndSettle();
+      expect(lib.state.settingsSet, isEmpty);
+      expect(find.text('Not set'), findsNWidgets(2));
+      expect(host.labels, ['IGDB key changed', 'IGDB key changed']);
+    });
+  });
+}

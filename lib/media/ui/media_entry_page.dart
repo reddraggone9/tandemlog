@@ -1,0 +1,1112 @@
+import 'package:flutter/material.dart';
+
+import '../media_changes.dart';
+import '../media_state.dart';
+import 'media_ui_common.dart';
+
+/// One catalogue candidate for "Wrong game?" (from the host's catalogue
+/// search): linking writes the manual `ids.<key>` = [id].
+class MediaCatalogPick {
+  const MediaCatalogPick({
+    required this.key,
+    required this.id,
+    required this.title,
+    this.year,
+    this.label,
+  });
+
+  /// The `ids` key: `igdb` or `tmdb`.
+  final String key;
+  final String id, title;
+  final int? year;
+
+  /// "Remake", "Remaster", "Show", "Movie"…
+  final String? label;
+}
+
+/// Searches the catalogue for [query] on behalf of [entry]; null while no
+/// key is set or offline.
+typedef MediaCatalogSearch =
+    Future<List<MediaCatalogPick>?> Function(String query, MediaEntry entry);
+
+/// An entry's page (design/media.md §11 "Entry page"): the viewing person's
+/// playthrough first, then next playthrough, add-ons, notes, lists, owned
+/// copies, earlier playthroughs, details with their sources, and the
+/// outside sources' own records.
+///
+/// Rebuild it with each published state (e.g. inside `MediaStoreBuilder`).
+class MediaEntryPage extends StatefulWidget {
+  const MediaEntryPage({
+    super.key,
+    required this.state,
+    required this.entryId,
+    required this.person,
+    required this.people,
+    required this.onApply,
+    required this.onOpenList,
+    this.section,
+    this.coverImage,
+    this.searchCatalog,
+    this.onOpenLink,
+    this.onBack,
+  });
+  final MediaState state;
+  final String entryId;
+
+  /// The person this device opens as.
+  final String person;
+
+  /// Household people by ID.
+  final Map<String, String> people;
+  final MediaWrite onApply;
+  final MediaOpenList onOpenList;
+
+  /// Scroll to this part on open (the list's add-ons link).
+  final MediaEntrySection? section;
+  final MediaCoverImage? coverImage;
+
+  /// "Wrong game?" is offered only with a search.
+  final MediaCatalogSearch? searchCatalog;
+
+  /// Opens a link-out (HLTB, MC) outside the app.
+  final void Function(Uri)? onOpenLink;
+  final VoidCallback? onBack;
+
+  @override
+  State<MediaEntryPage> createState() => _MediaEntryPageState();
+}
+
+class _MediaEntryPageState extends State<MediaEntryPage> {
+  final _addonsKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.section == MediaEntrySection.addons) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _addonsKey.currentContext;
+        if (c != null && c.mounted) {
+          Scrollable.ensureVisible(c, duration: Duration.zero);
+        }
+      });
+    }
+  }
+
+  MediaState get s => widget.state;
+  String get me => widget.person;
+  String get today => s.today;
+  String _name(String id) => widget.people[id] ?? 'Someone';
+
+  void _back() =>
+      widget.onBack != null ? widget.onBack!() : Navigator.of(context).pop();
+
+  Future<void> _apply(
+    String label,
+    List<MediaChange> Function(MediaState) plan,
+  ) async {
+    try {
+      await widget.onApply(label, plan);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('$label failed: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = s.entries[widget.entryId];
+    if (e == null || e.deleted) {
+      return Scaffold(
+        appBar: AppBar(leading: BackButton(onPressed: _back)),
+        body: const Center(child: Text('This entry was deleted')),
+      );
+    }
+    final active = e.activeOf(me);
+    final planned = e.plannedOf(me);
+    final offered = e.offeredAddons(today);
+    final lists = s.listsOf[e.id] ?? const <MediaList>[];
+    final earlier = [
+      for (final p in e.playthroughs.reversed)
+        if ((p.state == 'finished' || p.state == 'dropped') && p.involves(me))
+          p,
+    ];
+    final notes = [...e.notes]
+      ..sort((a, b) {
+        if ((a.date == null) != (b.date == null)) {
+          return a.date == null ? 1 : -1;
+        }
+        return a.date == null ? 0 : compareMediaDates(b.date!, a.date!);
+      });
+    final outside = <String>{
+      for (final bySource in e.autoBySource.values)
+        for (final k in bySource.keys)
+          if (!mediaOwnSources.contains(k) && s.sources.containsKey(k)) k,
+    }.toList()..sort();
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: BackButton(onPressed: _back),
+        titleSpacing: 0,
+        title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          if (widget.searchCatalog != null)
+            PopupMenuButton<String>(
+              key: const ValueKey('media-entry-menu'),
+              tooltip: 'More',
+              onSelected: (_) => _wrongGame(e),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'relink', child: Text('Wrong game?')),
+              ],
+            ),
+        ],
+      ),
+      body: ListView(
+        key: const ValueKey('media-entry-body'),
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          _header(e, lists, active),
+          if (e.needsMatch) ..._chooseMatch(e),
+          ..._yourPlaythrough(e, active),
+          if (planned != null && active == null) ..._next(e, planned),
+          if (offered.isNotEmpty) ..._addons(e, offered),
+          if (notes.isNotEmpty) ...[
+            _heading('Notes'),
+            for (final n in notes)
+              _Line(
+                label: n.date == null ? '' : mediaDate(n.date!, today: today),
+                value: n.text,
+              ),
+          ],
+          if (lists.isNotEmpty) ...[
+            _heading('Lists'),
+            for (final l in lists)
+              () {
+                final p = s.listProgress(l, me);
+                return ListTile(
+                  key: ValueKey('media-entry-list-${l.id}'),
+                  title: Text(l.name),
+                  trailing: Text(
+                    '${p.done} of ${p.total}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  onTap: () => widget.onOpenList(l.id),
+                );
+              }(),
+          ],
+          if (e.owned.isNotEmpty) ...[
+            _heading('Owned'),
+            for (final o in e.owned)
+              ListTile(
+                dense: true,
+                title: Text(
+                  [
+                    o.platform,
+                    if (o.format != 'unknown') o.format,
+                    ?o.via,
+                  ].join(' · '),
+                ),
+              ),
+          ],
+          if (earlier.isNotEmpty) ...[
+            _heading('Earlier playthroughs'),
+            for (final p in earlier) _earlierRow(e, p),
+          ],
+          ..._details(e),
+          if (outside.isNotEmpty) ...[
+            _heading('Synced from'),
+            for (final k in outside) _SourceCard(s.sources[k]!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------- header
+
+  Widget _header(MediaEntry e, List<MediaList> lists, MediaPlaythrough? a) {
+    final theme = Theme.of(context);
+    final released = e.released;
+    final platforms = e.list('platforms');
+    final line1 = [
+      if (released != null)
+        mediaReleased(released, today)
+            ? released.substring(0, 4)
+            : mediaDate(released),
+      if (platforms.isNotEmpty) platforms.take(3).join(', '),
+    ].join(' · ');
+    final dev = e.list('developers').take(2).join(', ');
+    final genres = e.list('genres').take(2).join(', ');
+    final firstList = lists.where((l) => l.kind == 'Series').firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MediaCover(
+            entry: e,
+            coverImage: widget.coverImage,
+            width: 84,
+            large: true,
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (e.type != 'Game') Text(e.type),
+                if (line1.isNotEmpty) Text(line1),
+                if (dev.isNotEmpty) Text(dev),
+                if (genres.isNotEmpty) Text(genres),
+                if (e.partOf != null) Text(e.partOf!),
+                if (firstList != null)
+                  InkWell(
+                    onTap: () => widget.onOpenList(firstList.id),
+                    child: Text(
+                      firstList.name,
+                      style: TextStyle(color: theme.colorScheme.primary),
+                    ),
+                  ),
+                if (a?.state == 'ongoing') const Text('Ongoing'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heading(String text, {Key? key, Widget? trailing}) => Padding(
+    key: key,
+    padding: const EdgeInsets.fromLTRB(16, 20, 8, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+
+  /// "<source> · automatic" under an automatic value (null when manual or
+  /// absent).
+  String? _sourceLine(MediaEntry e, String field) {
+    final sources = e.sourcesOf(field);
+    if (sources.isEmpty) return null;
+    return '${sources.map((k) => mediaSourceName(s, k)).join(' + ')} · automatic';
+  }
+
+  // ------------------------------------------------------- choose match
+
+  List<Widget> _chooseMatch(MediaEntry e) {
+    final key = e.sourcesOf('matches').firstOrNull == 'tmdb' ? 'tmdb' : 'igdb';
+    return [
+      _heading('Choose match'),
+      for (final m in e.matches)
+        ListTile(
+          key: ValueKey('media-match-${m.id}'),
+          title: Text(m.name),
+          subtitle: Text(
+            [
+              if (m.released != null) m.released!.substring(0, 4),
+              ?(m.label ?? _typeLabel(m.gameType)),
+              if (m.platforms.isNotEmpty) m.platforms.take(3).join(', '),
+            ].join(' · '),
+          ),
+          onTap: () => _apply(
+            'Link ${e.title}',
+            (st) => [
+              ?editEntryChange(
+                st,
+                e.id,
+                manual: {
+                  'ids': {key: m.id},
+                },
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  // --------------------------------------------------- your playthrough
+
+  String _withText(MediaPlaythrough p) {
+    final others = [
+      for (final w in p.who)
+        if (w != me) _name(w),
+    ];
+    final watchers = [
+      for (final w in p.watchers)
+        if (w != me) _name(w),
+    ];
+    final outside = (p.withText ?? '').trim();
+    if (others.isNotEmpty || outside.isNotEmpty) {
+      return 'Together with ${[...others, if (outside.isNotEmpty) outside].join(', ')}';
+    }
+    if (!p.who.contains(me)) {
+      return 'Watching ${p.who.map(_name).join(', ')}';
+    }
+    if (watchers.isNotEmpty) {
+      return '${_name(me)} plays · ${watchers.join(', ')} '
+          '${watchers.length == 1 ? 'watches' : 'watch'}';
+    }
+    return 'Solo';
+  }
+
+  List<Widget> _sourceRows(MediaEntry e) {
+    final o = e.objectives;
+    final shows = e.type != 'Game' && e.episodes != null;
+    return [
+      if (o != null)
+        _Line(
+          label: o.label,
+          value: o.open == 1 ? '1 objective open' : '${o.open} objectives open',
+          source: _sourceLine(e, 'objectives'),
+        ),
+      if (e.lastPlayed != null)
+        _Line(
+          label: 'Last played',
+          value: mediaDate(e.lastPlayed!, today: today),
+          source: _sourceLine(e, 'lastPlayed'),
+        ),
+      if (e.playMinutes != null)
+        _Line(
+          label: 'Hours',
+          value: mediaHours(e.playMinutes!),
+          source: _sourceLine(e, 'playMinutes'),
+        ),
+      if (shows)
+        for (final p in [me, ...widget.people.keys.where((k) => k != me)])
+          if (e.watched[p] != null)
+            _Line(
+              label: _name(p),
+              value: '${e.watched[p]} of ${e.episodes} episodes',
+              source:
+                  e.isManual('watched') &&
+                      (e.manual['watched'] as Map).containsKey(p)
+                  ? null
+                  : _sourceLine(e, 'watched'),
+            ),
+    ];
+  }
+
+  List<Widget> _yourPlaythrough(MediaEntry e, MediaPlaythrough? p) {
+    final rows = _sourceRows(e);
+    if (p == null) {
+      final planned = e.plannedOf(me);
+      return [
+        if (rows.isNotEmpty) ...[_heading('Now'), ...rows],
+        _Actions([
+          if (planned == null)
+            FilledButton(
+              key: const ValueKey('media-entry-start'),
+              onPressed: () => _apply(
+                'Start ${e.title}',
+                (st) => startChanges(st, e.id, person: me, started: today),
+              ),
+              child: const Text('Start'),
+            ),
+          OutlinedButton(
+            key: const ValueKey('media-entry-note'),
+            onPressed: () => _note(e),
+            child: const Text('Note'),
+          ),
+        ]),
+      ];
+    }
+    final ongoing = p.state == 'ongoing';
+    final slots = [
+      for (final sl in s.slots)
+        if (p.slots.contains(sl.id)) sl.name,
+    ];
+    return [
+      _heading(ongoing ? 'Ongoing' : 'Playing now'),
+      if (_withText(p) != 'Solo') _Line(label: 'With', value: _withText(p)),
+      if (p.started != null || p.platform != null)
+        _Line(
+          label: 'Since',
+          value: [
+            if (p.started != null) mediaDate(p.started!, today: today),
+            ?p.platform,
+          ].join(' · '),
+        ),
+      if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
+      if (slots.isNotEmpty) _Line(label: 'Slot', value: slots.join(', ')),
+      ...rows,
+      _Actions([
+        if (ongoing)
+          FilledButton(
+            key: const ValueKey('media-entry-set-goal'),
+            onPressed: () => _setGoal(e),
+            child: const Text('Set a goal'),
+          )
+        else ...[
+          FilledButton(
+            key: const ValueKey('media-entry-finish'),
+            onPressed: () => _finish(e),
+            child: const Text('Finish'),
+          ),
+          OutlinedButton(
+            key: const ValueKey('media-entry-drop'),
+            onPressed: () => _apply(
+              'Drop ${e.title}',
+              (st) => dropChanges(st, e.id, person: me, date: today),
+            ),
+            child: const Text('Drop'),
+          ),
+        ],
+        OutlinedButton(
+          key: const ValueKey('media-entry-note'),
+          onPressed: () => _note(e),
+          child: const Text('Note'),
+        ),
+      ]),
+    ];
+  }
+
+  List<Widget> _next(MediaEntry e, MediaPlaythrough p) => [
+    _heading('Next playthrough'),
+    _Line(label: 'With', value: _withText(p)),
+
+    if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
+    _Actions([
+      FilledButton(
+        key: const ValueKey('media-entry-start-next'),
+        onPressed: () => _apply(
+          'Start ${e.title}',
+          (st) => startChanges(st, e.id, person: me, started: today),
+        ),
+        child: const Text('Start'),
+      ),
+      OutlinedButton(
+        key: const ValueKey('media-entry-remove-next'),
+        onPressed: () => _apply(
+          'Remove next playthrough of ${e.title}',
+          (st) => [
+            playthroughChange(st, e.id, {'id': p.id, 'deleted': true}),
+          ],
+        ),
+        child: const Text('Remove'),
+      ),
+    ]),
+  ];
+
+  // ------------------------------------------------------------ add-ons
+
+  List<Widget> _addons(MediaEntry e, List<MediaCatalogItem> offered) {
+    final undecided = e.undecidedAddons(today);
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      _heading(
+        undecided.isEmpty
+            ? 'Add-ons'
+            : 'Add-ons · ${undecided.length} not decided',
+        key: _addonsKey,
+        trailing: undecided.isEmpty
+            ? null
+            : TextButton(
+                key: const ValueKey('media-addons-leave-off'),
+                onPressed: () => _apply(
+                  'Leave off add-ons of ${e.title}',
+                  (st) => [?leaveAddonsOffChange(st, e.id)],
+                ),
+                child: const Text('Leave off'),
+              ),
+      ),
+      for (final a in offered)
+        SwitchListTile(
+          key: ValueKey('media-addon-${a.id}'),
+          value: e.addonDecisions[a.id] == 'included',
+          title: Text(a.name),
+          subtitle: Text(
+            [
+              if (a.released != null)
+                mediaReleased(a.released, today)
+                    ? a.released!.substring(0, 4)
+                    : mediaDate(a.released!),
+              _typeLabel(a.gameType) ?? 'DLC',
+              if (!e.addonDecisions.containsKey(a.id)) 'not decided',
+            ].join(' · '),
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          onChanged: (on) => _apply(
+            '${on ? 'Include' : 'Leave off'} ${a.name}',
+            (st) => addonDecisionChanges(st, e.id, {
+              a.id: on ? 'included' : 'skipped',
+            }),
+          ),
+        ),
+    ];
+  }
+
+  // ----------------------------------------------------------- earlier
+
+  Widget _earlierRow(MediaEntry e, MediaPlaythrough p) {
+    final company = mediaCompany(p, me);
+    final parts = [
+      if (p.state == 'dropped') 'Dropped',
+      if (p.state == 'finished' && p.level != 'unknown') p.level,
+      ?p.verdict,
+      if (p.minutes != null) mediaHours(p.minutes!),
+      if (company != null && company != MediaCompany.solo) _withText(p),
+    ];
+    return _Line(
+      label: p.finished == null ? '' : mediaDate(p.finished!, today: today),
+      value: parts.isEmpty ? 'Finished' : parts.join(' · '),
+    );
+  }
+
+  // ----------------------------------------------------------- details
+
+  List<Widget> _details(MediaEntry e) {
+    final ids = e.ids;
+    Uri? hltb, mc;
+    if (ids['hltb'] case final id?) {
+      hltb = Uri.parse('https://howlongtobeat.com/game/$id');
+    }
+    if (ids['metacritic'] case final id?) {
+      mc = Uri.tryParse(
+        id.startsWith('http')
+            ? id
+            : 'https://www.metacritic.com/${e.type == 'Game' ? 'game' : (e.type == 'Movie' ? 'movie' : 'tv')}/$id/',
+      );
+    }
+    Widget? link(String label, Uri? uri) =>
+        uri == null || widget.onOpenLink == null
+        ? null
+        : TextButton.icon(
+            key: ValueKey('media-link-$label'),
+            onPressed: () => widget.onOpenLink!(uri),
+            iconAlignment: IconAlignment.end,
+            icon: const Icon(Icons.north_east, size: 16),
+            label: Text(label),
+          );
+    Widget line(String label, String field, String value, {Widget? trailing}) =>
+        _Line(
+          label: label,
+          value: value,
+          source: _sourceLine(e, field),
+          trailing:
+              trailing ??
+              (e.isManual(field) && e.autoBySource[field] != null
+                  ? TextButton(
+                      key: ValueKey('media-use-auto-$field'),
+                      onPressed: () => _apply(
+                        'Use automatic $label',
+                        (st) => [
+                          ?editEntryChange(st, e.id, useAuto: [field]),
+                        ],
+                      ),
+                      child: const Text('Use automatic'),
+                    )
+                  : null),
+        );
+    final rows = <Widget>[
+      if (e.hltbMainMinutes != null)
+        line(
+          'Main story',
+          'hltbMainMinutes',
+          mediaHours(e.hltbMainMinutes!),
+          trailing: link('HLTB', hltb),
+        ),
+      if (e.hltb100Minutes != null)
+        line('100%', 'hltb100Minutes', mediaHours(e.hltb100Minutes!)),
+      if (e.metacritic != null)
+        line(
+          'Critic score',
+          'metacritic',
+          '${e.metacritic}',
+          trailing: link('MC', mc),
+        ),
+      if (e.released != null)
+        line('Released', 'released', mediaDate(e.released!)),
+      if (e.list('developers').isNotEmpty)
+        line('Developer', 'developers', e.list('developers').join(', ')),
+      if (e.list('publishers').isNotEmpty)
+        line('Publisher', 'publishers', e.list('publishers').join(', ')),
+      if (e.list('genres').isNotEmpty)
+        line('Genres', 'genres', e.list('genres').join(', ')),
+      if (e.list('platforms').isNotEmpty)
+        line('Platforms', 'platforms', e.list('platforms').join(', ')),
+      if (e.versions.isNotEmpty)
+        _Line(
+          label: 'Version',
+          value: e.versionPick?.name ?? 'Original',
+          onTap: () => _pickVersion(e),
+        ),
+      if (e.episodes != null && e.type != 'Game')
+        line('Episodes', 'episodes', '${e.episodes}'),
+    ];
+    return rows.isEmpty ? const [] : [_heading('Details'), ...rows];
+  }
+
+  // ----------------------------------------------------------- dialogs
+
+  Future<void> _finish(MediaEntry e) async {
+    final verdict = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text('Finish ${e.title}'),
+        children: [
+          for (final v in const [
+            'Loved it',
+            'Glad I played it',
+            "Wish I'd spent the time elsewhere",
+          ])
+            SimpleDialogOption(
+              key: ValueKey('media-verdict-$v'),
+              onPressed: () => Navigator.pop(c, v),
+              child: Text(v),
+            ),
+          SimpleDialogOption(
+            key: const ValueKey('media-verdict-none'),
+            onPressed: () => Navigator.pop(c, ''),
+            child: const Text('No verdict'),
+          ),
+        ],
+      ),
+    );
+    if (verdict == null) return;
+    await _apply(
+      'Finish ${e.title}',
+      (st) => finishChanges(
+        st,
+        e.id,
+        person: me,
+        date: today,
+        verdict: verdict.isEmpty ? null : verdict,
+      ),
+    );
+  }
+
+  Future<void> _note(MediaEntry e) async {
+    final result = await showDialog<(String, bool)>(
+      context: context,
+      builder: (c) => _NoteDialog(title: e.title),
+    );
+    if (result == null) return;
+    final (text, played) = result;
+    if (text.isEmpty && !played) return;
+    await _apply(
+      text.isEmpty ? 'Played ${e.title}' : 'Note on ${e.title}',
+      (st) => [
+        if (text.isNotEmpty)
+          noteChange(st, e.id, {
+            'id': newMediaId(),
+            'date': today,
+            'text': text,
+            'playthrough': e.activeOf(me)?.id,
+          }),
+        if (played) ?playedTodayChange(st, e.id, today),
+      ],
+    );
+  }
+
+  Future<void> _setGoal(MediaEntry e) async {
+    final goal = await showDialog<String>(
+      context: context,
+      builder: (c) => _GoalDialog(title: e.title),
+    );
+    if (goal == null || goal.trim().isEmpty) return;
+    await _apply(
+      'Set a goal for ${e.title}',
+      (st) => [setGoalChange(st, e.id, person: me, goal: goal.trim())],
+    );
+  }
+
+  Future<void> _pickVersion(MediaEntry e) async {
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Version'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(c, ''),
+            child: const Text('Original'),
+          ),
+          for (final v in e.versions)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, v.id),
+              child: Text(
+                [
+                  v.name,
+                  if (v.released != null) v.released!.substring(0, 4),
+                ].join(' · '),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (pick == null) return;
+    await _apply(
+      'Version of ${e.title}',
+      (st) => [
+        ?editEntryChange(
+          st,
+          e.id,
+          manual: {'version': pick.isEmpty ? null : pick},
+        ),
+      ],
+    );
+  }
+
+  Future<void> _wrongGame(MediaEntry e) async {
+    final pick = await showDialog<MediaCatalogPick>(
+      context: context,
+      builder: (c) => _RelinkDialog(entry: e, search: widget.searchCatalog!),
+    );
+    if (pick == null) return;
+    await _apply(
+      'Link ${e.title}',
+      (st) => [
+        ?editEntryChange(
+          st,
+          e.id,
+          manual: {
+            'ids': {pick.key: pick.id},
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------- pieces
+
+/// Plain label of a catalogue game type (null for a main game).
+String? _typeLabel(String? type) => switch (type) {
+  null || 'main' => null,
+  'dlc' => 'DLC',
+  'expansion' => 'Expansion',
+  'standaloneExpansion' => 'Expansion',
+  'remake' => 'Remake',
+  'remaster' => 'Remaster',
+  'port' => 'Port',
+  'episode' => 'Episode',
+  'season' => 'Season',
+  final t => t[0].toUpperCase() + t.substring(1),
+};
+
+/// A label/value row; [source] under the value names an automatic value's
+/// source.
+class _Line extends StatelessWidget {
+  const _Line({
+    required this.label,
+    required this.value,
+    this.source,
+    this.trailing,
+    this.onTap,
+  });
+  final String label, value;
+  final String? source;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 112,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(value, style: theme.textTheme.bodyLarge),
+                  if (source != null) Text(source!, style: muted),
+                ],
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Actions extends StatelessWidget {
+  const _Actions(this.buttons);
+  final List<Widget> buttons;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    child: Wrap(spacing: 8, runSpacing: 8, children: buttons),
+  );
+}
+
+/// An outside source's record, verbatim.
+class _SourceCard extends StatelessWidget {
+  const _SourceCard(this.source);
+  final MediaSource source;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final times = [
+      if (source.lastRun != null) 'last run ${mediaTimestamp(source.lastRun!)}',
+      if (source.lastChange != null)
+        'last change ${mediaTimestamp(source.lastChange!)}',
+    ].join(' · ');
+    return Card(
+      key: ValueKey('media-source-${source.key}'),
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: source.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (times.isNotEmpty) TextSpan(text: ' · $times'),
+                ],
+              ),
+            ),
+            for (final t in [source.description, source.schedule, source.notes])
+              if ((t ?? '').trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(t!),
+                ),
+            if ((source.status ?? '').trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(source.status!, style: muted),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteDialog extends StatefulWidget {
+  const _NoteDialog({required this.title});
+  final String title;
+  @override
+  State<_NoteDialog> createState() => _NoteDialogState();
+}
+
+class _NoteDialogState extends State<_NoteDialog> {
+  final _text = TextEditingController();
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      key: const ValueKey('media-note-text'),
+      controller: _text,
+      autofocus: true,
+      minLines: 2,
+      maxLines: 6,
+      decoration: const InputDecoration(labelText: 'Note'),
+      onChanged: (_) => setState(() {}),
+    ),
+    actions: [
+      TextButton(
+        key: const ValueKey('media-played-today'),
+        onPressed: () => Navigator.pop(context, (_text.text.trim(), true)),
+        child: const Text('Played today'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-note-save'),
+        onPressed: _text.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, (_text.text.trim(), false)),
+        child: const Text('Add note'),
+      ),
+    ],
+  );
+}
+
+class _GoalDialog extends StatefulWidget {
+  const _GoalDialog({required this.title});
+  final String title;
+  @override
+  State<_GoalDialog> createState() => _GoalDialogState();
+}
+
+class _GoalDialogState extends State<_GoalDialog> {
+  final _text = TextEditingController();
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Goal for ${widget.title}'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final g in const ['Credits', '100%'])
+              ActionChip(
+                label: Text(g),
+                onPressed: () => Navigator.pop(context, g),
+              ),
+          ],
+        ),
+        TextField(
+          key: const ValueKey('media-goal-text'),
+          controller: _text,
+          decoration: const InputDecoration(labelText: 'Goal'),
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-goal-save'),
+        onPressed: _text.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, _text.text),
+        child: const Text('Set'),
+      ),
+    ],
+  );
+}
+
+class _RelinkDialog extends StatefulWidget {
+  const _RelinkDialog({required this.entry, required this.search});
+  final MediaEntry entry;
+  final MediaCatalogSearch search;
+  @override
+  State<_RelinkDialog> createState() => _RelinkDialogState();
+}
+
+class _RelinkDialogState extends State<_RelinkDialog> {
+  late final _text = TextEditingController(text: widget.entry.title);
+  List<MediaCatalogPick>? _results;
+  bool _offline = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run() async {
+    final g = ++_generation;
+    final r = await widget.search(_text.text.trim(), widget.entry);
+    if (!mounted || g != _generation) return;
+    setState(() {
+      _results = r ?? const [];
+      _offline = r == null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final results = _results;
+    return AlertDialog(
+      title: const Text('Wrong game?'),
+      contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+      content: SizedBox(
+        width: 420,
+        height: 420,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: TextField(
+                key: const ValueKey('media-relink-search'),
+                controller: _text,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onSubmitted: (_) => _run(),
+              ),
+            ),
+            Expanded(
+              child: results == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : results.isEmpty
+                  ? Center(child: Text(_offline ? 'Offline' : 'No match'))
+                  : ListView(
+                      children: [
+                        for (final r in results)
+                          ListTile(
+                            key: ValueKey('media-relink-${r.key}-${r.id}'),
+                            title: Text(r.title),
+                            subtitle: Text(
+                              [?r.year?.toString(), ?r.label].join(' · '),
+                            ),
+                            selected: widget.entry.ids[r.key] == r.id,
+                            onTap: () => Navigator.pop(context, r),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}
