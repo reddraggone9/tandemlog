@@ -1,0 +1,74 @@
+{
+  "fromStable129": {
+    "case": "from-stable129",
+    "candidate": {
+      "source": "343e2de7ecb8cbda446b67e5b20270ae962bcc4b",
+      "candidate_run": "48443444571",
+      "version": "2026.12.1-rc.1",
+      "build": 130,
+      "apk_sha256": "619f67e22c0942122fa49fcb5800e8095d7aaeb11c79d883045bbb795e4bbae5",
+      "flatpak_sha256": "298226c50a54a7f77ecc22ef284a8f9a03e9fc6da676012cac5ec7ab81ca3a70"
+    },
+    "started": "2026-12-09T19:27:42-0600",
+    "baseline": {
+      "android": [
+        129,
+        "2026.12.0"
+      ],
+      "gtk": "2026.12.0"
+    },
+    "identity": {
+      "userId": "10168",
+      "firstInstallTime": "2026-09-30 17:04:11"
+    },
+    "installUnchangedCanonical": {
+      "android": 3,
+      "gtk": 3
+    },
+    "android": [
+      "launch",
+      "cold-reopen1",
+      "cold-reopen2"
+    ],
+    "gtk": [
+      {
+        "coldReopen": 1,
+        "window": "2097157",
+        "normalExitStatus": 0
+      },
+      {
+        "coldReopen": 2,
+        "window": "2097156",
+        "normalExitStatus": 0
+      }
+    ],
+    "afterUsePrefixPreserved": {
+      "android": 3,
+      "gtk": 3
+    },
+    "sqliteIntegrity": [
+      "android-profile/files/local.sqlite",
+      "gtk/local.sqlite"
+    ],
+    "result": "PASS",
+    "finished": "2026-12-09T19:28:36-0600"
+  },
+  "exactFlatpakMediaCliOnRealDataTrialCopy": {
+    "started": "2026-12-09T19:28:42-0600",
+    "initSeconds": 3.83,
+    "slotsSeconds": 0.47,
+    "slotsFilled": 5,
+    "listsSeconds": 0.45,
+    "check": "lists 146/146, members 799, mismatches 0",
+    "verify": {
+      "v": 1,
+      "passed": true,
+      "logs": 9,
+      "records": 3258,
+      "bytes": 9683356
+    },
+    "verifySeconds": 1.76,
+    "result": "PASS",
+    "copyDeleted": true
+  }
+}
