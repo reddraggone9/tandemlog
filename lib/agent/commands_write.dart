@@ -18,7 +18,9 @@ import '../text/native_text_engine.dart';
 import 'agent_profile.dart';
 import 'agent_workspace.dart';
 import 'command.dart';
-import 'commands_media.dart' show mediaUndo;
+import '../media/media_record.dart'
+    show mediaSettingId, mediaSettings, mediaSourceId;
+import 'commands_media.dart' show mediaUndo, settingObservation;
 import 'commands_read.dart';
 import 'render.dart';
 import 'overlay_folder.dart';
@@ -1199,6 +1201,25 @@ _Observed _observe(AgentCall call) {
         l.id: jsonEncode({'kind': 'media.list', ...l.toJson()}),
       for (final s in media.slots)
         s.id: jsonEncode({'kind': 'media.slot', ...s.toJson()}),
+      for (final r in media.runs)
+        r.id: jsonEncode({'kind': 'media.run', ...r.toJson()}),
+      for (final q in media.queues.values)
+        q.id: jsonEncode({
+          'kind': 'media.queue',
+          'person': q.person,
+          'queue': q.queue,
+          'rows': [
+            for (final r in q.rows) [r.target, r.kind, r.position, r.saved],
+          ],
+        }),
+      for (final s in media.sources.values)
+        mediaSourceId(s.key): jsonEncode({
+          'kind': 'media.source',
+          ...s.toJson(),
+        }),
+      // Settings are observed without their values.
+      for (final n in mediaSettings)
+        mediaSettingId(n): jsonEncode(settingObservation(media, n)),
     },
     [
       for (final r in rows)

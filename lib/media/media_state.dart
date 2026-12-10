@@ -136,6 +136,15 @@ class MediaCatalogItem {
   final String? label, released, gameType;
   final int? ratings;
   final List<String> platforms;
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'label': ?label,
+    'released': ?released,
+    'ratings': ?ratings,
+    'gameType': ?gameType,
+    if (platforms.isNotEmpty) 'platforms': platforms,
+  };
 }
 
 /// An automatic value and where it came from.
@@ -316,7 +325,8 @@ class MediaEntry {
   }
 
   List<MediaCatalogItem> _items(String name) => [
-    for (final raw in (field(name) as List?) ?? const []) MediaCatalogItem(raw as Map),
+    for (final raw in (field(name) as List?) ?? const [])
+      MediaCatalogItem(raw as Map),
   ];
   late final List<MediaCatalogItem> versions = _items('versions');
   late final List<MediaCatalogItem> addons = _items('addons');
@@ -893,9 +903,7 @@ class MediaState {
   bool _nextFor(MediaEntry e, String person, {List<String>? shared}) {
     if (!mediaReleased(e.released, today)) return false;
     if (e.activeOf(person) != null) return false;
-    final done = shared == null
-        ? doneFor(e, person)
-        : doneShared(e, shared);
+    final done = shared == null ? doneFor(e, person) : doneShared(e, shared);
     return !done || e.plannedOf(person) != null;
   }
 
@@ -1008,7 +1016,8 @@ class MediaPersonView {
   /// group. Ongoing playthroughs appear here while their open-objectives
   /// count is above zero.
   late final List<MediaProgressGroup> inProgress = () {
-    final groups = <String, (MediaCompany, List<String>, List<MediaProgressRow>)>{};
+    final groups =
+        <String, (MediaCompany, List<String>, List<MediaProgressRow>)>{};
     for (final e in state.visible) {
       final p = e.activeOf(person);
       if (p == null) continue;
@@ -1077,7 +1086,9 @@ class MediaPersonView {
             break;
           }
         } else {
-          final e = row.entry ?? (row.run == null ? null : state.runProgress(row.run!).next);
+          final e =
+              row.entry ??
+              (row.run == null ? null : state.runProgress(row.run!).next);
           if (e != null && e.plannedOf(person)?.slots.contains(s.id) == true) {
             candidate = e;
             from = row.run;
@@ -1107,17 +1118,18 @@ class MediaPersonView {
   final _backlog = <String, List<MediaBacklogRow>>{};
 
   /// The visible rows of this person's [queue] (Solo or Together), top first.
-  List<MediaBacklogRow> backlog(String queue) => _backlog.putIfAbsent(queue, () {
-    final q = state.queue(person, queue);
-    if (q == null) return const [];
-    return List.unmodifiable([
-      for (final r in q.rows)
-        if (!hidden(r))
-          r.kind == 'run'
-              ? MediaBacklogRow(r, run: state.run(r.target))
-              : MediaBacklogRow(r, entry: state.entries[r.target]),
-    ]);
-  });
+  List<MediaBacklogRow> backlog(String queue) =>
+      _backlog.putIfAbsent(queue, () {
+        final q = state.queue(person, queue);
+        if (q == null) return const [];
+        return List.unmodifiable([
+          for (final r in q.rows)
+            if (!hidden(r))
+              r.kind == 'run'
+                  ? MediaBacklogRow(r, run: state.run(r.target))
+                  : MediaBacklogRow(r, entry: state.entries[r.target]),
+        ]);
+      });
 
   /// Finished playthroughs of this person, newest finish first (unknown
   /// finish dates last).
@@ -1463,9 +1475,17 @@ class MediaProjection {
         final e = _entry(op.subject);
         final source = v['source'] as String;
         if (v['replace'] == true) e.dropSource(source);
-        e.autoLayer(source, v['auto'] as Map, _orderOf(op, replaying: replaying));
+        e.autoLayer(
+          source,
+          v['auto'] as Map,
+          _orderOf(op, replaying: replaying),
+        );
       case 'playthrough.edit':
-        _play(_entry(op.subject), v['playthrough'], _orderOf(op, replaying: replaying));
+        _play(
+          _entry(op.subject),
+          v['playthrough'],
+          _orderOf(op, replaying: replaying),
+        );
       case 'note.edit':
         _note(_entry(op.subject), v['note']);
       case 'owned.edit':
@@ -1530,7 +1550,9 @@ class MediaProjection {
         final s = _slots[op.subject] ??= _SlotBuilder(op.subject);
         final values = v['values'] as Map;
         if (values.containsKey('name')) s.name = values['name'] as String;
-        if (values.containsKey('person')) s.person = values['person'] as String?;
+        if (values.containsKey('person')) {
+          s.person = values['person'] as String?;
+        }
         if (values.containsKey('position')) {
           s.position = values['position'] as int;
         }
@@ -1767,19 +1789,20 @@ class MediaProjection {
     runs.sort((a, b) => a.id.compareTo(b.id));
     final queues = <String, MediaQueue>{};
     for (final q in _queues.values) {
-      final rows = <MediaQueueRow>[
-        for (final r in q.rows.entries)
-          if (r.value['removed'] != true && r.value['kind'] is String)
-            MediaQueueRow(
-              r.key,
-              r.value['kind'] as String,
-              (r.value['position'] as int?) ?? 0,
-              r.value['saved'] == true,
-            ),
-      ]..sort((a, b) {
-        final c = a.position.compareTo(b.position);
-        return c != 0 ? c : a.target.compareTo(b.target);
-      });
+      final rows =
+          <MediaQueueRow>[
+            for (final r in q.rows.entries)
+              if (r.value['removed'] != true && r.value['kind'] is String)
+                MediaQueueRow(
+                  r.key,
+                  r.value['kind'] as String,
+                  (r.value['position'] as int?) ?? 0,
+                  r.value['saved'] == true,
+                ),
+          ]..sort((a, b) {
+            final c = a.position.compareTo(b.position);
+            return c != 0 ? c : a.target.compareTo(b.target);
+          });
       queues[q.id] = MediaQueue._(
         q.id,
         q.person,
@@ -1787,18 +1810,19 @@ class MediaProjection {
         List.unmodifiable(rows),
       );
     }
-    final slots = [
-      for (final s in _slots.values)
-        if (!s.deleted)
-          MediaSlot._(s.id, s.name, s.person, s.position, s.candidates),
-    ]..sort((a, b) {
-        final p = (a.person ?? '').compareTo(b.person ?? '');
-        if (p != 0) return p;
-        final c = a.position.compareTo(b.position);
-        if (c != 0) return c;
-        final n = a.name.compareTo(b.name);
-        return n != 0 ? n : a.id.compareTo(b.id);
-      });
+    final slots =
+        [
+          for (final s in _slots.values)
+            if (!s.deleted)
+              MediaSlot._(s.id, s.name, s.person, s.position, s.candidates),
+        ]..sort((a, b) {
+          final p = (a.person ?? '').compareTo(b.person ?? '');
+          if (p != 0) return p;
+          final c = a.position.compareTo(b.position);
+          if (c != 0) return c;
+          final n = a.name.compareTo(b.name);
+          return n != 0 ? n : a.id.compareTo(b.id);
+        });
     final sources = <String, MediaSource>{};
     for (final s in _sources.entries) {
       if (s.value['deleted'] == true) continue;

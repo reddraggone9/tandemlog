@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
 import '../media/media_changes.dart';
@@ -10,13 +11,16 @@ import '../media/media_store.dart';
 import 'agent_profile.dart';
 import 'command.dart';
 import 'commands_more.dart' show readAgentInput;
+import 'commands_read.dart' show people, resolvePerson;
 import 'commands_write.dart' show newActions, ownHead, newRecords;
 import 'render.dart';
 
 /// Agent commands of the Media module (design/agent-interface.md "Media").
-/// Reads give what Vex needs for picks: slots, list Nexts, HowLongToBeat,
-/// targets, verdicts and notes. Writes follow Food's conventions: dry run,
-/// optional `--if-rev`, one action per command, its `media undo` command.
+/// Reads follow the app's views for one person (default: the person this
+/// profile opens as). Writes follow Food's conventions: dry run, optional
+/// `--if-rev`, one action per command, its `media undo` command. Outside
+/// sources write the automatic layer with `media auto --source` and describe
+/// themselves with `media source set`; Tandemlog names none of them.
 
 MediaStore mediaStore(AgentCall call) => call.ws.session.media;
 MediaState mediaState(AgentCall call) => call.ws.session.media.state;
@@ -24,6 +28,22 @@ MediaState mediaState(AgentCall call) => call.ws.session.media.state;
 String mediaRev(Object? json) => revOf(json);
 String entryRev(MediaEntry e) => mediaRev(e.toJson());
 String listRev(MediaList l) => mediaRev(l.toJson());
+
+/// A setting's observable form: whether it is set and a digest that changes
+/// with the value (the value itself is never rendered).
+Map<String, Object?> settingObservation(MediaState state, String name) {
+  final v = state.setting(name);
+  return {
+    'kind': 'media.setting',
+    'name': name,
+    'set': v != null,
+    if (v != null)
+      'digest': sha256
+          .convert(utf8.encode('$name\n$v'))
+          .toString()
+          .substring(0, 16),
+  };
+}
 
 double? _hours(int? minutes) =>
     minutes == null ? null : (minutes / 6).round() / 10;
@@ -75,42 +95,115 @@ MediaEntry resolveEntry(AgentCall call, String input) => _pick(
 MediaList resolveList(AgentCall call, String input) =>
     _pick(input, mediaState(call).lists, (l) => l.id, (l) => l.name, 'list');
 
+MediaRun resolveRun(AgentCall call, String input) => _pick(
+  input,
+  mediaState(call).runs,
+  (r) => r.id,
+  (r) => '${r.list.name} ${r.queue}',
+  'run',
+);
+
 MediaSlot resolveSlot(AgentCall call, String input) =>
     _pick(input, mediaState(call).slots, (s) => s.id, (s) => s.name, 'slot');
+
+/// The person a Media command is for: `--for`, else the person this profile
+/// opens as. There is no built-in default person.
+String mediaPerson(AgentCall call, {String arg = 'for'}) {
+  final input = call.string(arg) ?? call.ws.settings.user;
+  if (input == null) {
+    throw AgentFailure(
+      'validation',
+      'Choose a person with --$arg (this profile opens as no one).',
+      details: {'field': arg, 'error': 'required'},
+    );
+  }
+  return resolvePerson(call, input);
+}
+
+List<String> _persons(AgentCall call, String arg) => [
+  for (final p in call.strings(arg)) resolvePerson(call, p),
+];
+
+/// Person ids to names for output.
+Map<String, String> _names(AgentCall call) => people(call);
+
+String _name(Map<String, String> names, String id) => names[id] ?? shortId(id);
+
+String? _queueArg(AgentCall call, {String name = 'queue'}) {
+  final q = call.string(name);
+  if (q == null) return null;
+  final match = mediaQueues
+      .where((x) => x.toLowerCase() == q.toLowerCase())
+      .firstOrNull;
+  if (match == null) {
+    throw AgentFailure(
+      'validation',
+      '--$name must be Solo or Together.',
+      details: {'field': name, 'error': 'invalid'},
+    );
+  }
+  return match;
+}
+
+Map<String, Object?> playthroughJson(
+  MediaPlaythrough p,
+  Map<String, String> names,
+) => {
+  ...p.toJson(),
+  'whoNames': [for (final w in p.who) _name(names, w)],
+  'watcherNames': [for (final w in p.watchers) _name(names, w)],
+  'hours': _hours(p.minutes),
+};
 
 /// Compact entry facts for picks; [full] adds both layers and history.
 Map<String, Object?> entryJson(
   MediaState state,
   MediaEntry e, {
+  String? person,
+  Map<String, String> names = const {},
   bool full = false,
 }) {
   final slotNames = {for (final s in state.slots) s.id: s.name};
+  final active = person == null ? null : e.activeOf(person);
+  final planned = person == null ? null : e.plannedOf(person);
+  final objectives = e.objectives;
   return {
     'id': e.id,
     'rev': entryRev(e),
     'type': e.type,
     'title': e.title,
     'partOf': e.partOf,
-    'status': e.status,
-    'parkedReason': e.parkedReason,
-    'who': e.who,
+    'addonOf': e.addonOf,
     'added': e.added,
-    'replay': e.replay,
+    if (person != null) ...{
+      'state': active?.state ?? (state.doneFor(e, person) ? 'finished' : null),
+      'playthrough': active?.id,
+      'goal': active?.goal,
+      'slots': [
+        for (final s in active?.slots ?? const <String>{}) slotNames[s] ?? s,
+      ],
+      'replayPlanned': planned != null,
+      'activity': e.activity(person),
+    },
     'released': e.released,
     'target': e.target,
+    'version': e.versionPick?.label ?? e.versionPick?.name,
     'hltbMainHours': _hours(e.hltbMainMinutes),
     'hltb100Hours': _hours(e.hltb100Minutes),
-    'opencritic': e.opencritic,
+    'metacritic': e.metacritic,
+    'lastPlayed': e.lastPlayed,
+    'playHours': _hours(e.playMinutes),
+    'objectives': objectives == null
+        ? null
+        : {'open': objectives.open, 'label': objectives.label},
+    'episodes': e.episodes,
+    'watched': {
+      for (final w in e.watched.entries) _name(names, w.key): w.value,
+    },
     'owned': [for (final o in e.owned) '${o.platform} (${o.format})'],
-    'slots': [
-      for (final s in state.slots)
-        if (e.slots.contains(s.id)) s.name,
-    ],
     'lists': [for (final l in state.listsOf[e.id] ?? const []) l.name],
-    'lastVerdict': e.playthroughs
-        .where((p) => p.verdict != null)
-        .lastOrNull
-        ?.verdict,
+    'undecidedAddons': [for (final a in e.undecidedAddons(state.today)) a.name],
+    'needsMatch': e.needsMatch,
     if (full) ...{
       'deleted': e.deleted,
       'genres': e.list('genres'),
@@ -118,16 +211,31 @@ Map<String, Object?> entryJson(
       'publishers': e.list('publishers'),
       'platforms': e.list('platforms'),
       'ids': e.ids,
+      'cover': e.cover,
+      'gameType': e.gameType,
+      'remakeOf': e.remakeOf,
+      'countsFor': e.countsFor,
+      'versions': [for (final v in e.versions) v.toJson()],
+      'addons': [
+        for (final a in e.offeredAddons(state.today))
+          {...a.toJson(), 'decision': e.addonDecisions[a.id]},
+      ],
+      'matches': [for (final m in e.matches) m.toJson()],
+      'display': e.toJson()['display'],
       'manual': e.toJson()['manual'],
       'auto': e.toJson()['auto'],
-      'slotOverrides': {
-        for (final x in e.manualSlots.entries)
-          slotNames[x.key] ?? x.key: x.value ? 'on' : 'off',
+      'sources': {
+        for (final f in mediaAutoFields)
+          if (e.sourcesOf(f).isNotEmpty) f: e.sourcesOf(f),
       },
-      'autoSlots': [for (final s in e.autoSlots) slotNames[s] ?? s],
+      'syncedFrom': [
+        for (final key in {
+          for (final f in mediaAutoFields) ...e.sourcesOf(f),
+        }.toList()..sort())
+          if (state.sources[key] case final s?) s.toJson(),
+      ],
       'playthroughs': [
-        for (final p in e.playthroughs)
-          {...p.toJson(), 'hours': _hours(p.minutes)},
+        for (final p in e.playthroughs) playthroughJson(p, names),
       ],
       'notes': [for (final n in e.notes) n.toJson()],
       'ownedItems': [for (final o in e.owned) o.toJson()],
@@ -139,46 +247,110 @@ Map<String, Object?> entryJson(
             'kind': l.kind,
             'position': l.members.indexWhere((m) => m.entry.id == e.id),
             'excluded': l.excluded.any((m) => m.entry.id == e.id),
-            'isNext': l.next?.id == e.id,
           },
       ],
     },
   };
 }
 
-String entryLine(MediaState state, MediaEntry e) {
+String _mark(MediaState state, MediaEntry e, String? person) {
+  if (person == null) return '·';
+  final p = e.activeOf(person);
+  if (p != null) return p.state == 'ongoing' ? '∞' : '▶';
+  if (state.doneFor(e, person)) {
+    return e.plannedOf(person) != null ? '✓↻' : '✓';
+  }
+  final last = e
+      .playthroughsOf(person)
+      .where((p) => p.state != 'planned')
+      .lastOrNull;
+  if (last?.state == 'dropped') return '✗';
+  return '·';
+}
+
+String entryLine(MediaState state, MediaEntry e, {String? person}) {
+  final o = e.objectives;
   final parts = <String>[
     if (e.released != null) e.released!.substring(0, 4),
-    for (final o in e.owned) o.platform,
+    if (e.versionPick != null)
+      '[${e.versionPick!.label ?? e.versionPick!.name}]',
+    for (final c in e.owned) c.platform,
+    if (o != null && o.open > 0) '${o.label}: ${o.open} objectives open',
+    if (e.lastPlayed != null) 'played ${e.lastPlayed}',
+    if (e.playMinutes != null) '${_hoursText(e.playMinutes)} h',
     if (e.hltbMainMinutes != null || e.hltb100Minutes != null)
       'HLTB ${_hoursText(e.hltbMainMinutes)} h / ${_hoursText(e.hltb100Minutes)} h',
-    if (e.opencritic != null) 'OC ${e.opencritic}',
-    if (e.target != null) e.target!,
+    if (e.metacritic != null) 'MC ${e.metacritic}',
+    if (person != null && e.activeOf(person)?.goal != null)
+      e.activeOf(person)!.goal!,
   ];
-  final mark = switch (e.status) {
-    'In progress' => '▶',
-    'Parked' => '‖${e.parkedReason == null ? '' : ' ${e.parkedReason}'}',
-    'Finished' => '✓',
-    'Dropped' => '✗',
-    _ => e.replay ? '↻' : '·',
-  };
-  return '${shortId(e.id)} $mark ${e.title}'
+  return '${shortId(e.id)} ${_mark(state, e, person)} ${e.title}'
       '${parts.isEmpty ? '' : ' · ${parts.join(' · ')}'}';
 }
 
-Map<String, Object?> listJson(MediaList l) => {
-  'id': l.id,
-  'rev': listRev(l),
-  'name': l.name,
-  'kind': l.kind,
-  'position': l.position,
-  'done': l.done,
-  'total': l.total,
-  // Not `next`: that name is the paging cursor in every agent output.
-  'nextEntry': l.next == null
-      ? null
-      : {'id': l.next!.id, 'title': l.next!.title},
-};
+Map<String, Object?> runJson(MediaState state, MediaRun r) {
+  final p = state.runProgress(r);
+  return {
+    'id': r.id,
+    'rev': mediaRev(r.toJson()),
+    'list': r.list.id,
+    'name': r.list.name,
+    'person': r.person,
+    'queue': r.queue,
+    'goal': r.goal,
+    'scope': r.scope,
+    'done': p.done,
+    'total': p.total,
+    'nextEntry': p.next == null
+        ? null
+        : {'id': p.next!.id, 'title': p.next!.title},
+  };
+}
+
+Map<String, Object?> listJson(MediaState state, MediaList l, String? person) {
+  final p = person == null ? null : state.listProgress(l, person);
+  return {
+    'id': l.id,
+    'rev': listRev(l),
+    'name': l.name,
+    'kind': l.kind,
+    'owners': l.owners,
+    'catalog': l.catalog,
+    'done': ?p?.done,
+    'total': l.members.length,
+    'hidden': l.hidden.length,
+    // Not `next`: that name is the paging cursor in every agent output.
+    'nextEntry': p?.next == null
+        ? null
+        : {'id': p!.next!.id, 'title': p.next!.title},
+    'runs': [for (final r in state.runsOf(l.id)) r.id],
+  };
+}
+
+String _rev(MediaState state, String id) {
+  final e = state.entries[id];
+  if (e != null) return entryRev(e);
+  final l = state.list(id);
+  if (l != null) return listRev(l);
+  final r = state.run(id);
+  if (r != null) return mediaRev(r.toJson());
+  final s = state.slots.where((s) => s.id == id).firstOrNull;
+  if (s != null) return mediaRev(s.toJson());
+  final src = state.sources.values.where((s) => mediaSourceId(s.key) == id);
+  if (src.isNotEmpty) return mediaRev(src.first.toJson());
+  for (final name in mediaSettings) {
+    if (mediaSettingId(name) == id) {
+      return mediaRev(settingObservation(state, name));
+    }
+  }
+  final q = state.queues[id];
+  if (q != null) {
+    return mediaRev([
+      for (final r in q.rows) [r.target, r.kind, r.position, r.saved],
+    ]);
+  }
+  return '';
+}
 
 /// Write output: action IDs, affected Media items with revs, and the Undo.
 AgentResult mediaWriteResult(
@@ -190,20 +362,9 @@ AgentResult mediaWriteResult(
 }) {
   final actions = newActions(call, before);
   final state = mediaState(call);
-  final affected = <Map<String, Object?>>[];
-  for (final id in {...ids}) {
-    final e = state.entries[id];
-    final l = state.lists.where((l) => l.id == id).firstOrNull;
-    final s = state.slots.where((s) => s.id == id).firstOrNull;
-    final rev = e != null
-        ? entryRev(e)
-        : l != null
-        ? listRev(l)
-        : s != null
-        ? mediaRev(s.toJson())
-        : null;
-    affected.add({'id': id, 'rev': rev});
-  }
+  final affected = [
+    for (final id in {...ids}) {'id': id, 'rev': _rev(state, id)},
+  ];
   final undo = actions.length == 1
       ? 'tandemlog-cli media undo ${actions.single}'
       : null;
@@ -233,16 +394,22 @@ bool Function() _entryGuard(AgentCall call, MediaEntry e) {
   });
 }
 
+AgentFailure _invalid(String field, String message) => AgentFailure(
+  'validation',
+  message,
+  details: {'field': field, 'error': 'invalid'},
+);
+
 /// `--set field=JSON` for layer fields; hours aliases become minutes.
-Map<String, Object?> _layerSets(AgentCall call) {
+/// `watched.<person>` takes a person name or ID.
+Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
   final out = <String, Object?>{};
   for (final raw in call.strings('set')) {
     final eq = raw.indexOf('=');
     if (eq < 1) {
-      throw AgentFailure(
-        'validation',
+      throw _invalid(
+        'set',
         'Use --set field=value (value as JSON, or plain text).',
-        details: {'field': 'set', 'error': 'invalid'},
       );
     }
     var field = raw.substring(0, eq);
@@ -253,50 +420,43 @@ Map<String, Object?> _layerSets(AgentCall call) {
     } catch (_) {
       value = text;
     }
-    if (field == 'hltbMainHours' || field == 'hltb100Hours') {
-      field = field == 'hltbMainHours' ? 'hltbMainMinutes' : 'hltb100Minutes';
+    const hours = {
+      'hltbMainHours': 'hltbMainMinutes',
+      'hltb100Hours': 'hltb100Minutes',
+      'playHours': 'playMinutes',
+    };
+    if (hours.containsKey(field)) {
+      field = hours[field]!;
       value = value is num ? (value * 60).round() : value;
     }
-    if (field.startsWith('ids.')) {
-      final ids = (out['ids'] as Map<String, Object?>?) ?? {};
-      ids[field.substring(4)] = value is num ? '$value' : value;
-      out['ids'] = ids;
+    final dot = field.indexOf('.');
+    if (dot > 0 && mediaKeyedFields.contains(field.substring(0, dot))) {
+      final name = field.substring(0, dot);
+      var key = field.substring(dot + 1);
+      if (name == 'ids') {
+        value = value is num ? '$value' : value;
+      } else {
+        key = resolvePerson(call, key);
+      }
+      final map = (out[name] as Map<String, Object?>?) ?? {};
+      map[key] = value;
+      out[name] = map;
       continue;
     }
-    if (field == 'released' && value is num) value = '$value';
-    try {
-      validateMediaLayerField(field, value);
-    } on FormatException catch (e) {
-      throw AgentFailure(
-        'validation',
-        e.message,
-        details: {'field': 'set', 'error': 'invalid'},
-      );
+    if ((field == 'released' || field == 'lastPlayed') && value is num) {
+      value = '$value';
     }
     out[field] = value;
   }
+  for (final x in out.entries) {
+    try {
+      validateMediaLayerField(x.key, x.value, manual: manual);
+    } on FormatException catch (e) {
+      throw _invalid('set', e.message);
+    }
+  }
   return out;
 }
-
-Map<String, bool?> _slotSets(AgentCall call) => {
-  for (final raw in call.strings('slot'))
-    () {
-      final eq = raw.lastIndexOf('=');
-      final mode = eq < 0 ? '' : raw.substring(eq + 1).toLowerCase();
-      if (!const {'on', 'off', 'auto'}.contains(mode)) {
-        throw AgentFailure(
-          'validation',
-          'Use --slot <name>=on|off|auto.',
-          details: {'field': 'slot', 'error': 'invalid'},
-        );
-      }
-      return resolveSlot(call, raw.substring(0, eq)).id;
-    }(): switch (raw.substring(raw.lastIndexOf('=') + 1).toLowerCase()) {
-      'on' => true,
-      'off' => false,
-      _ => null,
-    },
-};
 
 /// A civil date; [partial] also takes YYYY or YYYY-MM (playthrough dates:
 /// "beat it in 2015").
@@ -307,15 +467,12 @@ String? _date(
   bool partial = false,
 }) {
   final v = call.string(name);
-  if (v == null) {
-    return todayDefault ? mediaCivilDate(DateTime.now()) : null;
-  }
+  if (v == null) return todayDefault ? mediaStore(call).today() : null;
   if (v == 'unknown') return null;
   if (!(partial ? isMediaPartialDate(v) : isMediaCivilDate(v))) {
-    throw AgentFailure(
-      'validation',
+    throw _invalid(
+      name,
       '--$name must be ${partial ? 'YYYY, YYYY-MM or YYYY-MM-DD' : 'YYYY-MM-DD'} (or "unknown").',
-      details: {'field': name, 'error': 'invalid'},
     );
   }
   return v;
@@ -325,26 +482,30 @@ int? _minutesArg(AgentCall call) {
   final v = call.string('hours');
   if (v == null) return null;
   final h = double.tryParse(v);
-  if (h == null || h < 0) {
-    throw AgentFailure(
-      'validation',
-      '--hours must be a number.',
-      details: {'field': 'hours', 'error': 'invalid'},
-    );
-  }
+  if (h == null || h < 0) throw _invalid('hours', '--hours must be a number.');
   return (h * 60).round();
 }
+
+List<String> _slotIds(AgentCall call) => [
+  for (final s in call.strings('slot')) resolveSlot(call, s).id,
+];
 
 Future<List<MediaRecord>> _apply(
   AgentCall call,
   List<MediaChange> Function(MediaState state) plan, {
   bool Function()? guard,
   Map<String, dynamic>? provenance,
-}) => mediaStore(call).apply(
-  plan,
-  canCommit: guard ?? call.commitGuard(() => true),
-  provenance: provenance,
-);
+}) async {
+  try {
+    return await mediaStore(call).apply(
+      plan,
+      canCommit: guard ?? call.commitGuard(() => true),
+      provenance: provenance,
+    );
+  } on MediaInputFailure catch (e) {
+    throw AgentFailure('validation', e.message);
+  }
+}
 
 const _entryArg = AgentArg(
   'entry',
@@ -360,6 +521,11 @@ const _listArg = AgentArg(
   required: true,
   positional: true,
 );
+const _forArg = AgentArg(
+  'for',
+  'string',
+  'Person name or ID (default: the person this profile opens as).',
+);
 const _ifRev = AgentArg(
   'if-rev',
   'string',
@@ -368,83 +534,218 @@ const _ifRev = AgentArg(
 const _setArg = AgentArg(
   'set',
   'string',
-  'Layer field as field=JSON: target ("Credits"|"100%"|null), released '
-      '(YYYY[-MM[-DD]]), genres/developers/publishers/platforms (JSON '
-      'lists), hltbMainHours, hltb100Hours, opencritic, ids.<source>.',
+  'Layer field as field=JSON: target, released (YYYY[-MM[-DD]]), '
+      'genres/developers/publishers/platforms (JSON lists), hltbMainHours, '
+      'hltb100Hours, metacritic, lastPlayed, playHours, objectives '
+      '({"open":N,"label":"…"}), episodes, cover ({"provider","id"}), '
+      'gameType, ids.<catalogue>, watched.<person>.',
   repeated: true,
+);
+const _whoArgs = [
+  AgentArg(
+    'who',
+    'string',
+    'People who play (default: the person); repeat.',
+    repeated: true,
+  ),
+  AgentArg(
+    'watcher',
+    'string',
+    'Household people who watch; repeat.',
+    repeated: true,
+  ),
+  AgentArg('with', 'string', 'People outside the household (free text).'),
+];
+const _slotArg = AgentArg(
+  'slot',
+  'string',
+  'Slot tag (name or ID); repeat.',
+  repeated: true,
+);
+const _queueArg0 = AgentArg(
+  'queue',
+  'string',
+  'Solo or Together.',
+  choices: mediaQueues,
 );
 
 List<AgentCommand> mediaCommands() => [
+  ..._readCommands(),
+  ..._entryCommands(),
+  ..._playCommands(),
+  ..._queueCommands(),
+  ..._listCommands(),
+  ..._sourceCommands(),
+];
+
+List<String> _rowsText(
+  MediaState state,
+  Iterable<MediaProgressRow> rows,
+  String person,
+) => [
+  for (final r in rows)
+    '  ${entryLine(state, r.entry, person: person)}'
+        '${r.playthrough.slots.isEmpty ? '' : ' · ${[for (final s in state.slots)
+                if (r.playthrough.slots.contains(s.id)) s.name].join(', ')}'}',
+];
+
+Map<String, Object?> _progressRowJson(
+  MediaState state,
+  MediaProgressRow r,
+  String person,
+  Map<String, String> names,
+) => {
+  ...entryJson(state, r.entry, person: person, names: names),
+  'playthrough': playthroughJson(r.playthrough, names),
+  'activity': r.activity,
+};
+
+String _groupTitle(MediaProgressGroup g, Map<String, String> names) {
+  final others = [for (final o in g.others) _name(names, o)].join(', ');
+  return switch (g.company) {
+    MediaCompany.solo => 'Solo',
+    MediaCompany.together => 'Together',
+    MediaCompany.watched => '$others watching',
+    MediaCompany.watching => 'Watching $others',
+  };
+}
+
+Map<String, Object?> _backlogRowJson(
+  MediaState state,
+  MediaBacklogRow r,
+  String person,
+  Map<String, String> names,
+) => {
+  'target': r.row.target,
+  'kind': r.row.kind,
+  'position': r.row.position,
+  'saved': r.row.saved,
+  if (r.entry != null)
+    'entry': entryJson(state, r.entry!, person: person, names: names),
+  if (r.run != null) 'run': runJson(state, r.run!),
+};
+
+String _backlogLine(MediaState state, MediaBacklogRow r, String person) {
+  if (r.run != null) {
+    final p = state.runProgress(r.run!);
+    return '${shortId(r.run!.id)} ≡ ${r.run!.list.name}'
+        '${r.run!.goal == null ? '' : ' · ${r.run!.goal}'}'
+        ' · ${p.done} of ${p.total}'
+        '${p.next == null ? '' : ' · next: ${p.next!.title}'}';
+  }
+  final e = r.entry;
+  if (e == null) return '${shortId(r.row.target)} (missing)';
+  return '${entryLine(state, e, person: person)}${r.row.saved ? ' · saved for watching' : ''}';
+}
+
+List<AgentCommand> _readCommands() => [
   AgentCommand(
-    'media slots',
-    'Rotation slots: what is in progress in each, and the next pick for an empty one.',
+    'media inprogress',
+    'In progress for one person: company groups (Ongoing games with open objectives included), open slots with a suggestion.',
     CommandKind.read,
-    const [],
+    const [_forArg],
     (call) async {
       final state = mediaState(call);
-      final slots = [
-        for (final s in state.slots)
-          {
-            'id': s.id,
-            'name': s.name,
-            'open': s.open,
-            'filling': [for (final e in s.filling) entryJson(state, e)],
-            'candidate': s.candidate == null
-                ? null
-                : entryJson(state, s.candidate!),
-            'candidateList': s.candidateList?.name,
-          },
-      ];
-      final other = state.otherInProgress;
+      final person = mediaPerson(call);
+      final names = _names(call);
+      final view = state.view(person);
       return AgentResult.lazy(
         {
-          'slots': slots,
-          'otherInProgress': [for (final e in other) entryJson(state, e)],
+          'person': person,
+          'groups': [
+            for (final g in view.inProgress)
+              {
+                'company': g.company.name,
+                'title': _groupTitle(g, names),
+                'others': g.others,
+                'rows': [
+                  for (final r in g.rows)
+                    _progressRowJson(state, r, person, names),
+                ],
+              },
+          ],
+          'openSlots': [
+            for (final s in view.openSlots)
+              {
+                'slot': s.slot.id,
+                'name': s.slot.name,
+                'candidate': s.candidate == null
+                    ? null
+                    : entryJson(
+                        state,
+                        s.candidate!,
+                        person: person,
+                        names: names,
+                      ),
+                'run': s.run?.id,
+              },
+          ],
         },
         () => [
-          if (state.slots.isEmpty) 'No slots yet (media slot add).',
-          for (final s in state.slots) ...[
-            '${s.name}${s.open ? ' · open' : ''}',
-            for (final e in s.filling) '  ${entryLine(state, e)}',
-            if (s.open)
-              s.candidate == null
-                  ? '  next: none'
-                  : '  next: ${entryLine(state, s.candidate!)}'
-                        '${s.candidateList == null ? '' : ' (from ${s.candidateList!.name})'}',
+          if (view.inProgress.isEmpty) 'Nothing in progress.',
+          for (final g in view.inProgress) ...[
+            _groupTitle(g, names),
+            ..._rowsText(state, g.rows, person),
           ],
-          if (other.isNotEmpty) ...[
-            'Other in progress',
-            for (final e in other) '  ${entryLine(state, e)}',
-          ],
+          for (final s in view.openSlots)
+            '${s.slot.name} · open · next: ${s.candidate?.title ?? 'none'}'
+                '${s.run == null ? '' : ' (${s.run!.list.name})'}',
         ].join('\n'),
       );
     },
   ),
   AgentCommand(
-    'media lists',
-    'Lists by priority with progress and Next.',
+    'media ongoing',
+    'Ongoing games (no finish line) with no open objectives.',
     CommandKind.read,
-    const [],
+    const [_forArg],
     (call) async {
+      final state = mediaState(call);
+      final person = mediaPerson(call);
+      final names = _names(call);
+      final rows = state.view(person).ongoing;
+      return AgentResult.lazy(
+        {
+          'person': person,
+          'rows': [
+            for (final r in rows) _progressRowJson(state, r, person, names),
+          ],
+        },
+        () => rows.isEmpty
+            ? 'Nothing ongoing.'
+            : _rowsText(state, rows, person).join('\n'),
+      );
+    },
+  ),
+  AgentCommand(
+    'media backlog',
+    'One queue of one person, top first: entries and runs (hidden rows omitted).',
+    CommandKind.read,
+    const [_forArg, _queueArg0],
+    (call) async {
+      final state = mediaState(call);
+      final person = mediaPerson(call);
+      final names = _names(call);
+      final queue = _queueArg(call) ?? 'Solo';
       final page = Page.of(
-        mediaState(call).lists,
+        state.view(person).backlog(queue),
         limit: call.integer('limit'),
         cursor: call.string('cursor'),
-        query: 'media lists',
+        query: 'media backlog $person $queue',
       );
       return AgentResult.lazy(
         {
+          'person': person,
+          'queue': queue,
           'total': page.total,
-          'lists': page.rows.map(listJson).toList(),
+          'rows': [
+            for (final r in page.rows) _backlogRowJson(state, r, person, names),
+          ],
           'next': page.next,
         },
         () => capText(
-          [
-            for (final l in page.rows)
-              '${shortId(l.id)} ${l.name} (${l.kind}) · ${l.done} of ${l.total} done'
-                  '${l.next == null ? '' : ' · Next: ${l.next!.title}'}',
-          ],
-          header: 'Lists · ${page.total}',
+          [for (final r in page.rows) _backlogLine(state, r, person)],
+          header: '$queue · ${page.total}',
           page: page,
         ),
         nextAfter: page.after,
@@ -453,59 +754,49 @@ List<AgentCommand> mediaCommands() => [
     paged: true,
   ),
   AgentCommand(
-    'media list',
-    'One list in order: members, Next, excluded, notes.',
+    'media finished',
+    'Finished playthroughs of one person, newest first; --dropped for the dropped ones.',
     CommandKind.read,
-    const [_listArg],
+    const [
+      _forArg,
+      AgentArg('dropped', 'boolean', 'Dropped playthroughs instead.'),
+    ],
     (call) async {
       final state = mediaState(call);
-      final l = resolveList(call, call.require('list'));
-      // Members page like any agent list (a long Other list passes the
-      // 32 KB cap); the excluded group is small and comes on every page.
+      final person = mediaPerson(call);
+      final names = _names(call);
+      final view = state.view(person);
+      final rows = call.flag('dropped') ? view.dropped : view.finished;
       final page = Page.of(
-        l.members,
+        rows,
         limit: call.integer('limit'),
         cursor: call.string('cursor'),
-        query: 'media list ${l.id}',
+        query: 'media finished $person ${call.flag('dropped')}',
       );
-      final excludedLine = l.excluded.isEmpty
-          ? null
-          : 'Excluded (listed last): '
-                '${l.excluded.map((m) => m.entry.title).join('; ')}';
       return AgentResult.lazy(
         {
-          ...listJson(l),
-          'notes': l.notes,
-          'members': [
-            for (final m in page.rows)
+          'person': person,
+          'total': page.total,
+          'rows': [
+            for (final r in page.rows)
               {
-                ...entryJson(state, m.entry),
-                'isNext': l.next?.id == m.entry.id,
-                'manualPosition': m.manualPosition,
-              },
-          ],
-          'excluded': [
-            for (final m in l.excluded)
-              {
-                ...entryJson(state, m.entry),
-                'manualPosition': m.manualPosition,
+                'entry': r.entry.id,
+                'title': r.entry.title,
+                'playthrough': playthroughJson(r.playthrough, names),
               },
           ],
           'next': page.next,
         },
-        () {
-          final leading = [?(l.notes.isEmpty ? null : l.notes), ?excludedLine];
-          return capText(
-            [
-              ...leading,
-              for (final m in page.rows)
-                '${l.next?.id == m.entry.id ? '→' : ' '} ${entryLine(state, m.entry)}',
-            ],
-            header: '${l.name} (${l.kind}) · ${l.done} of ${l.total} done',
-            page: page,
-            leading: leading.length,
-          );
-        },
+        () => capText(
+          [
+            for (final r in page.rows)
+              '${shortId(r.entry.id)} ${r.playthrough.finished ?? '?'} ${r.entry.title}'
+                  '${r.playthrough.verdict == null ? '' : ' · ${r.playthrough.verdict}'}',
+          ],
+          header:
+              '${call.flag('dropped') ? 'Dropped' : 'Finished'} · ${page.total}',
+          page: page,
+        ),
         nextAfter: page.after,
       );
     },
@@ -513,22 +804,31 @@ List<AgentCommand> mediaCommands() => [
   ),
   AgentCommand(
     'media show',
-    'One entry: both layers, slots, lists, playthroughs, notes, ownership.',
+    'One entry: both layers by source, playthroughs, add-ons, lists, notes, ownership, source records.',
     CommandKind.read,
-    const [_entryArg],
+    const [_entryArg, _forArg],
     (call) async {
       final state = mediaState(call);
       final e = resolveEntry(call, call.require('entry'));
+      final person = call.string('for') != null || call.ws.settings.user != null
+          ? mediaPerson(call)
+          : null;
+      final names = _names(call);
       return AgentResult.lazy(
-        entryJson(state, e, full: true),
+        entryJson(state, e, person: person, names: names, full: true),
         () => [
-          entryLine(state, e),
-          'id ${e.id} · rev ${entryRev(e)} · ${e.type} · ${e.status}'
-              '${e.who.isEmpty ? '' : ' · ${e.who.join(' + ')}'}',
+          entryLine(state, e, person: person),
+          'id ${e.id} · rev ${entryRev(e)} · ${e.type}',
           for (final p in e.playthroughs)
-            '  ${p.started ?? '?'} → ${p.finished ?? (p.ended == 'open' ? 'now' : '?')} · ${p.level} · ${p.ended}'
+            '  ${p.state} · ${[for (final w in p.who) _name(names, w)].join(' + ')}'
+                '${p.watchers.isEmpty ? '' : ' (watching: ${[for (final w in p.watchers) _name(names, w)].join(', ')})'}'
+                '${p.withText == null ? '' : ' with ${p.withText}'}'
+                ' · ${p.started ?? '?'} → ${p.finished ?? '…'}'
+                '${p.goal == null ? '' : ' · goal ${p.goal}'}'
                 '${p.minutes == null ? '' : ' · ${_hoursText(p.minutes)} h'}'
                 '${p.verdict == null ? '' : ' · ${p.verdict}'}',
+          for (final a in e.offeredAddons(state.today))
+            '  add-on ${a.name}: ${e.addonDecisions[a.id] ?? 'not decided'}',
           for (final n in e.notes) '  note ${n.date ?? ''}: ${n.text}',
         ].join('\n'),
       );
@@ -545,40 +845,179 @@ List<AgentCommand> mediaCommands() => [
         'Search text (empty: all).',
         positional: true,
       ),
-      const AgentArg(
-        'status',
-        'string',
-        'Only this status.',
-        choices: mediaStatuses,
-      ),
       const AgentArg('type', 'string', 'Only this type.', choices: mediaTypes),
-      const AgentArg('who', 'string', 'Only entries with this person.'),
       const AgentArg('max', 'integer', 'Maximum rows (default 50).'),
+      _forArg,
     ],
     (call) async {
       final state = mediaState(call);
+      final person = call.string('for') != null || call.ws.settings.user != null
+          ? mediaPerson(call)
+          : null;
       final all = state.search(
         call.string('query') ?? '',
-        status: call.string('status'),
         type: call.string('type'),
-        who: call.string('who'),
       );
       final shown = all.take(call.integer('max') ?? 50).toList();
+      final names = _names(call);
       return AgentResult.lazy(
         {
           'total': all.length,
-          'entries': [for (final e in shown) entryJson(state, e)],
+          'entries': [
+            for (final e in shown)
+              entryJson(state, e, person: person, names: names),
+          ],
         },
         () => [
-          for (final e in shown) entryLine(state, e),
+          for (final e in shown) entryLine(state, e, person: person),
           if (all.length > shown.length) '… ${all.length - shown.length} more',
         ].join('\n'),
       );
     },
   ),
   AgentCommand(
+    'media lists',
+    'Lists with progress for one person and Next.',
+    CommandKind.read,
+    const [_forArg],
+    (call) async {
+      final state = mediaState(call);
+      final person = call.string('for') != null || call.ws.settings.user != null
+          ? mediaPerson(call)
+          : null;
+      final page = Page.of(
+        state.lists,
+        limit: call.integer('limit'),
+        cursor: call.string('cursor'),
+        query: 'media lists',
+      );
+      return AgentResult.lazy(
+        {
+          'total': page.total,
+          'lists': [for (final l in page.rows) listJson(state, l, person)],
+          'next': page.next,
+        },
+        () => capText(
+          [
+            for (final l in page.rows)
+              () {
+                final j = listJson(state, l, person);
+                final next = j['nextEntry'] as Map?;
+                return '${shortId(l.id)} ${l.name} (${l.kind})'
+                    '${j['done'] == null ? ' · ${l.members.length}' : ' · ${j['done']} of ${l.members.length} done'}'
+                    '${next == null ? '' : ' · Next: ${next['title']}'}';
+              }(),
+          ],
+          header: 'Lists · ${page.total}',
+          page: page,
+        ),
+        nextAfter: page.after,
+      );
+    },
+    paged: true,
+  ),
+  AgentCommand(
+    'media list',
+    'One list in order: members, Next, excluded, hidden by filter, runs.',
+    CommandKind.read,
+    const [_listArg, _forArg],
+    (call) async {
+      final state = mediaState(call);
+      final l = resolveList(call, call.require('list'));
+      final person = call.string('for') != null || call.ws.settings.user != null
+          ? mediaPerson(call)
+          : null;
+      final names = _names(call);
+      final next = person == null ? null : state.listProgress(l, person).next;
+      // Members page like any agent list; the excluded group is small and
+      // comes on every page.
+      final page = Page.of(
+        l.members,
+        limit: call.integer('limit'),
+        cursor: call.string('cursor'),
+        query: 'media list ${l.id}',
+      );
+      Map<String, Object?> member(MediaMember m) => {
+        ...entryJson(state, m.entry, person: person, names: names),
+        'isNext': next?.id == m.entry.id,
+        'manualPosition': m.manualPosition,
+        'automatic': m.automatic,
+        'addon': m.addon,
+        if (l.shared)
+          'progress': {
+            for (final o in l.owners)
+              _name(names, o): state.doneFor(m.entry, o)
+                  ? 'done'
+                  : m.entry.watched[o],
+          },
+      };
+      return AgentResult.lazy(
+        {
+          ...listJson(state, l, person),
+          'notes': l.notes,
+          'members': [for (final m in page.rows) member(m)],
+          'excluded': [for (final m in l.excluded) member(m)],
+          'hiddenByFilter': [
+            for (final m in l.hidden)
+              {'id': m.entry.id, 'title': m.entry.title},
+          ],
+          'runDetails': [for (final r in state.runsOf(l.id)) runJson(state, r)],
+          'next': page.next,
+        },
+        () {
+          final leading = [
+            if (l.notes.isNotEmpty) l.notes,
+            if (l.excluded.isNotEmpty)
+              'Excluded (listed last): ${l.excluded.map((m) => m.entry.title).join('; ')}',
+          ];
+          return capText(
+            [
+              ...leading,
+              for (final m in page.rows)
+                '${next?.id == m.entry.id ? '→' : ' '}${m.addon ? '  ' : ''} ${entryLine(state, m.entry, person: person)}',
+            ],
+            header: '${l.name} (${l.kind}) · ${l.members.length}',
+            page: page,
+            leading: leading.length,
+          );
+        },
+        nextAfter: page.after,
+      );
+    },
+    paged: true,
+  ),
+  AgentCommand(
+    'media sources',
+    'Source records (outside sources that write the automatic layer) and which settings are set (never their values).',
+    CommandKind.read,
+    const [],
+    (call) async {
+      final state = mediaState(call);
+      final sources = state.sources.values.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      return AgentResult.lazy(
+        {
+          'sources': [for (final s in sources) s.toJson()],
+          'settings': {
+            for (final n in mediaSettings) n: state.setting(n) != null,
+          },
+        },
+        () => [
+          for (final s in sources)
+            '${s.key} · ${s.name}${s.status == null ? '' : ' · ${s.status}'}'
+                '${s.lastRun == null ? '' : ' · last run ${s.lastRun}'}',
+          for (final n in mediaSettings)
+            '$n: ${state.setting(n) == null ? 'not set' : 'set'}',
+        ].join('\n'),
+      );
+    },
+  ),
+];
+
+List<AgentCommand> _entryCommands() => [
+  AgentCommand(
     'media add',
-    'Add an entry (Backlog game by default), optionally to lists.',
+    'Add an entry; by default it goes to the top of the person\'s Solo queue.',
     CommandKind.write,
     [
       const AgentArg(
@@ -594,16 +1033,17 @@ List<AgentCommand> mediaCommands() => [
         'Type (default Game).',
         choices: mediaTypes,
       ),
-      const AgentArg(
-        'status',
-        'string',
-        'Status (default Backlog).',
-        choices: mediaStatuses,
-      ),
-      const AgentArg('who', 'string', 'Person (default Lee).', repeated: true),
       const AgentArg('part-of', 'string', 'Groups consecutive list rows.'),
       const AgentArg('added', 'string', 'Date added (default today).'),
-      const AgentArg('list', 'string', 'Append to this list.', repeated: true),
+      _forArg,
+      const AgentArg(
+        'queue',
+        'string',
+        'Queue to add it to (default Solo; none: no queue row).',
+        choices: ['Solo', 'Together', 'none'],
+      ),
+      const AgentArg('bottom', 'boolean', 'Add at the bottom of the queue.'),
+      const AgentArg('list', 'string', 'Add to this list.', repeated: true),
       _setArg,
       const AgentArg(
         'request-id',
@@ -614,34 +1054,28 @@ List<AgentCommand> mediaCommands() => [
     (call) async {
       final request = call.string('request-id');
       if (request != null && !Uuid.isValidUUID(fromString: request)) {
-        throw const AgentFailure(
-          'validation',
-          '--request-id must be a UUID.',
-          details: {'field': 'request-id', 'error': 'invalid'},
-        );
+        throw _invalid('request-id', '--request-id must be a UUID.');
       }
       final id = request == null
           ? newMediaId()
           : const Uuid().v5(request, 'media-entry');
-      final manual = _layerSets(call);
+      final manual = _layerSets(call, manual: true);
       final lists = [
         for (final l in call.strings('list')) resolveList(call, l),
       ];
       final added = _date(call, 'added', todayDefault: true);
+      final queueName = call.string('queue');
+      final queue = queueName == 'none' ? null : (_queueArg(call) ?? 'Solo');
+      final person = queue == null ? null : mediaPerson(call);
       final before = ownHead(call);
       await _apply(call, (state) {
         if (state.entries.containsKey(id)) return const [];
-        final status = call.string('status') ?? 'Backlog';
         return [
           addEntryChange(
             id: id,
             title: call.require('title'),
             type: call.string('type') ?? 'Game',
-            status: status,
             partOf: call.string('part-of'),
-            who: call.strings('who').isEmpty
-                ? const ['Lee']
-                : call.strings('who'),
             added: added,
           ),
           if (manual.isNotEmpty)
@@ -650,56 +1084,53 @@ List<AgentCommand> mediaCommands() => [
             listChange(
               l.id,
               members: [
-                {
-                  'entry': id,
-                  'in': true,
-                  'excluded': false,
-                  'manualPosition':
-                      [
-                        for (final m in [...l.members, ...l.excluded])
-                          m.manualPosition ?? 0,
-                      ].fold<int>(-1, (a, b) => a > b ? a : b) +
-                      1,
-                },
+                {'entry': id, 'in': true},
               ],
+            ),
+          if (queue != null)
+            queueAddChange(
+              state,
+              person!,
+              queue,
+              id,
+              kind: 'entry',
+              bottom: call.flag('bottom'),
             ),
         ];
       });
       return mediaWriteResult(call, before, 'Added ${call.require('title')}.', [
         id,
         for (final l in lists) l.id,
+        if (queue != null) mediaQueueId(person!, queue),
       ]);
     },
   ),
   AgentCommand(
     'media edit',
-    'Edit an entry: base fields, manual layer (--set / --use-auto) and slot overrides.',
+    'Edit an entry: base fields, manual layer (--set / --use-auto), version pick, "Counts for".',
     CommandKind.write,
     [
       _entryArg,
       const AgentArg('title', 'string', 'New title.'),
       const AgentArg('type', 'string', 'Type.', choices: mediaTypes),
       const AgentArg('part-of', 'string', 'Part of (empty clears).'),
-      const AgentArg(
-        'who',
-        'string',
-        'People (replaces the set).',
-        repeated: true,
-      ),
       const AgentArg('added', 'string', 'Date added, YYYY-MM-DD or unknown.'),
-      const AgentArg('parked-reason', 'string', 'Why it is parked.'),
       _setArg,
       const AgentArg(
         'use-auto',
         'string',
-        'Remove the manual value of this field (ids.<source> for one ID).',
+        'Remove the manual value of this field (ids.<key> / watched.<person> for one key).',
         repeated: true,
       ),
       const AgentArg(
-        'slot',
+        'version',
         'string',
-        'Slot override: <slot>=on|off|auto (auto removes the override).',
-        repeated: true,
+        'Version pick: a catalogue id from `versions`, or "none".',
+      ),
+      const AgentArg(
+        'counts-for',
+        'boolean',
+        'A remake counts as done for the game it remakes.',
       ),
       const AgentArg('delete', 'boolean', 'Delete the entry.'),
       _ifRev,
@@ -707,18 +1138,36 @@ List<AgentCommand> mediaCommands() => [
     (call) async {
       final e = resolveEntry(call, call.require('entry'));
       final guard = _entryGuard(call, e);
-      final manual = _layerSets(call);
-      final slots = _slotSets(call);
+      final manual = _layerSets(call, manual: true);
+      final version = call.string('version');
+      if (version != null) {
+        if (version != 'none' && !e.versions.any((v) => v.id == version)) {
+          throw _invalid('version', 'No version $version of ${e.title}.');
+        }
+        manual['version'] = version == 'none' ? null : version;
+      }
+      if (call.args['counts-for'] != null) {
+        manual['countsFor'] = call.flag('counts-for') ? true : null;
+      }
+      final useAuto = [
+        for (final f in call.strings('use-auto'))
+          f.startsWith('watched.')
+              ? 'watched.${resolvePerson(call, f.substring(8))}'
+              : f,
+      ];
+      // Clearing a choice-only field (version, countsFor) is a use-auto.
+      for (final f in ['version', 'countsFor']) {
+        if (manual.containsKey(f) && manual[f] == null) {
+          manual.remove(f);
+          useAuto.add(f);
+        }
+      }
       final partOf = call.string('part-of');
       final values = <String, Object?>{
         if (call.string('title') != null) 'title': call.string('title')!.trim(),
         if (call.string('type') != null) 'type': call.string('type'),
         if (partOf != null) 'partOf': partOf.isEmpty ? null : partOf,
-        if (call.strings('who').isNotEmpty)
-          'who': sortedPeople(call.strings('who')),
         if (call.string('added') != null) 'added': _date(call, 'added'),
-        if (call.string('parked-reason') != null)
-          'parkedReason': call.string('parked-reason'),
         if (call.flag('delete')) 'deleted': true,
       };
       for (final x in values.entries) {
@@ -735,8 +1184,7 @@ List<AgentCommand> mediaCommands() => [
           e.id,
           values: values,
           manual: manual,
-          useAuto: call.strings('use-auto'),
-          slots: slots,
+          useAuto: useAuto,
         );
         return [?change];
       }, guard: guard);
@@ -745,67 +1193,94 @@ List<AgentCommand> mediaCommands() => [
     destructive: true,
   ),
   AgentCommand(
-    'media status',
-    'Start, park, finish, drop or move back to backlog (with the playthrough).',
+    'media addon',
+    'Decide add-ons of a game: include, skip or undecide (one action); --leave-off skips every undecided one.',
     CommandKind.write,
     [
       _entryArg,
       const AgentArg(
-        'action',
+        'decide',
         'string',
-        'What happened.',
-        required: true,
-        positional: true,
-        choices: ['start', 'park', 'finish', 'drop', 'backlog'],
+        'Add-on catalogue id or exact name = included|skipped|undecided; repeat.',
+        repeated: true,
       ),
       const AgentArg(
-        'date',
-        'string',
-        'Date: YYYY-MM-DD, YYYY-MM or YYYY (default today; "unknown" allowed).',
+        'leave-off',
+        'boolean',
+        'Skip every add-on not decided yet.',
       ),
-      const AgentArg('reason', 'string', 'Why it is parked.'),
-      const AgentArg(
-        'level',
-        'string',
-        'Completion level (finish).',
-        choices: mediaLevels,
-      ),
-      const AgentArg(
-        'verdict',
-        'string',
-        'Optional verdict (finish).',
-        choices: mediaVerdicts,
-      ),
-      const AgentArg('hours', 'string', 'Hours played.'),
-      const AgentArg('platform', 'string', 'Platform played on.'),
       _ifRev,
     ],
     (call) async {
       final e = resolveEntry(call, call.require('entry'));
       final guard = _entryGuard(call, e);
-      final action = MediaStatusAction.values.byName(call.require('action'));
-      final date = _date(call, 'date', todayDefault: true, partial: true);
-      final minutes = _minutesArg(call);
+      final today = mediaState(call).today;
+      final decisions = <String, String?>{};
+      for (final raw in call.strings('decide')) {
+        final eq = raw.lastIndexOf('=');
+        final what = eq < 0 ? '' : raw.substring(eq + 1);
+        if (!const {'included', 'skipped', 'undecided'}.contains(what)) {
+          throw _invalid(
+            'decide',
+            'Use --decide <add-on>=included|skipped|undecided.',
+          );
+        }
+        final key = raw.substring(0, eq);
+        final item = e
+            .offeredAddons(today)
+            .where(
+              (a) => a.id == key || a.name.toLowerCase() == key.toLowerCase(),
+            );
+        if (item.length != 1) {
+          throw AgentFailure(
+            'not_found',
+            'No single add-on "$key" of ${e.title}.',
+          );
+        }
+        decisions[item.single.id] = what == 'undecided' ? null : what;
+      }
+      if (decisions.isEmpty && !call.flag('leave-off')) {
+        throw const AgentFailure('validation', 'Give --decide or --leave-off.');
+      }
       final before = ownHead(call);
-      await _apply(
-        call,
-        (state) => statusChanges(
-          state,
-          e.id,
-          action,
-          date: date,
-          reason: call.string('reason'),
-          level: call.string('level'),
-          verdict: call.string('verdict'),
-          minutes: minutes,
-          platform: call.string('platform'),
-        ),
-        guard: guard,
-      );
-      final now = mediaState(call).entries[e.id]!;
-      return mediaWriteResult(call, before, '${e.title}: ${now.status}.', [
+      await _apply(call, (state) {
+        final out = addonDecisionChanges(state, e.id, decisions);
+        if (call.flag('leave-off')) {
+          final rest = e
+              .undecidedAddons(state.today)
+              .where((a) => !decisions.containsKey(a.id));
+          if (rest.isNotEmpty) {
+            final skip = editEntryChange(
+              state,
+              e.id,
+              addons: {...decisions, for (final a in rest) a.id: 'skipped'},
+            );
+            out.removeWhere(
+              (c) => c.family == 'entry.edit' && c.subject == e.id,
+            );
+            if (skip != null) out.insert(0, skip);
+          }
+        }
+        return out;
+      }, guard: guard);
+      return mediaWriteResult(call, before, 'Add-ons of ${e.title} decided.', [
         e.id,
+        for (final a in mediaState(call).addonsOf[e.id] ?? const <MediaEntry>[])
+          a.id,
       ]);
+    },
+  ),
+  AgentCommand(
+    'media played',
+    'Played today (or --date): a manual last-played date.',
+    CommandKind.write,
+    [_entryArg, const AgentArg('date', 'string', 'Date (default today).')],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final date = _date(call, 'date', todayDefault: true)!;
+      final before = ownHead(call);
+      await _apply(call, (state) => [?playedTodayChange(state, e.id, date)]);
+      return mediaWriteResult(call, before, '${e.title} played $date.', [e.id]);
     },
   ),
   AgentCommand(
@@ -831,6 +1306,10 @@ List<AgentCommand> mediaCommands() => [
       final e = resolveEntry(call, call.require('entry'));
       final id = newMediaId();
       final date = _date(call, 'date', todayDefault: true);
+      final play = call.string('playthrough');
+      final playId = play == null
+          ? null
+          : resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
       final before = ownHead(call);
       await _apply(
         call,
@@ -839,7 +1318,7 @@ List<AgentCommand> mediaCommands() => [
             'id': id,
             'date': date,
             'text': call.require('text'),
-            'playthrough': call.string('playthrough'),
+            'playthrough': playId,
           }),
         ],
       );
@@ -903,97 +1382,6 @@ List<AgentCommand> mediaCommands() => [
     destructive: true,
   ),
   AgentCommand(
-    'media playthrough edit',
-    'Correct or add a playthrough (dates, level, verdict, hours, platform).',
-    CommandKind.write,
-    [
-      _entryArg,
-      const AgentArg(
-        'playthrough',
-        'string',
-        'Playthrough ID or prefix, or "new".',
-        required: true,
-        positional: true,
-      ),
-      const AgentArg(
-        'started',
-        'string',
-        'Start date: YYYY-MM-DD, YYYY-MM or YYYY (or unknown).',
-      ),
-      const AgentArg(
-        'finished',
-        'string',
-        'End date: YYYY-MM-DD, YYYY-MM or YYYY (or unknown).',
-      ),
-      const AgentArg(
-        'level',
-        'string',
-        'Completion level.',
-        choices: mediaLevels,
-      ),
-      const AgentArg('verdict', 'string', 'Verdict.', choices: mediaVerdicts),
-      const AgentArg('ended', 'string', 'How it ended.', choices: mediaEndings),
-      const AgentArg('hours', 'string', 'Hours played.'),
-      const AgentArg('platform', 'string', 'Platform.'),
-      const AgentArg('delete', 'boolean', 'Delete the playthrough.'),
-      _ifRev,
-    ],
-    (call) async {
-      final e = resolveEntry(call, call.require('entry'));
-      final guard = _entryGuard(call, e);
-      final input = call.require('playthrough');
-      final isNew = input == 'new';
-      final id = isNew
-          ? newMediaId()
-          : resolveId(
-              input,
-              e.playthroughs.map((p) => p.id).whereType<String>(),
-              'playthrough',
-            );
-      final minutes = _minutesArg(call);
-      final fields = <String, Object?>{
-        'id': id,
-        if (isNew) ...{
-          'started': null,
-          'finished': null,
-          'level': 'unknown',
-          'verdict': null,
-          'ended': 'finished',
-          'minutes': null,
-          'platform': null,
-        },
-        if (call.string('started') != null)
-          'started': _date(call, 'started', partial: true),
-        if (call.string('finished') != null)
-          'finished': _date(call, 'finished', partial: true),
-        if (call.string('level') != null) 'level': call.string('level'),
-        if (call.string('verdict') != null) 'verdict': call.string('verdict'),
-        if (call.string('ended') != null) 'ended': call.string('ended'),
-        'minutes': ?minutes,
-        if (call.string('platform') != null)
-          'platform': call.string('platform'),
-        if (call.flag('delete')) 'deleted': true,
-      };
-      if (fields.length == 1) {
-        throw const AgentFailure('validation', 'Nothing to change.');
-      }
-      final before = ownHead(call);
-      await _apply(
-        call,
-        (state) => [playthroughChange(state, e.id, fields)],
-        guard: guard,
-      );
-      return mediaWriteResult(
-        call,
-        before,
-        'Playthrough changed on ${e.title}.',
-        [e.id],
-        extra: {'playthrough': id},
-      );
-    },
-    destructive: true,
-  ),
-  AgentCommand(
     'media owned',
     'Add, change or delete an owned copy (platform, physical/digital).',
     CommandKind.write,
@@ -1001,6 +1389,11 @@ List<AgentCommand> mediaCommands() => [
       _entryArg,
       const AgentArg('platform', 'string', 'Platform.'),
       const AgentArg('format', 'string', 'Format.', choices: mediaOwnedFormats),
+      const AgentArg(
+        'via',
+        'string',
+        'Where it came from (store, subscription).',
+      ),
       const AgentArg(
         'id',
         'string',
@@ -1025,6 +1418,8 @@ List<AgentCommand> mediaCommands() => [
           'platform': call.string('platform'),
         if (call.string('format') != null || existing == null)
           'format': call.string('format') ?? 'unknown',
+        if (call.string('via') != null || existing == null)
+          'via': call.string('via'),
         if (call.flag('delete')) 'deleted': true,
       };
       final before = ownHead(call);
@@ -1043,9 +1438,714 @@ List<AgentCommand> mediaCommands() => [
     },
     destructive: true,
   ),
+];
+
+List<AgentCommand> _playCommands() => [
+  AgentCommand(
+    'media start',
+    'Start a playthrough (or resume a planned one); --ongoing for a game with no finish line.',
+    CommandKind.write,
+    [
+      _entryArg,
+      _forArg,
+      ..._whoArgs,
+      const AgentArg('goal', 'string', 'Goal: Credits, 100% or short text.'),
+      const AgentArg(
+        'date',
+        'string',
+        'Start date (default today; YYYY[-MM[-DD]] or unknown).',
+      ),
+      const AgentArg('platform', 'string', 'Platform.'),
+      _slotArg,
+      const AgentArg('ongoing', 'boolean', 'No finish line (Ongoing).'),
+      _ifRev,
+    ],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final guard = _entryGuard(call, e);
+      final person = mediaPerson(call);
+      final who = _persons(call, 'who');
+      final watchers = _persons(call, 'watcher');
+      final slots = _slotIds(call);
+      final date = _date(call, 'date', todayDefault: true, partial: true);
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => startChanges(
+          state,
+          e.id,
+          person: person,
+          who: who.isEmpty ? null : who,
+          watchers: watchers,
+          withText: call.string('with'),
+          goal: call.string('goal'),
+          started: date,
+          platform: call.string('platform'),
+          slots: slots,
+          ongoing: call.flag('ongoing'),
+        ),
+        guard: guard,
+      );
+      return mediaWriteResult(call, before, 'Started ${e.title}.', [e.id]);
+    },
+  ),
+  AgentCommand(
+    'media finish',
+    'Finish the person\'s playthrough; with none active, records a dated finished one.',
+    CommandKind.write,
+    [
+      _entryArg,
+      _forArg,
+      const AgentArg(
+        'date',
+        'string',
+        'Finish date (default today; YYYY[-MM[-DD]] or unknown).',
+      ),
+      const AgentArg(
+        'level',
+        'string',
+        'Completion level.',
+        choices: mediaLevels,
+      ),
+      const AgentArg('verdict', 'string', 'Verdict.', choices: mediaVerdicts),
+      const AgentArg('hours', 'string', 'Hours played.'),
+      const AgentArg('platform', 'string', 'Platform.'),
+      const AgentArg('playthrough', 'string', 'Playthrough ID or prefix.'),
+      _ifRev,
+    ],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final guard = _entryGuard(call, e);
+      final person = mediaPerson(call);
+      final play = call.string('playthrough');
+      final playId = play == null
+          ? null
+          : resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
+      final date = _date(call, 'date', todayDefault: true, partial: true);
+      final minutes = _minutesArg(call);
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => finishChanges(
+          state,
+          e.id,
+          person: person,
+          date: date,
+          level: call.string('level'),
+          verdict: call.string('verdict'),
+          minutes: minutes,
+          platform: call.string('platform'),
+          playthroughId: playId,
+        ),
+        guard: guard,
+      );
+      return mediaWriteResult(call, before, 'Finished ${e.title}.', [e.id]);
+    },
+  ),
+  AgentCommand(
+    'media drop',
+    'Drop the person\'s active playthrough; its backlog row reappears.',
+    CommandKind.write,
+    [
+      _entryArg,
+      _forArg,
+      const AgentArg('date', 'string', 'Date (default today).'),
+      const AgentArg('playthrough', 'string', 'Playthrough ID or prefix.'),
+      _ifRev,
+    ],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final guard = _entryGuard(call, e);
+      final person = mediaPerson(call);
+      final play = call.string('playthrough');
+      final playId = play == null
+          ? null
+          : resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
+      final date = _date(call, 'date', todayDefault: true, partial: true);
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => dropChanges(
+          state,
+          e.id,
+          person: person,
+          date: date,
+          playthroughId: playId,
+        ),
+        guard: guard,
+      );
+      return mediaWriteResult(call, before, 'Dropped ${e.title}.', [
+        e.id,
+        for (final q in mediaQueues) mediaQueueId(person, q),
+      ]);
+    },
+  ),
+  AgentCommand(
+    'media plan',
+    'Plan the next playthrough (a replay, or a goal for later); planning again edits it.',
+    CommandKind.write,
+    [
+      _entryArg,
+      _forArg,
+      ..._whoArgs,
+      const AgentArg('goal', 'string', 'Goal: Credits, 100% or short text.'),
+      _slotArg,
+      _ifRev,
+    ],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final guard = _entryGuard(call, e);
+      final person = mediaPerson(call);
+      final who = _persons(call, 'who');
+      final watchers = _persons(call, 'watcher');
+      final slots = _slotIds(call);
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => [
+          planChange(
+            state,
+            e.id,
+            person: person,
+            who: who.isEmpty ? null : who,
+            watchers: watchers,
+            withText: call.string('with'),
+            goal: call.string('goal'),
+            slots: slots,
+          ),
+        ],
+        guard: guard,
+      );
+      return mediaWriteResult(call, before, 'Planned ${e.title}.', [e.id]);
+    },
+  ),
+  AgentCommand(
+    'media goal',
+    'Set a goal on an Ongoing game: it gets a finish line and moves to In progress.',
+    CommandKind.write,
+    [
+      _entryArg,
+      const AgentArg(
+        'goal',
+        'string',
+        'Credits, 100% or short text.',
+        required: true,
+        positional: true,
+      ),
+      _forArg,
+      _ifRev,
+    ],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final guard = _entryGuard(call, e);
+      final person = mediaPerson(call);
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => [
+          setGoalChange(
+            state,
+            e.id,
+            person: person,
+            goal: call.require('goal'),
+          ),
+        ],
+        guard: guard,
+      );
+      return mediaWriteResult(call, before, 'Goal set on ${e.title}.', [e.id]);
+    },
+  ),
+  AgentCommand(
+    'media playthrough edit',
+    'Correct or add a playthrough (state, people, goal, dates, level, verdict, hours, platform, slots).',
+    CommandKind.write,
+    [
+      _entryArg,
+      const AgentArg(
+        'playthrough',
+        'string',
+        'Playthrough ID or prefix, or "new".',
+        required: true,
+        positional: true,
+      ),
+      const AgentArg('state', 'string', 'State.', choices: mediaStates),
+      ..._whoArgs,
+      const AgentArg('goal', 'string', 'Goal (empty clears).'),
+      const AgentArg(
+        'started',
+        'string',
+        'Start date: YYYY[-MM[-DD]] (or unknown).',
+      ),
+      const AgentArg(
+        'finished',
+        'string',
+        'End date: YYYY[-MM[-DD]] (or unknown).',
+      ),
+      const AgentArg(
+        'level',
+        'string',
+        'Completion level.',
+        choices: mediaLevels,
+      ),
+      const AgentArg('verdict', 'string', 'Verdict.', choices: mediaVerdicts),
+      const AgentArg('hours', 'string', 'Hours played.'),
+      const AgentArg('platform', 'string', 'Platform.'),
+      _slotArg,
+      const AgentArg('no-slots', 'boolean', 'Clear the slot tags.'),
+      const AgentArg('delete', 'boolean', 'Delete the playthrough.'),
+      _forArg,
+      _ifRev,
+    ],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final guard = _entryGuard(call, e);
+      final input = call.require('playthrough');
+      final isNew = input == 'new';
+      final id = isNew
+          ? newMediaId()
+          : resolveId(input, e.playthroughs.map((p) => p.id), 'playthrough');
+      final minutes = _minutesArg(call);
+      final who = _persons(call, 'who');
+      final watchers = _persons(call, 'watcher');
+      final slots = _slotIds(call);
+      final goal = call.string('goal');
+      final fields = <String, Object?>{
+        'id': id,
+        if (isNew) ...{
+          'state': 'finished',
+          'who': [mediaPerson(call)],
+          'watchers': <String>[],
+          'with': null,
+          'goal': null,
+          'started': null,
+          'finished': null,
+          'level': 'unknown',
+          'verdict': null,
+          'minutes': null,
+          'platform': null,
+          'slots': <String>[],
+        },
+        if (call.string('state') != null) 'state': call.string('state'),
+        if (who.isNotEmpty) 'who': sortedPeople(who),
+        if (call.strings('watcher').isNotEmpty)
+          'watchers': sortedPeople(watchers),
+        if (call.string('with') != null)
+          'with': call.string('with')!.trim().isEmpty
+              ? null
+              : call.string('with')!.trim(),
+        if (goal != null) 'goal': goal.trim().isEmpty ? null : goal.trim(),
+        if (call.string('started') != null)
+          'started': _date(call, 'started', partial: true),
+        if (call.string('finished') != null)
+          'finished': _date(call, 'finished', partial: true),
+        if (call.string('level') != null) 'level': call.string('level'),
+        if (call.string('verdict') != null) 'verdict': call.string('verdict'),
+        'minutes': ?minutes,
+        if (call.string('platform') != null)
+          'platform': call.string('platform'),
+        if (slots.isNotEmpty) 'slots': [...slots.toSet()]..sort(),
+        if (call.flag('no-slots')) 'slots': <String>[],
+        if (call.flag('delete')) 'deleted': true,
+      };
+      if (fields.length == 1) {
+        throw const AgentFailure('validation', 'Nothing to change.');
+      }
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => [playthroughChange(state, e.id, fields)],
+        guard: guard,
+      );
+      return mediaWriteResult(
+        call,
+        before,
+        'Playthrough changed on ${e.title}.',
+        [e.id],
+        extra: {'playthrough': id},
+      );
+    },
+    destructive: true,
+  ),
+];
+
+/// A queue row target: an entry or a run (ID, prefix, entry title, or
+/// "<list name> <queue>" for a run).
+({String id, String kind}) _rowTarget(AgentCall call, String input) {
+  final state = mediaState(call);
+  final lower = input.trim().toLowerCase();
+  final runs = [
+    for (final r in state.runs)
+      if (r.id.startsWith(lower) && lower.length >= 8 ||
+          '${r.list.name} ${r.queue}'.toLowerCase() == lower)
+        r,
+  ];
+  if (runs.length == 1) return (id: runs.single.id, kind: 'run');
+  return (id: resolveEntry(call, input).id, kind: 'entry');
+}
+
+List<AgentCommand> _queueCommands() => [
+  AgentCommand(
+    'media queue add',
+    'Put an entry or run in a person\'s queue (top by default).',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'target',
+        'string',
+        'Entry (ID, prefix or title) or run ID.',
+        required: true,
+        positional: true,
+      ),
+      _queueArg0,
+      _forArg,
+      const AgentArg('bottom', 'boolean', 'At the bottom instead of the top.'),
+      const AgentArg('saved', 'boolean', 'Saved for watching (Solo).'),
+    ],
+    (call) async {
+      final t = _rowTarget(call, call.require('target'));
+      final person = mediaPerson(call);
+      final queue = _queueArg(call) ?? 'Solo';
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => [
+          queueAddChange(
+            state,
+            person,
+            queue,
+            t.id,
+            kind: t.kind,
+            bottom: call.flag('bottom'),
+            saved: call.flag('saved'),
+          ),
+        ],
+      );
+      return mediaWriteResult(call, before, 'Added to $queue.', [
+        mediaQueueId(person, queue),
+      ]);
+    },
+  ),
+  AgentCommand(
+    'media queue move',
+    'Move a queue row: --to top|bottom, or --after / --before another row.',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'target',
+        'string',
+        'Row: entry (ID, prefix or title) or run ID.',
+        required: true,
+        positional: true,
+      ),
+      _queueArg0,
+      _forArg,
+      const AgentArg(
+        'to',
+        'string',
+        'top or bottom.',
+        choices: ['top', 'bottom'],
+      ),
+      const AgentArg('after', 'string', 'Directly after this row.'),
+      const AgentArg('before', 'string', 'Directly before this row.'),
+    ],
+    (call) async {
+      final t = _rowTarget(call, call.require('target'));
+      final person = mediaPerson(call);
+      final queue = _queueArg(call) ?? 'Solo';
+      final given = [
+        call.string('to'),
+        call.string('after'),
+        call.string('before'),
+      ].whereType<String>().length;
+      if (given != 1) {
+        throw const AgentFailure(
+          'validation',
+          'Give exactly one of --to, --after or --before.',
+        );
+      }
+      final MediaQueuePlace place = switch (call.string('to')) {
+        'top' => const MediaQueueTop(),
+        'bottom' => const MediaQueueBottom(),
+        _ =>
+          call.string('after') != null
+              ? MediaQueueAfter(_rowTarget(call, call.string('after')!).id)
+              : MediaQueueBefore(_rowTarget(call, call.string('before')!).id),
+      };
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => moveQueueRowChanges(state, person, queue, t.id, place),
+      );
+      return mediaWriteResult(call, before, 'Moved in $queue.', [
+        mediaQueueId(person, queue),
+      ]);
+    },
+  ),
+  AgentCommand(
+    'media queue remove',
+    'Remove a row from a person\'s queue (the entry stays).',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'target',
+        'string',
+        'Row: entry (ID, prefix or title) or run ID.',
+        required: true,
+        positional: true,
+      ),
+      _queueArg0,
+      _forArg,
+    ],
+    (call) async {
+      final t = _rowTarget(call, call.require('target'));
+      final person = mediaPerson(call);
+      final queue = _queueArg(call) ?? 'Solo';
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => [queueRemoveChange(state, person, queue, t.id)],
+      );
+      return mediaWriteResult(call, before, 'Removed from $queue.', [
+        mediaQueueId(person, queue),
+      ]);
+    },
+    destructive: true,
+  ),
+  AgentCommand(
+    'media queue saved',
+    '"Saved for watching" on a Solo row: on or off.',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'target',
+        'string',
+        'Row: entry (ID, prefix or title) or run ID.',
+        required: true,
+        positional: true,
+      ),
+      const AgentArg(
+        'saved',
+        'string',
+        'on or off.',
+        required: true,
+        positional: true,
+        choices: ['on', 'off'],
+      ),
+      _forArg,
+    ],
+    (call) async {
+      final t = _rowTarget(call, call.require('target'));
+      final person = mediaPerson(call);
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => [
+          ?queueSavedChange(state, person, t.id, call.require('saved') == 'on'),
+        ],
+      );
+      return mediaWriteResult(call, before, 'Saved for watching changed.', [
+        mediaQueueId(person, 'Solo'),
+      ]);
+    },
+  ),
+  AgentCommand(
+    'media run add',
+    'A run of a list in a person\'s queue (row at the top), with goal and member choices.',
+    CommandKind.write,
+    [
+      _listArg,
+      _queueArg0,
+      _forArg,
+      const AgentArg(
+        'goal',
+        'string',
+        'Goal text (e.g. campaigns, achievements).',
+      ),
+      const AgentArg(
+        'include',
+        'string',
+        'Only these members (entry); repeat. Without it the run has every member.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'exclude',
+        'string',
+        'Leave out this member; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'key',
+        'string',
+        'Stable key: the run ID derives from it (a retry is a no-op).',
+      ),
+    ],
+    (call) async {
+      final l = resolveList(call, call.require('list'));
+      final person = mediaPerson(call);
+      final queue = _queueArg(call) ?? 'Solo';
+      final key = call.string('key');
+      final id = key == null ? newMediaId() : runIdForKey(key);
+      final include = [
+        for (final x in call.strings('include')) resolveEntry(call, x).id,
+      ];
+      final exclude = [
+        for (final x in call.strings('exclude')) resolveEntry(call, x).id,
+      ];
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => state.run(id) != null
+            ? const []
+            : createRunChanges(
+                state,
+                id: id,
+                list: l.id,
+                person: person,
+                queue: queue,
+                goal: call.string('goal'),
+                scope: include.isEmpty ? 'all' : 'chosen',
+                members: {
+                  for (final x in include) x: true,
+                  for (final x in exclude) x: false,
+                },
+              ),
+      );
+      return mediaWriteResult(
+        call,
+        before,
+        'Run of ${l.name} added to $queue.',
+        [id, mediaQueueId(person, queue)],
+      );
+    },
+  ),
+  AgentCommand(
+    'media run edit',
+    'Edit a run: goal, member include/exclude, scope, or delete it.',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'run',
+        'string',
+        'Run ID or prefix, or "<list name> <queue>".',
+        required: true,
+        positional: true,
+      ),
+      const AgentArg('goal', 'string', 'Goal (empty clears).'),
+      const AgentArg(
+        'scope',
+        'string',
+        'all or chosen.',
+        choices: mediaRunScopes,
+      ),
+      const AgentArg(
+        'include',
+        'string',
+        'Include this member; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'exclude',
+        'string',
+        'Exclude this member; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'delete',
+        'boolean',
+        'Delete the run (its queue row goes too).',
+      ),
+    ],
+    (call) async {
+      final r = resolveRun(call, call.require('run'));
+      final goal = call.string('goal');
+      final values = <String, Object?>{
+        if (goal != null) 'goal': goal.trim().isEmpty ? null : goal.trim(),
+        if (call.string('scope') != null) 'scope': call.string('scope'),
+        if (call.flag('delete')) 'deleted': true,
+      };
+      final members = [
+        for (final x in call.strings('include'))
+          {'entry': resolveEntry(call, x).id, 'in': true},
+        for (final x in call.strings('exclude'))
+          {'entry': resolveEntry(call, x).id, 'in': false},
+      ];
+      if (values.isEmpty && members.isEmpty) {
+        throw const AgentFailure('validation', 'Nothing to change.');
+      }
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => [
+          runChange(r.id, values: values, members: members),
+          if (call.flag('delete') &&
+              state.queue(r.person, r.queue)?.positionOf(r.id) != null)
+            queueRemoveChange(state, r.person, r.queue, r.id),
+        ],
+      );
+      return mediaWriteResult(call, before, 'Run of ${r.list.name} changed.', [
+        r.id,
+      ]);
+    },
+    destructive: true,
+  ),
+  AgentCommand(
+    'media slot add',
+    'Create a rotation slot of a person (Series takes the top Series run Next).',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'name',
+        'string',
+        'Slot name.',
+        required: true,
+        positional: true,
+      ),
+      _forArg,
+      const AgentArg('position', 'integer', 'Order (default last).'),
+      const AgentArg(
+        'candidates',
+        'string',
+        'How an empty slot suggests: tags (default) or series.',
+        choices: mediaSlotCandidates,
+      ),
+      const AgentArg(
+        'key',
+        'string',
+        'Stable key: the slot ID is derived from it, so a retry is a no-op.',
+      ),
+    ],
+    (call) async {
+      final name = call.require('name').trim();
+      final person = mediaPerson(call);
+      final key = call.string('key');
+      final id = key == null ? newMediaId() : slotIdForKey(key);
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => state.slots.any((s) => s.id == id)
+            ? const []
+            : [
+                slotChange(id, {
+                  'name': name,
+                  'person': person,
+                  'position':
+                      call.integer('position') ??
+                      nextSlotPosition(state, person),
+                  'candidates':
+                      call.string('candidates') ??
+                      (name.toLowerCase() == 'series' ? 'series' : 'tags'),
+                }),
+              ],
+      );
+      return mediaWriteResult(call, before, 'Slot $name added.', [id]);
+    },
+  ),
+];
+
+List<AgentCommand> _listCommands() => [
   AgentCommand(
     'media list add',
-    'Create a list (Series and Developer lists sort by release date).',
+    'Create a list (Series and Developer lists sort by release date); --owner for a shared list.',
     CommandKind.write,
     [
       const AgentArg(
@@ -1063,28 +2163,35 @@ List<AgentCommand> mediaCommands() => [
       ),
       const AgentArg('notes', 'string', 'List notes.'),
       const AgentArg(
-        'position',
-        'integer',
-        'Priority position (default last).',
+        'owner',
+        'string',
+        'Person sharing the list; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'key',
+        'string',
+        'Stable key: the list ID derives from it.',
       ),
     ],
     (call) async {
-      final id = newMediaId();
+      final key = call.string('key');
+      final id = key == null ? newMediaId() : listIdForKey(key);
+      final owners = _persons(call, 'owner');
       final before = ownHead(call);
       await _apply(
         call,
-        (state) => [
-          listChange(
-            id,
-            values: {
-              'name': call.require('name').trim(),
-              'kind': call.string('kind') ?? 'Other',
-              'notes': call.string('notes') ?? '',
-              'position':
-                  call.integer('position') ?? nextListPosition(state) * 1024,
-            },
-          ),
-        ],
+        (state) => state.list(id) != null
+            ? const []
+            : [
+                createListChange(
+                  id: id,
+                  name: call.require('name'),
+                  kind: call.string('kind') ?? 'Other',
+                  owners: owners,
+                  notes: call.string('notes') ?? '',
+                ),
+              ],
       );
       return mediaWriteResult(
         call,
@@ -1096,33 +2203,37 @@ List<AgentCommand> mediaCommands() => [
   ),
   AgentCommand(
     'media list edit',
-    'Rename, re-kind, annotate, move (priority) or delete a list.',
+    'Rename, re-kind, annotate, change owners or delete a list (deleting removes its runs).',
     CommandKind.write,
     [
       _listArg,
       const AgentArg('name', 'string', 'New name.'),
       const AgentArg('kind', 'string', 'Kind.', choices: mediaListKinds),
       const AgentArg('notes', 'string', 'Notes (replaces).'),
-      const AgentArg('position', 'integer', 'Raw priority position.'),
       const AgentArg(
-        'move-to',
-        'integer',
-        'Move to this 1-based place among lists.',
+        'owner',
+        'string',
+        'Owners (replaces the set); repeat.',
+        repeated: true,
       ),
-      const AgentArg('delete', 'boolean', 'Delete the list (entries stay).'),
+      const AgentArg('no-owners', 'boolean', 'Not shared.'),
+      const AgentArg(
+        'delete',
+        'boolean',
+        'Delete the list and its runs (entries stay).',
+      ),
     ],
     (call) async {
       final l = resolveList(call, call.require('list'));
+      final owners = _persons(call, 'owner');
       final values = <String, Object?>{
         if (call.string('name') != null) 'name': call.string('name')!.trim(),
         if (call.string('kind') != null) 'kind': call.string('kind'),
         if (call.string('notes') != null) 'notes': call.string('notes'),
-        if (call.integer('position') != null)
-          'position': call.integer('position'),
-        if (call.flag('delete')) 'deleted': true,
+        if (owners.isNotEmpty) 'owners': sortedPeople(owners),
+        if (call.flag('no-owners')) 'owners': <String>[],
       };
-      final moveTo = call.integer('move-to');
-      if (values.isEmpty && moveTo == null) {
+      if (values.isEmpty && !call.flag('delete')) {
         throw const AgentFailure('validation', 'Nothing to change.');
       }
       final before = ownHead(call);
@@ -1130,7 +2241,7 @@ List<AgentCommand> mediaCommands() => [
         call,
         (state) => [
           if (values.isNotEmpty) listChange(l.id, values: values),
-          if (moveTo != null) ...moveListChanges(state, l.id, moveTo - 1),
+          if (call.flag('delete')) ...deleteListChanges(state, l.id),
         ],
       );
       return mediaWriteResult(call, before, 'List ${l.name} changed.', [l.id]);
@@ -1139,22 +2250,27 @@ List<AgentCommand> mediaCommands() => [
   ),
   AgentCommand(
     'media list member',
-    'Add, remove, exclude/include or reposition an entry in a list.',
+    'Add, remove, exclude/include or place an entry in a list.',
     CommandKind.write,
     [
       _listArg,
       _entryArg,
-      const AgentArg('remove', 'boolean', 'Remove it from the list.'),
+      const AgentArg(
+        'remove',
+        'boolean',
+        'Remove it from the list (a manual addition).',
+      ),
       const AgentArg(
         'excluded',
         'boolean',
         'Exclude (true) or include (false).',
       ),
       const AgentArg(
-        'position',
-        'integer',
-        'Manual position (Other lists order; release-date ties in Series/Developer).',
+        'after',
+        'string',
+        'Place it directly after this member (entry).',
       ),
+      const AgentArg('top', 'boolean', 'Place it at the top of the list.'),
     ],
     (call) async {
       final l = resolveList(call, call.require('list'));
@@ -1162,22 +2278,15 @@ List<AgentCommand> mediaCommands() => [
       final present = [
         ...l.members,
         ...l.excluded,
+        ...l.hidden,
       ].any((m) => m.entry.id == e.id);
+      final after = call.string('after');
       final member = <String, Object?>{
         'entry': e.id,
         if (call.flag('remove')) 'in': false else if (!present) 'in': true,
         if (call.args['excluded'] != null) 'excluded': call.args['excluded'],
-        if (!present && call.args['excluded'] == null && !call.flag('remove'))
-          'excluded': false,
-        if (call.integer('position') != null)
-          'manualPosition': call.integer('position')
-        else if (!present && !call.flag('remove'))
-          'manualPosition':
-              [
-                for (final m in [...l.members, ...l.excluded])
-                  m.manualPosition ?? 0,
-              ].fold<int>(-1, (a, b) => a > b ? a : b) +
-              1,
+        if (after != null) 'after': resolveEntry(call, after).id,
+        if (call.flag('top')) 'after': 'start',
       };
       final before = ownHead(call);
       await _apply(
@@ -1193,100 +2302,194 @@ List<AgentCommand> mediaCommands() => [
       ]);
     },
   ),
+];
+
+List<AgentCommand> _sourceCommands() => [
   AgentCommand(
-    'media slot add',
-    'Create a rotation slot (Series takes the top Series list Next).',
+    'media source set',
+    'Register or update an outside source\'s record (shown verbatim under "Synced from"); writes only fields that differ.',
     CommandKind.write,
     [
       const AgentArg(
-        'name',
+        'key',
         'string',
-        'Slot name.',
+        'Source key: lower-case letters, digits, dot, dash, underscore.',
         required: true,
         positional: true,
       ),
-      const AgentArg('position', 'integer', 'Order (default last).'),
+      const AgentArg('name', 'string', 'Display name.'),
+      const AgentArg('description', 'string', 'What it reads and writes.'),
+      const AgentArg('schedule', 'string', 'When it runs (free text).'),
+      const AgentArg('notes', 'string', 'Notes (free text).'),
+      const AgentArg('last-run', 'string', 'Last run (ISO instant).'),
       const AgentArg(
-        'candidates',
+        'last-change',
         'string',
-        'How an empty slot suggests: tags (default) or series.',
-        choices: mediaSlotCandidates,
+        'Last real change (ISO instant).',
       ),
       const AgentArg(
-        'key',
+        'status',
         'string',
-        'Stable key: the slot ID is derived from it, so a retry is a no-op.',
+        'Status (free text, e.g. ok or the failure).',
       ),
     ],
     (call) async {
-      final name = call.require('name').trim();
-      final key = call.string('key');
-      final id = key == null ? newMediaId() : slotIdForKey(key);
+      final key = call.require('key');
+      const fields = {
+        'name': 'name',
+        'description': 'description',
+        'schedule': 'schedule',
+        'notes': 'notes',
+        'last-run': 'lastRun',
+        'last-change': 'lastChange',
+        'status': 'status',
+      };
+      final values = <String, Object?>{
+        for (final f in fields.entries)
+          if (call.string(f.key) != null)
+            f.value: call.string(f.key)!.isEmpty ? null : call.string(f.key),
+      };
+      for (final f in ['last-run', 'last-change']) {
+        final v = call.string(f);
+        if (v != null && v.isNotEmpty && !isMediaInstant(v)) {
+          throw _invalid(
+            f,
+            '--$f must be an ISO instant (e.g. 2026-01-02T03:04:05Z).',
+          );
+        }
+      }
+      if (values.isEmpty && mediaState(call).sources.containsKey(key)) {
+        throw const AgentFailure('validation', 'Nothing to change.');
+      }
       final before = ownHead(call);
-      await _apply(
-        call,
-        (state) => state.slots.any((s) => s.id == id)
-            ? const []
-            : [
-                slotChange(id, {
-                  'name': name,
-                  'position':
-                      call.integer('position') ?? nextSlotPosition(state),
-                  'candidates':
-                      call.string('candidates') ??
-                      (name.toLowerCase() == 'series' ? 'series' : 'tags'),
-                }),
-              ],
-      );
-      return mediaWriteResult(call, before, 'Slot $name added.', [id]);
+      await _apply(call, (state) => [?sourceChange(state, key, values)]);
+      return mediaWriteResult(call, before, 'Source $key recorded.', [
+        mediaSourceId(key),
+      ]);
     },
   ),
   AgentCommand(
     'media auto',
-    'Enrichment: set automatic-layer facts; never changes manual values; writes only real changes.',
+    'Automatic-layer facts from one source; never changes manual values; writes only real changes.',
     CommandKind.write,
     [
       _entryArg,
+      const AgentArg(
+        'source',
+        'string',
+        'Source key (an outside source registers it with `media source set`).',
+        required: true,
+      ),
       _setArg,
       const AgentArg(
-        'auto-slot',
+        'clear',
         'string',
-        'Automatic slot tag (repeat for each; replaces the automatic set).',
+        'Remove this source\'s value of a field (ids.<key> / watched.<person> for one key); repeat.',
         repeated: true,
       ),
       const AgentArg(
-        'no-auto-slots',
+        'replace',
         'boolean',
-        'Clear the automatic slot set.',
+        'Replace every value of this source with the --set values (a relink).',
       ),
     ],
     (call) async {
       final e = resolveEntry(call, call.require('entry'));
-      final auto = _layerSets(call);
-      final names = call.strings('auto-slot');
-      final slots = call.flag('no-auto-slots')
-          ? <String>[]
-          : names.isEmpty
-          ? null
-          : [for (final n in names) resolveSlot(call, n).id];
+      final source = call.require('source');
+      if (!isMediaSourceKey(source)) {
+        throw _invalid(
+          'source',
+          'A source key is lower-case letters, digits, dot, dash or underscore.',
+        );
+      }
+      final auto = _layerSets(call, manual: false);
+      for (final f in call.strings('clear')) {
+        final dot = f.indexOf('.');
+        if (dot > 0 && mediaKeyedFields.contains(f.substring(0, dot))) {
+          final name = f.substring(0, dot);
+          var key = f.substring(dot + 1);
+          if (name == 'watched') key = resolvePerson(call, key);
+          ((auto[name] ??= <String, Object?>{}) as Map)[key] = null;
+        } else if (mediaAutoFields.contains(f)) {
+          auto[f] = null;
+        } else {
+          throw _invalid('clear', 'No automatic field "$f".');
+        }
+      }
+      if (auto.isEmpty && !call.flag('replace')) {
+        throw const AgentFailure('validation', 'Give --set or --clear.');
+      }
       final before = ownHead(call);
       await _apply(call, (state) {
         final change = autoEntryChange(
           state,
           e.id,
+          source: source,
           auto: auto,
-          autoSlots: slots,
+          replace: call.flag('replace'),
         );
         return [?change];
       });
-      return mediaWriteResult(call, before, 'Automatic facts for ${e.title}.', [
-        e.id,
-      ]);
+      return mediaWriteResult(
+        call,
+        before,
+        'Automatic facts for ${e.title} from $source.',
+        [e.id],
+      );
     },
   ),
   AgentCommand(
+    'media setting set',
+    'Set or remove a synced Media setting (catalogue keys). The value is read from a file or stdin and never shown.',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'name',
+        'string',
+        'Setting.',
+        required: true,
+        positional: true,
+        choices: mediaSettings,
+      ),
+      const AgentArg(
+        'value-file',
+        'string',
+        'File holding the value ("-" for stdin); trailing newline ignored.',
+      ),
+      const AgentArg('remove', 'boolean', 'Remove the setting.'),
+    ],
+    (call) async {
+      final name = call.require('name');
+      final file = call.string('value-file');
+      if ((file == null) == !call.flag('remove')) {
+        throw const AgentFailure(
+          'validation',
+          'Give exactly one of --value-file or --remove.',
+        );
+      }
+      String? value;
+      if (file != null) {
+        value = utf8.decode(await readAgentInput(file, 'value-file')).trim();
+        if (value.isEmpty || value.contains('\n')) {
+          throw _invalid('value-file', 'The value must be one non-empty line.');
+        }
+      }
+      final before = ownHead(call);
+      await _apply(call, (state) => [?settingChange(state, name, value)]);
+      final set = mediaState(call).setting(name) != null;
+      return mediaWriteResult(
+        call,
+        before,
+        '$name ${set ? 'set' : 'removed'}.',
+        [mediaSettingId(name)],
+        extra: {'setting': name, 'set': set},
+      );
+    },
+    destructive: true,
+  ),
+  AgentCommand(
     'media import',
-    'Import a tandemlog.media-import-plan: each plan action is one action and one Undo (dry run first).',
+    'Import a tandemlog.media-import-plan (version 2): each plan action is one action and one Undo (dry run first).',
     CommandKind.write,
     const [
       AgentArg(
@@ -1311,6 +2514,35 @@ List<AgentCommand> mediaCommands() => [
           details: {'field': 'plan', 'error': 'invalid'},
         );
       }
+      // People are named in the plan and stored by ID; every name must match
+      // exactly one person of the workspace.
+      final names = people(call);
+      String person(String name) {
+        final ids = [
+          for (final p in names.entries)
+            if (p.value.toLowerCase() == name.toLowerCase()) p.key,
+        ];
+        if (ids.length != 1) {
+          throw MediaInputFailure(
+            ids.isEmpty
+                ? 'The plan names "$name", who is not a person here (people add).'
+                : 'Several people are named "$name".',
+          );
+        }
+        return ids.single;
+      }
+
+      for (final n in plan.people) {
+        try {
+          person(n);
+        } on MediaInputFailure catch (e) {
+          throw AgentFailure(
+            'validation',
+            e.message,
+            details: {'field': 'plan', 'error': 'unknown_person'},
+          );
+        }
+      }
       final before = ownHead(call);
       final reports = <MediaImportReport>[];
       for (final action in plan.actions) {
@@ -1321,10 +2553,7 @@ List<AgentCommand> mediaCommands() => [
         final written = await _apply(
           call,
           (state) {
-            final (changes, r) = action.changes(
-              state,
-              today: mediaCivilDate(DateTime.now()),
-            );
+            final (changes, r) = action.changes(state, people: person);
             report = r;
             return changes;
           },
@@ -1342,14 +2571,14 @@ List<AgentCommand> mediaCommands() => [
         {
           'actions': actions,
           'importPlanHash': plan.planHash,
-          'sourceSha256': plan.sourceSha256,
+          'inputSha256': plan.inputSha256,
           'steps': [for (final r in reports) r.toJson()],
           'undo': [for (final a in actions) 'tandemlog-cli media undo $a'],
         },
         [
           'Media import ${plan.planHash.substring(0, 12)} · ${actions.length} action(s) written',
           for (final r in reports)
-            '${r.index + 1}. ${r.label}: ${r.toJson()['status']} · entries +${r.entriesNew.length} (${r.entriesPresent.length} present) · lists +${r.listsNew.length} · slots +${r.slotsNew.length} · edits ${r.edits.length}',
+            '${r.index + 1}. ${r.label}: ${r.toJson()['status']} · entries +${r.entriesNew.length} (${r.entriesPresent.length} present) · lists +${r.listsNew.length} · runs +${r.runsNew.length} · queue rows ${r.queueRows} · slots +${r.slotsNew.length} · sources ${r.sources.length} · edits ${r.edits.length}',
         ].join('\n'),
       );
     },
