@@ -9,9 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/agent/agent_workspace.dart';
 import 'package:tandemlog/agent/cli.dart';
 import 'package:tandemlog/agent/mcp_server.dart';
+import 'package:tandemlog/application/activity_log.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 
-/// In-process `tandemlog-cli media …` against private synthetic workspaces
+/// In-process `tandemlog-cli media …` against private invented workspaces
 /// (design/agent-interface.md "Media").
 void main() {
   late Directory root;
@@ -35,7 +36,7 @@ void main() {
       '--workspace',
       '${root.path}/ws',
       '--name',
-      'Vex-media',
+      'Media agent',
       '--create',
       '--profile',
       'default',
@@ -63,603 +64,415 @@ void main() {
     ].join('\n');
   }
 
-  Future<void> fiveSlots() async {
-    for (final (i, name) in [
-      'One-handed retro',
-      'Modern',
-      'Dual-screen handheld',
-      'Series',
-      'Hester watches',
-    ].indexed) {
-      final r = await json([
-        'media',
-        'slot',
-        'add',
-        name,
-        '--key',
-        name.toLowerCase(),
-        '--position',
-        '$i',
-      ]);
-      expect(r['actions'], hasLength(1), reason: '$r');
+  Future<void> people() async {
+    for (final name in ['Kim', 'Dana']) {
+      final (code, out) = await cli(['people', 'add', name]);
+      expect(code, 0, reason: out);
     }
-    // A retry with the same keys writes nothing.
-    final again = await json([
-      'media',
-      'slot',
-      'add',
-      'Modern',
-      '--key',
-      'modern',
-    ]);
-    expect(again['actions'], isEmpty);
   }
 
-  test(
-    'slots, lists, add, status, edit layers, notes, Undo; reads write nothing',
-    () async {
-      await fiveSlots();
-      final zelda = await json([
-        'media',
-        'list',
-        'add',
-        'The Legend of Zelda',
-        '--kind',
-        'Series',
-      ]);
-      expect(zelda['actions'], hasLength(1));
-      for (final (title, released) in [
-        ('Ocarina of Time', '1998-11-21'),
-        ('Twilight Princess', '2006-11-19'),
-        ('Minish Cap', '2004-11-04'),
-      ]) {
-        final added = await json([
-          'media',
-          'add',
-          title,
-          '--list',
-          'The Legend of Zelda',
-          '--set',
-          'released="$released"',
-          '--added',
-          '2026-01-01',
-        ]);
-        expect(added['actions'], hasLength(1), reason: '$added');
-        expect(added['undo'], startsWith('tandemlog-cli media undo '));
-      }
-      await json([
-        'media',
-        'status',
-        'Ocarina of Time',
-        'finish',
-        '--date',
-        '2025-01-01',
-        '--verdict',
-        'Loved it',
-      ]);
-      final minish = await json([
-        'media',
-        'status',
-        'Minish Cap',
-        'start',
-        '--date',
-        '2026-12-01',
-      ]);
-      expect(minish['actions'], hasLength(1));
-      await json([
-        'media',
-        'edit',
-        'Minish Cap',
-        '--slot',
-        'Dual-screen handheld=on',
-        '--slot',
-        'Series=on',
-      ]);
+  Future<String> add(String title, List<String> more) async {
+    final r = await json(['media', 'add', title, ...more]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    return (r['affected'] as List).first['id'] as String;
+  }
 
-      final before = await canonicalBytes();
-      final list = await json(['media', 'list', 'The Legend of Zelda']);
-      expect(
-        [for (final m in list['members'] as List) m['title']],
-        ['Ocarina of Time', 'Minish Cap', 'Twilight Princess'],
-      );
-      expect(list['nextEntry']['title'], 'Twilight Princess');
-      expect(list['done'], 1);
-      final slots = await json(['media', 'slots']);
-      final byName = {for (final s in slots['slots'] as List) s['name']: s};
-      expect(
-        (byName['Series']['filling'] as List).single['title'],
-        'Minish Cap',
-      );
-      expect(byName['Dual-screen handheld']['open'], isFalse);
-      expect(byName['Modern']['open'], isTrue);
-      expect(byName['Modern']['candidate'], isNull);
-      final lists = await json(['media', 'lists']);
-      expect(
-        (lists['lists'] as List).single['nextEntry']['title'],
-        'Twilight Princess',
-      );
-      final search = await json(['media', 'search', 'zelda']);
-      expect(search['total'], 0, reason: 'titles, not list names');
-      expect(
-        (await json(['media', 'search', '--status', 'In progress']))['total'],
-        1,
-      );
-      expect(await canonicalBytes(), before, reason: 'reads write nothing');
-
-      // Manual vs automatic: enrichment never overrides Lee's target.
-      await json([
-        'media',
-        'edit',
-        'Twilight Princess',
-        '--set',
-        'target="100%"',
-      ]);
-      final auto = await json([
-        'media',
-        'auto',
-        'Twilight Princess',
-        '--set',
-        'target="Credits"',
-        '--set',
-        'hltbMainHours=40',
-        '--set',
-        'hltb100Hours=58.5',
-        '--set',
-        'ids.igdb=1036',
-        '--auto-slot',
-        'Modern',
-      ]);
-      expect(auto['actions'], hasLength(1));
-      var shown = await json(['media', 'show', 'Twilight Princess']);
-      expect(shown['target'], '100%');
-      expect(shown['auto']['target'], 'Credits');
-      expect(shown['hltbMainHours'], 40);
-      expect(shown['hltb100Hours'], 58.5);
-      expect(shown['ids'], {'igdb': '1036'});
-      expect(shown['slots'], ['Modern']);
-      // Same facts again: no real change, nothing written.
-      final repeat = await json([
-        'media',
-        'auto',
-        'Twilight Princess',
-        '--set',
-        'target="Credits"',
-        '--set',
-        'hltbMainHours=40',
-        '--auto-slot',
-        'Modern',
-      ]);
-      expect(repeat['actions'], isEmpty);
-      // Manual off sticks through enrichment; Use automatic restores.
-      await json([
-        'media',
-        'edit',
-        'Twilight Princess',
-        '--slot',
-        'Modern=off',
-        '--use-auto',
-        'target',
-      ]);
-      await json([
-        'media',
-        'auto',
-        'Twilight Princess',
-        '--auto-slot',
-        'Modern',
-        '--set',
-        'opencritic=95',
-      ]);
-      shown = await json(['media', 'show', 'Twilight Princess']);
-      expect(shown['slots'], isEmpty);
-      expect(shown['target'], 'Credits');
-      expect(shown['opencritic'], 95);
-
-      // Notes and Undo (both the media command and the generic undo).
-      final note = await json([
-        'media',
-        'note',
-        'add',
-        'Minish Cap',
-        '--text',
-        'Kinstones: 70% done',
-      ]);
-      shown = await json(['media', 'show', 'Minish Cap']);
-      expect((shown['notes'] as List).single['text'], 'Kinstones: 70% done');
-      final undo = await json((note['undo'] as String).split(' ').sublist(1));
-      expect(undo['actions'], hasLength(1));
-      expect((await json(['media', 'show', 'Minish Cap']))['notes'], isEmpty);
-      final again = await json((note['undo'] as String).split(' ').sublist(1));
-      expect(again['alreadyUndone'], isTrue);
-      final edit = await json([
-        'media',
-        'edit',
-        'Minish Cap',
-        '--part-of',
-        'GBA',
-      ]);
-      final generic = await json([
-        'undo',
-        (edit['actions'] as List).single as String,
-      ]);
-      expect(generic['actions'], hasLength(1));
-      expect((await json(['media', 'show', 'Minish Cap']))['partOf'], isNull);
-    },
-  );
-
-  test('playthrough dates take a year or month ("beat it in 2015")', () async {
-    await json(['media', 'add', 'Bastion']);
-    final bad = await json([
-      'media',
-      'status',
-      'Bastion',
-      'finish',
-      '--date',
-      '2015-13',
-    ]);
-    expect(bad['exit'], isNot(0));
-    final done = await json([
-      'media',
-      'status',
-      'Bastion',
-      'finish',
-      '--date',
-      '2015',
-    ]);
-    expect(done['actions'], hasLength(1), reason: '$done');
-    final added = await json([
-      'media',
-      'playthrough',
-      'edit',
-      'Bastion',
-      'new',
-      '--started',
-      '2011-07',
-      '--finished',
-      '2011',
-    ]);
-    expect(added['actions'], hasLength(1), reason: '$added');
-    final show = await json(['media', 'show', 'Bastion']);
+  test('no default person: commands for a person need --for', () async {
+    await people();
+    final r = await json(['media', 'add', 'Lantern Road']);
+    expect(r['exit'], isNot(0));
+    expect('$r', contains('--for'));
+    final ok = await json(['media', 'add', 'Lantern Road', '--queue', 'none']);
+    expect(ok['actions'], hasLength(1));
     expect(
-      [for (final p in show['playthroughs'] as List) p['finished']],
-      ['2011', '2015'],
+      (await json(['media', 'backlog']))['exit'],
+      isNot(0),
+      reason: 'no person to show',
     );
   });
 
-  test('stale rev and dry run write nothing', () async {
-    await json(['media', 'add', 'Hades']);
-    final shown = await json(['media', 'show', 'Hades']);
-    final bytes = await canonicalBytes();
-    final dry = await json(['media', 'status', 'Hades', 'start', '--dry-run']);
-    expect(dry['dryRun'], isTrue);
-    expect((dry['effects'] as List).single['fields']['status'], {
-      'from': 'Backlog',
-      'to': 'In progress',
+  test(
+    'playthroughs, company, Ongoing objectives, queues and runs per person',
+    () async {
+      await people();
+      final road = await add('Lantern Road', ['--for', 'Kim']);
+      final isles = await add('Copper Isles', [
+        '--for',
+        'Kim',
+        '--queue',
+        'Together',
+      ]);
+      final meadow = await add('Endless Meadow', ['--for', 'Kim']);
+      var backlog = await json(['media', 'backlog', '--for', 'Kim']);
+      expect(
+        [for (final r in backlog['rows'] as List) r['entry']['title']],
+        ['Endless Meadow', 'Lantern Road'],
+      );
+
+      expect(
+        (await json([
+          'media',
+          'start',
+          road,
+          '--for',
+          'Kim',
+          '--watcher',
+          'Dana',
+          '--goal',
+          'Credits',
+        ]))['actions'],
+        hasLength(1),
+      );
+      await json([
+        'media',
+        'start',
+        isles,
+        '--for',
+        'Kim',
+        '--who',
+        'Kim',
+        '--who',
+        'Dana',
+      ]);
+      await json(['media', 'start', meadow, '--for', 'Kim', '--ongoing']);
+      var kim = await json(['media', 'inprogress', '--for', 'Kim']);
+      expect(
+        [
+          for (final g in kim['groups'] as List)
+            '${g['title']}: ${[for (final r in g['rows'] as List) r['title']].join('|')}',
+        ],
+        ['Dana watching: Lantern Road', 'Together: Copper Isles'],
+      );
+      final dana = await json(['media', 'inprogress', '--for', 'Dana']);
+      expect(
+        [for (final g in dana['groups'] as List) g['title']],
+        ['Watching Kim', 'Together'],
+      );
+      expect(
+        [
+          for (final r
+              in (await json(['media', 'ongoing', '--for', 'Kim']))['rows']
+                  as List)
+            r['title'],
+        ],
+        ['Endless Meadow'],
+      );
+
+      // A source's open objectives move the Ongoing game to In progress.
+      expect(
+        (await json([
+          'media',
+          'source',
+          'set',
+          'tracker',
+          '--name',
+          'Example tracker',
+          '--schedule',
+          'hourly',
+        ]))['actions'],
+        hasLength(1),
+      );
+      final auto = [
+        'media',
+        'auto',
+        meadow,
+        '--source',
+        'tracker',
+        '--set',
+        'objectives={"open":4,"label":"Plan"}',
+        '--set',
+        'playHours=2.5',
+        '--set',
+        'watched.Dana=3',
+      ];
+      expect((await json(auto))['actions'], hasLength(1));
+      expect((await json(auto))['actions'], isEmpty, reason: 'no real change');
+      kim = await json(['media', 'inprogress', '--for', 'Kim']);
+      expect([
+        for (final g in kim['groups'] as List) g['title'],
+      ], contains('Solo'));
+      final shown = await json(['media', 'show', meadow, '--for', 'Kim']);
+      expect(shown['objectives'], {'open': 4, 'label': 'Plan'});
+      expect(shown['playHours'], 2.5);
+      expect(shown['watched'], {'Dana': 3});
+      expect((shown['syncedFrom'] as List).single['name'], 'Example tracker');
+
+      // Finish, Drop (row comes back), replay plan.
+      await json([
+        'media',
+        'finish',
+        road,
+        '--for',
+        'Kim',
+        '--verdict',
+        'Loved it',
+        '--date',
+        '2026-12-01',
+      ]);
+      final finished = await json(['media', 'finished', '--for', 'Kim']);
+      expect((finished['rows'] as List).single['title'], 'Lantern Road');
+      await json(['media', 'drop', isles, '--for', 'Kim']);
+      backlog = await json([
+        'media',
+        'backlog',
+        '--for',
+        'Kim',
+        '--queue',
+        'Together',
+      ]);
+      expect(
+        [for (final r in backlog['rows'] as List) r['entry']['title']],
+        ['Copper Isles'],
+      );
+
+      // A run of a list in the Together queue, moved below the entry.
+      await json([
+        'media',
+        'list',
+        'add',
+        'Lantern series',
+        '--kind',
+        'Series',
+      ]);
+      await json(['media', 'list', 'member', 'Lantern series', road]);
+      await json(['media', 'list', 'member', 'Lantern series', isles]);
+      final run = await json([
+        'media',
+        'run',
+        'add',
+        'Lantern series',
+        '--queue',
+        'Together',
+        '--for',
+        'Kim',
+        '--goal',
+        'campaigns',
+        '--key',
+        'lantern-together',
+      ]);
+      expect(run['actions'], hasLength(1));
+      await json([
+        'media',
+        'queue',
+        'move',
+        'Lantern series Together',
+        '--queue',
+        'Together',
+        '--for',
+        'Kim',
+        '--after',
+        isles,
+      ]);
+      backlog = await json([
+        'media',
+        'backlog',
+        '--for',
+        'Kim',
+        '--queue',
+        'Together',
+      ]);
+      expect(
+        [
+          for (final r in backlog['rows'] as List)
+            r['run']?['name'] ?? r['entry']['title'],
+        ],
+        ['Copper Isles', 'Lantern series'],
+      );
+      final runRow = (backlog['rows'] as List).last['run'] as Map;
+      expect((runRow['done'], runRow['total']), (1, 2));
+    },
+  );
+
+  test('settings: value read from a file, never echoed or listed', () async {
+    const secret = 'invented-secret-4f1c9a';
+    final file = File('${root.path}/value')..writeAsStringSync('$secret\n');
+    final args = [
+      'media',
+      'setting',
+      'set',
+      'igdb.clientSecret',
+      '--value-file',
+      file.path,
+    ];
+    final (dryCode, dry) = await cli([...args, '--dry-run']);
+    expect(dryCode, 0, reason: dry);
+    expect(dry, isNot(contains(secret)));
+    final (code, out) = await cli([...args, '--format', 'json']);
+    expect(code, 0, reason: out);
+    expect(out, isNot(contains(secret)));
+    final (_, listed) = await cli(['media', 'sources', '--format', 'json']);
+    expect(listed, isNot(contains(secret)));
+    expect(
+      (jsonDecode(listed) as Map)['settings']['igdb.clientSecret'],
+      isTrue,
+    );
+    final setting = (jsonDecode(out) as Map)['affected'][0]['id'] as String;
+    final (historyCode, history) = await cli([
+      'history',
+      setting,
+      '--format',
+      'json',
+    ]);
+    expect(historyCode, 0, reason: history);
+    expect(history, contains('media.setting.edit'));
+    expect(history, isNot(contains(secret)));
+    // The app's Activity names the change, never the value.
+    final type = mediaActivityType('setting.edit', {
+      'name': 'igdb.clientSecret',
+      'value': secret,
     });
-    expect(await canonicalBytes(), bytes);
-    final stale = await json([
+    expect(activityLabel(type), 'IGDB key changed');
+    final removed = await json([
       'media',
-      'status',
-      'Hades',
-      'start',
-      '--if-rev',
-      'deadbeef',
+      'setting',
+      'set',
+      'igdb.clientSecret',
+      '--remove',
     ]);
-    expect(stale['exit'], 6);
-    expect(await canonicalBytes(), bytes);
-    final ok = await json([
-      'media',
-      'status',
-      'Hades',
-      'start',
-      '--if-rev',
-      shown['rev'] as String,
-    ]);
-    expect(ok['actions'], hasLength(1));
+    expect(removed['set'], isFalse);
   });
 
   test(
-    'import --plan: dry run, planned commit, one action per plan action, retry is a no-op',
+    'import plan v2: dry run, planned commit, retry writes nothing',
     () async {
+      await people();
       final plan = File('${root.path}/plan.json')
         ..writeAsStringSync(
           jsonEncode({
             'format': 'tandemlog.media-import-plan',
-            'version': 1,
-            'sources': [
-              {'kind': 'grouvee', 'path': 'export.json', 'sha256': 'a' * 64},
+            'version': 2,
+            'inputs': [
+              {'kind': 'library', 'path': 'library.json', 'sha256': 'e' * 64},
             ],
             'actions': [
               {
-                'label': 'Grouvee entries',
+                'label': 'Games',
                 'entries': [
-                  for (var i = 0; i < 25; i++)
-                    {
-                      'key': 'grouvee:$i',
-                      'title': 'Game $i',
-                      'status': i.isEven ? 'Backlog' : 'Finished',
-                      'who': ['Lee'],
-                      'added':
-                          '2020-01-${(i % 28 + 1).toString().padLeft(2, '0')}',
-                      'auto': {'released': '${2000 + i}'},
-                    },
-                ],
-              },
-              {
-                'label': 'Lists',
-                'lists': [
                   {
-                    'key': 'up-next',
-                    'name': 'Up Next',
-                    'kind': 'Other',
-                    'position': 0,
-                    'members': [
-                      {'entry': 'grouvee:4'},
-                      {'entry': 'grouvee:2'},
+                    'key': 'g1',
+                    'title': 'Lantern Road',
+                    'playthroughs': [
+                      {
+                        'key': 'p1',
+                        'state': 'inProgress',
+                        'who': ['Kim'],
+                        'watchers': ['Dana'],
+                      },
                     ],
                   },
+                  {'key': 'g2', 'title': 'Copper Isles'},
                 ],
-              },
-              {
-                'label': 'Slots',
-                'slots': [
-                  {'key': 'modern', 'name': 'Modern', 'position': 1},
-                ],
-                'edits': [
+                'queues': [
                   {
-                    'entry': 'grouvee:2',
-                    'manual': {
-                      'slots': {'modern': true},
-                    },
+                    'person': 'Dana',
+                    'queue': 'Solo',
+                    'rows': [
+                      {'entry': 'g2', 'saved': true},
+                    ],
                   },
                 ],
               },
             ],
           }),
         );
-      final bytes = await canonicalBytes();
-      final noPlan = await json(['media', 'import', '--plan', plan.path]);
-      expect(noPlan['exit'], 2, reason: 'needs --expect-plan');
-      final dry = await json([
-        'media',
-        'import',
-        '--plan',
-        plan.path,
-        '--dry-run',
-      ]);
-      expect(dry['dryRun'], isTrue);
-      expect(dry['effects'], hasLength(25 + 1 + 1));
-      expect(await canonicalBytes(), bytes);
+      final before = await canonicalBytes();
+      final refused = await json(['media', 'import', plan.path]);
+      expect(refused['exit'], isNot(0));
+      final dry = await json(['media', 'import', plan.path, '--dry-run']);
+      expect(await canonicalBytes(), before);
       final done = await json([
         'media',
         'import',
-        '--plan',
         plan.path,
         '--expect-plan',
         dry['planHash'] as String,
       ]);
-      expect(done['actions'], hasLength(3), reason: '$done');
-      expect(
-        [for (final s in done['steps'] as List) s['status']],
-        ['written', 'written', 'written'],
-      );
-      final lists = await json(['media', 'lists']);
-      expect((lists['lists'] as List).single['nextEntry']['title'], 'Game 4');
-      final slots = await json(['media', 'slots']);
-      expect((slots['slots'] as List).single['candidate']['title'], 'Game 2');
-
-      // Retry: the dry run plans no effects and the commit writes nothing.
-      final retryDry = await json([
-        'media',
-        'import',
-        '--plan',
-        plan.path,
-        '--dry-run',
-      ]);
-      expect(retryDry['effects'], isEmpty);
-      final after = await canonicalBytes();
+      expect(done['actions'], hasLength(1), reason: '$done');
+      final dana = await json(['media', 'backlog', '--for', 'Dana']);
+      expect((dana['rows'] as List).single['saved'], isTrue);
+      final again = await json(['media', 'import', plan.path, '--dry-run']);
       final retry = await json([
         'media',
         'import',
-        '--plan',
         plan.path,
         '--expect-plan',
-        retryDry['planHash'] as String,
+        again['planHash'] as String,
       ]);
       expect(retry['actions'], isEmpty);
-      expect(
-        [for (final s in retry['steps'] as List) s['status']],
-        ['present', 'present', 'present'],
-      );
-      expect(await canonicalBytes(), after);
-    },
-  );
 
-  test(
-    'a list past the 32 KB cap pages; its Next is not the cursor; a large dry run caps its effects',
-    () async {
-      // Lee's real "Later" list (170 members) exceeded the cap in the 12-09
-      // trial import: `next` came back null and members past ~80 were
-      // unreachable; the full-plan dry run kept 755 KB of effects while
-      // cutting the (first) `steps` list to nothing.
-      const n = 170;
-      final plan = File('${root.path}/plan.json')
+      // A plan naming someone who is not a person here is refused.
+      final stranger = File('${root.path}/stranger.json')
         ..writeAsStringSync(
-          jsonEncode({
-            'format': 'tandemlog.media-import-plan',
-            'version': 1,
-            'sources': [
-              {'kind': 'obsidian-note', 'path': 'note.md', 'sha256': 'b' * 64},
-            ],
-            'actions': [
-              {
-                'label': 'Entries',
-                'entries': [
-                  for (var i = 0; i < n; i++)
-                    {
-                      'key': 'backlog:$i',
-                      'title': 'A rather long backlog game title number $i',
-                      'status': i < 3 ? 'Finished' : 'Backlog',
-                      'added': '2026-12-09',
-                    },
-                ],
-              },
-              {
-                'label': 'Lists',
-                'lists': [
-                  {
-                    'key': 'later',
-                    'name': 'Later',
-                    'members': [
-                      for (var i = 0; i < n; i++) {'entry': 'backlog:$i'},
-                    ],
-                  },
-                ],
-              },
-            ],
-          }),
+          plan.readAsStringSync().replaceAll('"Dana"', '"Ezra"'),
         );
-      final (dryCode, dryOut) = await cli([
-        'media',
-        'import',
-        '--plan',
-        plan.path,
-        '--dry-run',
-        '--format',
-        'json',
-      ]);
-      expect(dryCode, 0, reason: dryOut);
-      expect(utf8.encode(dryOut).length, lessThanOrEqualTo(32 * 1024));
-      final dry = jsonDecode(dryOut) as Map<String, dynamic>;
-      expect(dry['truncated'], isTrue);
-      expect(dry['shown'], greaterThan(0));
-      expect(dry['effects'], hasLength(dry['shown'] as int));
-      expect(
-        [for (final s in dry['steps'] as List) (s['entries'] as Map)['new']],
-        [n, 0],
-        reason: 'the step report survives the cap',
-      );
-      final (_, jsonl) = await cli([
-        'media',
-        'import',
-        '--plan',
-        plan.path,
-        '--dry-run',
-        '--format',
-        'jsonl',
-      ]);
-      expect(
-        const LineSplitter().convert(jsonl),
-        hasLength(n + 1),
-        reason: 'jsonl streams every effect',
-      );
-      final done = await json([
-        'media',
-        'import',
-        '--plan',
-        plan.path,
-        '--expect-plan',
-        dry['planHash'] as String,
-      ]);
-      expect(done['actions'], hasLength(2), reason: '$done');
-
-      final lists = await json(['media', 'lists']);
-      final row = (lists['lists'] as List).single as Map;
-      expect(
-        row['nextEntry']['title'],
-        'A rather long backlog game title number 3',
-      );
-      expect(row.containsKey('next'), isFalse);
-
-      final seen = <String>[];
-      String? cursor;
-      var pages = 0;
-      do {
-        final page = await json([
-          'media',
-          'list',
-          'Later',
-          '--limit',
-          '500',
-          if (cursor != null) ...['--cursor', cursor],
-        ]);
-        expect(page['exit'], isNull, reason: '$page');
-        expect(page['total'], n);
-        expect(
-          page['nextEntry']['title'],
-          'A rather long backlog game title number 3',
-          reason: "Next is the list's, on every page",
-        );
-        seen.addAll([
-          for (final m in page['members'] as List) m['id'] as String,
-        ]);
-        cursor = page['next'] as String?;
-        pages++;
-      } while (cursor != null && pages < 20);
-      expect(pages, greaterThan(1), reason: 'the list exceeds one capped page');
-      expect(seen, hasLength(n));
-      expect(seen.toSet(), hasLength(n));
-
-      final first = await json(['media', 'list', 'Later']);
-      expect(first['members'], hasLength(50), reason: 'default --limit 50');
-      expect(first['next'], isNotNull);
+      final bad = await json(['media', 'import', stranger.path, '--dry-run']);
+      expect(bad['exit'], isNot(0));
+      expect('$bad', contains('Ezra'));
     },
   );
 
-  test(
-    'MCP exposes media tools with read-only and destructive hints',
-    () async {
-      final server = McpServer(environment: env, profile: 'default');
-      final list = await server.handle(
-        jsonEncode({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}),
-      );
-      final annotations = {
-        for (final t in (list!['result'] as Map)['tools'] as List)
-          t['name']: t['annotations'],
-      };
-      for (final read in [
-        'media_slots',
-        'media_lists',
-        'media_list',
-        'media_show',
-        'media_search',
-      ]) {
-        expect(annotations[read]['readOnlyHint'], isTrue, reason: read);
-      }
-      for (final write in [
-        'media_add',
-        'media_status',
-        'media_auto',
-        'media_import',
-        'media_slot_add',
-      ]) {
-        expect(annotations[write]['readOnlyHint'], isFalse, reason: write);
-      }
-      for (final destructive in [
-        'media_edit',
-        'media_undo',
-        'media_list_edit',
-        'media_note_edit',
-      ]) {
-        expect(
-          annotations[destructive]['destructiveHint'],
-          isTrue,
-          reason: destructive,
-        );
-      }
-      final call = await server.handle(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': 2,
-          'method': 'tools/call',
-          'params': {
-            'name': 'media_add',
-            'arguments': {'title': 'Control'},
-          },
-        }),
-      );
-      expect((call!['result'] as Map)['isError'], false);
-      final show = await json(['media', 'show', 'Control']);
-      expect(show['status'], 'Backlog');
-    },
-  );
+  test('Undo of a whole action; stale rev writes nothing', () async {
+    await people();
+    final id = await add('Lantern Road', ['--for', 'Kim']);
+    final shown = await json(['media', 'show', id]);
+    final started = await json([
+      'media',
+      'start',
+      id,
+      '--for',
+      'Kim',
+      '--if-rev',
+      shown['rev'] as String,
+    ]);
+    expect(started['actions'], hasLength(1));
+    final bytes = await canonicalBytes();
+    final stale = await json([
+      'media',
+      'finish',
+      id,
+      '--for',
+      'Kim',
+      '--if-rev',
+      shown['rev'] as String,
+    ]);
+    expect(stale['exit'], isNot(0));
+    expect(await canonicalBytes(), bytes);
+    final undone = await json([
+      'media',
+      'undo',
+      (started['actions'] as List).single as String,
+    ]);
+    expect(undone['actions'], hasLength(1));
+    final kim = await json(['media', 'inprogress', '--for', 'Kim']);
+    expect(kim['groups'], isEmpty);
+  });
+
+  test('MCP lists the Media tools with read-only hints on reads', () async {
+    final server = McpServer(environment: env, profile: 'default');
+    final list = await server.handle(
+      jsonEncode({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}),
+    );
+    final annotations = {
+      for (final t in (list!['result'] as Map)['tools'] as List)
+        t['name']: t['annotations'],
+    };
+    for (final read in [
+      'media_inprogress',
+      'media_ongoing',
+      'media_backlog',
+      'media_finished',
+      'media_show',
+      'media_sources',
+    ]) {
+      expect(annotations[read]?['readOnlyHint'], isTrue, reason: read);
+    }
+    for (final write in [
+      'media_source_set',
+      'media_auto',
+      'media_setting_set',
+      'media_import',
+    ]) {
+      expect(annotations[write]?['readOnlyHint'], isFalse, reason: write);
+    }
+  });
 }
