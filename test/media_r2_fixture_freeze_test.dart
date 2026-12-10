@@ -1,0 +1,270 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_import.dart';
+import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/media_store.dart';
+import 'package:tandemlog/storage/local_profile_database.dart';
+import 'package:tandemlog/storage/log_folder.dart';
+import 'package:tandemlog/storage/task_store.dart';
+
+import 'support/media_ops.dart';
+
+// Writes the frozen r2 fixtures (test/fixtures/media/README.md) once. Runs
+// only with TANDEMLOG_FREEZE_MEDIA_R2=1; the fixture test reads the bytes,
+// never this code, so later builder changes cannot move them.
+const _dir = 'test/fixtures/media';
+const _today = '2026-12-10';
+
+List<int> _plan() => utf8.encode(
+  jsonEncode({
+    'format': 'tandemlog.media-import-plan',
+    'version': 2,
+    'inputs': [
+      {'kind': 'library', 'path': 'library.json', 'sha256': 'd' * 64},
+    ],
+    'actions': [
+      {
+        'label': 'Library',
+        'entries': [
+          {
+            'key': 'lib:1',
+            'title': 'Lantern Road',
+            'added': '2020-02-02',
+            'auto': {
+              'released': '2019-05-01',
+              'ids': {'igdb': 7001},
+              'hltbMainHours': 12,
+            },
+            'owned': [
+              {'platform': 'PC', 'format': 'digital'},
+            ],
+            'notes': [
+              {'key': 'n1', 'date': '2020-03-01', 'text': 'Chapter two'},
+            ],
+            'playthroughs': [
+              {
+                'key': 'p1',
+                'state': 'finished',
+                'who': ['Kim', 'Dana'],
+                'started': '2020-02',
+                'finished': '2020-03-15',
+                'level': 'Credits',
+                'verdict': 'Loved it',
+                'hours': 14,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }),
+);
+
+List<MediaRecord> fixtureRecords() {
+  final ops = MediaOps(today: _today);
+  final plan = MediaImportPlan.decode(_plan());
+  ops.apply(
+    (s) => plan.actions.single.changes(s, people: testPerson).$1,
+    writer: writerB,
+  );
+  final road = entryIdForKey('lib:1');
+  final isles = uid(0x11);
+  final slot = uid(0x21), list = uid(0x31), run = uid(0x41);
+  ops.apply(
+    (s) => [
+      slotChange(slot, {
+        'name': 'Evening',
+        'person': kim,
+        'position': 0,
+        'candidates': 'tags',
+      }),
+    ],
+  );
+  ops.apply(
+    (s) => [
+      addEntryChange(id: isles, title: 'Copper Isles', added: '2026-11-01'),
+      queueAddChange(s, kim, 'Solo', isles, kind: 'entry'),
+    ],
+  );
+  ops.apply(
+    (s) => [
+      sourceChange(s, 'tracker', {
+        'name': 'Example tracker',
+        'description': 'Invented play-time source',
+        'schedule': 'hourly',
+      })!,
+    ],
+  );
+  ops.apply(
+    (s) => [
+      autoEntryChange(
+        s,
+        isles,
+        source: 'tracker',
+        auto: {
+          'objectives': {'open': 2, 'label': 'Plan'},
+          'lastPlayed': '2026-12-08',
+          'playMinutes': 95,
+        },
+      )!,
+    ],
+  );
+  ops.apply(
+    (s) => [
+      editEntryChange(s, isles, manual: {'metacritic': 77})!,
+    ],
+    writer: writerB,
+  );
+  ops.apply(
+    (s) => startChanges(
+      s,
+      isles,
+      person: kim,
+      ongoing: true,
+      started: '2026-12-01',
+      slots: [slot],
+    ),
+  );
+  ops.apply(
+    (s) => [
+      noteChange(s, isles, {
+        'id': uid(0x51),
+        'date': '2026-12-09',
+        'text': 'Harbor quests left',
+        'playthrough': null,
+      }),
+      ownedChange(s, isles, {
+        'id': uid(0x61),
+        'platform': 'Switch',
+        'format': 'physical',
+        'via': null,
+      }),
+    ],
+  );
+  ops.apply(
+    (s) => [
+      createListChange(
+        id: list,
+        name: 'Lantern series',
+        kind: 'Series',
+        owners: [kim, dana],
+      ),
+      listChange(
+        list,
+        members: [
+          {'entry': road, 'in': true},
+          {'entry': isles, 'in': true},
+        ],
+      ),
+    ],
+  );
+  ops.apply(
+    (s) => createRunChanges(
+      s,
+      id: run,
+      list: list,
+      person: dana,
+      queue: 'Together',
+      goal: 'campaigns',
+    ),
+    writer: writerB,
+  );
+  ops.apply((s) => [settingChange(s, 'igdb.clientId', 'invented-client-id')!]);
+  final undone = ops.apply(
+    (s) => [
+      ?editEntryChange(s, isles, values: {'title': 'Copper Isles DX'}),
+    ],
+  );
+  ops.apply((s) => undoChanges(mediaSpace, undone));
+  return ops.all;
+}
+
+String projectionOf(Iterable<MediaRecord> records) {
+  final s = MediaState.fold(records, today: _today);
+  return '${const JsonEncoder.withIndent('  ').convert({
+    'today': _today,
+    'entries': [for (final e in s.entries.values) e.toJson()],
+    'lists': [for (final l in s.lists) l.toJson()],
+    'runs': [for (final r in s.runs) r.toJson()],
+    'queues': {
+      for (final q in s.queues.values) q.id: [
+          for (final r in q.rows) {'target': r.target, 'kind': r.kind, 'position': r.position, 'saved': r.saved},
+        ],
+    },
+    'slots': [for (final x in s.slots) x.toJson()],
+    'sources': [for (final x in s.sources.values) x.toJson()],
+    'settingsSet': s.settingsSet.toList()..sort(),
+    'views': {
+      for (final p in [kim, dana]) p: {
+          'inProgress': [
+            for (final g in s.view(p).inProgress) {
+                'company': g.company.name,
+                'others': g.others,
+                'rows': [for (final r in g.rows) r.entry.id],
+              },
+          ],
+          'ongoing': [for (final r in s.view(p).ongoing) r.entry.id],
+          'solo': [for (final r in s.view(p).backlog('Solo')) r.row.target],
+          'together': [for (final r in s.view(p).backlog('Together')) r.row.target],
+          'finished': [for (final r in s.view(p).finished) r.entry.id],
+        },
+    },
+  })}\n';
+}
+
+void main() {
+  final freeze = Platform.environment['TANDEMLOG_FREEZE_MEDIA_R2'] == '1';
+  test(
+    'freeze the r2 Media fixtures',
+    () async {
+      final records = fixtureRecords();
+      File(
+        '$_dir/families-r2.operations',
+      ).writeAsStringSync('${records.map((r) => r.encode()).join('\n')}\n');
+      File(
+        '$_dir/families-r2.projection.json',
+      ).writeAsStringSync(projectionOf(records));
+      // One complete action with import provenance through the real store.
+      final root = await Directory.systemTemp.createTemp('media-freeze-');
+      try {
+        final profile = await LocalProfileDatabase.open('${root.path}/profile');
+        final data = await Directory('${root.path}/data').create();
+        final folder = LocalLogFolder(data.path);
+        const writer = '00000000-0000-4000-8000-0000000000f1';
+        final tasks = await TaskStore.open(
+          folder,
+          profile.root,
+          profileDatabase: profile,
+          writerIdentity: writer,
+        );
+        await folder.create('$writer.applog', Uint8List(0));
+        await tasks.refresh();
+        final media = await MediaStore.openUnified(tasks.unified!);
+        final plan = MediaImportPlan.decode(_plan());
+        await media.apply(
+          (s) => plan.actions.single.changes(s, people: testPerson).$1,
+          provenance: plan.provenance(0),
+        );
+        await media.close();
+        await tasks.close();
+        await profile.close();
+        final lines = LineSplitter.split(
+          File('${data.path}/$writer.applog').readAsStringSync(),
+        ).where((l) => l.contains('"media.import"')).toList();
+        File(
+          '$_dir/import-action-r2.applog',
+        ).writeAsStringSync('${lines.single}\n');
+      } finally {
+        await root.delete(recursive: true);
+      }
+    },
+    skip: freeze
+        ? false
+        : 'Set TANDEMLOG_FREEZE_MEDIA_R2=1 to write the frozen fixtures.',
+  );
+}

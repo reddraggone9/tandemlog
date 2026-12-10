@@ -1,0 +1,254 @@
+{
+  "today": "2026-12-10",
+  "entries": [
+    {
+      "id": "089b667e-1209-5694-b934-0c106aca9cc8",
+      "type": "Game",
+      "title": "Lantern Road",
+      "partOf": null,
+      "added": "2020-02-02",
+      "addonOf": null,
+      "deleted": false,
+      "display": {
+        "released": "2019-05-01",
+        "hltbMainMinutes": 720,
+        "ids": {
+          "igdb": "7001"
+        }
+      },
+      "manual": {},
+      "auto": {
+        "released": {
+          "import": "2019-05-01"
+        },
+        "hltbMainMinutes": {
+          "import": 720
+        },
+        "ids": {
+          "import": {
+            "igdb": "7001"
+          }
+        }
+      },
+      "addons": {},
+      "playthroughs": [
+        {
+          "id": "9a66e013-e8aa-5275-9e3f-e3ef602e5ff8",
+          "state": "finished",
+          "who": [
+            "00000000-0000-4000-8000-0000000000c1",
+            "00000000-0000-4000-8000-0000000000c2"
+          ],
+          "watchers": [],
+          "with": null,
+          "goal": null,
+          "started": "2020-02",
+          "finished": "2020-03-15",
+          "level": "Credits",
+          "verdict": "Loved it",
+          "minutes": 840,
+          "platform": null,
+          "slots": []
+        }
+      ],
+      "notes": [
+        {
+          "id": "010b7a2b-bcb4-5560-bd89-68bd009a200c",
+          "date": "2020-03-01",
+          "text": "Chapter two",
+          "playthrough": null
+        }
+      ],
+      "owned": [
+        {
+          "id": "b931be85-af43-5953-855e-f5607c925bec",
+          "platform": "PC",
+          "format": "digital",
+          "via": null
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "type": "Game",
+      "title": "Copper Isles",
+      "partOf": null,
+      "added": "2026-11-01",
+      "addonOf": null,
+      "deleted": false,
+      "display": {
+        "metacritic": 77,
+        "lastPlayed": "2026-12-08",
+        "playMinutes": 95,
+        "objectives": {
+          "label": "Plan",
+          "open": 2
+        }
+      },
+      "manual": {
+        "metacritic": 77
+      },
+      "auto": {
+        "lastPlayed": {
+          "tracker": "2026-12-08"
+        },
+        "playMinutes": {
+          "tracker": 95
+        },
+        "objectives": {
+          "tracker": {
+            "label": "Plan",
+            "open": 2
+          }
+        }
+      },
+      "addons": {},
+      "playthroughs": [
+        {
+          "id": "261c672d-f20e-474a-8fc8-b37e55ac1bdc",
+          "state": "ongoing",
+          "who": [
+            "00000000-0000-4000-8000-0000000000c1"
+          ],
+          "watchers": [],
+          "with": null,
+          "goal": null,
+          "started": "2026-12-01",
+          "finished": null,
+          "level": "unknown",
+          "verdict": null,
+          "minutes": null,
+          "platform": null,
+          "slots": [
+            "00000000-0000-4000-8000-000000000021"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "id": "00000000-0000-4000-8000-000000000051",
+          "date": "2026-12-09",
+          "text": "Harbor quests left",
+          "playthrough": null
+        }
+      ],
+      "owned": [
+        {
+          "id": "00000000-0000-4000-8000-000000000061",
+          "platform": "Switch",
+          "format": "physical",
+          "via": null
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "id": "00000000-0000-4000-8000-000000000031",
+      "name": "Lantern series",
+      "kind": "Series",
+      "notes": "",
+      "owners": [
+        "00000000-0000-4000-8000-0000000000c1",
+        "00000000-0000-4000-8000-0000000000c2"
+      ],
+      "catalog": null,
+      "members": [
+        {
+          "entry": "089b667e-1209-5694-b934-0c106aca9cc8"
+        },
+        {
+          "entry": "00000000-0000-4000-8000-000000000011"
+        }
+      ],
+      "excluded": [],
+      "hidden": []
+    }
+  ],
+  "runs": [
+    {
+      "id": "00000000-0000-4000-8000-000000000041",
+      "list": "00000000-0000-4000-8000-000000000031",
+      "person": "00000000-0000-4000-8000-0000000000c2",
+      "queue": "Together",
+      "goal": "campaigns",
+      "scope": "all",
+      "members": [
+        "089b667e-1209-5694-b934-0c106aca9cc8",
+        "00000000-0000-4000-8000-000000000011"
+      ]
+    }
+  ],
+  "queues": {
+    "8dad9ee6-9d3b-5088-91a3-532a9fba73a0": [
+      {
+        "target": "00000000-0000-4000-8000-000000000011",
+        "kind": "entry",
+        "position": 0,
+        "saved": false
+      }
+    ],
+    "2d0c9eea-704c-5ad6-a1c0-03519a3dc175": [
+      {
+        "target": "00000000-0000-4000-8000-000000000041",
+        "kind": "run",
+        "position": 0,
+        "saved": false
+      }
+    ]
+  },
+  "slots": [
+    {
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "Evening",
+      "person": "00000000-0000-4000-8000-0000000000c1",
+      "position": 0,
+      "candidates": "tags"
+    }
+  ],
+  "sources": [
+    {
+      "key": "tracker",
+      "name": "Example tracker",
+      "description": "Invented play-time source",
+      "schedule": "hourly",
+      "notes": null,
+      "lastRun": null,
+      "lastChange": null,
+      "status": null
+    }
+  ],
+  "settingsSet": [
+    "igdb.clientId"
+  ],
+  "views": {
+    "00000000-0000-4000-8000-0000000000c1": {
+      "inProgress": [
+        {
+          "company": "solo",
+          "others": [],
+          "rows": [
+            "00000000-0000-4000-8000-000000000011"
+          ]
+        }
+      ],
+      "ongoing": [],
+      "solo": [],
+      "together": [],
+      "finished": [
+        "089b667e-1209-5694-b934-0c106aca9cc8"
+      ]
+    },
+    "00000000-0000-4000-8000-0000000000c2": {
+      "inProgress": [],
+      "ongoing": [],
+      "solo": [],
+      "together": [
+        "00000000-0000-4000-8000-000000000041"
+      ],
+      "finished": [
+        "089b667e-1209-5694-b934-0c106aca9cc8"
+      ]
+    }
+  }
+}
