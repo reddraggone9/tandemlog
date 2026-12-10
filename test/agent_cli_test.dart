@@ -3064,7 +3064,16 @@ void main() {
     }
 
     Future<Map> another(String id, [List<String> extra = const []]) async {
-      final added = await json(['food', 'add-another', id, ...extra]);
+      // The CLI reads the host zone from TZ only on Linux (Windows uses its
+      // system zone), so name the zone the expected dates use.
+      final added = await json([
+        'food',
+        'add-another',
+        id,
+        ...extra,
+        '--tz',
+        'America/Chicago',
+      ]);
       expect(added['error'], isNull, reason: '$added');
       final newId = ((added['affected'] as List).single as Map)['id'];
       return (await show(newId as String))['details'] as Map;
