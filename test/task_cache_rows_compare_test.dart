@@ -105,7 +105,7 @@ void main() {
         textEngine: engine,
       );
       final user = const Uuid().v4(), task = const Uuid().v4();
-      await store.command(user, 'user.created', {'name': 'Lee'});
+      await store.command(user, 'user.created', {'name': 'Kim'});
       expect(
         (await store.createTasks({task: 'Seal me'}, user)).succeeded,
         isTrue,

@@ -41,7 +41,7 @@ void registerFieldLayoutTests() {
           if (file is File) file.path: base64Encode(await file.readAsBytes()),
       };
       try {
-        await peer.command(user, 'user.created', {'name': 'Lee'});
+        await peer.command(user, 'user.created', {'name': 'Kim'});
         await peer.createNativeFixtureTask(task, {
           'title': 'Plan the weekend',
           'description': '',

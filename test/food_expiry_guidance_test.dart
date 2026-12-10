@@ -69,7 +69,7 @@ void expectSingleLineDateGuidance(WidgetTester tester) {
     final rich = find.descendant(of: hint, matching: find.byType(RichText));
     final paragraph = tester.renderObject<RenderParagraph>(rich);
     // One line like the entered date: a narrow enlarged hint ellipsizes
-    // instead of growing the field to two lines (Lee, 10-27).
+    // instead of growing the field to two lines (request, 2026-10-27).
     expect(paragraph.maxLines, 1);
     expect(paragraph.overflow, TextOverflow.ellipsis);
     expect(

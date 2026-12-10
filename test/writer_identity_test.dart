@@ -31,13 +31,13 @@ void main() {
       final key = sha256.convert(utf8.encode(folder)).toString();
       final chosen = await legacy(key, selected);
       await File('${root.path}/settings.json').writeAsString(
-        jsonEncode({'folder': folder, 'user': 'lee', 'appearance': 'dark'}),
+        jsonEncode({'folder': folder, 'user': 'kim', 'appearance': 'dark'}),
       );
       final settings = LocalSettings(root.path);
       await settings.load();
       expect(settings.writer, selected);
       expect(settings.folder, folder);
-      expect(settings.user, 'lee');
+      expect(settings.user, 'kim');
       expect(settings.appearance, Appearance.dark);
       expect(await other.readAsString(), first);
       expect(await chosen.readAsString(), selected);
@@ -143,7 +143,7 @@ void main() {
       final cache = '${root.path}/cache';
       final store = await TaskStore.open(folder, cache, writerIdentity: first);
       final user = const Uuid().v4(), task = const Uuid().v4();
-      await store.command(user, 'user.created', {'name': 'Lee'});
+      await store.command(user, 'user.created', {'name': 'Kim'});
       await store.command(task, 'task.created', {
         'title': 'Prepared',
         'description': 'Imported detail',
