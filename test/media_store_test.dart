@@ -12,112 +12,139 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 
+import 'support/media_ops.dart' show dana, kim, testPerson;
+
 const installation = '00000000-0000-4000-8000-000000000001';
 
-/// A small plan in the shared format (LOG.md "Import plan format").
-List<int> planBytes({String label = 'Grouvee', bool second = true}) =>
-    utf8.encode(
-      jsonEncode({
-        'format': 'tandemlog.media-import-plan',
-        'version': 1,
+/// A small invented plan in the shared format (design/media.md §5).
+List<int> planBytes({
+  String label = 'Library',
+  bool second = true,
+}) => utf8.encode(
+  jsonEncode({
+    'format': 'tandemlog.media-import-plan',
+    'version': 2,
+    'inputs': [
+      {'kind': 'library', 'path': 'library.json', 'sha256': 'a' * 64},
+    ],
+    'actions': [
+      {
+        'label': label,
         'sources': [
           {
-            'kind': 'grouvee',
-            'path': 'grouvee_export.json',
-            'sha256': 'a' * 64,
+            'id': 'tracker',
+            'name': 'Example tracker',
+            'description': 'Invented',
+            'schedule': 'hourly',
+            'notes': '',
           },
         ],
-        'actions': [
+        'entries': [
           {
-            'label': label,
-            'entries': [
+            'key': 'lib:1',
+            'type': 'Game',
+            'title': 'Lantern Road',
+            'added': '2019-03-01',
+            'manual': {'target': '100%'},
+            'auto': {
+              'released': '2011-07-20',
+              'developers': ['Invented Studio'],
+              'hltbMainHours': 7.5,
+              'ids': {'igdb': 1234},
+            },
+            'owned': [
+              {'platform': 'PC', 'format': 'digital'},
+            ],
+            'notes': [
+              {'key': 'n1', 'date': '2019-04-01', 'text': 'Go back for 100%'},
+            ],
+            'playthroughs': [
               {
-                'key': 'grouvee:1',
-                'type': 'Game',
-                'title': 'Bastion',
-                'status': 'Backlog',
-                'who': ['Lee'],
-                'added': '2019-03-01',
-                'manual': {'target': '100%'},
-                'auto': {
-                  'released': '2011-07-20',
-                  'developers': ['Supergiant Games'],
-                  'hltbMainHours': 7.5,
-                  'ids': {'igdb': 1234},
-                },
-                'owned': [
-                  {'platform': 'PC', 'format': 'digital'},
-                ],
-                'notes': [
-                  {
-                    'key': 'status-1',
-                    'date': '2019-04-01',
-                    'text': 'Go back for 100%',
-                  },
-                ],
-                'playthroughs': [
-                  {
-                    'key': 'r1',
-                    'started': '2019-03-02',
-                    'finished': '2019-03-10',
-                    'level': 'Credits',
-                    'ended': 'finished',
-                    'hours': 8,
-                    'platform': 'PC',
-                  },
-                ],
+                'key': 'p1',
+                'state': 'finished',
+                'who': ['Kim'],
+                'started': '2019-03-02',
+                'finished': '2019-03-10',
+                'level': 'Credits',
+                'hours': 8,
+                'platform': 'PC',
               },
               {
-                'key': 'grouvee:2',
-                'title': 'Transistor',
-                'status': 'Finished',
-                'who': ['Lee'],
-                'auto': {'released': '2014-05-20'},
-                'playthroughs': [
-                  {'key': 'r1', 'level': 'unknown', 'ended': 'finished'},
-                ],
-              },
-              {
-                'key': 'note:hades',
-                'title': 'Hades',
-                'who': ['Hester', 'Lee'],
+                'key': 'p2',
+                'state': 'planned',
+                'who': ['Kim'],
               },
             ],
           },
-          if (second)
+          {
+            'key': 'lib:2',
+            'title': 'Copper Isles',
+            'source': '*',
+            'auto': {
+              'import': {'released': '2014-05-20'},
+              'tracker': {'playHours': 3},
+            },
+            'playthroughs': [
+              {
+                'key': 'p1',
+                'state': 'finished',
+                'who': ['Kim'],
+              },
+            ],
+          },
+          {'key': 'note:3', 'title': 'Glass Harbor'},
+        ],
+      },
+      if (second)
+        {
+          'label': 'Lists, queues and slots',
+          'lists': [
             {
-              'label': 'Lists and slots',
-              'lists': [
-                {
-                  'key': 'dev:supergiant',
-                  'name': 'Supergiant Games',
-                  'kind': 'Developer',
-                  'notes': 'Bastion first',
-                  'position': 3,
-                  'members': [
-                    {'entry': 'note:hades', 'excluded': false},
-                    {'entry': 'grouvee:2', 'excluded': false},
-                    {'entry': 'grouvee:1', 'excluded': false},
-                  ],
-                },
-              ],
-              'slots': [
-                {'key': 'modern', 'name': 'Modern', 'position': 1},
-                {'key': 'series', 'name': 'Series', 'position': 3},
-              ],
-              'edits': [
-                {
-                  'entry': 'note:hades',
-                  'manual': {
-                    'slots': {'modern': true},
-                  },
-                  'status': 'In progress',
-                },
+              'key': 'dev:invented',
+              'name': 'Invented Studio',
+              'kind': 'Developer',
+              'notes': 'Lantern Road first',
+              'members': [
+                {'entry': 'note:3'},
+                {'entry': 'lib:2'},
+                {'entry': 'lib:1'},
               ],
             },
-        ],
-      }),
-    );
+          ],
+          'runs': [
+            {
+              'key': 'run:studio',
+              'list': 'dev:invented',
+              'person': 'Kim',
+              'queue': 'Solo',
+              'goal': 'all',
+            },
+          ],
+          'queues': [
+            {
+              'person': 'Kim',
+              'queue': 'Solo',
+              'rows': [
+                {'run': 'run:studio'},
+                {'entry': 'note:3'},
+              ],
+            },
+          ],
+          'slots': [
+            {'key': 'modern', 'name': 'Modern', 'person': 'Kim', 'position': 1},
+          ],
+          'edits': [
+            {
+              'entry': 'note:3',
+              'manual': {
+                'watched': {'Dana': 2},
+              },
+            },
+          ],
+        },
+    ],
+  }),
+);
 
 void main() {
   late Directory root;
@@ -161,7 +188,7 @@ void main() {
     final written = <String>[];
     for (final action in plan.actions) {
       final records = await media.apply(
-        (state) => action.changes(state).$1,
+        (state) => action.changes(state, people: testPerson).$1,
         provenance: plan.provenance(action.index),
       );
       if (records.isNotEmpty) written.add(records.first.id);
@@ -173,15 +200,21 @@ void main() {
     'import: one action per plan action, one entry.import per entry; retry writes nothing',
     () async {
       final plan = MediaImportPlan.decode(planBytes());
+      final (planned, report) = plan.actions.first.changes(
+        media.state,
+        people: testPerson,
+      );
+      expect(report.entriesNew, ['lib:1', 'lib:2', 'note:3']);
+      expect(planned.map((c) => c.family).toSet(), {
+        'entry.import',
+        'source.edit',
+      });
       // Dry validation through the same append path writes nothing.
-      final (planned, report) = plan.actions.first.changes(media.state);
-      expect(report.entriesNew, ['grouvee:1', 'grouvee:2', 'note:hades']);
-      expect(planned.map((c) => c.family), everyElement('entry.import'));
       final before = await File(
         '${folder.location}/$installation.applog',
       ).readAsBytes();
       await media.apply(
-        (state) => plan.actions.first.changes(state).$1,
+        (state) => plan.actions.first.changes(state, people: testPerson).$1,
         provenance: plan.provenance(0),
         validateOnly: true,
       );
@@ -194,43 +227,49 @@ void main() {
       expect(written, hasLength(2));
       final actions = mediaActions();
       expect(actions, hasLength(2));
-      expect(actions[0].effects.map((e) => e.media!.family).toList(), [
-        'entry.import',
-        'entry.import',
-        'entry.import',
-      ]);
       expect(actions[0].provenance!['kind'], 'media.import');
       expect(actions[0].provenance!['planHash'], plan.planHash);
       expect(actions[1].effects.map((e) => e.media!.family).toSet(), {
         'entry.edit',
-        'entry.status',
         'list.edit',
+        'run.edit',
+        'queue.edit',
         'slot.edit',
       });
 
       final state = media.state;
-      final bastion = state.entries[entryIdForKey('grouvee:1')]!;
-      expect(bastion.target, '100%');
-      expect(bastion.hltbMainMinutes, 450);
-      expect(bastion.ids, {'igdb': '1234'});
-      expect(bastion.owned.single.platform, 'PC');
-      expect(bastion.playthroughs.single.minutes, 480);
-      expect(bastion.replay, isTrue);
-      final hades = state.entries[entryIdForKey('note:hades')]!;
-      expect(hades.status, 'In progress');
-      expect(hades.who, ['Hester', 'Lee']);
-      expect(hades.slots, {slotIdForKey('modern')});
+      final road = state.entries[entryIdForKey('lib:1')]!;
+      expect(road.target, '100%');
+      expect(road.hltbMainMinutes, 450);
+      expect(road.ids, {'igdb': '1234'});
+      expect(road.sourcesOf('released'), ['import']);
+      expect(road.owned.single.platform, 'PC');
+      expect(road.playthroughs.first.minutes, 480);
+      expect(road.plannedOf(kim), isNotNull, reason: 'replay planned');
+      final isles = state.entries[entryIdForKey('lib:2')]!;
+      expect(isles.playMinutes, 180);
+      expect(isles.sourcesOf('playMinutes'), ['tracker']);
+      final harbor = state.entries[entryIdForKey('note:3')]!;
+      expect(harbor.watched, {dana: 2});
+      expect(state.sources['tracker']!.name, 'Example tracker');
       final list = state.lists.single;
       expect(
         [for (final m in list.members) m.entry.title],
-        ['Bastion', 'Transistor', 'Hades'],
+        ['Lantern Road', 'Copper Isles', 'Glass Harbor'],
       );
-      // Bastion is a replay (played) and Hades is In progress: no Next.
-      expect(list.next, isNull);
-      expect(list.done, 2);
-      expect(state.slots.map((s) => s.name), ['Modern', 'Series']);
-      expect(state.slots.last.candidates, 'series');
-      expect(state.slots.first.filling.single.title, 'Hades');
+      final view = state.view(kim);
+      expect(
+        [
+          for (final r in view.backlog('Solo'))
+            r.run?.list.name ?? r.entry!.title,
+        ],
+        ['Invented Studio', 'Glass Harbor'],
+      );
+      final run = state.runs.single;
+      final p = state.runProgress(run);
+      // Lantern Road is done but has a replay planned: it is Next.
+      expect((p.done, p.total, p.next?.title), (2, 3, 'Lantern Road'));
+      expect(state.slots.single.person, kim);
 
       // A retried import (same or regenerated plan) finds everything present.
       final count = tasks.unified!.snapshot.records.length;
@@ -247,21 +286,20 @@ void main() {
     final bytes = utf8.encode(
       jsonEncode({
         'format': 'tandemlog.media-import-plan',
-        'version': 1,
-        'sources': [
+        'version': 2,
+        'inputs': [
           {'kind': 'note', 'path': 'x.md', 'sha256': 'b' * 64},
         ],
         'actions': [
           {
             'label': 'one',
             'entries': [
-              {'key': 'k', 'title': 'Pokemon Pinball'},
+              {'key': 'k', 'title': 'Pinball Grove'},
             ],
             'edits': [
               {
                 'entry': 'k',
-                'status': 'In progress',
-                'who': ['Lee'],
+                'manual': {'target': 'Credits'},
               },
             ],
           },
@@ -269,40 +307,59 @@ void main() {
       }),
     );
     final plan = MediaImportPlan.decode(bytes);
-    final (changes, _) = plan.actions.single.changes(media.state);
+    final (changes, _) = plan.actions.single.changes(
+      media.state,
+      people: testPerson,
+    );
     expect(changes.single.family, 'entry.import');
-    expect((changes.single.value['values'] as Map)['status'], 'In progress');
+    expect((changes.single.value['manual'] as Map)['target'], 'Credits');
   });
 
-  test(
-    'a plan naming an unknown entry or field is refused before writing',
-    () async {
-      final good = jsonDecode(utf8.decode(planBytes())) as Map<String, dynamic>;
-      final bad = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
-      ((bad['actions'] as List)[1]['lists'] as List)[0]['members'].add({
-        'entry': 'missing',
-      });
-      final plan = MediaImportPlan.decode(utf8.encode(jsonEncode(bad)));
-      await importPlan(MediaImportPlan.decode(planBytes(second: false)));
-      expect(
-        () => plan.actions[1].changes(media.state),
-        throwsA(isA<MediaInputFailure>()),
-      );
-      final extra = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
-      ((extra['actions'] as List)[0]['entries'] as List)[0]['rating'] = 5;
-      expect(
-        () => MediaImportPlan.decode(
-          utf8.encode(jsonEncode(extra)),
-        ).actions[0].changes(media.state),
-        throwsA(isA<MediaInputFailure>()),
-      );
-    },
-  );
+  test('a plan naming an unknown person, entry or field is refused', () async {
+    final good = jsonDecode(utf8.decode(planBytes())) as Map<String, dynamic>;
+    final bad = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
+    ((bad['actions'] as List)[1]['lists'] as List)[0]['members'].add({
+      'entry': 'missing',
+    });
+    await importPlan(MediaImportPlan.decode(planBytes(second: false)));
+    expect(
+      () => MediaImportPlan.decode(
+        utf8.encode(jsonEncode(bad)),
+      ).actions[1].changes(media.state, people: testPerson),
+      throwsA(isA<MediaInputFailure>()),
+    );
+    final stranger = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
+    ((stranger['actions'] as List)[1]['queues'] as List)[0]['person'] = 'Ezra';
+    final strangerPlan = MediaImportPlan.decode(
+      utf8.encode(jsonEncode(stranger)),
+    );
+    expect(strangerPlan.people, contains('Ezra'));
+    expect(
+      () => strangerPlan.actions[1].changes(media.state, people: testPerson),
+      throwsA(isA<MediaInputFailure>()),
+    );
+    final extra = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
+    ((extra['actions'] as List)[0]['entries'] as List)[0]['rating'] = 5;
+    expect(
+      () => MediaImportPlan.decode(
+        utf8.encode(jsonEncode(extra)),
+      ).actions[0].changes(media.state, people: testPerson),
+      throwsA(isA<MediaInputFailure>()),
+    );
+    final v1 = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
+    v1['version'] = 1;
+    expect(
+      () => MediaImportPlan.decode(utf8.encode(jsonEncode(v1))),
+      throwsA(isA<MediaInputFailure>()),
+    );
+  });
 
   test('app commands, warm reopen and Undo of a whole action', () async {
     final id = newMediaId();
     await media.apply(
-      (s) => [addEntryChange(id: id, title: 'Control', added: '2026-12-09')],
+      (s) => [
+        addEntryChange(id: id, title: 'Quiet Signal', added: '2026-12-09'),
+      ],
     );
     await media.apply(
       (s) => [
@@ -310,14 +367,14 @@ void main() {
         noteChange(s, id, {
           'id': newMediaId(),
           'date': '2026-12-09',
-          'text': 'Ray-tracing mod by an ex-dev',
+          'text': 'Try the lighting mod',
           'playthrough': null,
         }),
       ],
     );
     final edited = media.records.last;
     await media.apply(
-      (s) => [statusChange(s, id, MediaStatusAction.start, date: '2026-12-09')],
+      (s) => startChanges(s, id, person: kim, started: '2026-12-09'),
     );
     final json = jsonEncode(media.state.entries[id]!.toJson());
 
@@ -341,7 +398,7 @@ void main() {
     final e = media.state.entries[id]!;
     expect(e.target, isNull);
     expect(e.notes, isEmpty);
-    expect(e.status, 'In progress', reason: 'later status stays');
+    expect(e.activeOf(kim)?.state, 'inProgress', reason: 'later start stays');
     // Undoing again writes nothing.
     expect(
       await media.undo([for (final e in editAction.effects) e.media!]),
@@ -364,13 +421,11 @@ void main() {
     await peerTasks.refresh();
     final peer = await MediaStore.openUnified(peerTasks.unified!);
     try {
-      final bastion = entryIdForKey('grouvee:1');
-      expect(peer.state.entries[bastion]!.title, 'Bastion');
-      await peer.apply(
-        (s) => [statusChange(s, bastion, MediaStatusAction.start)],
-      );
+      final road = entryIdForKey('lib:1');
+      expect(peer.state.entries[road]!.title, 'Lantern Road');
+      await peer.apply((s) => startChanges(s, road, person: kim));
       await media.refresh();
-      expect(media.state.entries[bastion]!.status, 'In progress');
+      expect(media.state.entries[road]!.activeOf(kim)?.state, 'inProgress');
       expect(
         jsonEncode(media.state.lists.single.toJson()),
         jsonEncode(peer.state.lists.single.toJson()),
@@ -385,28 +440,39 @@ void main() {
   test('media.import provenance admits every Media family but Undo', () async {
     final plan = MediaImportPlan.decode(planBytes());
     await importPlan(MediaImportPlan.decode(planBytes(second: false)));
-    final bastion = entryIdForKey('grouvee:1');
-    // A later import (Grouvee comment history, enrichment, owned copies,
+    final road = entryIdForKey('lib:1');
+    // A later import (comment history, enrichment, owned copies,
     // playthrough fixes) writes these families under import provenance.
     final records = await media.apply(
       (s) => [
-        noteChange(s, bastion, {
+        noteChange(s, road, {
           'id': newMediaId(),
           'date': '2019-05-01',
           'text': 'Comment history',
           'playthrough': null,
         }),
-        playthroughChange(s, bastion, {
+        playthroughChange(s, road, {
           'id': newMediaId(),
+          'state': 'finished',
+          'who': [kim],
+          'watchers': <String>[],
+          'with': null,
+          'goal': null,
+          'started': null,
           'finished': '2015',
-          'ended': 'finished',
+          'level': 'unknown',
+          'verdict': null,
+          'minutes': null,
+          'platform': null,
+          'slots': <String>[],
         }),
-        ownedChange(s, bastion, {
+        ownedChange(s, road, {
           'id': newMediaId(),
           'platform': 'Switch',
           'format': 'physical',
+          'via': null,
         }),
-        autoEntryChange(s, bastion, auto: {'opencritic': 86})!,
+        autoEntryChange(s, road, source: 'import', auto: {'metacritic': 86})!,
       ],
       provenance: plan.provenance(5),
     );
