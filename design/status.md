@@ -57,9 +57,9 @@ checks passed. [Evidence](../evidence/stable-2026.12.0/README.md).
 
 [2026.12.1-rc.1](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.1)
 (build 130, prerelease 2026-12-09, in Lee's trial): the Media module
-([media.md](media.md)): format (new  effect kind, ten required
+([media.md](media.md)): format (new `media` effect kind, ten required
 families; stable 2026.12.0 refuses it with the update message), incremental
-projection, store, import plans, /MCP, frozen fixtures;
+projection, store, import plans, `tandemlog-cli media …`/MCP, frozen fixtures;
 and the Media section UI (Slots, Lists, a list, All, Search, entry editor,
 session Undo, remembered section and Android launcher shortcut, Activity
 labels). [Evidence](../evidence/prerelease-2026.12.1-rc.1/README.md).
