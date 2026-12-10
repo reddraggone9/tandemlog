@@ -334,8 +334,8 @@ list; reorder.
 **Finished** view. Question: *what did I finish, when, and what did I think?*
 Finished playthroughs, newest finish first, under year headings (`2026`,
 `Undated` last) with the year's count at the right. Row line 2:
-`Oct 13 · 100% · verdict` (finish day, level when not Credits, verdict, only
-existing values). Dropped ones are one collapsed `Dropped (N)` group at the
+`Oct 13 · 100% · verdict` (finish day, level, verdict; only existing
+values). Dropped ones are one collapsed `Dropped (N)` group at the
 end. Empty state: `Nothing finished`.
 
 **Entry row** (every view; two lines at most, three only for a note). Cover
