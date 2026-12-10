@@ -473,12 +473,7 @@ List<MediaChange> addonDecisionChanges(
       continue;
     }
     out.add(
-      addEntryChange(
-        id: id,
-        title: item.name,
-        type: e.type,
-        addonOf: entry,
-      ),
+      addEntryChange(id: id, title: item.name, type: e.type, addonOf: entry),
     );
     out.add(
       _change('entry.auto', id, {
@@ -551,7 +546,8 @@ List<MediaChange> deleteListChanges(MediaState state, String id) {
   requireList(state, id);
   return [
     listChange(id, values: {'deleted': true}),
-    for (final r in state.runsOf(id)) runChange(r.id, values: {'deleted': true}),
+    for (final r in state.runsOf(id))
+      runChange(r.id, values: {'deleted': true}),
   ];
 }
 
@@ -811,10 +807,7 @@ MediaChange? sourceChange(
       if (!known || have[x.key] != x.value) x.key: x.value,
   };
   if (v.isEmpty) return null;
-  return _change('source.edit', mediaSourceId(key), {
-    'key': key,
-    'values': v,
-  });
+  return _change('source.edit', mediaSourceId(key), {'key': key, 'values': v});
 }
 
 /// A synced setting ([mediaSettings]); null removes it.

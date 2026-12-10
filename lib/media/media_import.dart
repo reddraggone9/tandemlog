@@ -102,9 +102,8 @@ String entryIdForKey(String key) => key.startsWith('id:')
 String listIdForKey(String key) => key.startsWith('id:')
     ? key.substring(3)
     : mediaDerivedId('media-list', key);
-String runIdForKey(String key) => key.startsWith('id:')
-    ? key.substring(3)
-    : mediaDerivedId('media-run', key);
+String runIdForKey(String key) =>
+    key.startsWith('id:') ? key.substring(3) : mediaDerivedId('media-run', key);
 String slotIdForKey(String key) => key.startsWith('id:')
     ? key.substring(3)
     : mediaDerivedId('media-slot', key);
@@ -246,15 +245,10 @@ class MediaImportAction {
         if (!e.deleted) e.id,
     };
     for (final s in sources) {
-      _only(s, {
-        'id',
-        'name',
-        'description',
-        'schedule',
-        'notes',
-      }, 'source');
+      _only(s, {'id', 'name', 'description', 'schedule', 'notes'}, 'source');
       final key = s['id'];
-      if (key is! String) throw const MediaInputFailure('A source needs an id.');
+      if (key is! String)
+        throw const MediaInputFailure('A source needs an id.');
       final change = sourceChange(state, key, {
         for (final f in const ['name', 'description', 'schedule', 'notes'])
           if (s.containsKey(f)) f: s[f],
@@ -329,7 +323,13 @@ class MediaImportAction {
       final seen = <String>{};
       final wire = <Map<String, Object?>>[];
       for (final (i, m) in members.indexed) {
-        _only(m, {'entry', 'excluded', 'manualPosition', 'after', 'auto'}, 'member');
+        _only(m, {
+          'entry',
+          'excluded',
+          'manualPosition',
+          'after',
+          'auto',
+        }, 'member');
         final entryKey = _key((m as Map)['entry'], 'member.entry');
         final entry = entryIdForKey(entryKey);
         if (!known.contains(entry)) {
@@ -425,7 +425,9 @@ class MediaImportAction {
       // New rows keep the plan's order below the rows already there.
       var next = existing == null || existing.rows.isEmpty
           ? 0
-          : existing.rows.map((r) => r.position).reduce((a, b) => a > b ? a : b) +
+          : existing.rows
+                    .map((r) => r.position)
+                    .reduce((a, b) => a > b ? a : b) +
                 1024;
       final wire = <Map<String, Object?>>[];
       final seen = <String>{};
@@ -442,7 +444,9 @@ class MediaImportAction {
         if (kind == 'entry' && !known.contains(target)) {
           throw MediaInputFailure('Queue names unknown entry ${r['entry']}.');
         }
-        if (kind == 'run' && !newRuns.contains(target) && state.run(target) == null) {
+        if (kind == 'run' &&
+            !newRuns.contains(target) &&
+            state.run(target) == null) {
           throw MediaInputFailure('Queue names unknown run ${r['run']}.');
         }
         if (!seen.add(target) || existing?.positionOf(target) != null) continue;
@@ -552,7 +556,8 @@ class MediaImportAction {
         case 'playHours':
           out['playMinutes'] = _minutes(e.value, '$what.$key');
         case 'ids':
-          if (e.value is! Map) throw MediaInputFailure('$what.ids is an object.');
+          if (e.value is! Map)
+            throw MediaInputFailure('$what.ids is an object.');
           final ids = <String, Object?>{
             for (final i in (e.value as Map).entries)
               i.key as String: i.value is num ? '${i.value}' : i.value,

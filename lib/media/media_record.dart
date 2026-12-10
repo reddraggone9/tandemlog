@@ -587,7 +587,11 @@ void _catalogItems(
 
 /// One layer field. [manual] allows person-only choices; the automatic layer
 /// allows source-only facts.
-void validateMediaLayerField(String field, Object? value, {bool manual = true}) {
+void validateMediaLayerField(
+  String field,
+  Object? value, {
+  bool manual = true,
+}) {
   final allowed = manual ? mediaManualFields : mediaAutoFields;
   if (!allowed.contains(field)) {
     _invalid('unknown ${manual ? 'manual' : 'automatic'} field $field.');
@@ -829,7 +833,8 @@ void _addonDecisions(Object? value, String what, {required bool edit}) {
 /// Automatic values by source key: `{source: {field: value}}`.
 void _autoBySource(Object? value, String what) {
   if (value is! Map) _invalid('$what must be an object.');
-  if (value.length > maximumMediaSources) _invalid('$what has too many sources.');
+  if (value.length > maximumMediaSources)
+    _invalid('$what has too many sources.');
   for (final e in value.entries) {
     if (!isMediaSourceKey(e.key)) _invalid('$what keys are source keys.');
     _layer(e.value, '$what.${e.key}', manual: false);
@@ -911,8 +916,7 @@ void validateMediaValue(
           if (f is! String) _invalid('useAuto names fields.');
           final parts = f.split('.');
           final ok = parts.length == 1
-              ? mediaManualFields.contains(f) &&
-                    !mediaKeyedFields.contains(f)
+              ? mediaManualFields.contains(f) && !mediaKeyedFields.contains(f)
               : parts.length == 2 &&
                     mediaKeyedFields.contains(parts[0]) &&
                     (parts[0] == 'ids'
@@ -1095,11 +1099,14 @@ void validateMediaValue(
       );
       _id(v['person'], 'queue.person');
       _choice(v['queue'], mediaQueues, 'queue.queue');
-      if (subject != mediaQueueId(v['person'] as String, v['queue'] as String)) {
+      if (subject !=
+          mediaQueueId(v['person'] as String, v['queue'] as String)) {
         _invalid('queue.edit subject is not its person and queue.');
       }
       final rows = v['rows'];
-      if (rows is! List || rows.isEmpty || rows.length > maximumMediaQueueRows) {
+      if (rows is! List ||
+          rows.isEmpty ||
+          rows.length > maximumMediaQueueRows) {
         _invalid('rows must be a bounded, non-empty list.');
       }
       final seen = <String>{};
@@ -1113,7 +1120,8 @@ void validateMediaValue(
         final row = r as Map;
         _id(row['target'], 'row.target');
         _choice(row['kind'], const ['entry', 'run'], 'row.kind');
-        if (!seen.add(row['target'] as String)) _invalid('rows repeat a target.');
+        if (!seen.add(row['target'] as String))
+          _invalid('rows repeat a target.');
         if (row.length < 3) _invalid('row changes nothing.');
         if (row.containsKey('position')) {
           _position(row['position'], 'row.position');
