@@ -189,7 +189,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                   title: Text(l.name),
                   trailing: Text(
                     '${p.done} of ${p.total}',
-                    style: TextStyle(
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
@@ -201,7 +201,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             _heading('Owned'),
             for (final o in e.owned)
               ListTile(
-                dense: true,
                 title: Text(
                   [
                     o.platform,
@@ -257,7 +256,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (e.type != 'Game') Text(e.type),
                 if (line1.isNotEmpty) Text(line1),
                 if (dev.isNotEmpty) Text(dev),
                 if (genres.isNotEmpty) Text(genres),
@@ -270,7 +268,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                       style: TextStyle(color: theme.colorScheme.primary),
                     ),
                   ),
-                if (a?.state == 'ongoing') const Text('Ongoing'),
               ],
             ),
           ),
@@ -371,7 +368,14 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         _Line(
           label: o.label,
           value: o.open == 1 ? '1 objective open' : '${o.open} objectives open',
-          source: _sourceLine(e, 'objectives'),
+          source:
+              e
+                      .sourcesOf('objectives')
+                      .map((k) => mediaSourceName(s, k))
+                      .join() ==
+                  o.label
+              ? 'automatic'
+              : _sourceLine(e, 'objectives'),
         ),
       if (e.lastPlayed != null)
         _Line(
@@ -405,7 +409,10 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     if (p == null) {
       final planned = e.plannedOf(me);
       return [
-        if (rows.isNotEmpty) ...[_heading('Now'), ...rows],
+        if (rows.isNotEmpty) ...[
+          _heading(e.type == 'Game' ? 'Played' : 'Watched'),
+          ...rows,
+        ],
         _Actions([
           if (planned == null)
             FilledButton(
