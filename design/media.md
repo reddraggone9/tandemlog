@@ -472,8 +472,9 @@ explain. Code: `lib/media/ui/`.
 Question: *what's in this list, in order, where am I and what's next?*
 - Own app bar: back, list name, `3 of 31`, search, ⋮ (Hidden by filter
   (N), only when N > 0). When the viewing person has two runs of the list
-  (Solo and Together), a compact Solo | Together switch sits in the app bar
-  and the page shows that run's members, count and Next.
+  (Solo and Together), the title's second line names the run and its count
+  (`Together · 0 of 8 ▾`) and opens a Solo / Together menu; the page shows
+  that run's members, count and Next.
 - Rows in list order (long-press drag to reorder; the projection keeps the
   manual placement): cover thumbnail; line 1 title, the status mark on the
   right (✓ done, ▶ playing, ↻ replay planned, `Next`); line 2 only values
@@ -488,7 +489,9 @@ Question: *what's in this list, in order, where am I and what's next?*
 - **Shared list** (two or more owners): instead of one mark, each owner's
   progress on the right: initial badge with ✓, or `24/33` episodes for a
   show. No source header, no per-row source lines.
-- Left out: kind, notes, sources, any caption.
+- Left out: the list's kind, notes, sources, any caption. A shared list of
+  shows and films keeps each item's type on line 2 (`Movie · 2025`).
+- Excluded rows keep list order, carry no mark and are not dimmed.
 - Empty states: `No members yet`; search with no match: `No match`.
 - Next action: open an entry (tap), the add-ons link, drag.
 
@@ -504,7 +507,8 @@ where do its facts come from?*
   With (`Kim plays · Dana watches`, `Together with Dana`, outside people),
   Since (start · platform), Goal, Slot, then the source-fed rows: objectives
   (`N objectives open` under the source's label), Last played, Hours,
-  Watched (shows, per person). Each automatic value has `<source> ·
+  Watched (shows, per person); with nothing active these rows sit under
+  `Played` / `Watched`. Each automatic value has `<source> ·
   automatic` under it. Actions: Finish, Drop, Note (its dialog also has
   Played today); Ongoing: Set a goal, Note; nothing active: Start.
 - **Next playthrough** (a planned one): who and goal; Start, Remove.

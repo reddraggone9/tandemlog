@@ -36,6 +36,12 @@ class Library {
               'only on logout, so this can lag a session.',
           'lastChange': '2026-12-07T11:33:00Z',
         }),
+        ?sourceChange(s, 'critics', {
+          'name': 'Review sites',
+          'description': 'Critic scores and play lengths from review sites.',
+          'schedule': 'Nightly.',
+          'lastRun': '2026-12-10T08:10:00Z',
+        }),
         ?sourceChange(s, 'shelf', {
           'name': 'Media shelf',
           'description': 'Watched episodes per account on the home server.',
@@ -112,9 +118,6 @@ class Library {
             'ratings': 90,
           },
         ],
-        'hltbMainMinutes': 2310,
-        'hltb100Minutes': 4950,
-        'metacritic': 87,
       },
     );
     remake = game(
@@ -148,6 +151,17 @@ class Library {
           fifth,
           source: 'playlog',
           auto: {'lastPlayed': '2026-11-07', 'playMinutes': 948},
+        ),
+        ?autoEntryChange(
+          s,
+          fifth,
+          source: 'critics',
+          auto: {
+            'hltbMainMinutes': 2310,
+            'hltb100Minutes': 4950,
+            'metacritic': 87,
+            'ids': {'hltb': '99001', 'metacritic': 'ember-crown'},
+          },
         ),
       ],
     );
@@ -215,11 +229,7 @@ class Library {
           fifth,
           source: 'igdb',
           auto: {
-            'ids': {
-              'igdb': '5300',
-              'hltb': '99001',
-              'metacritic': 'ember-crown',
-            },
+            'ids': {'igdb': '5300'},
           },
         ),
       ],
@@ -633,10 +643,12 @@ void main() {
           onOpenEntry: (_, {section}) {},
         ),
       );
-      expect(find.text('3 of 8'), findsOneWidget);
-      await tester.tap(find.text('Tog.'));
+      expect(find.text('Solo · 3 of 8'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-run-switch')));
       await tester.pumpAndSettle();
-      expect(find.text('0 of 2'), findsOneWidget);
+      await tester.tap(find.text('Together').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Together · 0 of 2'), findsOneWidget);
       await captureUx(tester, 'list-run-together');
       // Members the Together run leaves out are excluded for it.
       expect(find.text('Excluded'), findsOneWidget);
@@ -679,6 +691,7 @@ void main() {
           find.byKey(const ValueKey('media-source-playlog')),
           findsOneWidget,
         );
+        expect(find.text('Review sites · automatic'), findsNWidgets(3));
         expect(
           find.text(
             'Sessions from the console activity feed and the PC launcher.',
@@ -774,9 +787,9 @@ void main() {
         height: 1100,
       );
       await captureUx(tester, 'entry-ongoing');
-      expect(find.text('Ongoing'), findsNWidgets(2));
+      expect(find.text('Ongoing'), findsOneWidget);
       expect(find.text('0 objectives open'), findsOneWidget);
-      expect(find.text('Quest board · automatic'), findsOneWidget);
+      expect(find.text('Quest board · automatic'), findsNothing);
       expect(find.text('576 h'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('media-entry-set-goal')));
       await tester.pumpAndSettle();

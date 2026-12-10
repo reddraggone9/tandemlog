@@ -104,11 +104,18 @@ class _MediaListPageState extends State<MediaListPage> {
     final members = run?.members ?? list.members;
     final inRun = {for (final m in members) m.entry.id};
     final excluded = [
-      ...list.excluded,
       if (run != null)
         for (final m in list.members)
           if (!inRun.contains(m.entry.id) && !m.addon) m,
+      ...list.excluded,
     ];
+    if (run != null) {
+      final order = {
+        for (final (i, m) in [...list.members, ...list.excluded].indexed)
+          m.entry.id: i,
+      };
+      excluded.sort((a, b) => order[a.entry.id]!.compareTo(order[b.entry.id]!));
+    }
     final blocks = <_Block>[];
     for (final m in members) {
       if (m.addon && blocks.isNotEmpty) {
@@ -206,9 +213,55 @@ class _MediaListPageState extends State<MediaListPage> {
                 ),
                 onChanged: (_) => setState(() {}),
               )
+            : runs.length >= 2
+            ? PopupMenuButton<String>(
+                key: const ValueKey('media-run-switch'),
+                tooltip: 'Solo or Together',
+                initialValue: run!.id,
+                onSelected: (id) => setState(() => _runId = id),
+                itemBuilder: (_) => [
+                  for (final r in runs.take(2))
+                    CheckedPopupMenuItem(
+                      value: r.id,
+                      checked: r.id == run.id,
+                      child: Text(r.queue),
+                    ),
+                ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      list.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${run.queue} · ${progress.done} of ${progress.total}',
+                          key: const ValueKey('media-list-count'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                        Icon(
+                          Icons.arrow_drop_down,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              )
             : Text(list.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (!_searching)
+          if (!_searching && runs.length < 2)
             Padding(
               padding: const EdgeInsets.only(left: 8, right: 4),
               child: Center(
@@ -219,28 +272,6 @@ class _MediaListPageState extends State<MediaListPage> {
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ),
-            ),
-          if (runs.length >= 2 && !_searching)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: SegmentedButton<String>(
-                key: const ValueKey('media-run-switch'),
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                segments: [
-                  for (final r in runs.take(2))
-                    ButtonSegment(
-                      value: r.id,
-                      label: Text(r.queue == 'Together' ? 'Tog.' : r.queue),
-                      tooltip: r.queue,
-                    ),
-                ],
-                selected: {run!.id},
-                onSelectionChanged: (s) => setState(() => _runId = s.first),
               ),
             ),
           IconButton(
@@ -370,29 +401,39 @@ class _MemberRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final s = ctx.state;
     final list = ctx.list;
+    if (excluded) return null;
     if (list.shared) {
       final marks = <Widget>[];
+      var any = false;
       final together = s.doneShared(e, list.owners);
       for (final (i, owner) in list.owners.indexed) {
         final done = together || s.doneFor(e, owner);
         final watched = e.watched[owner];
         if (!done && (watched == null || watched == 0 || e.episodes == null)) {
+          marks.add(const SizedBox(width: 72));
           continue;
         }
+        any = true;
         marks.add(
-          MediaPersonMark(
-            name: ctx.people[owner] ?? '?',
-            index: i,
-            done: done,
-            watched: watched,
-            episodes: e.episodes,
+          SizedBox(
+            width: 72,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: MediaPersonMark(
+                name: ctx.people[owner] ?? '?',
+                index: i,
+                done: done,
+                watched: watched,
+                episodes: e.episodes,
+              ),
+            ),
           ),
         );
       }
-      if (marks.isEmpty) {
-        return identical(e, ctx.next) && !excluded ? _nextLabel(context) : null;
+      if (!any) {
+        return identical(e, ctx.next) ? _nextLabel(context) : null;
       }
-      return Wrap(spacing: 10, children: marks);
+      return Row(mainAxisSize: MainAxisSize.min, children: marks);
     }
     final p = ctx.person;
     if (e.activeOf(p) != null) {
@@ -417,7 +458,7 @@ class _MemberRow extends StatelessWidget {
         semanticLabel: 'Done',
       );
     }
-    if (identical(e, ctx.next) && !excluded) return _nextLabel(context);
+    if (identical(e, ctx.next)) return _nextLabel(context);
     return null;
   }
 
@@ -507,7 +548,7 @@ class _MemberRow extends StatelessWidget {
       ),
     );
     final children = <Widget>[
-      Opacity(opacity: unreleased || excluded ? 0.55 : 1, child: row),
+      Opacity(opacity: unreleased ? 0.55 : 1, child: row),
       if (undecided.isNotEmpty)
         InkWell(
           key: ValueKey('media-addons-link-${e.id}'),
