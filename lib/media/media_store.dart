@@ -181,10 +181,14 @@ class MediaStore {
     for (final c in changes) {
       switch (c.family) {
         case 'list.edit':
-          if (!_state.lists.any((l) => l.id == c.subject)) lists.add(c.subject);
+          if (_state.list(c.subject) == null) lists.add(c.subject);
         case 'slot.edit':
           if (!_state.slots.any((s) => s.id == c.subject)) slots.add(c.subject);
-        case 'media.undo':
+        case 'media.undo' ||
+            'run.edit' ||
+            'queue.edit' ||
+            'source.edit' ||
+            'setting.edit':
           break;
         default:
           if (!_state.entries.containsKey(c.subject)) entries.add(c.subject);
@@ -193,7 +197,7 @@ class MediaStore {
     if (_state.entries.length + entries.length > maximumMediaEntries) {
       throw const MediaInputFailure('A space holds at most 200,000 entries.');
     }
-    if (_state.listCount + lists.length > maximumMediaLists) {
+    if (_state.lists.length + lists.length > maximumMediaLists) {
       throw const MediaInputFailure('A space holds at most 10,000 lists.');
     }
     if (_state.slots.length + slots.length > maximumMediaSlots) {

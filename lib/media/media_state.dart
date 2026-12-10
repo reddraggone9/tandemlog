@@ -1,49 +1,100 @@
 import 'media_record.dart';
 
-/// The Media projection (design/media.md §2): a pure fold of admitted Media
+/// The Media projection (design/media.md §3): a pure fold of admitted Media
 /// operations in canonical order (clock, writer, sequence). Every family is a
 /// set of field writes; the last write of a field wins. Undo retracts every
 /// write of its operation, so a field falls back to its previous write. The
 /// fold writes nothing; it is rebuilt from canonical history.
+///
+/// People are person IDs (the workspace's users). Everything a person sees
+/// (company, queues, Next, counts) is derived per viewing person through
+/// [MediaState.view].
+
+/// Released add-ons are offered when rated at least this often, or when
+/// released within [mediaRecentDays] (design/media.md §3 "Add-ons").
+const mediaAddonMinimumRatings = 10;
+const mediaRecentDays = 365;
+
+/// Catalogue-filled list members older than [mediaHiddenAgeDays] with fewer
+/// than [mediaHiddenRatings] ratings are hidden by filter.
+const mediaHiddenAgeDays = 730;
+const mediaHiddenRatings = 20;
+
+/// Catalogue types never shown as list members (unless a person added them).
+const mediaNeverShownTypes = {'bundle', 'pack', 'mod', 'update', 'fork'};
 
 class MediaPlaythrough {
   MediaPlaythrough._(
     this.id,
+    this.state,
+    this.who,
+    this.watchers,
+    this.withText,
+    this.goal,
     this.started,
     this.finished,
     this.level,
     this.verdict,
-    this.ended,
     this.minutes,
-    this.platform, {
-    this.repaired = false,
-    this.synthetic = false,
-  });
-
-  /// Null only for the repair rule's displayed open playthrough.
-  final String? id;
-  final String? started, finished, verdict, platform;
-  final String level, ended;
+    this.platform,
+    this.slots,
+    this.order,
+  );
+  final String id, state, level;
+  final List<String> who, watchers;
+  final String? withText, goal, started, finished, verdict, platform;
   final int? minutes;
+  final Set<String> slots;
 
-  /// Displayed `unfinished` because a concurrent status change left it open.
-  final bool repaired;
+  /// First-write order (canonical), the last tie-break.
+  final int order;
 
-  /// Displayed for an In progress entry with no open playthrough.
-  final bool synthetic;
+  bool involves(String person) =>
+      who.contains(person) || watchers.contains(person);
+  bool get active => state == 'inProgress' || state == 'ongoing';
+  bool get hasOutsidePeople => (withText ?? '').trim().isNotEmpty;
 
   Map<String, Object?> toJson() => {
     'id': id,
+    'state': state,
+    'who': who,
+    'watchers': watchers,
+    'with': withText,
+    'goal': goal,
     'started': started,
     'finished': finished,
     'level': level,
     'verdict': verdict,
-    'ended': ended,
     'minutes': minutes,
     'platform': platform,
-    if (repaired) 'repaired': true,
-    if (synthetic) 'synthetic': true,
+    'slots': [...slots]..sort(),
   };
+}
+
+/// How a viewing person takes part in a playthrough (design/media.md §3).
+enum MediaCompany {
+  /// The person plays alone, nobody from the household watches.
+  solo,
+
+  /// The person plays and someone from the household watches ("X watching").
+  watched,
+
+  /// The person watches someone else play ("Watching X").
+  watching,
+
+  /// Two or more household people play, or people outside the household.
+  together,
+}
+
+/// [person]'s company in [p], or null when [p] does not involve them.
+MediaCompany? mediaCompany(MediaPlaythrough p, String person) {
+  if (p.who.contains(person)) {
+    if (p.who.length >= 2 || p.hasOutsidePeople) return MediaCompany.together;
+    if (p.watchers.any((w) => w != person)) return MediaCompany.watched;
+    return MediaCompany.solo;
+  }
+  if (p.watchers.contains(person)) return MediaCompany.watching;
+  return null;
 }
 
 class MediaNote {
@@ -60,124 +111,356 @@ class MediaNote {
 }
 
 class MediaOwned {
-  const MediaOwned(this.id, this.platform, this.format);
+  const MediaOwned(this.id, this.platform, this.format, this.via);
   final String id, platform, format;
+  final String? via;
   Map<String, Object?> toJson() => {
     'id': id,
     'platform': platform,
     'format': format,
+    'via': via,
   };
+}
+
+/// One catalogue item of `versions`, `addons` or `matches`.
+class MediaCatalogItem {
+  MediaCatalogItem(Map raw)
+    : id = raw['id'] as String,
+      name = raw['name'] as String,
+      label = raw['label'] as String?,
+      released = raw['released'] as String?,
+      ratings = raw['ratings'] as int?,
+      gameType = raw['gameType'] as String?,
+      platforms = ((raw['platforms'] as List?) ?? const []).cast<String>();
+  final String id, name;
+  final String? label, released, gameType;
+  final int? ratings;
+  final List<String> platforms;
+}
+
+/// An automatic value and where it came from.
+class MediaAutoValue {
+  const MediaAutoValue(this.source, this.value, this.order);
+  final String source;
+  final Object? value;
+
+  /// Canonical order of the write, so the newest source write wins.
+  final int order;
+}
+
+String _releaseKey(String date) => switch (date.length) {
+  4 => '$date-00-00',
+  7 => '$date-00',
+  _ => date,
+};
+
+/// Compares dates of differing precision; a year sorts before its months.
+int compareMediaDates(String a, String b) =>
+    _releaseKey(a).compareTo(_releaseKey(b));
+
+/// Unknown dates count as released; only a known future date holds an entry.
+bool mediaReleased(String? released, String today) {
+  if (released == null) return true;
+  return released.compareTo(today.substring(0, released.length)) <= 0;
+}
+
+/// Whole days from [date] (any precision; a year or month counts from its
+/// first day) to [today].
+int mediaDaysSince(String date, String today) {
+  final key = _releaseKey(date).replaceAll('-00', '-01');
+  final d = DateTime.utc(
+    int.parse(key.substring(0, 4)),
+    int.parse(key.substring(5, 7)),
+    int.parse(key.substring(8, 10)),
+  );
+  final t = DateTime.utc(
+    int.parse(today.substring(0, 4)),
+    int.parse(today.substring(5, 7)),
+    int.parse(today.substring(8, 10)),
+  );
+  return t.difference(d).inDays;
 }
 
 class MediaEntry {
   MediaEntry._(this.id);
   final String id;
-  String type = 'Game', title = 'Untitled', status = 'Backlog';
-  String? partOf, parkedReason, added;
-  List<String> who = const [];
+  String type = 'Game', title = 'Untitled';
+  String? partOf, added, addonOf;
   bool deleted = false;
 
   /// What a person set; absent keys have no manual value.
   final Map<String, Object?> manual = {};
 
-  /// What the enrichment job or an import's source facts set.
-  final Map<String, Object?> auto = {};
+  /// Automatic values by field, one per source.
+  final Map<String, Map<String, MediaAutoValue>> autoBySource = {};
 
-  /// Per-slot overrides: true = on, false = off.
-  final Map<String, bool> manualSlots = {};
-  Set<String> autoSlots = {};
+  /// Add-on decisions by catalogue id: included or skipped (absent =
+  /// undecided).
+  final Map<String, String> addonDecisions = {};
   List<MediaPlaythrough> playthroughs = const [];
   List<MediaNote> notes = const [];
   List<MediaOwned> owned = const [];
 
-  /// Display value: manual if present, else automatic. `ids` merges per source.
-  Object? field(String name) {
-    if (name == 'ids') return ids;
-    return manual.containsKey(name) ? manual[name] : auto[name];
+  /// The automatic value shown for [name]: the newest write among sources.
+  MediaAutoValue? auto(String name) {
+    MediaAutoValue? best;
+    for (final v in (autoBySource[name] ?? const {}).values) {
+      if (best == null || v.order > best.order) best = v;
+    }
+    return best;
   }
+
+  /// Display value (design/media.md §3): manual beats automatic, except
+  /// lastPlayed (latest of all), playMinutes (sum of sources unless a person
+  /// set one) and the keyed maps (per key; watched takes the higher count).
+  Object? field(String name) => _display.putIfAbsent(name, () {
+    switch (name) {
+      case 'ids':
+        return ids;
+      case 'watched':
+        return watched;
+      case 'lastPlayed':
+        return lastPlayed;
+      case 'playMinutes':
+        if (manual.containsKey(name)) return manual[name];
+        final values = (autoBySource[name] ?? const {}).values
+            .map((v) => v.value)
+            .whereType<int>();
+        return values.isEmpty ? null : values.fold<int>(0, (a, b) => a + b);
+    }
+    return manual.containsKey(name) ? manual[name] : auto(name)?.value;
+  });
+  final _display = <String, Object?>{};
 
   bool isManual(String name) => manual.containsKey(name);
 
-  late final Map<String, String?> ids = {
-    for (final source in mediaSourceIds)
-      if ((manual['ids'] as Map?)?.containsKey(source) == true ||
-          (auto['ids'] as Map?)?.containsKey(source) == true)
-        source: (manual['ids'] as Map?)?.containsKey(source) == true
-            ? (manual['ids'] as Map)[source] as String?
-            : (auto['ids'] as Map)[source] as String?,
-  };
+  /// The source key behind a displayed automatic value (null when the shown
+  /// value is manual or absent). For sums, the sources that add up.
+  List<String> sourcesOf(String name) {
+    if (name == 'playMinutes' && !isManual(name)) {
+      return [...?autoBySource[name]?.keys]..sort();
+    }
+    if (name == 'lastPlayed') {
+      final shown = lastPlayed;
+      return [
+        for (final v in (autoBySource[name] ?? const {}).values)
+          if (v.value == shown) v.source,
+      ]..sort();
+    }
+    if (isManual(name)) return const [];
+    final a = auto(name);
+    return a == null ? const [] : [a.source];
+  }
+
+  Map<String, Object?> _keyed(String name) {
+    final out = <String, Object?>{};
+    final autos = (autoBySource[name] ?? const {}).values.toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
+    for (final a in autos) {
+      for (final e in (a.value as Map).entries) {
+        out[e.key as String] = e.value;
+      }
+    }
+    final m = manual[name] as Map?;
+    for (final e in (m ?? const {}).entries) {
+      if (name == 'watched' && out[e.key] is int && e.value is int) {
+        out[e.key as String] = (out[e.key] as int) > (e.value as int)
+            ? out[e.key]
+            : e.value;
+      } else {
+        out[e.key as String] = e.value;
+      }
+    }
+    out.removeWhere((_, v) => v == null);
+    return out;
+  }
+
+  late final Map<String, String> ids = Map.unmodifiable(
+    _keyed('ids').cast<String, String>(),
+  );
+  late final Map<String, int> watched = Map.unmodifiable(
+    _keyed('watched').cast<String, int>(),
+  );
+
+  late final String? lastPlayed = () {
+    String? best = manual['lastPlayed'] as String?;
+    for (final v in (autoBySource['lastPlayed'] ?? const {}).values) {
+      final d = v.value as String?;
+      if (d != null && (best == null || d.compareTo(best) > 0)) best = d;
+    }
+    return best;
+  }();
 
   String? get target => field('target') as String?;
   String? get released => field('released') as String?;
   int? get hltbMainMinutes => field('hltbMainMinutes') as int?;
   int? get hltb100Minutes => field('hltb100Minutes') as int?;
-  int? get opencritic => field('opencritic') as int?;
+  int? get metacritic => field('metacritic') as int?;
+  int? get igdbRatings => field('igdbRatings') as int?;
+  int? get playMinutes => field('playMinutes') as int?;
+  int? get episodes => field('episodes') as int?;
+  String? get gameType => field('gameType') as String?;
+  String? get version => manual['version'] as String?;
+  bool get countsFor => manual['countsFor'] == true;
+  Map? get cover => field('cover') as Map?;
+  Map? get remakeOf => field('remakeOf') as Map?;
   List<String> list(String name) =>
       ((field(name) as List?) ?? const []).cast<String>();
 
-  /// Shown slot tags: the manual override where one exists, else automatic.
-  late final Set<String> slots = {
-    for (final id in autoSlots)
-      if (manualSlots[id] != false) id,
-    for (final e in manualSlots.entries)
-      if (e.value) e.key,
-  };
+  /// Open objectives as a source reports them: `{open, label}`.
+  ({int open, String label})? get objectives {
+    final o = field('objectives') as Map?;
+    return o == null
+        ? null
+        : (open: o['open'] as int, label: o['label'] as String);
+  }
 
-  /// A Backlog entry with an earlier finished playthrough.
-  bool get replay =>
-      status == 'Backlog' && playthroughs.any((p) => p.ended == 'finished');
+  List<MediaCatalogItem> _items(String name) => [
+    for (final raw in (field(name) as List?) ?? const []) MediaCatalogItem(raw as Map),
+  ];
+  late final List<MediaCatalogItem> versions = _items('versions');
+  late final List<MediaCatalogItem> addons = _items('addons');
+  late final List<MediaCatalogItem> matches = _items('matches');
 
-  bool get inProgress => status == 'In progress';
+  /// The picked version, else none (rows then show no chip).
+  MediaCatalogItem? get versionPick =>
+      versions.where((v) => v.id == version).firstOrNull;
 
-  /// Played through: Finished, or a replay waiting in the backlog.
-  bool get done => status == 'Finished' || replay;
+  /// Add-ons this entry offers as of [today]: rated at least
+  /// [mediaAddonMinimumRatings] times, or released within [mediaRecentDays]
+  /// (a decided add-on always stays listed).
+  List<MediaCatalogItem> offeredAddons(String today) => [
+    for (final a in addons)
+      if (addonDecisions.containsKey(a.id) ||
+          (a.ratings ?? 0) >= mediaAddonMinimumRatings ||
+          (a.released != null &&
+              mediaReleased(a.released, today) &&
+              mediaDaysSince(a.released!, today) <= mediaRecentDays) ||
+          (a.released != null && !mediaReleased(a.released, today)))
+        a,
+  ];
+
+  /// Offered add-ons with no decision ("N add-ons not decided").
+  List<MediaCatalogItem> undecidedAddons(String today) => [
+    for (final a in offeredAddons(today))
+      if (!addonDecisions.containsKey(a.id)) a,
+  ];
+
+  /// "Choose match": the catalogue offered several and none is linked.
+  bool get needsMatch => matches.isNotEmpty && !ids.containsKey('igdb');
+
+  bool get owns => owned.isNotEmpty;
+
+  /// Playthroughs involving [person], oldest first.
+  List<MediaPlaythrough> playthroughsOf(String person) => [
+    for (final p in playthroughs)
+      if (p.involves(person)) p,
+  ];
+
+  /// The active playthrough of [person] shown on In progress: the most
+  /// recently started one (each game appears once).
+  MediaPlaythrough? activeOf(String person) {
+    MediaPlaythrough? best;
+    for (final p in playthroughs) {
+      if (!p.active || !p.involves(person)) continue;
+      if (best == null || _byStart(p, best) > 0) best = p;
+    }
+    return best;
+  }
+
+  MediaPlaythrough? plannedOf(String person) => playthroughs
+      .where((p) => p.state == 'planned' && p.involves(person))
+      .lastOrNull;
+
+  /// Finished by [person] at least once (watching counts: they saw it).
+  bool finishedBy(String person) =>
+      playthroughs.any((p) => p.state == 'finished' && p.involves(person)) ||
+      (episodes != null &&
+          episodes! > 0 &&
+          (watched[person] ?? 0) >= episodes!);
+
+  /// Latest activity of [person] on this entry: last played, the start of
+  /// their active playthrough, or the newest dated note.
+  String? activity(String person) {
+    final candidates = <String>[
+      ?lastPlayed,
+      ?activeOf(person)?.started,
+      for (final n in notes)
+        if (n.date != null) n.date!,
+    ];
+    if (candidates.isEmpty) return null;
+    return candidates.reduce((a, b) => compareMediaDates(a, b) >= 0 ? a : b);
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
     'type': type,
     'title': title,
     'partOf': partOf,
-    'status': status,
-    'parkedReason': parkedReason,
-    'who': who,
     'added': added,
+    'addonOf': addonOf,
     'deleted': deleted,
-    'replay': replay,
     'display': {
-      for (final f in mediaLayerFields)
-        if (f == 'ids' ? ids.isNotEmpty : field(f) != null) f: field(f),
+      for (final f in {...mediaAutoFields, ...mediaManualFields})
+        if (_present(field(f))) f: _sortedKeys(field(f)),
     },
     'manual': {
-      for (final f in mediaLayerFields)
+      for (final f in mediaManualFields)
         if (manual.containsKey(f)) f: _sortedKeys(manual[f]),
     },
     'auto': {
-      for (final f in mediaLayerFields)
-        if (auto.containsKey(f)) f: _sortedKeys(auto[f]),
+      for (final f in mediaAutoFields)
+        if (autoBySource[f]?.isNotEmpty == true)
+          f: {
+            for (final s in (autoBySource[f]!.keys.toList()..sort()))
+              s: _sortedKeys(autoBySource[f]![s]!.value),
+          },
     },
-    'slots': [...slots]..sort(),
-    'manualSlots': Map.fromEntries(
-      manualSlots.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    'addons': Map.fromEntries(
+      addonDecisions.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
     ),
-    'autoSlots': [...autoSlots]..sort(),
     'playthroughs': [for (final p in playthroughs) p.toJson()],
     'notes': [for (final n in notes) n.toJson()],
     'owned': [for (final o in owned) o.toJson()],
   };
 }
 
-class _Keyed {
-  _Keyed(this.member, this.release, this.order);
-  final MediaMember member;
-  final String? release;
-  final int order;
+bool _present(Object? v) =>
+    v != null && !(v is Map && v.isEmpty) && !(v is List && v.isEmpty);
+
+int _byStart(MediaPlaythrough a, MediaPlaythrough b) {
+  final sa = a.started, sb = b.started;
+  if ((sa == null) != (sb == null)) return sa == null ? -1 : 1;
+  if (sa != null) {
+    final c = compareMediaDates(sa, sb!);
+    if (c != 0) return c;
+  }
+  return a.order.compareTo(b.order);
 }
 
 class MediaMember {
-  const MediaMember(this.entry, this.excluded, this.manualPosition);
+  const MediaMember(
+    this.entry, {
+    this.excluded = false,
+    this.manualPosition,
+    this.after,
+    this.automatic = false,
+    this.manual = false,
+    this.addon = false,
+  });
   final MediaEntry entry;
   final bool excluded;
   final int? manualPosition;
+  final String? after;
+
+  /// Filled from the catalogue.
+  final bool automatic;
+
+  /// Added by a person (never hidden by filter).
+  final bool manual;
+
+  /// An included add-on shown indented under its game.
+  final bool addon;
 }
 
 class MediaList {
@@ -186,99 +469,151 @@ class MediaList {
     this.name,
     this.kind,
     this.notes,
-    this.position,
+    this.owners,
+    this.catalog,
     this.members,
     this.excluded,
-    this.next,
+    this.hidden,
   );
   final String id, name, kind, notes;
-  final int position;
 
-  /// Non-excluded members in list order.
+  /// People who share the list (progress per person on each row).
+  final List<String> owners;
+
+  /// The catalogue series, franchise or company it follows, if any.
+  final Map<String, Object?>? catalog;
+
+  /// Shown members in list order, included add-ons right after their game.
   final List<MediaMember> members;
 
   /// Excluded members, shown as a group at the end.
   final List<MediaMember> excluded;
-  final MediaEntry? next;
 
-  /// Members played through: Finished, or a replay (Backlog with a finished
-  /// playthrough). "7 of 19" counts these.
-  int get done => members.where((m) => m.entry.done).length;
-  int get total => members.length;
+  /// Catalogue-filled members hidden by the age/ratings filter.
+  final List<MediaMember> hidden;
+
+  bool get shared => owners.length >= 2;
 
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
     'kind': kind,
     'notes': notes,
-    'position': position,
-    'done': done,
-    'total': total,
-    'next': next?.id,
+    'owners': owners,
+    'catalog': catalog,
     'members': [
       for (final m in members)
-        {'entry': m.entry.id, 'manualPosition': m.manualPosition},
+        {
+          'entry': m.entry.id,
+          if (m.addon) 'addon': true,
+          if (m.manualPosition != null) 'manualPosition': m.manualPosition,
+          if (m.after != null) 'after': m.after,
+        },
     ],
-    'excluded': [
-      for (final m in excluded)
-        {'entry': m.entry.id, 'manualPosition': m.manualPosition},
-    ],
+    'excluded': [for (final m in excluded) m.entry.id],
+    'hidden': [for (final m in hidden) m.entry.id],
   };
 }
 
-class MediaSlot {
-  MediaSlot._(
+/// A list's row in one person's queue (design/media.md §3 "Runs").
+class MediaRun {
+  MediaRun._(
     this.id,
-    this.name,
-    this.position,
-    this.candidates,
-    this.filling,
-    this.candidate,
-    this.candidateList,
+    this.list,
+    this.person,
+    this.queue,
+    this.goal,
+    this.scope,
+    this.members,
+    this.chosen,
   );
-  final String id, name, candidates;
-  final int position;
+  final String id, person, queue, scope;
+  final String? goal;
+  final MediaList list;
 
-  /// In progress entries tagged with this slot.
-  final List<MediaEntry> filling;
+  /// The run's members in list order.
+  final List<MediaMember> members;
 
-  /// For an empty slot only: the app's model-free suggestion.
-  final MediaEntry? candidate;
-
-  /// The list whose Next [candidate] is, if it came from a list.
-  final MediaList? candidateList;
-  bool get open => filling.isEmpty;
+  /// Per-member include (true) / exclude (false) of this run.
+  final Map<String, bool> chosen;
 
   Map<String, Object?> toJson() => {
     'id': id,
-    'name': name,
-    'position': position,
-    'candidates': candidates,
-    'filling': [for (final e in filling) e.id],
-    'candidate': candidate?.id,
-    'candidateList': candidateList?.id,
+    'list': list.id,
+    'person': person,
+    'queue': queue,
+    'goal': goal,
+    'scope': scope,
+    'members': [for (final m in members) m.entry.id],
   };
 }
 
-/// Compares dates of differing precision (releases, playthroughs); a year
-/// sorts before its months, a month before its days.
-String _releaseKey(String released) => switch (released.length) {
-  4 => '$released-00-00',
-  7 => '$released-00',
-  _ => released,
-};
+class MediaQueueRow {
+  const MediaQueueRow(this.target, this.kind, this.position, this.saved);
+  final String target, kind;
+  final int position;
 
-/// Unknown dates count as released; only a known future date holds an entry.
-bool mediaReleased(String? released, String today) {
-  if (released == null) return true;
-  return released.compareTo(today.substring(0, released.length)) <= 0;
+  /// "Saved for watching" (Solo rows).
+  final bool saved;
 }
+
+class MediaQueue {
+  MediaQueue._(this.id, this.person, this.queue, this.rows);
+  final String id, person, queue;
+
+  /// Every row in order, hidden ones included (see [MediaPersonView]).
+  final List<MediaQueueRow> rows;
+
+  int? positionOf(String target) =>
+      rows.where((r) => r.target == target).firstOrNull?.position;
+}
+
+class MediaSlot {
+  MediaSlot._(this.id, this.name, this.person, this.position, this.candidates);
+  final String id, name, candidates;
+  final String? person;
+  final int position;
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'person': person,
+    'position': position,
+    'candidates': candidates,
+  };
+}
+
+/// An outside source's own description of itself, shown verbatim.
+class MediaSource {
+  MediaSource._(this.key, Map<String, Object?> v)
+    : name = (v['name'] as String?) ?? key,
+      description = v['description'] as String?,
+      schedule = v['schedule'] as String?,
+      notes = v['notes'] as String?,
+      lastRun = v['lastRun'] as String?,
+      lastChange = v['lastChange'] as String?,
+      status = v['status'] as String?;
+  final String key, name;
+  final String? description, schedule, notes, lastRun, lastChange, status;
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'name': name,
+    'description': description,
+    'schedule': schedule,
+    'notes': notes,
+    'lastRun': lastRun,
+    'lastChange': lastChange,
+    'status': status,
+  };
+}
+
+// ------------------------------------------------------------- builders
 
 class _ListBuilder {
   _ListBuilder(this.id);
   final String id;
   String name = 'Untitled list', kind = 'Other', notes = '';
-  int position = 0;
+  List<String> owners = const [];
+  Map<String, Object?>? catalog;
   bool deleted = false;
   final members = <String, Map<String, Object?>>{};
 
@@ -286,10 +621,27 @@ class _ListBuilder {
   final firstSeen = <String, int>{};
 }
 
+class _RunBuilder {
+  _RunBuilder(this.id);
+  final String id;
+  String? list, person, queue, goal;
+  String scope = 'all';
+  bool deleted = false;
+  final chosen = <String, bool>{};
+}
+
+class _QueueBuilder {
+  _QueueBuilder(this.id);
+  final String id;
+  String person = '', queue = 'Solo';
+  final rows = <String, Map<String, Object?>>{};
+}
+
 class _SlotBuilder {
   _SlotBuilder(this.id);
   final String id;
   String name = 'Slot', candidates = 'tags';
+  String? person;
   int position = 0;
   bool deleted = false;
 }
@@ -299,10 +651,12 @@ class _EntryBuilder {
   final String id;
   final base = <String, Object?>{};
   final manual = <String, Object?>{};
-  final auto = <String, Object?>{};
-  final manualSlots = <String, bool>{};
-  List<String> autoSlots = const [];
+
+  /// field → source → (value, order).
+  final auto = <String, Map<String, MediaAutoValue>>{};
+  final addons = <String, String>{};
   final playthroughs = <String, Map<String, Object?>>{};
+  final playOrder = <String, int>{};
   final notes = <String, Map<String, Object?>>{};
   final owned = <String, Map<String, Object?>>{};
 
@@ -313,17 +667,53 @@ class _EntryBuilder {
   /// First-write order of each note (canonical order of application).
   final noteOrder = <String, int>{};
 
-  void layer(Map<String, Object?> target, Map values) {
+  void manualLayer(Map values) {
     for (final e in values.entries) {
-      if (e.key == 'ids') {
-        final ids = Map<String, Object?>.from(
-          (target['ids'] as Map?) ?? const {},
+      final key = e.key as String;
+      if (mediaKeyedFields.contains(key) && e.value is Map) {
+        final merged = Map<String, Object?>.from(
+          (manual[key] as Map?) ?? const {},
         )..addAll(Map<String, Object?>.from(e.value as Map));
-        target['ids'] = ids;
+        merged.removeWhere((_, v) => v == null);
+        if (merged.isEmpty) {
+          manual.remove(key);
+        } else {
+          manual[key] = merged;
+        }
       } else {
-        target[e.key as String] = e.value;
+        manual[key] = e.value;
       }
     }
+  }
+
+  void autoLayer(String source, Map values, int order) {
+    for (final e in values.entries) {
+      final key = e.key as String;
+      final bySource = auto[key] ??= {};
+      if (e.value == null) {
+        bySource.remove(source);
+      } else if (mediaKeyedFields.contains(key)) {
+        final merged = Map<String, Object?>.from(
+          (bySource[source]?.value as Map?) ?? const {},
+        )..addAll(Map<String, Object?>.from(e.value as Map));
+        merged.removeWhere((_, v) => v == null);
+        if (merged.isEmpty) {
+          bySource.remove(source);
+        } else {
+          bySource[source] = MediaAutoValue(source, merged, order);
+        }
+      } else {
+        bySource[source] = MediaAutoValue(source, e.value, order);
+      }
+      if (bySource.isEmpty) auto.remove(key);
+    }
+  }
+
+  void dropSource(String source) {
+    for (final m in auto.values) {
+      m.remove(source);
+    }
+    auto.removeWhere((_, v) => v.isEmpty);
   }
 }
 
@@ -331,6 +721,12 @@ void _note(_EntryBuilder e, Object? item) {
   final id = (item as Map)['id'] as String;
   e.noteOrder.putIfAbsent(id, () => e.noteOrder.length);
   _merge(e.notes, item);
+}
+
+void _play(_EntryBuilder e, Object? item, int order) {
+  final id = (item as Map)['id'] as String;
+  e.playOrder.putIfAbsent(id, () => order);
+  _merge(e.playthroughs, item);
 }
 
 void _merge(Map<String, Map<String, Object?>> into, Object? item) {
@@ -342,54 +738,90 @@ void _merge(Map<String, Map<String, Object?>> into, Object? item) {
   });
 }
 
+// --------------------------------------------------------------- state
+
 class MediaState {
   MediaState._(
     this.entries,
     this.lists,
+    this.runs,
+    this.queues,
     this.slots,
+    this.sources,
+    this._settings,
     this.listsOf,
+    this.addonsOf,
     this.operationCount,
+    this.today,
   );
 
-  factory MediaState.empty() =>
-      MediaState._(const {}, const [], const [], const {}, 0);
+  factory MediaState.empty() => MediaState._(
+    const {},
+    const [],
+    const [],
+    const {},
+    const [],
+    const {},
+    const {},
+    const {},
+    const {},
+    0,
+    '0000-01-01',
+  );
 
   /// Every entry ever written, including deleted ones.
   final Map<String, MediaEntry> entries;
 
-  /// Lists by priority (position, then name, then id); deleted lists omitted.
+  /// Lists by name; deleted lists omitted.
   final List<MediaList> lists;
 
-  /// Slots by position; deleted slots omitted.
+  /// Runs (a list's row in one queue); deleted runs and runs of deleted lists
+  /// omitted.
+  final List<MediaRun> runs;
+
+  /// Queues by subject ID ([mediaQueueId]).
+  final Map<String, MediaQueue> queues;
+
+  /// Slots by person, then position; deleted slots omitted.
   final List<MediaSlot> slots;
 
-  /// Lists (by priority) containing each entry, excluded memberships included.
+  /// Outside source records by key; deleted ones omitted.
+  final Map<String, MediaSource> sources;
+  final Map<String, String> _settings;
+
+  /// Lists containing each entry, excluded and hidden memberships included.
   final Map<String, List<MediaList>> listsOf;
+
+  /// Add-on entries of each game (any decision).
+  final Map<String, List<MediaEntry>> addonsOf;
   final int operationCount;
+
+  /// The local civil date this state was folded for.
+  final String today;
+
+  /// A synced setting's value (a secret: never render or log it).
+  String? setting(String name) => _settings[name];
+
+  /// Which settings are set, without their values.
+  Set<String> get settingsSet => {..._settings.keys};
 
   Iterable<MediaEntry> get visible => entries.values.where((e) => !e.deleted);
 
-  /// In progress entries no slot claims.
-  List<MediaEntry> get otherInProgress => [
-    for (final e in visible)
-      if (e.inProgress && !slots.any((s) => e.slots.contains(s.id))) e,
-  ]..sort(_byTitle);
-
-  int get listCount => lists.length;
+  MediaList? list(String id) => lists.where((l) => l.id == id).firstOrNull;
+  MediaRun? run(String id) => runs.where((r) => r.id == id).firstOrNull;
+  MediaQueue? queue(String person, String queue) =>
+      queues[mediaQueueId(person, queue)];
+  List<MediaRun> runsOf(String listId) => [
+    for (final r in runs)
+      if (r.list.id == listId) r,
+  ];
 
   /// Search across title, part-of, notes and developer.
-  List<MediaEntry> search(
-    String query, {
-    String? status,
-    String? type,
-    String? who,
-  }) {
+  List<MediaEntry> search(String query, {String? type}) {
     final q = query.trim().toLowerCase();
     return [
       for (final e in visible)
-        if ((status == null || e.status == status) &&
-            (type == null || e.type == type) &&
-            (who == null || e.who.contains(who)) &&
+        if ((type == null || e.type == type) &&
             (q.isEmpty ||
                 e.title.toLowerCase().contains(q) ||
                 (e.partOf ?? '').toLowerCase().contains(q) ||
@@ -399,34 +831,400 @@ class MediaState {
     ]..sort(_byTitle);
   }
 
+  final _views = <String, MediaPersonView>{};
+
+  /// What [person] sees: company groups, queues, Next and counts.
+  MediaPersonView view(String person) =>
+      _views.putIfAbsent(person, () => MediaPersonView._(this, person));
+
+  // --------------------------------------------------- progress rules
+
+  /// [entry] counts as done for [person] (design/media.md §3): finished by
+  /// them, or a remake marked "Counts for" it is.
+  bool doneFor(MediaEntry entry, String person) {
+    if (entry.finishedBy(person)) return true;
+    final key = entry.ids['igdb'];
+    if (key == null) return false;
+    for (final r in _remakesOf[key] ?? const <MediaEntry>[]) {
+      if (r.countsFor && r.finishedBy(person)) return true;
+    }
+    return false;
+  }
+
+  /// Done on a shared list: watched together, or by each owner.
+  bool doneShared(MediaEntry entry, List<String> owners) {
+    if (entry.playthroughs.any(
+      (p) => p.state == 'finished' && owners.every(p.involves),
+    )) {
+      return true;
+    }
+    return owners.every((o) => doneFor(entry, o));
+  }
+
+  late final Map<String, List<MediaEntry>> _remakesOf = () {
+    final out = <String, List<MediaEntry>>{};
+    for (final e in visible) {
+      final r = e.remakeOf;
+      if (r != null && r['provider'] == 'igdb' && e.countsFor) {
+        (out[r['id'] as String] ??= []).add(e);
+      }
+    }
+    return out;
+  }();
+
+  /// The entry [remake] remakes, when it is in the workspace.
+  MediaEntry? remakeTarget(MediaEntry remake) {
+    final r = remake.remakeOf;
+    if (r == null) return null;
+    return _byCatalog['${r['provider']}:${r['id']}'];
+  }
+
+  late final Map<String, MediaEntry> _byCatalog = {
+    for (final e in visible)
+      for (final i in e.ids.entries) '${i.key}:${i.value}': e,
+  };
+
+  /// The entry linked to a catalogue item, if any.
+  MediaEntry? byCatalog(String provider, String id) =>
+      _byCatalog['$provider:$id'];
+
+  /// A member is a candidate for Next for [person]: released, not playing
+  /// now, and not done (or done with a planned replay).
+  bool _nextFor(MediaEntry e, String person, {List<String>? shared}) {
+    if (!mediaReleased(e.released, today)) return false;
+    if (e.activeOf(person) != null) return false;
+    final done = shared == null
+        ? doneFor(e, person)
+        : doneShared(e, shared);
+    return !done || e.plannedOf(person) != null;
+  }
+
+  ({int done, int total, MediaEntry? next}) _progress(
+    List<MediaMember> members,
+    String person, {
+    List<String>? shared,
+  }) {
+    var done = 0;
+    MediaEntry? next;
+    for (final m in members) {
+      final e = m.entry;
+      final d = shared == null ? doneFor(e, person) : doneShared(e, shared);
+      if (d) done++;
+      if (next == null && _nextFor(e, person, shared: shared)) next = e;
+    }
+    return (done: done, total: members.length, next: next);
+  }
+
+  final _runProgress = <String, ({int done, int total, MediaEntry? next})>{};
+
+  /// "N of M" and Next of [run] for its person.
+  ({int done, int total, MediaEntry? next}) runProgress(MediaRun run) =>
+      _runProgress.putIfAbsent(
+        run.id,
+        () => _progress(
+          run.members,
+          run.person,
+          shared: run.list.shared ? run.list.owners : null,
+        ),
+      );
+
+  final _listProgress = <String, ({int done, int total, MediaEntry? next})>{};
+
+  /// "N of M" and Next of [list] as [person] sees it (shared lists count a
+  /// row done when watched together or by each owner).
+  ({int done, int total, MediaEntry? next}) listProgress(
+    MediaList list,
+    String person,
+  ) => _listProgress.putIfAbsent(
+    '${list.id}\n$person',
+    () => _progress(
+      list.members,
+      person,
+      shared: list.shared ? list.owners : null,
+    ),
+  );
+
   /// Fold [records] (any order) into the projection as of [today] (local
-  /// civil date, YYYY-MM-DD; it decides which entries are released).
+  /// civil date, YYYY-MM-DD; it decides what is released).
   factory MediaState.fold(
     Iterable<MediaRecord> records, {
     required String today,
   }) => MediaProjection().update(records, today: today);
 }
 
+/// One row of In progress or Ongoing.
+class MediaProgressRow {
+  const MediaProgressRow(this.entry, this.playthrough, this.activity);
+  final MediaEntry entry;
+  final MediaPlaythrough playthrough;
+
+  /// Latest activity (last played, start or note date), if any.
+  final String? activity;
+}
+
+class MediaProgressGroup {
+  const MediaProgressGroup(this.company, this.others, this.rows);
+  final MediaCompany company;
+
+  /// The household people on the other side: watchers ([MediaCompany.watched])
+  /// or players ([MediaCompany.watching]); empty for solo and together.
+  final List<String> others;
+  final List<MediaProgressRow> rows;
+}
+
+/// An empty slot of the viewing person and the app's model-free suggestion.
+class MediaOpenSlot {
+  const MediaOpenSlot(this.slot, this.candidate, this.run);
+  final MediaSlot slot;
+  final MediaEntry? candidate;
+
+  /// The run whose Next [candidate] is, when it came from one.
+  final MediaRun? run;
+}
+
+/// One visible backlog row: an entry or a run.
+class MediaBacklogRow {
+  const MediaBacklogRow(this.row, {this.entry, this.run});
+  final MediaQueueRow row;
+  final MediaEntry? entry;
+  final MediaRun? run;
+}
+
+/// A finished or dropped playthrough of the viewing person.
+class MediaFinishedRow {
+  const MediaFinishedRow(this.entry, this.playthrough);
+  final MediaEntry entry;
+  final MediaPlaythrough playthrough;
+}
+
+/// Everything one person sees, derived lazily from a [MediaState].
+class MediaPersonView {
+  MediaPersonView._(this.state, this.person);
+  final MediaState state;
+  final String person;
+
+  /// In progress, grouped by company in the order solo, watched, watching,
+  /// together (empty groups omitted); most recent activity first within a
+  /// group. Ongoing playthroughs appear here while their open-objectives
+  /// count is above zero.
+  late final List<MediaProgressGroup> inProgress = () {
+    final groups = <String, (MediaCompany, List<String>, List<MediaProgressRow>)>{};
+    for (final e in state.visible) {
+      final p = e.activeOf(person);
+      if (p == null) continue;
+      if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0) continue;
+      final company = mediaCompany(p, person)!;
+      final others = switch (company) {
+        MediaCompany.watched => [...p.watchers.where((w) => w != person)],
+        MediaCompany.watching => [...p.who],
+        _ => <String>[],
+      }..sort();
+      final key = '${company.index}\n${others.join(',')}';
+      groups
+          .putIfAbsent(key, () => (company, others, <MediaProgressRow>[]))
+          .$3
+          .add(MediaProgressRow(e, p, e.activity(person)));
+    }
+    final keys = groups.keys.toList()..sort();
+    return [
+      for (final k in keys)
+        MediaProgressGroup(
+          groups[k]!.$1,
+          List.unmodifiable(groups[k]!.$2),
+          List.unmodifiable(groups[k]!.$3..sort(_byActivity)),
+        ),
+    ];
+  }();
+
+  /// Ongoing playthroughs with no open objectives (the Ongoing view), most
+  /// recent activity first.
+  late final List<MediaProgressRow> ongoing = () {
+    final rows = <MediaProgressRow>[
+      for (final e in state.visible)
+        if (e.activeOf(person) case final p?)
+          if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0)
+            MediaProgressRow(e, p, e.activity(person)),
+    ];
+    return List<MediaProgressRow>.unmodifiable(rows..sort(_byActivity));
+  }();
+
+  /// Slots of this person with nothing in progress, with a suggestion.
+  late final List<MediaOpenSlot> openSlots = () {
+    final mine = [
+      for (final s in state.slots)
+        if (s.person == person) s,
+    ];
+    if (mine.isEmpty) return const <MediaOpenSlot>[];
+    final filled = <String>{};
+    for (final e in state.visible) {
+      final p = e.activeOf(person);
+      if (p != null) filled.addAll(p.slots);
+    }
+    final solo = backlog('Solo');
+    final out = <MediaOpenSlot>[];
+    for (final s in mine) {
+      if (filled.contains(s.id)) continue;
+      MediaEntry? candidate;
+      MediaRun? from;
+      for (final row in solo) {
+        if (s.candidates == 'series') {
+          final run = row.run;
+          if (run == null || run.list.kind != 'Series') continue;
+          final next = state.runProgress(run).next;
+          if (next != null) {
+            candidate = next;
+            from = run;
+            break;
+          }
+        } else {
+          final e = row.entry ?? (row.run == null ? null : state.runProgress(row.run!).next);
+          if (e != null && e.plannedOf(person)?.slots.contains(s.id) == true) {
+            candidate = e;
+            from = row.run;
+            break;
+          }
+        }
+      }
+      out.add(MediaOpenSlot(s, candidate, from));
+    }
+    return List<MediaOpenSlot>.unmodifiable(out);
+  }();
+
+  /// Whether queue row [row] is hidden for this person: its entry is being
+  /// played (hidden, not removed), or finished with no replay planned; a run
+  /// whose list is gone.
+  bool hidden(MediaQueueRow row) {
+    if (row.kind == 'run') return state.run(row.target) == null;
+    final e = state.entries[row.target];
+    if (e == null || e.deleted) return true;
+    if (e.activeOf(person) != null) return true;
+    final mine = e.playthroughsOf(person);
+    final last = mine.where((p) => p.state != 'planned').lastOrNull;
+    if (last?.state == 'finished' && e.plannedOf(person) == null) return true;
+    return false;
+  }
+
+  final _backlog = <String, List<MediaBacklogRow>>{};
+
+  /// The visible rows of this person's [queue] (Solo or Together), top first.
+  List<MediaBacklogRow> backlog(String queue) => _backlog.putIfAbsent(queue, () {
+    final q = state.queue(person, queue);
+    if (q == null) return const [];
+    return List.unmodifiable([
+      for (final r in q.rows)
+        if (!hidden(r))
+          r.kind == 'run'
+              ? MediaBacklogRow(r, run: state.run(r.target))
+              : MediaBacklogRow(r, entry: state.entries[r.target]),
+    ]);
+  });
+
+  /// Finished playthroughs of this person, newest finish first (unknown
+  /// finish dates last).
+  late final List<MediaFinishedRow> finished = _ended('finished');
+
+  /// Dropped playthroughs, newest first (collapsed at the end of Finished).
+  late final List<MediaFinishedRow> dropped = _ended('dropped');
+
+  List<MediaFinishedRow> _ended(String state0) {
+    final rows = <MediaFinishedRow>[
+      for (final e in state.visible)
+        for (final p in e.playthroughs)
+          if (p.state == state0 && p.involves(person)) MediaFinishedRow(e, p),
+    ];
+    rows.sort((a, b) {
+      final fa = a.playthrough.finished, fb = b.playthrough.finished;
+      if ((fa == null) != (fb == null)) return fa == null ? 1 : -1;
+      if (fa != null) {
+        final c = compareMediaDates(fb!, fa);
+        if (c != 0) return c;
+      }
+      return _byTitle(a.entry, b.entry);
+    });
+    return List.unmodifiable(rows);
+  }
+
+  /// Filter-menu counts (design/media.md §3 "Counts").
+  late final Map<String, int> counts = () {
+    var notOwned = 0, unreleased = 0, chooseMatch = 0, saved = 0;
+    final mine = <String>{};
+    for (final queue in mediaQueues) {
+      for (final row in backlog(queue)) {
+        if (row.row.saved) saved++;
+        if (row.entry != null) mine.add(row.entry!.id);
+        if (row.run != null) {
+          for (final m in row.run!.members) {
+            mine.add(m.entry.id);
+          }
+        }
+      }
+    }
+    for (final id in mine) {
+      final e = state.entries[id]!;
+      if (!e.owns && mediaReleased(e.released, state.today)) notOwned++;
+      if (!mediaReleased(e.released, state.today)) unreleased++;
+    }
+    for (final e in state.visible) {
+      if (e.needsMatch) chooseMatch++;
+    }
+    return {
+      'solo': backlog('Solo').length,
+      'together': backlog('Together').length,
+      'ongoing': ongoing.length,
+      'notOwned': notOwned,
+      'unreleased': unreleased,
+      'savedForWatching': saved,
+      'chooseMatch': chooseMatch,
+      'lists': state.lists.length,
+    };
+  }();
+}
+
+int _byActivity(MediaProgressRow a, MediaProgressRow b) {
+  final x = a.activity, y = b.activity;
+  if ((x == null) != (y == null)) return x == null ? 1 : -1;
+  if (x != null) {
+    final c = compareMediaDates(y!, x);
+    if (c != 0) return c;
+  }
+  return _byTitle(a.entry, b.entry);
+}
+
+// ---------------------------------------------------------- projection
+
 /// The incremental Media projection. Every operation changes exactly one
-/// subject (an entry, list or slot; an Undo changes its target's subject), and
-/// a subject's state is a fold of its own non-retracted operations in
-/// canonical order. New operations are therefore applied in place when they
-/// are the newest of their subject, and otherwise (an earlier peer clock, or
-/// an Undo) only that subject is replayed. Entries and lists depending on a
-/// changed subject are rebuilt; slots and the list index are derived anew.
-/// The result always equals a fold of the whole set.
+/// subject (an entry, list, run, queue, slot, source or setting; an Undo
+/// changes its target's subject), and a subject's state is a fold of its own
+/// non-retracted operations in canonical order. New operations are applied
+/// in place when they are the newest of their subject, and otherwise (an
+/// earlier peer clock, or an Undo) only that subject is replayed. Entries and
+/// lists depending on a changed subject are rebuilt; runs, queues, slots and
+/// indexes are derived anew. The result always equals a fold of the whole set.
 class MediaProjection {
   final _bySubject = <String, List<MediaRecord>>{};
   final _known = <String, MediaRecord>{};
   final _retracted = <String>{};
   final _entries = <String, _EntryBuilder>{};
   final _lists = <String, _ListBuilder>{};
+  final _runs = <String, _RunBuilder>{};
+  final _queues = <String, _QueueBuilder>{};
   final _slots = <String, _SlotBuilder>{};
+  final _sources = <String, Map<String, Object?>>{};
+  final _sourceKeys = <String, String>{};
+  final _settings = <String, String?>{};
+  final _settingNames = <String, String>{};
 
   /// Lists whose builders name each entry (any membership state).
   final _memberOf = <String, Set<String>>{};
   final _builtEntries = <String, MediaEntry>{};
   final _builtLists = <String, MediaList>{};
+
+  /// Add-on entries by game, and each add-on's game.
+  final _addonChildren = <String, Set<String>>{};
+  final _addonParent = <String, String>{};
+
+  /// Canonical position of each applied operation (newest source write wins).
+  var _order = 0;
   String _today = '';
   MediaState _state = MediaState.empty();
   MediaState get state => _state;
@@ -483,6 +1281,11 @@ class MediaProjection {
       }
       _mark(op, dirtyEntries, dirtyLists);
     }
+    if (replay.isNotEmpty) {
+      // Source-write order must stay canonical across a replay: renumber
+      // every applied operation's order by its canonical position.
+      _canonicalOrder = null;
+    }
     for (final subject in replay) {
       replays++;
       _entries.remove(subject);
@@ -494,9 +1297,13 @@ class MediaProjection {
           _memberOf.remove(entry);
         }
       }
+      _runs.remove(subject);
+      _queues.remove(subject);
       _slots.remove(subject);
+      _sources.remove(subject);
+      _settings.remove(subject);
       for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
-        if (!_retracted.contains(op.id)) _apply(op);
+        if (!_retracted.contains(op.id)) _apply(op, replaying: true);
       }
       for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
         _mark(op, dirtyEntries, dirtyLists);
@@ -513,6 +1320,24 @@ class MediaProjection {
         rebuiltEntries++;
       }
       dirtyLists.addAll(_memberOf[id] ?? const {});
+      // An add-on shows under its game in the game's lists.
+      final parent = b != null && b.created
+          ? b.base['addonOf'] as String?
+          : null;
+      final old = _addonParent[id];
+      if (old != parent) {
+        if (old != null) {
+          _addonChildren[old]?.remove(id);
+          dirtyLists.addAll(_memberOf[old] ?? const {});
+        }
+        if (parent == null) {
+          _addonParent.remove(id);
+        } else {
+          _addonParent[id] = parent;
+          (_addonChildren[parent] ??= {}).add(id);
+        }
+      }
+      if (parent != null) dirtyLists.addAll(_memberOf[parent] ?? const {});
     }
     for (final id in dayChanged ? _lists.keys.toSet() : dirtyLists) {
       final b = _lists[id];
@@ -527,16 +1352,40 @@ class MediaProjection {
     return _state;
   }
 
+  /// Canonical position of each operation, rebuilt lazily after a replay.
+  Map<String, int>? _canonicalOrder;
+  int _orderOf(MediaRecord op, {bool replaying = false}) {
+    if (!replaying && _canonicalOrder != null) {
+      return _canonicalOrder![op.id] = ++_order;
+    }
+    if (_canonicalOrder == null) {
+      final all = _known.values.toList()..sort(compareMediaRecords);
+      _canonicalOrder = {for (final (i, r) in all.indexed) r.id: i};
+      _order = all.length;
+    }
+    return _canonicalOrder![op.id] ??= ++_order;
+  }
+
   void _reset() {
     _bySubject.clear();
     _known.clear();
     _retracted.clear();
     _entries.clear();
     _lists.clear();
+    _runs.clear();
+    _queues.clear();
     _slots.clear();
+    _sources.clear();
+    _sourceKeys.clear();
+    _settings.clear();
+    _settingNames.clear();
     _memberOf.clear();
     _builtEntries.clear();
     _builtLists.clear();
+    _addonChildren.clear();
+    _addonParent.clear();
+    _canonicalOrder = null;
+    _order = 0;
     _today = '';
     _state = MediaState.empty();
   }
@@ -545,24 +1394,32 @@ class MediaProjection {
     switch (op.family) {
       case 'list.edit':
         lists.add(op.subject);
-      case 'slot.edit':
+      case 'run.edit' ||
+          'queue.edit' ||
+          'slot.edit' ||
+          'source.edit' ||
+          'setting.edit':
         break;
       default:
         entries.add(op.subject);
     }
   }
 
-  void _apply(MediaRecord op) {
+  _EntryBuilder _entry(String id) => _entries[id] ??= _EntryBuilder(id);
+
+  void _apply(MediaRecord op, {bool replaying = false}) {
     final v = op.value;
     switch (op.family) {
       case 'entry.import':
-        final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
+        final e = _entry(op.subject);
+        final order = _orderOf(op, replaying: replaying);
         e.created = true;
         e.base.addAll(Map<String, Object?>.from(v['values'] as Map));
-        e.layer(e.manual, v['manual'] as Map);
-        e.layer(e.auto, v['auto'] as Map);
-        e.manualSlots.addAll(Map<String, bool>.from(v['slots'] as Map));
-        e.autoSlots = (v['autoSlots'] as List).cast<String>();
+        e.manualLayer(v['manual'] as Map);
+        for (final s in (v['auto'] as Map).entries) {
+          e.autoLayer(s.key as String, s.value as Map, order);
+        }
+        e.addons.addAll(Map<String, String>.from(v['addons'] as Map));
         for (final x in v['owned'] as List) {
           _merge(e.owned, x);
         }
@@ -570,68 +1427,61 @@ class MediaProjection {
           _note(e, x);
         }
         for (final x in v['playthroughs'] as List) {
-          _merge(e.playthroughs, x);
+          _play(e, x, order);
         }
       case 'entry.edit':
-        final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
+        final e = _entry(op.subject);
         if (v['values'] != null) {
           final values = v['values'] as Map;
           if (values.containsKey('title')) e.created = true;
           e.base.addAll(Map<String, Object?>.from(values));
         }
-        if (v['manual'] != null) e.layer(e.manual, v['manual'] as Map);
+        if (v['manual'] != null) e.manualLayer(v['manual'] as Map);
         for (final f in (v['useAuto'] as List? ?? const []).cast<String>()) {
           final parts = f.split('.');
           if (parts.length == 1) {
             e.manual.remove(f);
           } else {
-            final ids = Map<String, Object?>.from(
-              (e.manual['ids'] as Map?) ?? const {},
+            final keyed = Map<String, Object?>.from(
+              (e.manual[parts[0]] as Map?) ?? const {},
             )..remove(parts[1]);
-            if (ids.isEmpty) {
-              e.manual.remove('ids');
+            if (keyed.isEmpty) {
+              e.manual.remove(parts[0]);
             } else {
-              e.manual['ids'] = ids;
+              e.manual[parts[0]] = keyed;
             }
           }
         }
-        for (final s in ((v['slots'] as Map?) ?? const {}).entries) {
-          if (s.value == null) {
-            e.manualSlots.remove(s.key);
+        for (final a in ((v['addons'] as Map?) ?? const {}).entries) {
+          if (a.value == null) {
+            e.addons.remove(a.key);
           } else {
-            e.manualSlots[s.key as String] = s.value as bool;
+            e.addons[a.key as String] = a.value as String;
           }
         }
       case 'entry.auto':
-        final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
-        if (v['auto'] != null) e.layer(e.auto, v['auto'] as Map);
-        if (v['autoSlots'] != null) {
-          e.autoSlots = (v['autoSlots'] as List).cast<String>();
-        }
-      case 'entry.status':
-        final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
-        e.base['status'] = v['status'];
-        e.base['parkedReason'] = v['parkedReason'];
-        if (v['playthrough'] != null) {
-          _merge(e.playthroughs, v['playthrough']);
-        }
+        final e = _entry(op.subject);
+        final source = v['source'] as String;
+        if (v['replace'] == true) e.dropSource(source);
+        e.autoLayer(source, v['auto'] as Map, _orderOf(op, replaying: replaying));
       case 'playthrough.edit':
-        final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
-        _merge(e.playthroughs, v['playthrough']);
+        _play(_entry(op.subject), v['playthrough'], _orderOf(op, replaying: replaying));
       case 'note.edit':
-        final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
-        _note(e, v['note']);
+        _note(_entry(op.subject), v['note']);
       case 'owned.edit':
-        final e = _entries[op.subject] ??= _EntryBuilder(op.subject);
-        _merge(e.owned, v['owned']);
+        _merge(_entry(op.subject).owned, v['owned']);
       case 'list.edit':
         final l = _lists[op.subject] ??= _ListBuilder(op.subject);
         final values = v['values'] as Map;
         if (values.containsKey('name')) l.name = values['name'] as String;
         if (values.containsKey('kind')) l.kind = values['kind'] as String;
         if (values.containsKey('notes')) l.notes = values['notes'] as String;
-        if (values.containsKey('position')) {
-          l.position = values['position'] as int;
+        if (values.containsKey('owners')) {
+          l.owners = List.unmodifiable(values['owners'] as List);
+        }
+        if (values.containsKey('catalog')) {
+          final c = values['catalog'] as Map?;
+          l.catalog = c == null ? null : Map<String, Object?>.from(c);
         }
         if (values.containsKey('deleted')) {
           l.deleted = values['deleted'] as bool;
@@ -641,15 +1491,46 @@ class MediaProjection {
           final entry = member['entry'] as String;
           l.firstSeen.putIfAbsent(entry, () => l.firstSeen.length);
           (_memberOf[entry] ??= {}).add(l.id);
-          (l.members[entry] ??= {'in': true}).addAll({
+          (l.members[entry] ??= {}).addAll({
             for (final e in member.entries)
               if (e.key != 'entry') e.key as String: e.value,
+          });
+        }
+      case 'run.edit':
+        final r = _runs[op.subject] ??= _RunBuilder(op.subject);
+        final values = v['values'] as Map;
+        if (values.containsKey('list')) r.list = values['list'] as String;
+        if (values.containsKey('person')) r.person = values['person'] as String;
+        if (values.containsKey('queue')) r.queue = values['queue'] as String;
+        if (values.containsKey('goal')) r.goal = values['goal'] as String?;
+        if (values.containsKey('scope')) r.scope = values['scope'] as String;
+        if (values.containsKey('deleted')) {
+          r.deleted = values['deleted'] as bool;
+        }
+        for (final m in v['members'] as List) {
+          final member = m as Map;
+          if (member['in'] == null) {
+            r.chosen.remove(member['entry']);
+          } else {
+            r.chosen[member['entry'] as String] = member['in'] as bool;
+          }
+        }
+      case 'queue.edit':
+        final q = _queues[op.subject] ??= _QueueBuilder(op.subject);
+        q.person = v['person'] as String;
+        q.queue = v['queue'] as String;
+        for (final r in v['rows'] as List) {
+          final row = r as Map;
+          (q.rows[row['target'] as String] ??= {}).addAll({
+            for (final e in row.entries)
+              if (e.key != 'target') e.key as String: e.value,
           });
         }
       case 'slot.edit':
         final s = _slots[op.subject] ??= _SlotBuilder(op.subject);
         final values = v['values'] as Map;
         if (values.containsKey('name')) s.name = values['name'] as String;
+        if (values.containsKey('person')) s.person = values['person'] as String?;
         if (values.containsKey('position')) {
           s.position = values['position'] as int;
         }
@@ -659,6 +1540,14 @@ class MediaProjection {
         if (values.containsKey('deleted')) {
           s.deleted = values['deleted'] as bool;
         }
+      case 'source.edit':
+        _sourceKeys[op.subject] = v['key'] as String;
+        (_sources[op.subject] ??= {}).addAll(
+          Map<String, Object?>.from(v['values'] as Map),
+        );
+      case 'setting.edit':
+        _settingNames[op.subject] = v['name'] as String;
+        _settings[op.subject] = v['value'] as String?;
     }
   }
 
@@ -667,51 +1556,37 @@ class MediaProjection {
     final base = b.base;
     if (base['type'] is String) e.type = base['type'] as String;
     if (base['title'] is String) e.title = base['title'] as String;
-    if (base['status'] is String) e.status = base['status'] as String;
     e.partOf = base['partOf'] as String?;
-    e.parkedReason = base['parkedReason'] as String?;
     e.added = base['added'] as String?;
-    e.who = List.unmodifiable(
-      ((base['who'] as List?) ?? const []).cast<String>(),
-    );
+    e.addonOf = base['addonOf'] as String?;
     e.deleted = base['deleted'] == true;
     e.manual.addAll(b.manual);
-    e.auto.addAll(b.auto);
-    e.manualSlots.addAll(b.manualSlots);
-    e.autoSlots = b.autoSlots.toSet();
-    final openStatus = e.status == 'In progress' || e.status == 'Parked';
+    for (final f in b.auto.entries) {
+      e.autoBySource[f.key] = Map.unmodifiable(f.value);
+    }
+    e.addonDecisions.addAll(b.addons);
     final plays = <MediaPlaythrough>[];
     for (final p in b.playthroughs.entries) {
       final f = p.value;
-      if (f['deleted'] == true) continue;
-      final ended = (f['ended'] as String?) ?? 'open';
-      final repaired = ended == 'open' && !openStatus;
+      if (f['deleted'] == true || f['state'] is! String) continue;
       plays.add(
         MediaPlaythrough._(
           p.key,
+          f['state'] as String,
+          List.unmodifiable(((f['who'] as List?) ?? const []).cast<String>()),
+          List.unmodifiable(
+            ((f['watchers'] as List?) ?? const []).cast<String>(),
+          ),
+          f['with'] as String?,
+          f['goal'] as String?,
           f['started'] as String?,
           f['finished'] as String?,
           (f['level'] as String?) ?? 'unknown',
           f['verdict'] as String?,
-          repaired ? 'unfinished' : ended,
           f['minutes'] as int?,
           f['platform'] as String?,
-          repaired: repaired,
-        ),
-      );
-    }
-    if (e.status == 'In progress' && !plays.any((p) => p.ended == 'open')) {
-      plays.add(
-        MediaPlaythrough._(
-          null,
-          null,
-          null,
-          'unknown',
-          null,
-          'open',
-          null,
-          null,
-          synthetic: true,
+          Set.unmodifiable(((f['slots'] as List?) ?? const []).cast<String>()),
+          b.playOrder[p.key] ?? 0,
         ),
       );
     }
@@ -743,6 +1618,7 @@ class MediaProjection {
               o.key,
               o.value['platform'] as String,
               (o.value['format'] as String?) ?? 'unknown',
+              o.value['via'] as String?,
             ),
       ]..sort((a, b) {
         final c = a.platform.compareTo(b.platform);
@@ -753,23 +1629,36 @@ class MediaProjection {
   }
 
   MediaList _buildList(_ListBuilder l) {
-    // Sort keys are computed once per member, not per comparison.
     final byRelease = l.kind != 'Other';
-    final included = <_Keyed>[], excluded = <_Keyed>[];
+    final shown = <_Keyed>[], excluded = <_Keyed>[], hidden = <_Keyed>[];
     for (final m in l.members.entries) {
       final entry = _builtEntries[m.key];
-      if (entry == null || entry.deleted || m.value['in'] == false) continue;
+      if (entry == null || entry.deleted) continue;
+      final f = m.value;
+      final manualIn = f['in'];
+      final automatic = f['auto'] == true;
+      if (manualIn == false || (manualIn != true && !automatic)) continue;
+      final manual = manualIn == true;
       final released = byRelease ? entry.released : null;
       final keyed = _Keyed(
         MediaMember(
           entry,
-          m.value['excluded'] == true,
-          m.value['manualPosition'] as int?,
+          excluded: f['excluded'] == true,
+          manualPosition: f['manualPosition'] as int?,
+          after: f['after'] as String?,
+          automatic: automatic,
+          manual: manual,
         ),
         released == null ? null : _releaseKey(released),
         l.firstSeen[m.key] ?? 0,
       );
-      (keyed.member.excluded ? excluded : included).add(keyed);
+      if (keyed.member.excluded) {
+        excluded.add(keyed);
+      } else if (!manual && _filtered(entry)) {
+        if (!mediaNeverShownTypes.contains(entry.gameType)) hidden.add(keyed);
+      } else {
+        shown.add(keyed);
+      }
     }
     int compare(_Keyed a, _Keyed b) {
       if (byRelease) {
@@ -787,17 +1676,26 @@ class MediaProjection {
       return c != 0 ? c : a.member.entry.id.compareTo(b.member.entry.id);
     }
 
-    included.sort(compare);
+    shown.sort(compare);
     excluded.sort(compare);
-    MediaEntry? next;
-    for (final k in included) {
-      final e = k.member.entry;
-      // The next unplayed entry: a replay has been played.
-      if (e.status == 'Backlog' &&
-          !e.replay &&
-          mediaReleased(e.released, _today)) {
-        next = e;
-        break;
+    hidden.sort(compare);
+    final ordered = _anchored([for (final k in shown) k.member]);
+    // Included add-ons follow their game, in release order.
+    final withAddons = <MediaMember>[];
+    for (final m in ordered) {
+      withAddons.add(m);
+      final addons = <MediaEntry>[
+        for (final id in _addonChildren[m.entry.id] ?? const <String>{})
+          ?_builtEntries[id],
+      ];
+      final included = [
+        for (final a in addons)
+          if (!a.deleted &&
+              m.entry.addonDecisions[a.ids['igdb'] ?? a.id] == 'included')
+            a,
+      ]..sort(_byRelease);
+      for (final a in included) {
+        withAddons.add(MediaMember(a, addon: true));
       }
     }
     return MediaList._(
@@ -805,104 +1703,186 @@ class MediaProjection {
       l.name,
       l.kind,
       l.notes,
-      l.position,
-      List.unmodifiable([for (final k in included) k.member]),
+      l.owners,
+      l.catalog,
+      List.unmodifiable(withAddons),
       List.unmodifiable([for (final k in excluded) k.member]),
-      next,
+      List.unmodifiable([for (final k in hidden) k.member]),
     );
+  }
+
+  /// Hidden by filter: old and rarely rated, or a type never shown. Only
+  /// for catalogue-filled members nobody has played.
+  bool _filtered(MediaEntry e) {
+    if (e.playthroughs.isNotEmpty) return false;
+    if (mediaNeverShownTypes.contains(e.gameType)) return true;
+    final released = e.released;
+    if (released == null || !mediaReleased(released, _today)) return false;
+    return mediaDaysSince(released, _today) > mediaHiddenAgeDays &&
+        (e.igdbRatings ?? 0) < mediaHiddenRatings;
   }
 
   MediaState _derive() {
     final lists = _builtLists.values.toList()
       ..sort((a, b) {
-        final c = a.position.compareTo(b.position);
-        if (c != 0) return c;
-        final n = a.name.compareTo(b.name);
+        final n = a.name.toLowerCase().compareTo(b.name.toLowerCase());
         return n != 0 ? n : a.id.compareTo(b.id);
       });
+    final byId = {for (final l in lists) l.id: l};
     final listsOf = <String, List<MediaList>>{};
     for (final l in lists) {
-      for (final m in l.members) {
-        (listsOf[m.entry.id] ??= []).add(l);
-      }
-      for (final m in l.excluded) {
+      for (final m in [...l.members, ...l.excluded, ...l.hidden]) {
         (listsOf[m.entry.id] ??= []).add(l);
       }
     }
-    final slotBuilders = _slots.values.where((s) => !s.deleted).toList()
-      ..sort((a, b) {
+    final runs = <MediaRun>[];
+    for (final r in _runs.values) {
+      final list = byId[r.list];
+      if (r.deleted || list == null || r.person == null || r.queue == null) {
+        continue;
+      }
+      final members = [
+        for (final m in list.members)
+          if (r.scope == 'chosen'
+              ? r.chosen[m.entry.id] == true ||
+                    (m.addon &&
+                        r.chosen[m.entry.addonOf] == true &&
+                        r.chosen[m.entry.id] != false)
+              : r.chosen[m.entry.id] != false)
+            m,
+      ];
+      runs.add(
+        MediaRun._(
+          r.id,
+          list,
+          r.person!,
+          r.queue!,
+          r.goal,
+          r.scope,
+          List.unmodifiable(members),
+          Map.unmodifiable(r.chosen),
+        ),
+      );
+    }
+    runs.sort((a, b) => a.id.compareTo(b.id));
+    final queues = <String, MediaQueue>{};
+    for (final q in _queues.values) {
+      final rows = <MediaQueueRow>[
+        for (final r in q.rows.entries)
+          if (r.value['removed'] != true && r.value['kind'] is String)
+            MediaQueueRow(
+              r.key,
+              r.value['kind'] as String,
+              (r.value['position'] as int?) ?? 0,
+              r.value['saved'] == true,
+            ),
+      ]..sort((a, b) {
+        final c = a.position.compareTo(b.position);
+        return c != 0 ? c : a.target.compareTo(b.target);
+      });
+      queues[q.id] = MediaQueue._(
+        q.id,
+        q.person,
+        q.queue,
+        List.unmodifiable(rows),
+      );
+    }
+    final slots = [
+      for (final s in _slots.values)
+        if (!s.deleted)
+          MediaSlot._(s.id, s.name, s.person, s.position, s.candidates),
+    ]..sort((a, b) {
+        final p = (a.person ?? '').compareTo(b.person ?? '');
+        if (p != 0) return p;
         final c = a.position.compareTo(b.position);
         if (c != 0) return c;
         final n = a.name.compareTo(b.name);
         return n != 0 ? n : a.id.compareTo(b.id);
       });
-    final slotIds = {for (final s in slotBuilders) s.id};
-    // One pass over entries: in progress and Backlog entries per slot tag.
-    final filling = <String, List<MediaEntry>>{};
-    final tagged = <String, List<MediaEntry>>{};
-    for (final e in _builtEntries.values) {
-      if (e.deleted || e.slots.isEmpty) continue;
-      if (e.inProgress) {
-        for (final s in e.slots) {
-          if (slotIds.contains(s)) (filling[s] ??= []).add(e);
-        }
-      } else if (e.status == 'Backlog') {
-        for (final s in e.slots) {
-          if (slotIds.contains(s)) (tagged[s] ??= []).add(e);
-        }
-      }
+    final sources = <String, MediaSource>{};
+    for (final s in _sources.entries) {
+      if (s.value['deleted'] == true) continue;
+      final key = _sourceKeys[s.key]!;
+      sources[key] = MediaSource._(key, s.value);
     }
-    final slots = <MediaSlot>[];
-    for (final s in slotBuilders) {
-      final fill = (filling[s.id] ?? <MediaEntry>[])..sort(_byTitle);
-      MediaEntry? candidate;
-      MediaList? from;
-      if (fill.isEmpty) {
-        if (s.candidates == 'series') {
-          for (final l in lists) {
-            if (l.kind == 'Series' && l.next != null) {
-              candidate = l.next;
-              from = l;
-              break;
-            }
-          }
-        } else {
-          for (final l in lists) {
-            if (l.next != null && l.next!.slots.contains(s.id)) {
-              candidate = l.next;
-              from = l;
-              break;
-            }
-          }
-          if (candidate == null) {
-            final backlog = (tagged[s.id] ?? <MediaEntry>[])..sort(_byAdded);
-            candidate = backlog.firstOrNull;
-          }
-        }
+    final settings = <String, String>{
+      for (final s in _settings.entries)
+        if (s.value != null) _settingNames[s.key]!: s.value!,
+    };
+    final addonsOf = <String, List<MediaEntry>>{};
+    for (final e in _builtEntries.values) {
+      if (e.addonOf != null && !e.deleted) {
+        (addonsOf[e.addonOf!] ??= []).add(e);
       }
-      slots.add(
-        MediaSlot._(
-          s.id,
-          s.name,
-          s.position,
-          s.candidates,
-          List.unmodifiable(fill),
-          candidate,
-          from,
-        ),
-      );
     }
     return MediaState._(
       Map.unmodifiable(_builtEntries),
       List.unmodifiable(lists),
+      List.unmodifiable(runs),
+      Map.unmodifiable(queues),
       List.unmodifiable(slots),
+      Map.unmodifiable(sources),
+      Map.unmodifiable(settings),
       Map<String, List<MediaList>>.unmodifiable({
         for (final e in listsOf.entries)
           e.key: List<MediaList>.unmodifiable(e.value),
       }),
+      Map<String, List<MediaEntry>>.unmodifiable({
+        for (final e in addonsOf.entries)
+          e.key: List<MediaEntry>.unmodifiable(e.value..sort(_byRelease)),
+      }),
       _known.length,
+      _today.isEmpty ? '0000-01-01' : _today,
     );
   }
+}
+
+class _Keyed {
+  _Keyed(this.member, this.release, this.order);
+  final MediaMember member;
+  final String? release;
+  final int order;
+}
+
+/// Applies `after` anchors: a member with an anchor among [members] (or
+/// `start`) follows it directly, in base order among siblings; members in an
+/// anchor cycle keep their base order at the end.
+List<MediaMember> _anchored(List<MediaMember> members) {
+  if (!members.any((m) => m.after != null)) return members;
+  final ids = {for (final m in members) m.entry.id};
+  final children = <String, List<MediaMember>>{};
+  final roots = <MediaMember>[];
+  for (final m in members) {
+    final a = m.after;
+    if (a != null && (a == 'start' || ids.contains(a))) {
+      (children[a] ??= []).add(m);
+    } else {
+      roots.add(m);
+    }
+  }
+  final out = <MediaMember>[];
+  final placed = <String>{};
+  void emit(MediaMember m) {
+    if (!placed.add(m.entry.id)) return;
+    out.add(m);
+    for (final c in children[m.entry.id] ?? const <MediaMember>[]) {
+      emit(c);
+    }
+  }
+
+  for (final c in children['start'] ?? const <MediaMember>[]) {
+    emit(c);
+  }
+  for (final r in roots) {
+    emit(r);
+  }
+  for (final m in members) {
+    if (!placed.contains(m.entry.id)) {
+      placed.add(m.entry.id);
+      out.add(m);
+    }
+  }
+  return out;
 }
 
 /// JSON output independent of the order writes arrived in.
@@ -911,6 +1891,8 @@ Object? _sortedKeys(Object? value) => value is Map
         for (final k in (value.keys.cast<String>().toList()..sort()))
           k: _sortedKeys(value[k]),
       }
+    : value is List
+    ? [for (final v in value) _sortedKeys(v)]
     : value;
 
 int _byTitle(MediaEntry a, MediaEntry b) {
@@ -918,22 +1900,31 @@ int _byTitle(MediaEntry a, MediaEntry b) {
   return c != 0 ? c : a.id.compareTo(b.id);
 }
 
-/// Oldest `added` first; undated last.
-int _byAdded(MediaEntry a, MediaEntry b) {
-  if ((a.added == null) != (b.added == null)) return a.added == null ? 1 : -1;
-  final c = (a.added ?? '').compareTo(b.added ?? '');
-  return c != 0 ? c : _byTitle(a, b);
+int _byRelease(MediaEntry a, MediaEntry b) {
+  final ra = a.released, rb = b.released;
+  if ((ra == null) != (rb == null)) return ra == null ? 1 : -1;
+  if (ra != null) {
+    final c = compareMediaDates(ra, rb!);
+    if (c != 0) return c;
+  }
+  return _byTitle(a, b);
 }
 
-/// Oldest first by start (else finish); unknown dates first, open last. A
-/// year (or month) sorts before the days in it.
+/// Oldest first by start (else finish); unknown dates first; planned and
+/// active goes last. A year (or month) sorts before the days in it.
 int _byPlaythroughDate(MediaPlaythrough a, MediaPlaythrough b) {
-  if ((a.ended == 'open') != (b.ended == 'open')) {
-    return a.ended == 'open' ? 1 : -1;
-  }
+  int rank(MediaPlaythrough p) => switch (p.state) {
+    'planned' => 2,
+    'inProgress' || 'ongoing' => 1,
+    _ => 0,
+  };
+  final r = rank(a).compareTo(rank(b));
+  if (r != 0) return r;
   final sa = a.started ?? a.finished, sb = b.started ?? b.finished;
   final da = sa == null ? '' : _releaseKey(sa),
       db = sb == null ? '' : _releaseKey(sb);
   final c = da.compareTo(db);
-  return c != 0 ? c : (a.id ?? '').compareTo(b.id ?? '');
+  if (c != 0) return c;
+  final o = a.order.compareTo(b.order);
+  return o != 0 ? o : a.id.compareTo(b.id);
 }

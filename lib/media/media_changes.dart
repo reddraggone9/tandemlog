@@ -44,58 +44,62 @@ bool _same(Object? a, Object? b) {
   return a == b;
 }
 
+MediaChange _change(String family, String subject, Map<String, dynamic> v) {
+  try {
+    validateMediaValue(family, subject, mediaNamespace, v);
+  } on FormatException catch (e) {
+    throw MediaInputFailure(
+      e.message.replaceFirst('Invalid Media operation: ', ''),
+    );
+  }
+  return MediaChange(family, subject, v);
+}
+
 MediaEntry requireEntry(MediaState state, String id) {
   final e = state.entries[id];
   if (e == null || e.deleted) throw const MediaInputFailure('No such entry.');
   return e;
 }
 
+// ------------------------------------------------------------------ entries
+
 /// A new entry (app Add and `media add`). The first edit creates it.
 MediaChange addEntryChange({
   required String id,
   required String title,
   String type = 'Game',
-  String status = 'Backlog',
   String? partOf,
-  String? parkedReason,
-  List<String> who = const ['Lee'],
   String? added,
-}) {
-  final value = {
-    'values': {
-      'type': type,
-      'title': title.trim(),
-      'status': status,
-      'partOf': partOf,
-      'parkedReason': status == 'Parked' ? parkedReason : null,
-      'who': sortedPeople(who),
-      'added': added,
-    },
-  };
-  validateMediaValue('entry.edit', id, mediaNamespace, value);
-  return MediaChange('entry.edit', id, value);
-}
+  String? addonOf,
+}) => _change('entry.edit', id, {
+  'values': {
+    'type': type,
+    'title': title.trim(),
+    'partOf': partOf,
+    'added': added,
+    'addonOf': addonOf,
+  },
+});
 
-/// Manual-layer and base edits; only fields that differ are written. Slot
-/// overrides map slot ID to true/false, or null to use the automatic tag.
-/// [useAuto] removes manual values ("Use automatic").
+/// Manual-layer and base edits; only fields that differ are written.
+/// [useAuto] removes manual values ("Use automatic"; `ids.<key>` and
+/// `watched.<person>` for one key). [addons] maps a catalogue add-on id to
+/// included / skipped, or null for undecided.
 MediaChange? editEntryChange(
   MediaState state,
   String id, {
   Map<String, Object?> values = const {},
   Map<String, Object?> manual = const {},
   List<String> useAuto = const [],
-  Map<String, bool?> slots = const {},
+  Map<String, String?> addons = const {},
 }) {
   final e = requireEntry(state, id);
   final current = <String, Object?>{
     'type': e.type,
     'title': e.title,
     'partOf': e.partOf,
-    'status': e.status,
-    'parkedReason': e.parkedReason,
-    'who': e.who,
     'added': e.added,
+    'addonOf': e.addonOf,
     'deleted': e.deleted,
   };
   final v = <String, Object?>{
@@ -104,14 +108,14 @@ MediaChange? editEntryChange(
   };
   final m = <String, Object?>{};
   for (final x in manual.entries) {
-    if (x.key == 'ids') {
-      final ids = <String, Object?>{
+    if (mediaKeyedFields.contains(x.key) && x.value is Map) {
+      final have = (e.manual[x.key] as Map?) ?? const {};
+      final keyed = <String, Object?>{
         for (final i in (x.value as Map).entries)
-          if (!((e.manual['ids'] as Map?)?.containsKey(i.key) == true &&
-              (e.manual['ids'] as Map)[i.key] == i.value))
+          if (!(have.containsKey(i.key) && have[i.key] == i.value))
             i.key as String: i.value,
       };
-      if (ids.isNotEmpty) m['ids'] = ids;
+      if (keyed.isNotEmpty) m[x.key] = keyed;
     } else if (!e.manual.containsKey(x.key) ||
         !_same(e.manual[x.key], x.value)) {
       m[x.key] = x.value;
@@ -119,185 +123,87 @@ MediaChange? editEntryChange(
   }
   final restore = <String>{
     for (final f in useAuto)
-      if (f.startsWith('ids.')
-          ? (e.manual['ids'] as Map?)?.containsKey(f.substring(4)) == true
+      if (f.contains('.')
+          ? (e.manual[f.split('.').first] as Map?)?.containsKey(
+                  f.substring(f.indexOf('.') + 1),
+                ) ==
+                true
           : e.manual.containsKey(f))
         f,
   }.toList()..sort();
-  final s = <String, Object?>{
-    for (final x in slots.entries)
-      if (e.manualSlots[x.key] != x.value) x.key: x.value,
+  final a = <String, Object?>{
+    for (final x in addons.entries)
+      if (e.addonDecisions[x.key] != x.value) x.key: x.value,
   };
   final value = <String, dynamic>{
     if (v.isNotEmpty) 'values': v,
     if (m.isNotEmpty) 'manual': m,
     if (restore.isNotEmpty) 'useAuto': restore,
-    if (s.isNotEmpty) 'slots': s,
+    if (a.isNotEmpty) 'addons': a,
   };
   if (value.isEmpty) return null;
-  validateMediaValue('entry.edit', id, mediaNamespace, value);
-  return MediaChange('entry.edit', id, value);
+  return _change('entry.edit', id, value);
 }
 
-/// Automatic-layer facts from enrichment; written only on a real change.
-/// It never touches the manual layer.
+/// Automatic-layer facts from [source]; written only on a real change and
+/// never touching the manual layer. With [replace] the source's earlier
+/// values not in [auto] are removed (a relink: "Wrong game?").
 MediaChange? autoEntryChange(
   MediaState state,
   String id, {
+  required String source,
   Map<String, Object?> auto = const {},
-  List<String>? autoSlots,
+  bool replace = false,
 }) {
   final e = requireEntry(state, id);
+  Object? have(String field) => e.autoBySource[field]?[source]?.value;
   final a = <String, Object?>{};
   for (final x in auto.entries) {
-    if (x.key == 'ids') {
-      final ids = <String, Object?>{
+    final old = have(x.key);
+    if (mediaKeyedFields.contains(x.key) && x.value is Map && !replace) {
+      final had = (old as Map?) ?? const {};
+      final keyed = <String, Object?>{
         for (final i in (x.value as Map).entries)
-          if (!((e.auto['ids'] as Map?)?.containsKey(i.key) == true &&
-              (e.auto['ids'] as Map)[i.key] == i.value))
+          if (!(had.containsKey(i.key) && had[i.key] == i.value) &&
+              !(i.value == null && !had.containsKey(i.key)))
             i.key as String: i.value,
       };
-      if (ids.isNotEmpty) a['ids'] = ids;
-    } else if (!e.auto.containsKey(x.key) || !_same(e.auto[x.key], x.value)) {
+      if (keyed.isNotEmpty) a[x.key] = keyed;
+    } else if (x.value == null ? old != null : !_same(old, x.value)) {
       a[x.key] = x.value;
     }
   }
-  final slots = autoSlots == null ? null : ([...autoSlots.toSet()]..sort());
-  final changedSlots = slots != null && !_same(slots, [...e.autoSlots]..sort());
-  final value = <String, dynamic>{
-    if (a.isNotEmpty) 'auto': a,
-    if (changedSlots) 'autoSlots': slots,
-  };
-  if (value.isEmpty) return null;
-  validateMediaValue('entry.auto', id, mediaNamespace, value);
-  return MediaChange('entry.auto', id, value);
+  if (replace) {
+    final kept = {
+      for (final f in mediaAutoFields)
+        if (have(f) != null) f: have(f),
+    };
+    final wanted = {
+      for (final x in auto.entries)
+        if (x.value != null) x.key: x.value,
+    };
+    if (_same(kept, wanted)) return null;
+    return _change('entry.auto', id, {
+      'source': source,
+      'auto': wanted,
+      'replace': true,
+    });
+  }
+  if (a.isEmpty) return null;
+  return _change('entry.auto', id, {'source': source, 'auto': a});
 }
 
-enum MediaStatusAction { start, park, finish, drop, backlog }
-
-String _defaultLevel(MediaEntry e) => switch (e.target) {
-  '100%' => '100%',
-  'Credits' => 'Credits',
-  _ => switch (e.type) {
-    'Show' || 'Episode' || 'Movie' => 'Watched',
-    'Book' || 'Comic' => 'Read',
-    _ => 'Credits',
-  },
-};
-
-/// Status and the playthrough change in one effect (design §2): Start opens
-/// one (unless one is already open, as after Park), Finish and Drop close the
-/// open one (creating a dated record when none is open), Back to backlog
-/// closes an open one as unfinished.
-MediaChange statusChange(
-  MediaState state,
-  String id,
-  MediaStatusAction action, {
-  String? date,
-  String? reason,
-  String? level,
-  String? verdict,
-  int? minutes,
-  String? platform,
-  String? playthroughId,
-}) {
+/// "Played today": a manual last-played date (the latest of all sources
+/// shows, so an older manual date never hides a newer automatic one).
+MediaChange? playedTodayChange(MediaState state, String id, String date) {
   final e = requireEntry(state, id);
-  final open = e.playthroughs
-      .where((p) => p.ended == 'open' && p.id != null)
-      .toList();
-  final current = open.isEmpty ? null : open.last;
-  Map<String, Object?>? play;
-  String status;
-  switch (action) {
-    case MediaStatusAction.start:
-      status = 'In progress';
-      if (current == null) {
-        play = {
-          'id': playthroughId ?? newMediaId(),
-          'started': date,
-          'finished': null,
-          'level': 'unknown',
-          'verdict': null,
-          'ended': 'open',
-          'minutes': minutes,
-          'platform': platform,
-        };
-      } else if (minutes != null || platform != null) {
-        play = {'id': current.id, 'minutes': ?minutes, 'platform': ?platform};
-      }
-    case MediaStatusAction.park:
-      status = 'Parked';
-    case MediaStatusAction.finish || MediaStatusAction.drop:
-      final finish = action == MediaStatusAction.finish;
-      status = finish ? 'Finished' : 'Dropped';
-      play = {
-        'id': current?.id ?? playthroughId ?? newMediaId(),
-        if (current == null) 'started': null,
-        'finished': date,
-        'ended': finish ? 'finished' : 'dropped',
-        if (finish || level != null) 'level': level ?? _defaultLevel(e),
-        if (current == null && !finish && level == null) 'level': 'unknown',
-        if (verdict != null || current == null) 'verdict': verdict,
-        if (minutes != null || current == null) 'minutes': minutes,
-        if (platform != null || current == null) 'platform': platform,
-      };
-    case MediaStatusAction.backlog:
-      status = 'Backlog';
-      if (current != null) {
-        play = {'id': current.id, 'ended': 'unfinished', 'finished': null};
-      }
-  }
-  final value = <String, dynamic>{
-    'status': status,
-    'parkedReason': action == MediaStatusAction.park ? reason : null,
-    'playthrough': play,
-  };
-  validateMediaValue('entry.status', id, mediaNamespace, value);
-  return MediaChange('entry.status', id, value);
+  if (e.manual['lastPlayed'] == date) return null;
+  return _change('entry.edit', id, {
+    'manual': {'lastPlayed': date},
+  });
 }
 
-/// A status command as one action: [statusChange] plus, when it closes the
-/// entry's open playthrough, every other playthrough still open (left by an
-/// Undo or a concurrent edit) closed as `unfinished`.
-List<MediaChange> statusChanges(
-  MediaState state,
-  String id,
-  MediaStatusAction action, {
-  String? date,
-  String? reason,
-  String? level,
-  String? verdict,
-  int? minutes,
-  String? platform,
-  String? playthroughId,
-}) {
-  final main = statusChange(
-    state,
-    id,
-    action,
-    date: date,
-    reason: reason,
-    level: level,
-    verdict: verdict,
-    minutes: minutes,
-    platform: platform,
-    playthroughId: playthroughId,
-  );
-  if (action == MediaStatusAction.start || action == MediaStatusAction.park) {
-    return [main];
-  }
-  final closed = (main.value['playthrough'] as Map?)?['id'];
-  return [
-    main,
-    for (final p in state.entries[id]!.playthroughs)
-      if (p.ended == 'open' && p.id != null && p.id != closed)
-        playthroughChange(state, id, {
-          'id': p.id,
-          'ended': 'unfinished',
-          'finished': null,
-        }),
-  ];
-}
+// ------------------------------------------------------------- playthroughs
 
 MediaChange playthroughChange(
   MediaState state,
@@ -305,9 +211,218 @@ MediaChange playthroughChange(
   Map<String, Object?> fields,
 ) {
   requireEntry(state, entry);
-  final value = <String, dynamic>{'playthrough': fields};
-  validateMediaValue('playthrough.edit', entry, mediaNamespace, value);
-  return MediaChange('playthrough.edit', entry, value);
+  return _change('playthrough.edit', entry, {'playthrough': fields});
+}
+
+String _defaultLevel(MediaEntry e, String? goal) => switch (goal ?? e.target) {
+  '100%' => '100%',
+  'Credits' => 'Credits',
+  _ => switch (e.type) {
+    'Show' || 'Season' || 'Episode' || 'Movie' => 'Watched',
+    'Book' => 'Read',
+    _ => 'Credits',
+  },
+};
+
+/// Start (or resume as Ongoing) [person]'s playthrough of [entry]. A planned
+/// playthrough of theirs becomes the started one; otherwise a new one is
+/// written with [who] (default: just [person]), [watchers] and [withText].
+List<MediaChange> startChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  List<String>? who,
+  List<String> watchers = const [],
+  String? withText,
+  String? goal,
+  String? started,
+  String? platform,
+  List<String> slots = const [],
+  bool ongoing = false,
+  String? playthroughId,
+}) {
+  final e = requireEntry(state, entry);
+  final target = ongoing ? 'ongoing' : 'inProgress';
+  final active = e.activeOf(person);
+  if (active != null) {
+    if (active.state == target) return const [];
+    return [
+      playthroughChange(state, entry, {'id': active.id, 'state': target}),
+    ];
+  }
+  final planned = e.plannedOf(person);
+  if (planned != null) {
+    return [
+      playthroughChange(state, entry, {
+        'id': planned.id,
+        'state': target,
+        'started': ?started,
+        'goal': ?goal,
+        'platform': ?platform,
+        if (slots.isNotEmpty) 'slots': [...slots.toSet()]..sort(),
+      }),
+    ];
+  }
+  return [
+    playthroughChange(state, entry, {
+      'id': playthroughId ?? newMediaId(),
+      'state': target,
+      'who': sortedPeople(who ?? [person]),
+      'watchers': sortedPeople(watchers),
+      'with': (withText ?? '').trim().isEmpty ? null : withText!.trim(),
+      'goal': goal,
+      'started': started,
+      'finished': null,
+      'level': 'unknown',
+      'verdict': null,
+      'minutes': null,
+      'platform': platform,
+      'slots': [...slots.toSet()]..sort(),
+    }),
+  ];
+}
+
+/// Finish [person]'s active playthrough (or [playthroughId]); with none
+/// active a dated finished playthrough is recorded ("beat it in 2015").
+List<MediaChange> finishChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  String? date,
+  String? level,
+  String? verdict,
+  int? minutes,
+  String? platform,
+  String? playthroughId,
+}) {
+  final e = requireEntry(state, entry);
+  final p = playthroughId == null
+      ? e.activeOf(person)
+      : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
+  if (p == null) {
+    return [
+      playthroughChange(state, entry, {
+        'id': playthroughId ?? newMediaId(),
+        'state': 'finished',
+        'who': [person],
+        'watchers': <String>[],
+        'with': null,
+        'goal': null,
+        'started': null,
+        'finished': date,
+        'level': level ?? _defaultLevel(e, null),
+        'verdict': verdict,
+        'minutes': minutes,
+        'platform': platform,
+        'slots': <String>[],
+      }),
+    ];
+  }
+  return [
+    playthroughChange(state, entry, {
+      'id': p.id,
+      'state': 'finished',
+      'finished': date,
+      'level': level ?? _defaultLevel(e, p.goal),
+      'verdict': ?verdict,
+      'minutes': ?minutes,
+      'platform': ?platform,
+    }),
+  ];
+}
+
+/// Drop [person]'s active playthrough. Its backlog row reappears where it
+/// was (it was only hidden); a game with no row goes to the top of the
+/// queue that fits the playthrough's company.
+List<MediaChange> dropChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  String? date,
+  String? playthroughId,
+}) {
+  final e = requireEntry(state, entry);
+  final p = playthroughId == null
+      ? e.activeOf(person)
+      : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
+  if (p == null) throw const MediaInputFailure('Nothing to drop.');
+  final out = [
+    playthroughChange(state, entry, {
+      'id': p.id,
+      'state': 'dropped',
+      'finished': date,
+    }),
+  ];
+  final hasRow = mediaQueues.any(
+    (q) => state.queue(person, q)?.positionOf(entry) != null,
+  );
+  if (!hasRow && p.who.contains(person)) {
+    final queue = mediaCompany(p, person) == MediaCompany.together
+        ? 'Together'
+        : 'Solo';
+    out.add(queueAddChange(state, person, queue, entry, kind: 'entry'));
+  }
+  return out;
+}
+
+/// Plan a next playthrough (a replay, or a goal for later). An entry has at
+/// most one planned playthrough per person; planning again edits it.
+MediaChange planChange(
+  MediaState state,
+  String entry, {
+  required String person,
+  List<String>? who,
+  List<String> watchers = const [],
+  String? withText,
+  String? goal,
+  List<String> slots = const [],
+  String? playthroughId,
+}) {
+  final e = requireEntry(state, entry);
+  final planned = e.plannedOf(person);
+  if (planned != null) {
+    return playthroughChange(state, entry, {
+      'id': planned.id,
+      if (who != null) 'who': sortedPeople(who),
+      'watchers': sortedPeople(watchers),
+      'with': (withText ?? '').trim().isEmpty ? null : withText!.trim(),
+      'goal': goal,
+      'slots': [...slots.toSet()]..sort(),
+    });
+  }
+  return playthroughChange(state, entry, {
+    'id': playthroughId ?? newMediaId(),
+    'state': 'planned',
+    'who': sortedPeople(who ?? [person]),
+    'watchers': sortedPeople(watchers),
+    'with': (withText ?? '').trim().isEmpty ? null : withText!.trim(),
+    'goal': goal,
+    'started': null,
+    'finished': null,
+    'level': 'unknown',
+    'verdict': null,
+    'minutes': null,
+    'platform': null,
+    'slots': [...slots.toSet()]..sort(),
+  });
+}
+
+/// "Set a goal" on an Ongoing game: its playthrough gets a finish line and
+/// moves to In progress.
+MediaChange setGoalChange(
+  MediaState state,
+  String entry, {
+  required String person,
+  required String goal,
+}) {
+  final e = requireEntry(state, entry);
+  final p = e.activeOf(person);
+  if (p == null) throw const MediaInputFailure('Nothing in progress.');
+  return playthroughChange(state, entry, {
+    'id': p.id,
+    'state': 'inProgress',
+    'goal': goal,
+  });
 }
 
 MediaChange noteChange(
@@ -316,9 +431,7 @@ MediaChange noteChange(
   Map<String, Object?> fields,
 ) {
   requireEntry(state, entry);
-  final value = <String, dynamic>{'note': fields};
-  validateMediaValue('note.edit', entry, mediaNamespace, value);
-  return MediaChange('note.edit', entry, value);
+  return _change('note.edit', entry, {'note': fields});
 }
 
 MediaChange ownedChange(
@@ -327,80 +440,392 @@ MediaChange ownedChange(
   Map<String, Object?> fields,
 ) {
   requireEntry(state, entry);
-  final value = <String, dynamic>{'owned': fields};
-  validateMediaValue('owned.edit', entry, mediaNamespace, value);
-  return MediaChange('owned.edit', entry, value);
+  return _change('owned.edit', entry, {'owned': fields});
 }
 
-/// List values and member changes. Members: entry ID → {in, excluded,
-/// manualPosition}.
+// ------------------------------------------------------------------ add-ons
+
+/// Add-on decisions for [entry] as one action. Including an add-on writes its
+/// own entry (derived from the catalogue id, so devices converge) when none
+/// exists; its row then shows under the game with its own state.
+List<MediaChange> addonDecisionChanges(
+  MediaState state,
+  String entry,
+  Map<String, String?> decisions,
+) {
+  final e = requireEntry(state, entry);
+  final out = <MediaChange>[?editEntryChange(state, entry, addons: decisions)];
+  for (final d in decisions.entries) {
+    if (d.value != 'included') continue;
+    final item = e.addons.where((a) => a.id == d.key).firstOrNull;
+    if (item == null) continue;
+    final source = e.sourcesOf('addons').firstOrNull ?? 'igdb';
+    final provider = mediaImageProviders.contains(source) ? source : 'igdb';
+    final id = mediaCatalogEntryId(provider, item.id);
+    final existing = state.entries[id];
+    if (existing != null && !existing.deleted) continue;
+    if (existing != null) {
+      out.add(
+        _change('entry.edit', id, {
+          'values': {'deleted': false, 'addonOf': entry},
+        }),
+      );
+      continue;
+    }
+    out.add(
+      addEntryChange(
+        id: id,
+        title: item.name,
+        type: e.type,
+        addonOf: entry,
+      ),
+    );
+    out.add(
+      _change('entry.auto', id, {
+        'source': source,
+        'auto': {
+          'ids': {provider: item.id},
+          'released': ?item.released,
+          'igdbRatings': ?item.ratings,
+          'gameType': 'dlc',
+        },
+      }),
+    );
+  }
+  return out;
+}
+
+/// "Leave off": every still-undecided offered add-on is skipped.
+MediaChange? leaveAddonsOffChange(MediaState state, String entry) {
+  final e = requireEntry(state, entry);
+  final undecided = e.undecidedAddons(state.today);
+  if (undecided.isEmpty) return null;
+  return editEntryChange(
+    state,
+    entry,
+    addons: {for (final a in undecided) a.id: 'skipped'},
+  );
+}
+
+// -------------------------------------------------------------------- lists
+
+/// List values and member changes. Members: {entry, auto?, in?, excluded?,
+/// manualPosition?, after?}.
 MediaChange listChange(
   String list, {
   Map<String, Object?> values = const {},
   List<Map<String, Object?>> members = const [],
+}) => _change('list.edit', list, {
+  'values': values,
+  'members': [
+    // A member added back starts included, not with its old exclusion.
+    for (final m in members)
+      m['in'] == true && !m.containsKey('excluded')
+          ? {...m, 'excluded': false}
+          : m,
+  ],
+});
+
+MediaList requireList(MediaState state, String id) =>
+    state.list(id) ?? (throw const MediaInputFailure('No such list.'));
+
+/// A new list. [owners] share it (progress per person on each row).
+MediaChange createListChange({
+  required String id,
+  required String name,
+  String kind = 'Other',
+  List<String> owners = const [],
+  String notes = '',
+}) => listChange(
+  id,
+  values: {
+    'name': name.trim(),
+    'kind': kind,
+    'notes': notes,
+    'owners': sortedPeople(owners),
+  },
+);
+
+/// Deleting a list removes its runs too (one action).
+List<MediaChange> deleteListChanges(MediaState state, String id) {
+  requireList(state, id);
+  return [
+    listChange(id, values: {'deleted': true}),
+    for (final r in state.runsOf(id)) runChange(r.id, values: {'deleted': true}),
+  ];
+}
+
+/// Member placement by drag: [entry] directly after [after] (an entry id, or
+/// null for the top of the list).
+MediaChange placeMemberChange(
+  MediaState state,
+  String list,
+  String entry, {
+  String? after,
 }) {
-  final value = <String, dynamic>{
-    'values': values,
-    'members': [
-      // A member added back starts included, not with its old exclusion.
-      for (final m in members)
-        m['in'] == true && !m.containsKey('excluded')
-            ? {...m, 'excluded': false}
-            : m,
+  requireList(state, list);
+  return listChange(
+    list,
+    members: [
+      {'entry': entry, 'after': after ?? 'start'},
     ],
-  };
-  validateMediaValue('list.edit', list, mediaNamespace, value);
-  return MediaChange('list.edit', list, value);
+  );
 }
 
-MediaChange slotChange(String slot, Map<String, Object?> values) {
-  final value = <String, dynamic>{'values': values};
-  validateMediaValue('slot.edit', slot, mediaNamespace, value);
-  return MediaChange('slot.edit', slot, value);
+// --------------------------------------------------------------------- runs
+
+MediaChange runChange(
+  String run, {
+  Map<String, Object?> values = const {},
+  List<Map<String, Object?>> members = const [],
+}) => _change('run.edit', run, {'values': values, 'members': members});
+
+/// A run of [list] in [person]'s [queue] and its row at the top of that
+/// queue, as one action.
+List<MediaChange> createRunChanges(
+  MediaState state, {
+  required String id,
+  required String list,
+  required String person,
+  required String queue,
+  String? goal,
+  String scope = 'all',
+  Map<String, bool> members = const {},
+}) {
+  requireList(state, list);
+  return [
+    runChange(
+      id,
+      values: {
+        'list': list,
+        'person': person,
+        'queue': queue,
+        'goal': goal,
+        'scope': scope,
+      },
+      members: [
+        for (final m in members.entries) {'entry': m.key, 'in': m.value},
+      ],
+    ),
+    queueAddChange(state, person, queue, id, kind: 'run'),
+  ];
 }
 
-/// Next position after every existing list (lists are ordered by position).
-int nextListPosition(MediaState state) => state.lists.isEmpty
-    ? 0
-    : state.lists.map((l) => l.position).reduce((a, b) => a > b ? a : b) + 1;
+// ------------------------------------------------------------------- queues
 
-int nextSlotPosition(MediaState state) => state.slots.isEmpty
-    ? 0
-    : state.slots.map((s) => s.position).reduce((a, b) => a > b ? a : b) + 1;
+MediaChange queueChange(
+  String person,
+  String queue,
+  List<Map<String, Object?>> rows,
+) => _change('queue.edit', mediaQueueId(person, queue), {
+  'person': person,
+  'queue': queue,
+  'rows': rows,
+});
 
-/// Positions that move list [id] to [index] (0-based) among all lists by
-/// rewriting only what must change: one effect when a gap exists, else a
-/// renumbering of every list (still one action).
-List<MediaChange> moveListChanges(MediaState state, String id, int index) {
-  final order = state.lists.map((l) => l.id).toList();
-  if (!order.remove(id)) throw const MediaInputFailure('No such list.');
-  final at = index.clamp(0, order.length);
-  order.insert(at, id);
-  final positions = {for (final l in state.lists) l.id: l.position};
+const _gap = 1024;
+
+/// A row at the top (default) or bottom of [person]'s [queue]. New rows go
+/// to the top (design/media.md §3 "Queues").
+MediaChange queueAddChange(
+  MediaState state,
+  String person,
+  String queue,
+  String target, {
+  required String kind,
+  bool bottom = false,
+  bool saved = false,
+}) {
+  final rows = state.queue(person, queue)?.rows ?? const <MediaQueueRow>[];
+  final others = rows.where((r) => r.target != target);
+  final position = others.isEmpty
+      ? 0
+      : bottom
+      ? others.map((r) => r.position).reduce((a, b) => a > b ? a : b) + _gap
+      : others.map((r) => r.position).reduce((a, b) => a < b ? a : b) - _gap;
+  return queueChange(person, queue, [
+    {
+      'target': target,
+      'kind': kind,
+      'position': position,
+      'removed': false,
+      if (saved) 'saved': true,
+    },
+  ]);
+}
+
+/// Where a moved row goes.
+sealed class MediaQueuePlace {
+  const MediaQueuePlace();
+}
+
+class MediaQueueTop extends MediaQueuePlace {
+  const MediaQueueTop();
+}
+
+class MediaQueueBottom extends MediaQueuePlace {
+  const MediaQueueBottom();
+}
+
+/// Directly after another row (Move after…, or a drag).
+class MediaQueueAfter extends MediaQueuePlace {
+  const MediaQueueAfter(this.target);
+  final String target;
+}
+
+/// Directly before another row (a drag upward).
+class MediaQueueBefore extends MediaQueuePlace {
+  const MediaQueueBefore(this.target);
+  final String target;
+}
+
+/// Move a row of [person]'s [queue] as one action (one Undo): a single row
+/// write when a gap exists, else a renumbering of the queue. Hidden rows
+/// keep their places (positions are over all rows).
+List<MediaChange> moveQueueRowChanges(
+  MediaState state,
+  String person,
+  String queue,
+  String target,
+  MediaQueuePlace place,
+) {
+  final q = state.queue(person, queue);
+  final rows = q?.rows ?? const <MediaQueueRow>[];
+  final row = rows.where((r) => r.target == target).firstOrNull;
+  if (row == null) throw const MediaInputFailure('Not in that queue.');
+  final order = [for (final r in rows) r.target]..remove(target);
+  final int at;
+  switch (place) {
+    case MediaQueueTop():
+      at = 0;
+    case MediaQueueBottom():
+      at = order.length;
+    case MediaQueueAfter(:final target):
+      final i = order.indexOf(target);
+      if (i < 0) throw const MediaInputFailure('No such row to move after.');
+      at = i + 1;
+    case MediaQueueBefore(:final target):
+      final i = order.indexOf(target);
+      if (i < 0) throw const MediaInputFailure('No such row to move before.');
+      at = i;
+  }
+  order.insert(at, target);
+  final positions = {for (final r in rows) r.target: r.position};
+  final kinds = {for (final r in rows) r.target: r.kind};
   final before = at == 0 ? null : positions[order[at - 1]];
   final after = at == order.length - 1 ? null : positions[order[at + 1]];
   int? single;
   if (before == null && after == null) {
-    single = positions[id];
+    single = positions[target];
   } else if (before == null) {
-    single = after! - 1024;
+    single = after! - _gap;
   } else if (after == null) {
-    single = before + 1024;
+    single = before + _gap;
   } else if (after - before > 1) {
     single = before + (after - before) ~/ 2;
   }
   if (single != null) {
-    return single == positions[id]
-        ? const []
-        : [
-            listChange(id, values: {'position': single}),
-          ];
+    if (single == positions[target]) return const [];
+    return [
+      queueChange(person, queue, [
+        {'target': target, 'kind': row.kind, 'position': single},
+      ]),
+    ];
   }
   return [
-    for (var i = 0; i < order.length; i++)
-      if (positions[order[i]] != i * 1024)
-        listChange(order[i], values: {'position': i * 1024}),
+    queueChange(person, queue, [
+      for (var i = 0; i < order.length; i++)
+        if (positions[order[i]] != i * _gap)
+          {'target': order[i], 'kind': kinds[order[i]], 'position': i * _gap},
+    ]),
   ];
+}
+
+MediaChange queueRemoveChange(
+  MediaState state,
+  String person,
+  String queue,
+  String target,
+) {
+  final row = state
+      .queue(person, queue)
+      ?.rows
+      .where((r) => r.target == target)
+      .firstOrNull;
+  if (row == null) throw const MediaInputFailure('Not in that queue.');
+  return queueChange(person, queue, [
+    {'target': target, 'kind': row.kind, 'removed': true},
+  ]);
+}
+
+/// "Saved for watching" on a Solo row.
+MediaChange? queueSavedChange(
+  MediaState state,
+  String person,
+  String target,
+  bool saved,
+) {
+  final row = state
+      .queue(person, 'Solo')
+      ?.rows
+      .where((r) => r.target == target)
+      .firstOrNull;
+  if (row == null) throw const MediaInputFailure('Not in the Solo queue.');
+  if (row.saved == saved) return null;
+  return queueChange(person, 'Solo', [
+    {'target': target, 'kind': row.kind, 'saved': saved},
+  ]);
+}
+
+// ------------------------------------------------------- slots and sources
+
+MediaChange slotChange(String slot, Map<String, Object?> values) =>
+    _change('slot.edit', slot, {'values': values});
+
+int nextSlotPosition(MediaState state, String person) {
+  final mine = [
+    for (final s in state.slots)
+      if (s.person == person) s.position,
+  ];
+  return mine.isEmpty ? 0 : mine.reduce((a, b) => a > b ? a : b) + 1;
+}
+
+/// A source record's fields; only fields that differ are written.
+MediaChange? sourceChange(
+  MediaState state,
+  String key,
+  Map<String, Object?> values,
+) {
+  if (mediaAppSources.contains(key)) {
+    throw MediaInputFailure('"$key" is the app\'s own source.');
+  }
+  if (!isMediaSourceKey(key)) {
+    throw const MediaInputFailure(
+      'A source key is lower-case letters, digits, dot, dash or underscore.',
+    );
+  }
+  final have = state.sources[key]?.toJson() ?? const <String, Object?>{};
+  final known = state.sources.containsKey(key);
+  final v = <String, Object?>{
+    for (final x in values.entries)
+      if (!known || have[x.key] != x.value) x.key: x.value,
+  };
+  if (v.isEmpty) return null;
+  return _change('source.edit', mediaSourceId(key), {
+    'key': key,
+    'values': v,
+  });
+}
+
+/// A synced setting ([mediaSettings]); null removes it.
+MediaChange? settingChange(MediaState state, String name, String? value) {
+  final v = value?.trim();
+  final next = v == null || v.isEmpty ? null : v;
+  if (state.setting(name) == next) return null;
+  return _change('setting.edit', mediaSettingId(name), {
+    'name': name,
+    'value': next,
+  });
 }
 
 /// Undo of a whole earlier action: one `media.undo` per non-Undo operation.

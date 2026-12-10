@@ -136,6 +136,9 @@ class CurrentOperation {
             module == 'food' &&
             family == 'container.add') &&
         !(revision == 2 && module == 'food' && family == 'product.edit') &&
+        // Media r2 (design/media.md §2). Its own decoder refuses the
+        // replaced prerelease revision 1 with its own message.
+        !(revision <= 2 && module == 'media') &&
         !(revision == 2 &&
             module == 'tasks' &&
             _zoneFamilies.contains(family))) {

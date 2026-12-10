@@ -4,11 +4,15 @@ import '../domain/current_operation.dart';
 import '../domain/event.dart';
 import '../domain/utf8_byte_limit.dart';
 
-/// Media operations (design/media.md): module `media` in the existing
-/// `tandemlog.operation` v1 envelope. Every family is required revision 1.
-/// An install that predates Media stops at the first media effect with
-/// "Update the app; history was preserved" and writes nothing.
+/// Media operations (design/media.md §2): module `media` in the existing
+/// `tandemlog.operation` v1 envelope, format r2. Every family is required
+/// revision 2. An install that predates Media stops at the first media effect
+/// with "Update the app; history was preserved"; a 2026.12.1-rc.1 install
+/// (format r1, never accepted) stops at revision 2 the same way. Revision 1
+/// records (written only by that prerelease) are refused by this reader, never
+/// read with r2 meaning (design/media.md §2 "Retired r1").
 const mediaModule = 'media';
+const mediaRevision = 2;
 const maximumMediaRecordBytes = 1024 * 1024;
 
 /// Fixed UUIDv5 namespace for every derived Media identity.
@@ -18,32 +22,37 @@ const mediaFamilies = {
   'entry.import',
   'entry.edit',
   'entry.auto',
-  'entry.status',
   'playthrough.edit',
   'note.edit',
   'owned.edit',
   'list.edit',
+  'run.edit',
+  'queue.edit',
   'slot.edit',
+  'source.edit',
+  'setting.edit',
   'media.undo',
 };
+
+/// Message for a record of the retired prerelease format r1.
+const mediaRetiredR1Message =
+    'This folder holds Media records from the 2026.12.1-rc.1 test build, '
+    'whose Media format was replaced before release. Open a copy made '
+    'without them; history was preserved.';
 
 const mediaTypes = [
   'Game',
   'Show',
-  'Episode',
+  'Season',
   'Movie',
+  'Episode',
   'Book',
-  'Comic',
   'Other',
 ];
-const mediaStatuses = [
-  'In progress',
-  'Parked',
-  'Backlog',
-  'Finished',
-  'Dropped',
-];
-const mediaTargets = ['Credits', '100%'];
+
+/// Playthrough states. `ongoing` has no finish line; `planned` is a go that
+/// has not started (a replay or a goal for later).
+const mediaStates = ['planned', 'inProgress', 'ongoing', 'finished', 'dropped'];
 const mediaLevels = [
   'Credits',
   'Credits + extras',
@@ -52,26 +61,50 @@ const mediaLevels = [
   'Read',
   'unknown',
 ];
+const mediaTargets = ['Credits', '100%'];
 const mediaVerdicts = [
   'Loved it',
   'Glad I played it',
   "Wish I'd spent the time elsewhere",
 ];
-const mediaEndings = ['finished', 'dropped', 'unfinished', 'open'];
 const mediaListKinds = ['Series', 'Developer', 'Other'];
 const mediaOwnedFormats = ['physical', 'digital', 'unknown'];
 const mediaSlotCandidates = ['tags', 'series'];
-const mediaSourceIds = [
-  'igdb',
-  'giantbomb',
-  'hltb',
-  'opencritic',
-  'tvdb',
-  'tmdb',
+const mediaQueues = ['Solo', 'Together'];
+const mediaRunScopes = ['all', 'chosen'];
+const mediaAddonDecisions = ['included', 'skipped'];
+const mediaImageProviders = ['igdb', 'tmdb'];
+
+/// IGDB's game types (game_type), camel-cased, plus `other`.
+const mediaGameTypes = [
+  'main',
+  'dlc',
+  'expansion',
+  'bundle',
+  'standaloneExpansion',
+  'mod',
+  'episode',
+  'season',
+  'remake',
+  'remaster',
+  'expandedGame',
+  'port',
+  'fork',
+  'pack',
+  'update',
+  'other',
 ];
 
-/// Enrichable fields, present in both the manual and the automatic layer.
-const mediaLayerFields = [
+/// Synced settings. Values are secrets: never shown, logged or copied
+/// (design/media.md §2 "Settings").
+const mediaSettings = ['igdb.clientId', 'igdb.clientSecret', 'tmdb.apiKey'];
+
+/// Source keys the app itself writes and labels; outside sources register a
+/// source record under any other key.
+const mediaAppSources = ['igdb', 'tmdb', 'import'];
+
+/// Fields of the automatic layer (each value carries its source).
+const mediaAutoFields = [
   'target',
   'released',
   'genres',
@@ -80,34 +113,98 @@ const mediaLayerFields = [
   'platforms',
   'hltbMainMinutes',
   'hltb100Minutes',
-  'opencritic',
+  'metacritic',
+  'igdbRatings',
   'ids',
+  'cover',
+  'gameType',
+  'remakeOf',
+  'versions',
+  'addons',
+  'lastPlayed',
+  'playMinutes',
+  'objectives',
+  'episodes',
+  'watched',
+  'matches',
 ];
+
+/// Fields of the manual layer: the automatic ones a person can override, plus
+/// choices only a person makes.
+const mediaManualFields = [
+  'target',
+  'released',
+  'genres',
+  'developers',
+  'publishers',
+  'platforms',
+  'hltbMainMinutes',
+  'hltb100Minutes',
+  'metacritic',
+  'ids',
+  'cover',
+  'gameType',
+  'remakeOf',
+  'lastPlayed',
+  'playMinutes',
+  'objectives',
+  'episodes',
+  'watched',
+  'version',
+  'countsFor',
+];
+
+/// Fields whose layer value is a map merged per key (ids per catalogue,
+/// watched per person).
+const mediaKeyedFields = {'ids', 'watched'};
+
 const mediaBaseFields = [
   'type',
   'title',
   'partOf',
-  'status',
-  'parkedReason',
-  'who',
   'added',
+  'addonOf',
   'deleted',
 ];
 
 const maximumMediaTitle = 500,
     maximumMediaText = 200,
     maximumMediaNote = 20000,
+    maximumMediaSecret = 500,
     maximumMediaEntries = 200000,
     maximumMediaLists = 10000,
     maximumMediaSlots = 100,
     maximumMediaListItems = 10000,
-    maximumMediaCollection = 1000;
+    maximumMediaQueueRows = 10000,
+    maximumMediaCollection = 1000,
+    maximumMediaSources = 50;
 
 /// Derived identity of an imported or keyed Media item. [kind] is one of
-/// `media-entry`, `media-list`, `media-slot`, `media-note`,
-/// `media-playthrough`, `media-owned`, `media-import`.
+/// `media-entry`, `media-list`, `media-run`, `media-queue`, `media-slot`,
+/// `media-source`, `media-setting`, `media-note`, `media-playthrough`,
+/// `media-owned`, `media-import`.
 String mediaDerivedId(String kind, String key) =>
     const Uuid().v5(mediaNamespace, 'tandemlog:$kind:v1\n$key');
+
+/// The queue subject of [person]'s [queue] (Solo or Together).
+String mediaQueueId(String person, String queue) =>
+    mediaDerivedId('media-queue', '$person\n$queue');
+
+/// The subject of the source record with [key].
+String mediaSourceId(String key) => mediaDerivedId('media-source', key);
+
+/// The subject of the synced setting [name].
+String mediaSettingId(String name) => mediaDerivedId('media-setting', name);
+
+/// The entry a catalogue item fills: devices that fill the same item from the
+/// catalogue derive the same ID and converge (design/media.md §2).
+String mediaCatalogEntryId(String provider, String id) =>
+    mediaDerivedId('media-entry', 'catalog:$provider:$id');
+
+final _sourceKey = RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$');
+final _idKey = RegExp(r'^[a-z0-9][a-z0-9_-]{0,31}$');
+bool isMediaSourceKey(Object? value) =>
+    value is String && _sourceKey.hasMatch(value);
 
 Never _invalid(String message) =>
     throw FormatException('Invalid Media operation: $message');
@@ -153,7 +250,7 @@ class MediaRecord {
         clock: fields[3] as String,
         subject: fields[4] as String,
         family: fields[5] as String,
-        revision: 1,
+        revision: mediaRevision,
         value: Map<String, dynamic>.from(fields[6] as Map),
         predecessor: fields[7] as String,
         referenceHash: fields[8] as String,
@@ -184,7 +281,7 @@ class MediaRecord {
         clock: clock.toJson(),
         subject: subject,
         family: family,
-        revision: 1,
+        revision: mediaRevision,
         value: value,
         predecessor: previousHash,
       ),
@@ -205,7 +302,12 @@ class MediaRecord {
     } catch (_) {
       throw const FormatException('Malformed current Media operation.');
     }
-    if (!mediaFamilies.contains(operation.family) || operation.revision != 1) {
+    if (operation.revision == 1) {
+      // The prerelease format r1: refused whole, never read with r2 meaning.
+      throw const FormatException(mediaRetiredR1Message);
+    }
+    if (!mediaFamilies.contains(operation.family) ||
+        operation.revision != mediaRevision) {
       throw const FormatException(
         'Unknown Media operation. Update the app; history was preserved.',
       );
@@ -318,6 +420,13 @@ void _text(
   }
 }
 
+void _line(Object? value, String what, {int max = maximumMediaText}) {
+  _text(value, what, max: max, nullable: false, nonEmpty: true);
+  if ((value as String).contains('\n') || value.contains('\r')) {
+    _invalid('$what is one line.');
+  }
+}
+
 void _choice(
   Object? value,
   List<String> choices,
@@ -330,6 +439,9 @@ void _choice(
 
 final _civil = RegExp(r'^([0-9]{4})-([0-9]{2})-([0-9]{2})$');
 final _partial = RegExp(r'^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?$');
+final _instant = RegExp(
+  r'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?Z$',
+);
 
 bool isMediaCivilDate(Object? value) {
   if (value is! String) return false;
@@ -354,6 +466,17 @@ bool isMediaPartialDate(Object? value) {
     return mo >= 1 && mo <= 12;
   }
   return true;
+}
+
+/// A UTC instant to the minute or second: `2026-12-10T19:45Z`,
+/// `2026-12-10T19:45:07Z` (source record run and change times).
+bool isMediaInstant(Object? value) {
+  if (value is! String || !_instant.hasMatch(value)) return false;
+  if (!isMediaCivilDate(value.substring(0, 10))) return false;
+  final h = int.parse(value.substring(11, 13));
+  final mi = int.parse(value.substring(14, 16));
+  final s = value.length == 20 ? int.parse(value.substring(17, 19)) : 0;
+  return h < 24 && mi < 60 && s < 60;
 }
 
 void _date(Object? value, String what, {bool partial = false}) {
@@ -388,17 +511,178 @@ void _strings(Object? value, String what, {int maxItems = 100}) {
   }
 }
 
+/// Household people: sorted, unique person IDs (the workspace's users).
 void _people(Object? value, String what) {
-  _strings(value, what, maxItems: 20);
-  final list = (value as List).cast<String>();
-  final sorted = [...list]..sort();
-  if (canonicalDataJson(sorted) != canonicalDataJson(list)) {
-    _invalid('$what must be sorted.');
+  if (value is! List) _invalid('$what must be a list.');
+  if (value.length > 20) _invalid('$what has too many people.');
+  for (final p in value) {
+    _id(p, what);
+  }
+  final sorted = [...value.cast<String>()]..sort();
+  if (sorted.toSet().length != sorted.length ||
+      canonicalDataJson(sorted) != canonicalDataJson(value)) {
+    _invalid('$what must be sorted and unique.');
+  }
+}
+
+void _sortedIds(Object? value, String what, {int maxItems = 100}) {
+  if (value is! List) _invalid('$what must be a list.');
+  if (value.length > maxItems) _invalid('$what has too many items.');
+  for (final id in value) {
+    _id(id, what);
+  }
+  final sorted = [...value.cast<String>()]..sort();
+  if (sorted.toSet().length != sorted.length ||
+      canonicalDataJson(sorted) != canonicalDataJson(value)) {
+    _invalid('$what must be sorted and unique.');
   }
 }
 
 void _bool(Object? value, String what) {
   if (value is! bool) _invalid('$what must be true or false.');
+}
+
+void _ref(Object? value, String what, {List<String>? providers}) {
+  _keys(value, {'provider', 'id'}, required: {'provider', 'id'}, what: what);
+  final m = value as Map;
+  if (providers != null) {
+    _choice(m['provider'], providers, '$what.provider');
+  } else if (m['provider'] is! String || !_idKey.hasMatch(m['provider'])) {
+    _invalid('$what.provider must be a short lower-case key.');
+  }
+  _line(m['id'], '$what.id');
+}
+
+void _catalogItems(
+  Object? value,
+  String what, {
+  required Set<String> fields,
+  int maxItems = 200,
+}) {
+  if (value is! List) _invalid('$what must be a list.');
+  if (value.length > maxItems) _invalid('$what has too many items.');
+  final ids = <Object?>{};
+  for (final item in value) {
+    _keys(item, fields, required: {'id', 'name'}, what: what);
+    final m = item as Map;
+    _line(m['id'], '$what.id');
+    if (!ids.add(m['id'])) _invalid('$what repeats an id.');
+    _line(m['name'], '$what.name', max: maximumMediaTitle);
+    for (final e in m.entries) {
+      switch (e.key) {
+        case 'label':
+          _line(e.value, '$what.label', max: 40);
+        case 'released':
+          _date(e.value, '$what.released', partial: true);
+        case 'platforms':
+          _strings(e.value, '$what.platforms', maxItems: 50);
+        case 'ratings':
+          _int(e.value, '$what.ratings', 0, 100000000);
+        case 'gameType':
+          _choice(e.value, mediaGameTypes, '$what.gameType', nullable: true);
+      }
+    }
+  }
+}
+
+/// One layer field. [manual] allows person-only choices; the automatic layer
+/// allows source-only facts.
+void validateMediaLayerField(String field, Object? value, {bool manual = true}) {
+  final allowed = manual ? mediaManualFields : mediaAutoFields;
+  if (!allowed.contains(field)) {
+    _invalid('unknown ${manual ? 'manual' : 'automatic'} field $field.');
+  }
+  // A manual null is "set to empty"; an automatic null removes the source's
+  // value. Either way null is valid for every field.
+  if (value == null) return;
+  switch (field) {
+    case 'target':
+      _choice(value, mediaTargets, 'target');
+    case 'released':
+      _date(value, 'released', partial: true);
+    case 'genres' || 'developers' || 'publishers' || 'platforms':
+      _strings(value, field);
+    case 'hltbMainMinutes' ||
+        'hltb100Minutes' ||
+        'playMinutes' ||
+        'episodes' ||
+        'igdbRatings':
+      _int(value, field, 0, 100000000);
+    case 'metacritic':
+      _int(value, field, 0, 100);
+    case 'ids':
+      if (value is! Map || value.isEmpty || value.length > 30) {
+        _invalid('ids must be an object with 1-30 keys.');
+      }
+      for (final e in value.entries) {
+        if (e.key is! String || !_idKey.hasMatch(e.key as String)) {
+          _invalid('ids keys are short lower-case keys.');
+        }
+        if (e.value != null) _line(e.value, 'ids.${e.key}');
+      }
+    case 'watched':
+      if (value is! Map || value.isEmpty || value.length > 20) {
+        _invalid('watched must be an object with 1-20 people.');
+      }
+      for (final e in value.entries) {
+        _id(e.key, 'watched person');
+        if (e.value != null) _int(e.value, 'watched.count', 0, 100000);
+      }
+    case 'cover':
+      _ref(value, 'cover', providers: mediaImageProviders);
+    case 'remakeOf':
+      _ref(value, 'remakeOf');
+    case 'gameType':
+      _choice(value, mediaGameTypes, 'gameType');
+    case 'versions':
+      _catalogItems(
+        value,
+        'versions',
+        fields: {'id', 'name', 'label', 'released', 'platforms', 'gameType'},
+        maxItems: 50,
+      );
+    case 'addons':
+      _catalogItems(
+        value,
+        'addons',
+        fields: {'id', 'name', 'released', 'ratings'},
+      );
+    case 'matches':
+      _catalogItems(
+        value,
+        'matches',
+        fields: {'id', 'name', 'released', 'platforms', 'gameType'},
+        maxItems: 20,
+      );
+    case 'lastPlayed':
+      _date(value, 'lastPlayed');
+    case 'objectives':
+      _keys(
+        value,
+        {'open', 'label'},
+        required: {'open', 'label'},
+        what: 'objectives',
+      );
+      final o = value as Map;
+      _int(o['open'], 'objectives.open', 0, 1000000);
+      if (o['open'] == null) _invalid('objectives.open is a number.');
+      _line(o['label'], 'objectives.label', max: 80);
+    case 'version':
+      _line(value, 'version');
+    case 'countsFor':
+      _bool(value, 'countsFor');
+  }
+}
+
+void _layer(Object? value, String what, {required bool manual}) {
+  _keys(
+    value,
+    (manual ? mediaManualFields : mediaAutoFields).toSet(),
+    what: what,
+  );
+  for (final e in (value as Map).entries) {
+    validateMediaLayerField(e.key as String, e.value, manual: manual);
+  }
 }
 
 void validateMediaBaseField(String field, Object? value) {
@@ -415,14 +699,10 @@ void validateMediaBaseField(String field, Object? value) {
       );
     case 'partOf':
       _text(value, 'partOf');
-    case 'status':
-      _choice(value, mediaStatuses, 'status');
-    case 'parkedReason':
-      _text(value, 'parkedReason');
-    case 'who':
-      _people(value, 'who');
     case 'added':
       _date(value, 'added');
+    case 'addonOf':
+      if (value != null) _id(value, 'addonOf');
     case 'deleted':
       _bool(value, 'deleted');
     default:
@@ -430,76 +710,30 @@ void validateMediaBaseField(String field, Object? value) {
   }
 }
 
-void validateMediaLayerField(String field, Object? value) {
-  switch (field) {
-    case 'target':
-      _choice(value, mediaTargets, 'target', nullable: true);
-    case 'released':
-      _date(value, 'released', partial: true);
-    case 'genres' || 'developers' || 'publishers' || 'platforms':
-      _strings(value, field);
-    case 'hltbMainMinutes' || 'hltb100Minutes':
-      _int(value, field, 0, 1000000);
-    case 'opencritic':
-      _int(value, field, 0, 100);
-    case 'ids':
-      _keys(value, mediaSourceIds.toSet(), what: 'ids');
-      for (final e in (value as Map).entries) {
-        _text(e.value, 'ids.${e.key}');
-      }
-      if (value.isEmpty) _invalid('ids is empty.');
-    default:
-      _invalid('unknown layer field $field.');
-  }
-}
-
-void _layer(Object? value, String what) {
-  _keys(value, mediaLayerFields.toSet(), what: what);
-  for (final e in (value as Map).entries) {
-    validateMediaLayerField(e.key as String, e.value);
-  }
-}
-
-void _slotOverrides(Object? value, String what) {
-  if (value is! Map) _invalid('$what must be an object.');
-  if (value.length > maximumMediaSlots) _invalid('$what has too many slots.');
-  for (final e in value.entries) {
-    _id(e.key, '$what key');
-    if (e.value != null && e.value is! bool) {
-      _invalid('$what values must be true, false or null.');
-    }
-  }
-}
-
-void _slotSet(Object? value, String what) {
-  if (value is! List) _invalid('$what must be a list.');
-  if (value.length > maximumMediaSlots) _invalid('$what has too many slots.');
-  for (final id in value) {
-    _id(id, what);
-  }
-  final sorted = [...value.cast<String>()]..sort();
-  if (sorted.toSet().length != sorted.length ||
-      canonicalDataJson(sorted) != canonicalDataJson(value)) {
-    _invalid('$what must be sorted and unique.');
-  }
-}
+const _playthroughFields = {
+  'id',
+  'state',
+  'who',
+  'watchers',
+  'with',
+  'goal',
+  'started',
+  'finished',
+  'level',
+  'verdict',
+  'minutes',
+  'platform',
+  'slots',
+  'deleted',
+};
 
 void _playthrough(Object? value, {required bool complete}) {
-  const fields = {
-    'id',
-    'started',
-    'finished',
-    'level',
-    'verdict',
-    'ended',
-    'minutes',
-    'platform',
-    'deleted',
-  };
   _keys(
     value,
-    fields,
-    required: complete ? fields.difference({'deleted'}) : {'id'},
+    _playthroughFields,
+    required: complete
+        ? _playthroughFields.difference({'deleted'})
+        : const {'id'},
     what: 'playthrough',
   );
   final p = value as Map;
@@ -507,18 +741,22 @@ void _playthrough(Object? value, {required bool complete}) {
   _id(p['id'], 'playthrough.id');
   for (final e in p.entries) {
     switch (e.key) {
+      case 'state':
+        _choice(e.value, mediaStates, 'playthrough.state');
+      case 'who' || 'watchers':
+        _people(e.value, 'playthrough.${e.key}');
+      case 'with' || 'goal' || 'platform':
+        _text(e.value, 'playthrough.${e.key}');
       case 'started' || 'finished':
         _date(e.value, 'playthrough.${e.key}', partial: true);
       case 'level':
         _choice(e.value, mediaLevels, 'playthrough.level');
       case 'verdict':
         _choice(e.value, mediaVerdicts, 'playthrough.verdict', nullable: true);
-      case 'ended':
-        _choice(e.value, mediaEndings, 'playthrough.ended');
       case 'minutes':
         _int(e.value, 'playthrough.minutes', 0, 10000000);
-      case 'platform':
-        _text(e.value, 'playthrough.platform');
+      case 'slots':
+        _sortedIds(e.value, 'playthrough.slots', maxItems: maximumMediaSlots);
       case 'deleted':
         _bool(e.value, 'playthrough.deleted');
     }
@@ -551,11 +789,11 @@ void _note(Object? value, {required bool complete}) {
 }
 
 void _owned(Object? value, {required bool complete}) {
-  const fields = {'id', 'platform', 'format', 'deleted'};
+  const fields = {'id', 'platform', 'format', 'via', 'deleted'};
   _keys(
     value,
     fields,
-    required: complete ? {'id', 'platform', 'format'} : {'id'},
+    required: complete ? {'id', 'platform', 'format', 'via'} : {'id'},
     what: 'owned',
   );
   final o = value as Map;
@@ -567,6 +805,7 @@ void _owned(Object? value, {required bool complete}) {
   if (o.containsKey('format')) {
     _choice(o['format'], mediaOwnedFormats, 'owned.format');
   }
+  if (o.containsKey('via')) _text(o['via'], 'owned.via');
   if (o.containsKey('deleted')) _bool(o['deleted'], 'owned.deleted');
 }
 
@@ -574,6 +813,29 @@ void _uniqueIds(List items, String what) {
   final ids = <Object?>{};
   for (final item in items) {
     if (!ids.add((item as Map)['id'])) _invalid('$what repeats an id.');
+  }
+}
+
+void _addonDecisions(Object? value, String what, {required bool edit}) {
+  if (value is! Map) _invalid('$what must be an object.');
+  if (value.length > 200) _invalid('$what has too many add-ons.');
+  for (final e in value.entries) {
+    _line(e.key, '$what key');
+    if (edit && e.value == null) continue;
+    _choice(e.value, mediaAddonDecisions, '$what value');
+  }
+}
+
+/// Automatic values by source key: `{source: {field: value}}`.
+void _autoBySource(Object? value, String what) {
+  if (value is! Map) _invalid('$what must be an object.');
+  if (value.length > maximumMediaSources) _invalid('$what has too many sources.');
+  for (final e in value.entries) {
+    if (!isMediaSourceKey(e.key)) _invalid('$what keys are source keys.');
+    _layer(e.value, '$what.${e.key}', manual: false);
+    if ((e.value as Map).values.contains(null)) {
+      _invalid('imported automatic values are not null.');
+    }
   }
 }
 
@@ -601,8 +863,7 @@ void validateMediaValue(
         'values',
         'manual',
         'auto',
-        'slots',
-        'autoSlots',
+        'addons',
         'owned',
         'notes',
         'playthroughs',
@@ -613,13 +874,9 @@ void validateMediaValue(
       for (final e in (v['values'] as Map).entries) {
         validateMediaBaseField(e.key as String, e.value);
       }
-      _layer(v['manual'], 'manual');
-      _layer(v['auto'], 'auto');
-      _slotOverrides(v['slots'], 'slots');
-      if ((v['slots'] as Map).values.contains(null)) {
-        _invalid('imported slot overrides are on or off.');
-      }
-      _slotSet(v['autoSlots'], 'autoSlots');
+      _layer(v['manual'], 'manual', manual: true);
+      _autoBySource(v['auto'], 'auto');
+      _addonDecisions(v['addons'], 'addons', edit: false);
       for (final (what, check) in [
         ('owned', _owned),
         ('notes', _note),
@@ -638,24 +895,32 @@ void validateMediaValue(
         _uniqueIds(items, what);
       }
     case 'entry.edit':
-      _keys(v, {'values', 'manual', 'useAuto', 'slots'}, what: family);
+      _keys(v, {'values', 'manual', 'useAuto', 'addons'}, what: family);
       if (v.containsKey('values')) {
         _keys(v['values'], mediaBaseFields.toSet(), what: 'values');
         for (final e in (v['values'] as Map).entries) {
           validateMediaBaseField(e.key as String, e.value);
         }
       }
-      if (v.containsKey('manual')) _layer(v['manual'], 'manual');
+      if (v.containsKey('manual')) _layer(v['manual'], 'manual', manual: true);
       if (v.containsKey('useAuto')) {
         final fields = v['useAuto'];
         if (fields is! List) _invalid('useAuto must be a list.');
-        final allowed = {
-          ...mediaLayerFields.where((f) => f != 'ids'),
-          for (final s in mediaSourceIds) 'ids.$s',
-        };
-        final sorted = [...fields.cast<String>()]..sort();
-        if (fields.any((f) => !allowed.contains(f)) ||
-            sorted.toSet().length != sorted.length ||
+        final sorted = [...fields.cast<Object?>().map((f) => '$f')]..sort();
+        for (final f in fields) {
+          if (f is! String) _invalid('useAuto names fields.');
+          final parts = f.split('.');
+          final ok = parts.length == 1
+              ? mediaManualFields.contains(f) &&
+                    !mediaKeyedFields.contains(f)
+              : parts.length == 2 &&
+                    mediaKeyedFields.contains(parts[0]) &&
+                    (parts[0] == 'ids'
+                        ? _idKey.hasMatch(parts[1])
+                        : isCanonicalId(parts[1]));
+          if (!ok) _invalid('useAuto names layer field $f.');
+        }
+        if (sorted.toSet().length != sorted.length ||
             canonicalDataJson(sorted) != canonicalDataJson(fields)) {
           _invalid('useAuto names sorted, unique layer fields.');
         }
@@ -664,32 +929,32 @@ void validateMediaValue(
           final parts = f.split('.');
           if (parts.length == 1
               ? manual.containsKey(f)
-              : (manual['ids'] as Map?)?.containsKey(parts[1]) == true) {
+              : (manual[parts[0]] as Map?)?.containsKey(parts[1]) == true) {
             _invalid('$f is both set and restored.');
           }
         }
       }
-      if (v.containsKey('slots')) _slotOverrides(v['slots'], 'slots');
+      if (v.containsKey('addons')) {
+        _addonDecisions(v['addons'], 'addons', edit: true);
+      }
       if (v.isEmpty || v.values.every(_empty)) {
         _invalid('entry.edit changes nothing.');
       }
     case 'entry.auto':
-      _keys(v, {'auto', 'autoSlots'}, what: family);
-      if (v.containsKey('auto')) _layer(v['auto'], 'auto');
-      if (v.containsKey('autoSlots')) _slotSet(v['autoSlots'], 'autoSlots');
-      if (v.isEmpty ||
-          v.containsKey('auto') &&
-              _empty(v['auto']) &&
-              !v.containsKey('autoSlots')) {
-        _invalid('entry.auto changes nothing.');
+      _keys(
+        v,
+        {'source', 'auto', 'replace'},
+        required: {'source', 'auto'},
+        what: family,
+      );
+      if (!isMediaSourceKey(v['source'])) {
+        _invalid('source must be a source key.');
       }
-    case 'entry.status':
-      const fields = {'status', 'parkedReason', 'playthrough'};
-      _keys(v, fields, required: fields, what: family);
-      validateMediaBaseField('status', v['status']);
-      validateMediaBaseField('parkedReason', v['parkedReason']);
-      if (v['playthrough'] != null) {
-        _playthrough(v['playthrough'], complete: false);
+      _layer(v['auto'], 'auto', manual: false);
+      if (v.containsKey('replace')) {
+        if (v['replace'] != true) _invalid('replace is true when present.');
+      } else if (_empty(v['auto'])) {
+        _invalid('entry.auto changes nothing.');
       }
     case 'playthrough.edit':
       _keys(v, {'playthrough'}, required: {'playthrough'}, what: family);
@@ -711,7 +976,8 @@ void validateMediaValue(
         'name',
         'kind',
         'notes',
-        'position',
+        'owners',
+        'catalog',
         'deleted',
       }, what: 'values');
       final values = v['values'] as Map;
@@ -724,8 +990,22 @@ void validateMediaValue(
       if (values.containsKey('notes')) {
         _text(values['notes'], 'notes', max: maximumMediaNote, nullable: false);
       }
-      if (values.containsKey('position')) {
-        _position(values['position'], 'position');
+      if (values.containsKey('owners')) _people(values['owners'], 'owners');
+      if (values.containsKey('catalog') && values['catalog'] != null) {
+        _keys(
+          values['catalog'],
+          {'provider', 'kind', 'id'},
+          required: {'provider', 'kind', 'id'},
+          what: 'catalog',
+        );
+        final c = values['catalog'] as Map;
+        _choice(c['provider'], mediaImageProviders, 'catalog.provider');
+        _choice(c['kind'], const [
+          'collection',
+          'franchise',
+          'company',
+        ], 'catalog.kind');
+        _line(c['id'], 'catalog.id');
       }
       if (values.containsKey('deleted')) _bool(values['deleted'], 'deleted');
       final members = v['members'];
@@ -736,7 +1016,7 @@ void validateMediaValue(
       for (final m in members) {
         _keys(
           m,
-          {'entry', 'in', 'excluded', 'manualPosition'},
+          {'entry', 'auto', 'in', 'excluded', 'manualPosition', 'after'},
           required: {'entry'},
           what: 'member',
         );
@@ -746,21 +1026,106 @@ void validateMediaValue(
           _invalid('members repeat an entry.');
         }
         if (member.length < 2) _invalid('member changes nothing.');
-        if (member.containsKey('in')) _bool(member['in'], 'member.in');
+        if (member.containsKey('auto')) _bool(member['auto'], 'member.auto');
+        if (member['in'] != null) _bool(member['in'], 'member.in');
         if (member.containsKey('excluded')) {
           _bool(member['excluded'], 'member.excluded');
         }
-        if (member.containsKey('manualPosition')) {
+        if (member['manualPosition'] != null) {
           _position(member['manualPosition'], 'member.manualPosition');
+        }
+        final after = member['after'];
+        if (after != null && after != 'start') {
+          _id(after, 'member.after');
+          if (after == member['entry']) _invalid('a member follows itself.');
         }
       }
       if (values.isEmpty && members.isEmpty) {
         _invalid('list.edit changes nothing.');
       }
+    case 'run.edit':
+      _keys(
+        v,
+        {'values', 'members'},
+        required: {'values', 'members'},
+        what: family,
+      );
+      _keys(v['values'], {
+        'list',
+        'person',
+        'queue',
+        'goal',
+        'scope',
+        'deleted',
+      }, what: 'values');
+      final values = v['values'] as Map;
+      if (values.containsKey('list')) _id(values['list'], 'run.list');
+      if (values.containsKey('person')) _id(values['person'], 'run.person');
+      if (values.containsKey('queue')) {
+        _choice(values['queue'], mediaQueues, 'run.queue');
+      }
+      if (values.containsKey('goal')) _text(values['goal'], 'run.goal');
+      if (values.containsKey('scope')) {
+        _choice(values['scope'], mediaRunScopes, 'run.scope');
+      }
+      if (values.containsKey('deleted')) _bool(values['deleted'], 'deleted');
+      final members = v['members'];
+      if (members is! List || members.length > maximumMediaListItems) {
+        _invalid('members must be a bounded list.');
+      }
+      final seen = <String>{};
+      for (final m in members) {
+        _keys(m, {'entry', 'in'}, required: {'entry', 'in'}, what: 'member');
+        final member = m as Map;
+        _id(member['entry'], 'member.entry');
+        if (!seen.add(member['entry'] as String)) {
+          _invalid('members repeat an entry.');
+        }
+        if (member['in'] != null) _bool(member['in'], 'member.in');
+      }
+      if (values.isEmpty && members.isEmpty) {
+        _invalid('run.edit changes nothing.');
+      }
+    case 'queue.edit':
+      _keys(
+        v,
+        {'person', 'queue', 'rows'},
+        required: {'person', 'queue', 'rows'},
+        what: family,
+      );
+      _id(v['person'], 'queue.person');
+      _choice(v['queue'], mediaQueues, 'queue.queue');
+      if (subject != mediaQueueId(v['person'] as String, v['queue'] as String)) {
+        _invalid('queue.edit subject is not its person and queue.');
+      }
+      final rows = v['rows'];
+      if (rows is! List || rows.isEmpty || rows.length > maximumMediaQueueRows) {
+        _invalid('rows must be a bounded, non-empty list.');
+      }
+      final seen = <String>{};
+      for (final r in rows) {
+        _keys(
+          r,
+          {'target', 'kind', 'position', 'saved', 'removed'},
+          required: {'target', 'kind'},
+          what: 'row',
+        );
+        final row = r as Map;
+        _id(row['target'], 'row.target');
+        _choice(row['kind'], const ['entry', 'run'], 'row.kind');
+        if (!seen.add(row['target'] as String)) _invalid('rows repeat a target.');
+        if (row.length < 3) _invalid('row changes nothing.');
+        if (row.containsKey('position')) {
+          _position(row['position'], 'row.position');
+        }
+        if (row.containsKey('saved')) _bool(row['saved'], 'row.saved');
+        if (row.containsKey('removed')) _bool(row['removed'], 'row.removed');
+      }
     case 'slot.edit':
       _keys(v, {'values'}, required: {'values'}, what: family);
       _keys(v['values'], {
         'name',
+        'person',
         'position',
         'candidates',
         'deleted',
@@ -770,6 +1135,7 @@ void validateMediaValue(
       if (values.containsKey('name')) {
         _text(values['name'], 'name', nullable: false, nonEmpty: true);
       }
+      if (values.containsKey('person')) _id(values['person'], 'slot.person');
       if (values.containsKey('position')) {
         _position(values['position'], 'position');
       }
@@ -777,6 +1143,51 @@ void validateMediaValue(
         _choice(values['candidates'], mediaSlotCandidates, 'candidates');
       }
       if (values.containsKey('deleted')) _bool(values['deleted'], 'deleted');
+    case 'source.edit':
+      _keys(v, {'key', 'values'}, required: {'key', 'values'}, what: family);
+      if (!isMediaSourceKey(v['key']) || mediaAppSources.contains(v['key'])) {
+        _invalid('source.edit key must be an outside source key.');
+      }
+      if (subject != mediaSourceId(v['key'] as String)) {
+        _invalid('source.edit subject is not its key.');
+      }
+      _keys(v['values'], {
+        'name',
+        'description',
+        'schedule',
+        'notes',
+        'lastRun',
+        'lastChange',
+        'status',
+        'deleted',
+      }, what: 'values');
+      final values = v['values'] as Map;
+      if (values.isEmpty) _invalid('source.edit changes nothing.');
+      for (final e in values.entries) {
+        switch (e.key) {
+          case 'name':
+            _line(e.value, 'source.name', max: 80);
+          case 'description' || 'notes':
+            _text(e.value, 'source.${e.key}', max: 2000);
+          case 'schedule' || 'status':
+            _text(e.value, 'source.${e.key}');
+          case 'lastRun' || 'lastChange':
+            if (e.value != null && !isMediaInstant(e.value)) {
+              _invalid('source.${e.key} is a UTC instant (YYYY-MM-DDTHH:MMZ).');
+            }
+          case 'deleted':
+            _bool(e.value, 'source.deleted');
+        }
+      }
+    case 'setting.edit':
+      _keys(v, {'name', 'value'}, required: {'name', 'value'}, what: family);
+      _choice(v['name'], mediaSettings, 'setting.name');
+      if (subject != mediaSettingId(v['name'] as String)) {
+        _invalid('setting.edit subject is not its name.');
+      }
+      if (v['value'] != null) {
+        _line(v['value'], 'setting.value', max: maximumMediaSecret);
+      }
     case 'media.undo':
       _keys(v, {'retracts'}, required: {'retracts'}, what: family);
       final parts = (v['retracts'] is String ? v['retracts'] as String : '')
