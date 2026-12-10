@@ -437,15 +437,18 @@ class ActivityValues {
         if (subject != null && name != null) {
           subjects.putIfAbsent(subject, () => _text(name));
         }
-        if (media.family == 'entry.status') {
-          final reason = media.value['parkedReason'];
-          (changes['Status'] ??= []).add(
-            ActivityChange(
-              'Status',
-              reason is String && reason.isNotEmpty
-                  ? '${media.value['status']}: $reason'
-                  : '${media.value['status']}',
-            ),
+        final play = media.family == 'playthrough.edit'
+            ? media.value['playthrough']
+            : null;
+        if (play is Map && play['state'] is String) {
+          (changes['State'] ??= []).add(
+            ActivityChange('State', switch (play['state']) {
+              'inProgress' => 'In progress',
+              'ongoing' => 'Ongoing',
+              'finished' => 'Finished',
+              'dropped' => 'Dropped',
+              _ => 'Planned',
+            }),
           );
         }
         continue;

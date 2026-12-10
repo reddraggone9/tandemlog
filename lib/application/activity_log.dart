@@ -142,6 +142,9 @@ String activityCount(String label, int n) {
     'Purchase recorded' => 'purchases recorded',
     'Media change undone' => 'media changes undone',
     'Playthrough edited' => 'playthroughs edited',
+    'Backlog changed' => 'backlog changes',
+    'IGDB key changed' => 'IGDB key changes',
+    'TMDB key changed' => 'TMDB key changes',
     _ => null,
   };
   if (special != null) return '$n $special';
@@ -167,11 +170,15 @@ String activityEffectType(UnifiedEffect e) {
       : 'food.${food.action.name}';
 }
 
-/// Activity type of one Media operation: its family, with the status a
-/// status change set and whether an edit created the entry.
+/// Activity type of one Media operation: its family, with the state a
+/// playthrough change set, whether an edit created the entry, and which
+/// setting changed (never its value).
 String mediaActivityType(String family, Map<String, dynamic> value) =>
     switch (family) {
-      'entry.status' => 'media.status.${value['status']}',
+      'playthrough.edit'
+          when (value['playthrough'] as Map?)?['deleted'] != true &&
+              (value['playthrough'] as Map?)?['state'] is String =>
+        'media.play.${(value['playthrough'] as Map)['state']}',
       'entry.edit'
           when (value['values'] as Map?)?.containsKey('type') == true &&
               (value['values'] as Map).containsKey('title') &&
@@ -179,6 +186,7 @@ String mediaActivityType(String family, Map<String, dynamic> value) =>
         'media.entry.add',
       'entry.edit' when (value['values'] as Map?)?['deleted'] == true =>
         'media.entry.delete',
+      'setting.edit' => 'media.setting.${'${value['name']}'.split('.').first}',
       _ => 'media.$family',
     };
 
@@ -247,11 +255,16 @@ String activityLabel(String type) => switch (type) {
   'media.entry.edit' => 'Media edited',
   'media.entry.delete' => 'Media deleted',
   'media.entry.auto' => 'Media details updated',
-  'media.status.In progress' => 'Media started',
-  'media.status.Parked' => 'Media parked',
-  'media.status.Finished' => 'Media finished',
-  'media.status.Dropped' => 'Media dropped',
-  'media.status.Backlog' => 'Media moved to backlog',
+  'media.play.inProgress' => 'Media started',
+  'media.play.ongoing' => 'Media started',
+  'media.play.finished' => 'Media finished',
+  'media.play.dropped' => 'Media dropped',
+  'media.play.planned' => 'Media planned',
+  'media.queue.edit' => 'Backlog changed',
+  'media.run.edit' => 'Media run changed',
+  'media.source.edit' => 'Media source changed',
+  'media.setting.igdb' => 'IGDB key changed',
+  'media.setting.tmdb' => 'TMDB key changed',
   'media.playthrough.edit' => 'Playthrough edited',
   'media.note.edit' => 'Media note edited',
   'media.owned.edit' => 'Media copies changed',
