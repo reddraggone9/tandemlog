@@ -247,8 +247,9 @@ class MediaImportAction {
     for (final s in sources) {
       _only(s, {'id', 'name', 'description', 'schedule', 'notes'}, 'source');
       final key = s['id'];
-      if (key is! String)
+      if (key is! String) {
         throw const MediaInputFailure('A source needs an id.');
+      }
       final change = sourceChange(state, key, {
         for (final f in const ['name', 'description', 'schedule', 'notes'])
           if (s.containsKey(f)) f: s[f],
@@ -556,8 +557,9 @@ class MediaImportAction {
         case 'playHours':
           out['playMinutes'] = _minutes(e.value, '$what.$key');
         case 'ids':
-          if (e.value is! Map)
+          if (e.value is! Map) {
             throw MediaInputFailure('$what.ids is an object.');
+          }
           final ids = <String, Object?>{
             for (final i in (e.value as Map).entries)
               i.key as String: i.value is num ? '${i.value}' : i.value,

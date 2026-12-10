@@ -835,8 +835,9 @@ void _addonDecisions(Object? value, String what, {required bool edit}) {
 /// Automatic values by source key: `{source: {field: value}}`.
 void _autoBySource(Object? value, String what) {
   if (value is! Map) _invalid('$what must be an object.');
-  if (value.length > maximumMediaSources)
+  if (value.length > maximumMediaSources) {
     _invalid('$what has too many sources.');
+  }
   for (final e in value.entries) {
     if (!isMediaSourceKey(e.key)) _invalid('$what keys are source keys.');
     _layer(e.value, '$what.${e.key}', manual: false);
@@ -1122,8 +1123,9 @@ void validateMediaValue(
         final row = r as Map;
         _id(row['target'], 'row.target');
         _choice(row['kind'], const ['entry', 'run'], 'row.kind');
-        if (!seen.add(row['target'] as String))
+        if (!seen.add(row['target'] as String)) {
           _invalid('rows repeat a target.');
+        }
         if (row.length < 3) _invalid('row changes nothing.');
         if (row.containsKey('position')) {
           _position(row['position'], 'row.position');

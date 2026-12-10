@@ -68,6 +68,7 @@ import 'food/food_page.dart';
 import 'food/food_store.dart';
 import 'media/media_store.dart';
 import 'media/media_page.dart';
+import 'media/media_catalog_access.dart';
 import 'media/media_changes.dart' show MediaChange;
 import 'media/media_state.dart' show MediaState;
 import 'application/media_undo_history.dart';
@@ -190,6 +191,24 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   bool get mediaVisible => section == AppSection.media;
   bool get tasksVisible => section == AppSection.tasks;
   final mediaPageKey = GlobalKey<MediaPageState>();
+
+  /// The in-app catalogue of the open Media store (covers, Add search,
+  /// refresh while Media is open); per device, under the private profile.
+  AppMediaCatalog? mediaCatalog;
+
+  AppMediaCatalog? _catalogFor(MediaStore origin) {
+    final root = privateRoot;
+    if (root == null) return null;
+    if (!identical(mediaCatalog?.store, origin)) {
+      mediaCatalog?.dispose();
+      mediaCatalog = AppMediaCatalog(
+        origin,
+        Directory('$root/media/${origin.space}'),
+      );
+    }
+    return mediaCatalog;
+  }
+
   final mediaUndoHistory = MediaUndoHistory();
   AndroidSectionNavigation? sectionNavigation;
   int sectionRevision = 0;
@@ -1067,6 +1086,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         identityMenu: (child) => _identityMenu(users, child: child),
         busy: busy,
         onApply: (label, plan) => _mediaApply(origin, label, plan),
+        catalog: _catalogFor(origin),
+        // TODO(media pages): connect onOpenEntry / onOpenList / onOpenLists
+        // to the entry page, list page and lists chooser; until then a tap
+        // offers the entry's actions in a dialog.
         undoLabel: undo == null ? 'Undo' : 'Undo ${undo.label}',
         onUndo: undo == null ? null : () => _undoMediaLatest(origin),
       ),
@@ -4906,6 +4929,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    mediaCatalog?.dispose();
+    mediaCatalog = null;
     startupTrace.dispose();
     // Capture route/native completion before disposing controllers. Normal
     // desktop exit already owns this same future even without an unmount.

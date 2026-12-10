@@ -11,6 +11,11 @@ class TaskToolbar extends StatelessWidget {
   final Widget undo;
   final Widget Function(bool compact)? undoAction;
   final Widget Function(bool compact)? inputModeAction;
+
+  /// A small control right after the section menu (a mode switch), and its
+  /// width. Modes go in the app bar, not in a full-width row.
+  final Widget? sectionExtra;
+  final double sectionExtraWidth;
   final String sectionName;
   final IconData sectionIcon;
   const TaskToolbar({
@@ -26,6 +31,8 @@ class TaskToolbar extends StatelessWidget {
     this.countLabels = const [],
     this.filter,
     this.sectionMenu,
+    this.sectionExtra,
+    this.sectionExtraWidth = 0,
   });
 
   @override
@@ -103,17 +110,21 @@ class TaskToolbar extends StatelessWidget {
       final actionsWidth = closedActionsWidth;
       // Keep the whole switch target, counts and actions comfortable. The
       // current section name yields when enlarged text consumes that space.
+      final extraWidth = sectionExtra == null ? 0.0 : sectionExtraWidth + 4;
       final sectionCompact =
           compact ||
           48 +
                   titleWidth +
+                  extraWidth +
                   (count == null ? 0 : countWidth + 8) +
                   closedActionsWidth +
                   avatarWidth >
               constraints.maxWidth;
-      final sectionWidth = sectionMenu == null
-          ? 24.0 + titleWidth
-          : 48.0 + (sectionCompact ? 0 : titleWidth);
+      final sectionWidth =
+          (sectionMenu == null
+              ? 24.0 + titleWidth
+              : 48.0 + (sectionCompact ? 0 : titleWidth)) +
+          extraWidth;
       final headingWidth = sectionWidth + (count == null ? 0 : countWidth + 8);
       final fullName =
           !compact &&
@@ -191,6 +202,10 @@ class TaskToolbar extends StatelessWidget {
                 color: theme.colorScheme.primary,
               ),
             ),
+          if (sectionExtra != null) ...[
+            const SizedBox(width: 4),
+            sectionExtra!,
+          ],
           if (withCount &&
               sectionMenu == null &&
               !compact &&

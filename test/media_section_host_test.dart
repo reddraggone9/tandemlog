@@ -77,14 +77,16 @@ void main() {
       // In progress is the default view.
       expect(find.text('Nothing in progress'), findsOneWidget);
 
+      // Add turns Search into the Add field; no key → own matches and
+      // "as typed" only.
       await tester.tap(find.byKey(const ValueKey('media-add')));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const ValueKey('media-add-title')),
+        find.byKey(const ValueKey('media-search')),
         'Synthetic quest',
       );
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('media-add-confirm')));
+      await tester.tap(find.byKey(const ValueKey('media-add-typed')));
       final media = app.mediaStore as MediaStore;
       await host.ready(tester, () => media.state.visible.isNotEmpty);
       final entry = media.state.visible.single;
@@ -98,6 +100,7 @@ void main() {
       );
 
       final page = tester.state<MediaPageState>(find.byType(MediaPage));
+      expect(page.view, MediaView.backlog, reason: 'Add shows its queue');
       expect(page.openEntry(entry.id), isTrue);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('media-start')));
@@ -105,7 +108,6 @@ void main() {
         tester,
         () => media.state.entries[entry.id]!.activeOf(person) != null,
       );
-      expect(find.text('Synthetic quest'), findsOneWidget);
       expect(find.byTooltip('Undo Start Synthetic quest'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('undo-media-action')));
       await host.ready(

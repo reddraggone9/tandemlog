@@ -1,0 +1,292 @@
+import 'package:flutter/material.dart';
+
+import '../presentation/list_row_surface.dart';
+import 'media_catalog_access.dart';
+import 'media_state.dart';
+
+// Row text of the Media views (design/media.md §8 "Entry row"). Pure
+// functions so tests check the exact wording.
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// `Jun 13` within [today]'s year, `Mar 2025` before; a month alone is
+/// `Mar 2025` (`Mar` this year), a year alone is the year.
+String mediaShortDate(String date, String today) {
+  final parts = date.split('-');
+  if (parts.length == 1) return date;
+  final month = _months[int.parse(parts[1]) - 1];
+  final thisYear = parts[0] == today.substring(0, 4);
+  if (parts.length == 2) return thisYear ? month : '$month ${parts[0]}';
+  final day = int.parse(parts[2]);
+  return thisYear ? '$month $day' : '$month ${parts[0]}';
+}
+
+/// Hours to the half: `9½ h`, `25 h`, `½ h`.
+String mediaHours(int minutes) {
+  final halves = (minutes / 30).round();
+  final whole = halves ~/ 2;
+  final half = halves.isOdd;
+  if (whole == 0) return half ? '½ h' : '0 h';
+  return '$whole${half ? '½' : ''} h';
+}
+
+/// First line of the latest note (dated newest first, else the last one).
+String? mediaLatestNote(MediaEntry e) {
+  if (e.notes.isEmpty) return null;
+  var best = e.notes.last;
+  for (final n in e.notes) {
+    final d = n.date, b = best.date;
+    if (d != null && (b == null || compareMediaDates(d, b) > 0)) best = n;
+  }
+  final line = best.text.trim().split('\n').first.trim();
+  return line.isEmpty ? null : line;
+}
+
+String? _goal(String? goal) =>
+    goal == null || goal.trim().isEmpty || goal == 'Credits'
+    ? null
+    : 'Goal: $goal';
+
+String? _objectives(MediaEntry e) {
+  final o = e.objectives;
+  if (o == null || o.open <= 0) return null;
+  return '${o.label}: ${o.open} objective${o.open == 1 ? '' : 's'} open';
+}
+
+List<String> _facts(MediaEntry e) => [
+  if (e.hltbMainMinutes != null) 'HLTB ${mediaHours(e.hltbMainMinutes!)}',
+  if (e.metacritic != null) 'MC ${e.metacritic}',
+];
+
+/// Line 2 of an In progress or Ongoing row: slot tags · goal · objectives ·
+/// played · hours · HLTB · MC (only values that exist).
+String? mediaProgressLine(
+  MediaEntry e,
+  MediaPlaythrough p, {
+  required String today,
+  List<String> slotNames = const [],
+}) {
+  final parts = [
+    ...slotNames,
+    ?_goal(p.goal),
+    ?_objectives(e),
+    if (e.lastPlayed != null) 'played ${mediaShortDate(e.lastPlayed!, today)}',
+    if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
+    ..._facts(e),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
+/// Line 2 of a Backlog entry row: year · goal of a planned go · HLTB · MC.
+String? mediaBacklogLine(MediaEntry e, {required String person}) {
+  final released = e.released;
+  final parts = [
+    if (released != null) released.substring(0, 4),
+    ?_goal(e.plannedOf(person)?.goal),
+    ..._facts(e),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
+/// Line 2 of a run row: `goal · 2 of 17 · next: Title`.
+String mediaRunLine(MediaRun run, ({int done, int total, MediaEntry? next}) p) {
+  final goal = run.goal?.trim();
+  return [
+    if (goal != null && goal.isNotEmpty) goal,
+    '${p.done} of ${p.total}',
+    if (p.next != null) 'next: ${p.next!.title}',
+  ].join(' · ');
+}
+
+/// Line 2 of a Finished row: `Oct 13 · 100% · Loved it`.
+String? mediaFinishedLine(MediaPlaythrough p, {required String today}) {
+  final parts = [
+    if (p.finished != null) mediaShortDate(p.finished!, today),
+    if (p.level.isNotEmpty && p.level != 'unknown') p.level,
+    ?p.verdict,
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
+/// Cover thumbnail: the cached image, else the title's initial.
+class MediaCover extends StatelessWidget {
+  const MediaCover({
+    super.key,
+    required this.title,
+    this.cover,
+    this.catalog,
+    this.width = 40,
+  });
+  final String title;
+  final Map? cover;
+  final MediaCatalogAccess? catalog;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final image = catalog?.cover(cover);
+    final initial = title.trim().isEmpty
+        ? '?'
+        : title.trim().characters.first.toUpperCase();
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: SizedBox(
+          width: width,
+          height: width * 1.4,
+          child: image != null
+              ? Image(image: image, fit: BoxFit.cover)
+              : ColoredBox(
+                  color: colors.surfaceContainerHighest,
+                  child: Center(
+                    child: Text(
+                      initial,
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One Media row: cover, title, up to two lines below, optional trailing
+/// control. Rows of every view look alike (ux-principles 13).
+class MediaRow extends StatelessWidget {
+  const MediaRow({
+    super.key,
+    required this.title,
+    this.cover,
+    this.catalog,
+    this.line2,
+    this.line3,
+    this.trailing,
+    this.leading,
+    this.onTap,
+    this.onLongPress,
+    this.dimmed = false,
+    this.replay = false,
+    this.indent = 0,
+  });
+  final String title;
+  final Map? cover;
+  final MediaCatalogAccess? catalog;
+  final String? line2, line3;
+  final Widget? trailing, leading;
+  final VoidCallback? onTap, onLongPress;
+  final bool dimmed, replay;
+  final double indent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    final muted = theme.textTheme.bodyMedium!.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final body = Padding(
+      padding: EdgeInsets.fromLTRB(16 + indent, 8, 8, 8),
+      child: Row(
+        children: [
+          leading ?? MediaCover(title: title, cover: cover, catalog: catalog),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: title),
+                      if (replay)
+                        TextSpan(
+                          text: '  ↻',
+                          semanticsLabel: ', replay planned',
+                          style: TextStyle(color: colors.primary),
+                        ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge,
+                ),
+                if (line2 != null)
+                  Text(
+                    line2!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
+                  ),
+                if (line3 != null)
+                  Text(
+                    line3!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted.copyWith(
+                      color: colors.onSurfaceVariant.withValues(alpha: .75),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+    return Opacity(
+      opacity: dimmed ? .6 : 1,
+      child: ListRowSurface(
+        interactive: onTap != null,
+        child: ListRowBodyInkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: body,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A group heading: name, and a count at the right when given.
+class MediaHeading extends StatelessWidget {
+  const MediaHeading(this.text, {super.key, this.count});
+  final String text;
+  final int? count;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.titleSmall!.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, style: style)),
+            if (count != null) Text('$count', style: style),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,334 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_catalog_access.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_page.dart';
+import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_rows.dart';
+
+import 'support/media_ops.dart';
+import 'support/media_ui_fixture.dart';
+
+// The r2 Media views (design/media.md §8) on invented data.
+
+class _Host extends StatefulWidget {
+  const _Host(this.fixture, {this.person = kim, this.catalog, this.opened});
+  final MediaUiFixture fixture;
+  final String person;
+  final MediaCatalogAccess? catalog;
+  final List<String>? opened;
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  final labels = <String>[];
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    theme: ThemeData(brightness: Brightness.dark),
+    home: Scaffold(
+      body: MediaPage(
+        state: widget.fixture.state,
+        today: () => widget.fixture.ops.today,
+        person: widget.person,
+        people: const {kim: 'Kim', dana: 'Dana'},
+        userName: widget.person == kim ? 'Kim' : 'Dana',
+        catalog: widget.catalog,
+        onOpenEntry: widget.opened?.add,
+        onApply: (label, plan) async {
+          labels.add(label);
+          widget.fixture.ops.apply(plan);
+          setState(() {});
+        },
+      ),
+    ),
+  );
+}
+
+Future<MediaPageState> _pump(
+  WidgetTester tester,
+  MediaUiFixture f, {
+  String person = kim,
+  MediaCatalogAccess? catalog,
+  List<String>? opened,
+}) async {
+  tester.view.physicalSize = const Size(412, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    _Host(f, person: person, catalog: catalog, opened: opened),
+  );
+  await tester.pumpAndSettle();
+  return tester.state<MediaPageState>(find.byType(MediaPage));
+}
+
+List<String> _texts(WidgetTester tester) => [
+  for (final t in tester.widgetList<Text>(find.byType(Text)))
+    t.data ?? t.textSpan?.toPlainText() ?? '',
+];
+
+Future<void> _choose(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(const ValueKey('media-filter')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('row text: dates, hours, lines with only existing values', () {
+    expect(mediaShortDate('2026-06-13', '2026-12-10'), 'Jun 13');
+    expect(mediaShortDate('2025-03-02', '2026-12-10'), 'Mar 2025');
+    expect(mediaShortDate('2026-03', '2026-12-10'), 'Mar');
+    expect(mediaShortDate('2019', '2026-12-10'), '2019');
+    expect(mediaHours(570), '9½ h');
+    expect(mediaHours(1500), '25 h');
+    expect(mediaHours(20), '½ h');
+    final f = MediaUiFixture().build();
+    final s = f.state;
+    final realm = s.entries[f.ids['Realm Eternal']!]!;
+    expect(
+      mediaProgressLine(realm, realm.activeOf(kim)!, today: s.today),
+      'Planner: 23 objectives open · played Dec 7 · 576 h',
+    );
+    final lantern = s.entries[f.ids['Lantern Road']!]!;
+    expect(
+      mediaProgressLine(
+        lantern,
+        lantern.activeOf(kim)!,
+        today: s.today,
+        slotNames: ['Handheld'],
+      ),
+      'Handheld · played Dec 8 · HLTB 15½ h · MC 89',
+    );
+    final run = s.run(f.soloRun)!;
+    expect(
+      mediaRunLine(run, s.runProgress(run)),
+      'achievements · 2 of 5 · next: Orbit Saga 3',
+    );
+    final together = s.run(f.togetherRun)!;
+    expect(
+      mediaRunLine(together, s.runProgress(together)),
+      '0 of 5 · next: Orbit Saga',
+      reason: 'solo finishes do not count for a Together run',
+    );
+  });
+
+  testWidgets('In progress: company groups, objectives, open slot', (
+    tester,
+  ) async {
+    final catalog = FakeMediaCatalog();
+    await _pump(tester, MediaUiFixture().build(), catalog: catalog);
+    expect(catalog.calls, ['shown']);
+    final texts = _texts(tester);
+    int at(String t) => texts.indexOf(t);
+    expect(at('Solo'), greaterThanOrEqualTo(0));
+    expect(at('Solo') < at('Dana watching'), isTrue);
+    expect(at('Dana watching') < at('Together'), isTrue);
+    // Most recent activity first within a group.
+    expect(at('Lantern Road') < at('Harvest Hollow'), isTrue);
+    expect(at('Glass Harbor') < at('Block Frontier'), isTrue);
+    // An ongoing game with open objectives is here; one without is not.
+    expect(at('Realm Eternal'), greaterThan(at('Solo')));
+    expect(find.text('Pocket Garden'), findsNothing);
+    expect(find.text('Upgrade the backpack, then the barn'), findsOneWidget);
+    // The empty Series slot suggests the run's Next.
+    expect(find.text('Series · Open'), findsOneWidget);
+    expect(find.text('next: Orbit Saga 3'), findsOneWidget);
+    // No queue switch outside Backlog.
+    expect(find.byKey(const ValueKey('media-queue-switch')), findsNothing);
+  });
+
+  testWidgets('the second person sees their side', (tester) async {
+    await _pump(tester, MediaUiFixture().build(), person: dana);
+    final texts = _texts(tester);
+    expect(texts.indexOf('Solo'), lessThan(texts.indexOf('Watching Kim')));
+    expect(texts.indexOf('Watching Kim'), lessThan(texts.indexOf('Together')));
+    expect(find.text('Moonlit Bakery'), findsOneWidget);
+    expect(find.text('Lantern Road'), findsNothing);
+    expect(find.textContaining('Handheld'), findsNothing);
+  });
+
+  testWidgets('Ongoing, Finished and the filter menu counts', (tester) async {
+    await _pump(tester, MediaUiFixture().build());
+    await tester.tap(find.byKey(const ValueKey('media-filter')));
+    await tester.pumpAndSettle();
+    final menu = _texts(tester);
+    expect(menu, containsAllInOrder(['Backlog', 'Solo 7 · Tog. 3']));
+    expect(menu, containsAllInOrder(['Ongoing', '2']));
+    await tester.tap(find.byKey(const ValueKey('media-view-ongoing')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pocket Garden'), findsOneWidget);
+    expect(find.text('Wander Pals'), findsOneWidget);
+    expect(find.text('Realm Eternal'), findsNothing);
+
+    await _choose(tester, 'media-view-finished');
+    final texts = _texts(tester);
+    expect(texts.indexOf('2026') < texts.indexOf('Silver Pocket'), isTrue);
+    expect(
+      texts.indexOf('Silver Pocket') < texts.indexOf('Night Market'),
+      isTrue,
+    );
+    expect(texts.indexOf('2025'), greaterThan(texts.indexOf('Night Market')));
+    expect(find.text('Oct 13 · 100% · Loved it'), findsOneWidget);
+    expect(find.text('Dropped (1)'), findsOneWidget);
+    expect(find.text('Long Winter'), findsNothing, reason: 'collapsed');
+  });
+
+  testWidgets('Backlog: switch, runs, saved filter, move, other queue', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    final page = await _pump(tester, f);
+    await _choose(tester, 'media-view-backlog');
+    expect(find.byKey(const ValueKey('media-queue-switch')), findsOneWidget);
+    final texts = _texts(tester);
+    expect(
+      texts,
+      containsAllInOrder([
+        'Long Winter',
+        'Tide Keepers',
+        'Paper Moon Rising',
+        'Starfall Tactics',
+        'Orbit Saga',
+        'achievements · 2 of 5 · next: Orbit Saga 3',
+      ]),
+    );
+    expect(find.text('Harbor Lights'), findsNothing, reason: 'Games only');
+
+    await _choose(tester, 'media-filter-saved');
+    expect(find.text('Tide Keepers'), findsOneWidget);
+    expect(find.text('Dust Atlas'), findsNothing);
+    await _choose(tester, 'media-filter-saved');
+
+    // Long-press → Move to bottom.
+    await tester.longPress(find.text('Tide Keepers'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-menu-bottom')));
+    await tester.pumpAndSettle();
+    final solo = f.state.view(kim).backlog('Solo');
+    expect(solo.last.entry?.title, 'Tide Keepers');
+
+    // Move after… picks the row to follow.
+    await tester.scrollUntilVisible(
+      find.text('Dust Atlas'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.longPress(find.text('Dust Atlas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-menu-after')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(ValueKey('media-after-${f.ids['Paper Moon Rising']}')),
+    );
+    await tester.pumpAndSettle();
+    final titles = [
+      for (final r in f.state.view(kim).backlog('Solo'))
+        r.entry?.title ?? r.run!.list.name,
+    ];
+    expect(titles.take(5), [
+      'Harbor Lights',
+      'Long Winter',
+      'Paper Moon Rising',
+      'Dust Atlas',
+      'Starfall Tactics',
+    ]);
+
+    // Together queue through the switch.
+    await tester.tap(find.byKey(const ValueKey('media-queue-Together')));
+    await tester.pumpAndSettle();
+    expect(page.queue, 'Together');
+    expect(find.text('Twin Lanterns'), findsOneWidget);
+    expect(find.text('0 of 5 · next: Orbit Saga'), findsOneWidget);
+
+    // Move a row to the other queue.
+    await tester.longPress(find.text('Cardboard Kart'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-menu-other')));
+    await tester.pumpAndSettle();
+    expect(
+      f.state.view(kim).backlog('Solo').first.entry?.title,
+      'Cardboard Kart',
+    );
+  });
+
+  testWidgets('Add: own matches, catalogue results, as typed, top of queue', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    final picked = <String>[];
+    final catalog = FakeMediaCatalog(
+      results: [
+        MediaAddCandidate(
+          title: 'Orbit Saga Remastered',
+          year: 2026,
+          typeLabel: 'Remaster',
+          platforms: const ['PC', 'Switch'],
+          catalogId: '9001',
+          build: (state, today) {
+            picked.add('9001');
+            final id = mediaCatalogEntryId('igdb', '9001');
+            return (
+              id: id,
+              changes: [addEntryChange(id: id, title: 'Orbit Saga Remastered')],
+            );
+          },
+        ),
+      ],
+    );
+    final page = await _pump(tester, f, catalog: catalog);
+    await tester.tap(find.byKey(const ValueKey('media-add')));
+    await tester.pumpAndSettle();
+    expect(page.adding, isTrue);
+    await tester.enterText(find.byKey(const ValueKey('media-search')), 'orbit');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('In your media'), findsOneWidget);
+    expect(find.text('Add to Solo from IGDB'), findsOneWidget);
+    expect(find.text('2026 · Remaster · PC · Switch'), findsOneWidget);
+    expect(find.text('Add “orbit” as typed'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(picked, ['9001']);
+    expect(page.adding, isFalse);
+    expect(page.view, MediaView.backlog);
+    expect(
+      f.state.view(kim).backlog('Solo').first.entry?.title,
+      'Orbit Saga Remastered',
+    );
+
+    // Long-press Add → the other queue; Add as typed.
+    await tester.longPress(find.byKey(const ValueKey('media-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-add-other')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('media-search')),
+      'Kite Runners',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-add-typed')));
+    await tester.pumpAndSettle();
+    expect(page.queue, 'Together');
+    expect(
+      f.state.view(kim).backlog('Together').first.entry?.title,
+      'Kite Runners',
+    );
+  });
+
+  testWidgets('taps open the entry through the host hook', (tester) async {
+    final f = MediaUiFixture().build();
+    final opened = <String>[];
+    await _pump(tester, f, opened: opened);
+    await tester.tap(find.text('Glass Harbor'));
+    await tester.pumpAndSettle();
+    expect(opened, [f.ids['Glass Harbor']]);
+    // Long-press: Played today.
+    await tester.longPress(find.text('Harvest Hollow'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-menu-played')));
+    await tester.pumpAndSettle();
+    expect(f.state.entries[f.ids['Harvest Hollow']]!.lastPlayed, f.ops.today);
+  });
+}

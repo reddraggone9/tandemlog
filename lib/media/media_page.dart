@@ -6,7 +6,9 @@ import '../presentation/failure_message.dart';
 import '../presentation/section_content.dart';
 import '../presentation/task_toolbar.dart';
 import '../presentation/toolbar_action.dart';
+import 'media_catalog_access.dart';
 import 'media_changes.dart';
+import 'media_rows.dart';
 import 'media_state.dart';
 import 'media_store.dart';
 
@@ -19,12 +21,18 @@ typedef MediaApply =
     );
 
 /// The views of the Media section (design/media.md §8).
-enum MediaView { inProgress, backlogSolo, backlogTogether, finished, ongoing }
+enum MediaView { inProgress, backlog, finished, ongoing }
 
-/// The Media section on the r2 model: In progress, Backlog (Solo and
-/// Together), Finished and Ongoing for the person this device opens as, with
-/// Start / Finish / Drop / Played today on an entry. The host owns writes and
-/// Undo; the page owns view choices.
+/// Filters of the Filter menu; each narrows the current view.
+enum MediaFilter { notOwned, unreleased, saved, chooseMatch }
+
+const _showTypes = {'Show', 'Season', 'Movie', 'Episode'};
+
+/// The Media section on the r2 model (design/media.md §8): In progress,
+/// Backlog (Solo | Together), Finished and Ongoing for the person this device
+/// opens as; Add with catalogue search. The host owns writes and Undo; the
+/// page owns view choices. Entry and list pages are opened through
+/// [onOpenEntry] / [onOpenList] / [onOpenLists].
 class MediaPage extends StatefulWidget {
   const MediaPage({
     super.key,
@@ -42,6 +50,10 @@ class MediaPage extends StatefulWidget {
     this.error,
     this.people = const {},
     this.workspaceIdentity,
+    this.catalog,
+    this.onOpenEntry,
+    this.onOpenList,
+    this.onOpenLists,
   });
   final MediaState state;
   final String Function() today;
@@ -62,20 +74,68 @@ class MediaPage extends StatefulWidget {
   final Map<String, String> people;
   final Object? workspaceIdentity;
 
+  /// Covers, Add search and the refresh schedule (null: none; rows show
+  /// initials and Add offers own matches and "as typed" only).
+  final MediaCatalogAccess? catalog;
+
+  /// Opens an entry's page. Null until the entry page exists: the page then
+  /// offers the entry's actions in a dialog.
+  final void Function(String entry)? onOpenEntry;
+
+  /// Opens a list's page, on [run] when the tap came from a run row.
+  final void Function(String list, {String? run})? onOpenList;
+
+  /// Opens the lists chooser (Filter → All lists…). Hidden while null.
+  final VoidCallback? onOpenLists;
+
   @override
   State<MediaPage> createState() => MediaPageState();
 }
 
 class MediaPageState extends State<MediaPage> {
   var view = MediaView.inProgress;
+
+  /// The queue the Backlog switch shows (Solo or Together).
+  var queue = 'Solo';
+
+  /// Games, or Shows & movies.
+  var games = true;
+  final filters = <MediaFilter>{};
   String? _actionError;
   BuildContext? _dialog;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  String _query = '';
 
-  /// Opens [entry]'s actions (notification and link targets).
+  /// Add mode: the Search field is the Add field.
+  bool adding = false;
+  String? _addQueue;
+  Timer? _debounce;
+  List<MediaAddCandidate>? _results;
+  bool _searching = false;
+  int _searchGeneration = 0;
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.catalog?.addListener(_coversChanged);
+    widget.catalog?.mediaShown();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => widget.catalog?.mediaShown(),
+      onPause: () => widget.catalog?.mediaHidden(),
+    );
+  }
+
+  void _coversChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Opens [entry] (notification and link targets).
   bool openEntry(String entry) {
     final e = widget.state.entries[entry];
     if (e == null || e.deleted || widget.person == null) return false;
-    unawaited(_entryActions(e));
+    _open(e);
     return true;
   }
 
@@ -89,10 +149,32 @@ class MediaPageState extends State<MediaPage> {
   @override
   void didUpdateWidget(covariant MediaPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.catalog, widget.catalog)) {
+      oldWidget.catalog?.removeListener(_coversChanged);
+      oldWidget.catalog?.mediaHidden();
+      widget.catalog?.addListener(_coversChanged);
+      widget.catalog?.mediaShown();
+    } else if (!identical(oldWidget.state, widget.state)) {
+      widget.catalog?.changed();
+    }
     if (oldWidget.workspaceIdentity != widget.workspaceIdentity) {
       view = MediaView.inProgress;
+      queue = 'Solo';
+      filters.clear();
       _actionError = null;
+      _leaveAdd();
     }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    widget.catalog?.removeListener(_coversChanged);
+    widget.catalog?.mediaHidden();
+    _debounce?.cancel();
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
   }
 
   String _name(String id) => widget.people[id] ?? 'Someone';
@@ -109,13 +191,288 @@ class MediaPageState extends State<MediaPage> {
     }
   }
 
+  // ------------------------------------------------------------ predicates
+
+  bool _kind(MediaEntry e) => games != _showTypes.contains(e.type);
+
+  bool _runKind(MediaRun r) =>
+      r.members.isEmpty ? games : r.members.any((m) => _kind(m.entry));
+
+  bool _textMatch(MediaEntry e, String q) =>
+      e.title.toLowerCase().contains(q) ||
+      (e.partOf ?? '').toLowerCase().contains(q) ||
+      e.notes.any((n) => n.text.toLowerCase().contains(q)) ||
+      e.list('developers').any((d) => d.toLowerCase().contains(q));
+
+  bool _entryFilter(MediaEntry e, MediaFilter f, {bool saved = false}) =>
+      switch (f) {
+        MediaFilter.notOwned =>
+          !e.owns && mediaReleased(e.released, widget.state.today),
+        MediaFilter.unreleased => !mediaReleased(
+          e.released,
+          widget.state.today,
+        ),
+        MediaFilter.chooseMatch => e.needsMatch,
+        MediaFilter.saved => saved,
+      };
+
+  bool _rowFilter(MediaBacklogRow r, MediaFilter f) {
+    if (f == MediaFilter.saved) return r.row.saved;
+    final e = r.entry ?? widget.state.runProgress(r.run!).next;
+    return e != null && _entryFilter(e, f);
+  }
+
+  bool _rowSearch(MediaBacklogRow r, String q) {
+    if (r.entry != null) return _textMatch(r.entry!, q);
+    final run = r.run!;
+    return run.list.name.toLowerCase().contains(q) ||
+        run.members.any((m) => m.entry.title.toLowerCase().contains(q));
+  }
+
+  bool _passes(MediaEntry e, {bool saved = false}) =>
+      filters.every((f) => _entryFilter(e, f, saved: saved)) &&
+      (_query.isEmpty || _textMatch(e, _query));
+
+  // ------------------------------------------------------------ view data
+
+  List<MediaBacklogRow> _backlogOf(MediaPersonView v, String q) => [
+    for (final r in v.backlog(q))
+      if (r.entry != null ? _kind(r.entry!) : _runKind(r.run!)) r,
+  ];
+
+  List<MediaBacklogRow> _shownBacklog(MediaPersonView v) => [
+    for (final r in _backlogOf(v, queue))
+      if (filters.every((f) => _rowFilter(r, f)) &&
+          (_query.isEmpty || _rowSearch(r, _query)))
+        r,
+  ];
+
+  List<MediaProgressRow> _ongoingOf(MediaPersonView v) => [
+    for (final r in v.ongoing)
+      if (_kind(r.entry)) r,
+  ];
+
+  Iterable<MediaEntry> _viewEntries(MediaPersonView v) sync* {
+    switch (view) {
+      case MediaView.inProgress:
+        for (final g in v.inProgress) {
+          for (final r in g.rows) {
+            if (_kind(r.entry)) yield r.entry;
+          }
+        }
+      case MediaView.ongoing:
+        for (final r in _ongoingOf(v)) {
+          yield r.entry;
+        }
+      case MediaView.finished:
+        for (final r in [...v.finished, ...v.dropped]) {
+          if (_kind(r.entry)) yield r.entry;
+        }
+      case MediaView.backlog:
+        break;
+    }
+  }
+
+  /// Rows of the current view (search ignored) that [f] keeps.
+  int _filterCount(MediaPersonView v, MediaFilter f) {
+    if (view == MediaView.backlog) {
+      return _backlogOf(v, queue).where((r) => _rowFilter(r, f)).length;
+    }
+    return _viewEntries(v).where((e) => _entryFilter(e, f)).length;
+  }
+
+  // -------------------------------------------------------------- toolbar
+
   String get _viewLabel => switch (view) {
     MediaView.inProgress => 'In progress',
-    MediaView.backlogSolo => 'Backlog · Solo',
-    MediaView.backlogTogether => 'Backlog · Together',
+    MediaView.backlog => 'Backlog · $queue',
     MediaView.finished => 'Finished',
     MediaView.ongoing => 'Ongoing',
   };
+
+  Widget _queueSwitch() {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    Widget part(String q, String label) {
+      final selected = queue == q;
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: '$q queue',
+        excludeSemantics: true,
+        child: InkWell(
+          key: ValueKey('media-queue-$q'),
+          onTap: () => setState(() {
+            queue = q;
+            filters.remove(MediaFilter.saved);
+          }),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 36),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            color: selected ? colors.secondaryContainer : null,
+            child: Text(
+              label,
+              style: theme.textTheme.labelLarge!.copyWith(
+                color: selected
+                    ? colors.onSecondaryContainer
+                    : colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey('media-queue-switch'),
+      decoration: BoxDecoration(
+        border: Border.all(color: colors.outline),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          part('Solo', 'Solo'),
+          Container(width: 1, height: 36, color: colors.outline),
+          part('Together', 'Together'),
+        ],
+      ),
+    );
+  }
+
+  double _queueSwitchWidth() {
+    final style = Theme.of(context).textTheme.labelLarge!;
+    double w(String t) {
+      final p = TextPainter(
+        text: TextSpan(text: t, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      return p.width + 20;
+    }
+
+    return w('Solo') + w('Together') + 3;
+  }
+
+  PopupMenuItem<Object> _menuItem(
+    Object value,
+    String label, {
+    bool checked = false,
+    String? trailing,
+    Key? key,
+  }) {
+    final theme = Theme.of(context);
+    final child = Row(
+      children: [
+        Expanded(child: Text(label)),
+        if (trailing != null) ...[
+          const SizedBox(width: 16),
+          Text(
+            trailing,
+            style: theme.textTheme.bodySmall!.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+    return CheckedPopupMenuItem<Object>(
+      key: key,
+      value: value,
+      checked: checked,
+      child: child,
+    );
+  }
+
+  List<PopupMenuEntry<Object>> _filterItems() {
+    final person = widget.person;
+    if (person == null) return const [];
+    final v = widget.state.view(person);
+    final solo = _backlogOf(v, 'Solo').length;
+    final together = _backlogOf(v, 'Together').length;
+    return [
+      _menuItem(
+        MediaView.inProgress,
+        'In progress',
+        key: const ValueKey('media-view-inProgress'),
+        checked: view == MediaView.inProgress,
+      ),
+      _menuItem(
+        MediaView.backlog,
+        'Backlog',
+        key: const ValueKey('media-view-backlog'),
+        checked: view == MediaView.backlog,
+        trailing: 'Solo $solo · Tog. $together',
+      ),
+      _menuItem(
+        MediaView.finished,
+        'Finished',
+        key: const ValueKey('media-view-finished'),
+        checked: view == MediaView.finished,
+      ),
+      _menuItem(
+        MediaView.ongoing,
+        'Ongoing',
+        key: const ValueKey('media-view-ongoing'),
+        checked: view == MediaView.ongoing,
+        trailing: '${_ongoingOf(v).length}',
+      ),
+      const PopupMenuDivider(),
+      _menuItem(
+        true,
+        'Games',
+        checked: games,
+        key: const ValueKey('media-kind-games'),
+      ),
+      _menuItem(
+        false,
+        'Shows & movies',
+        checked: !games,
+        key: const ValueKey('media-kind-shows'),
+      ),
+      const PopupMenuDivider(),
+      for (final f in MediaFilter.values)
+        if (f != MediaFilter.saved || view == MediaView.backlog)
+          _menuItem(
+            f,
+            switch (f) {
+              MediaFilter.notOwned => 'Not owned',
+              MediaFilter.unreleased => 'Unreleased',
+              MediaFilter.saved => 'Saved for watching',
+              MediaFilter.chooseMatch => 'Choose match',
+            },
+            checked: filters.contains(f),
+            trailing: '${_filterCount(v, f)}',
+            key: ValueKey('media-filter-${f.name}'),
+          ),
+      if (widget.onOpenLists != null)
+        const PopupMenuItem<Object>(
+          value: 'lists',
+          key: ValueKey('media-all-lists'),
+          child: Text('All lists…'),
+        ),
+    ];
+  }
+
+  void _onFilter(Object choice) {
+    if (choice == 'lists') {
+      widget.onOpenLists?.call();
+      return;
+    }
+    setState(() {
+      switch (choice) {
+        case MediaView v:
+          view = v;
+          if (v != MediaView.backlog) filters.remove(MediaFilter.saved);
+        case bool g:
+          games = g;
+        case MediaFilter f:
+          if (!filters.remove(f)) filters.add(f);
+      }
+      if (adding) _runSearch(_search.text);
+    });
+  }
 
   Widget _toolbar() => TaskToolbar(
     userName: widget.userName,
@@ -123,38 +480,51 @@ class MediaPageState extends State<MediaPage> {
     sectionName: 'Media',
     sectionIcon: Icons.video_library_outlined,
     sectionMenu: widget.sectionMenu,
-    filter: (compact) => toolbarMenuAction<MediaView>(
+    sectionExtra: view == MediaView.backlog && widget.person != null
+        ? _queueSwitch()
+        : null,
+    sectionExtraWidth: view == MediaView.backlog ? _queueSwitchWidth() : 0,
+    filter: (compact) => toolbarMenuAction<Object>(
       context: context,
       compact: compact,
       label: 'Filter',
-      icon: toolbarFilterIcon(active: false),
+      icon: toolbarFilterIcon(active: filters.isNotEmpty),
       key: const ValueKey('media-filter'),
       tooltip: 'Media view: $_viewLabel',
-      enabled: !widget.busy,
-      onSelected: (next) => setState(() => view = next),
-      itemBuilder: (_) => [
-        for (final v in MediaView.values)
-          CheckedPopupMenuItem<MediaView>(
-            value: v,
-            checked: v == view,
-            child: Text(switch (v) {
-              MediaView.inProgress => 'In progress',
-              MediaView.backlogSolo => 'Backlog · Solo',
-              MediaView.backlogTogether => 'Backlog · Together',
-              MediaView.finished => 'Finished',
-              MediaView.ongoing => 'Ongoing',
-            }),
+      enabled: !widget.busy && widget.person != null,
+      onSelected: _onFilter,
+      itemBuilder: (_) => _filterItems(),
+    ),
+    inputModeAction: (compact) {
+      final enabled = !widget.busy && widget.person != null;
+      // A TextButton: unlike IconButton it takes a long press (the other
+      // queue); no Tooltip, whose long press would win.
+      return Semantics(
+        label: compact ? 'Add to $_targetQueue' : null,
+        onLongPressHint: 'Add to ${_other(_shownQueue)}',
+        child: TextButton(
+          key: const ValueKey('media-add'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+            shape: compact ? const CircleBorder() : null,
+            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-      ],
-    ),
-    inputModeAction: (compact) => toolbarAction(
-      compact: compact,
-      key: const ValueKey('media-add'),
-      tooltip: 'Add media',
-      icon: const Icon(Icons.add),
-      label: 'Add',
-      onPressed: widget.busy || widget.person == null ? null : _add,
-    ),
+          onPressed: enabled ? () => _enterAdd(null) : null,
+          onLongPress: enabled ? _addOther : null,
+          child: compact
+              ? const Icon(Icons.add, size: 20)
+              : const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add, size: 20),
+                    SizedBox(width: 8),
+                    Text('Add'),
+                  ],
+                ),
+        ),
+      );
+    },
     undo: const SizedBox.shrink(),
     undoAction: (compact) => toolbarAction(
       compact: compact,
@@ -176,25 +546,227 @@ class MediaPageState extends State<MediaPage> {
     ),
   );
 
-  Future<void> _add() async {
-    final person = widget.person!;
-    final title = await showDialog<String>(
+  // ------------------------------------------------------------------ Add
+
+  /// The queue the switch shows (Solo outside Backlog).
+  String get _shownQueue => view == MediaView.backlog ? queue : 'Solo';
+  String get _targetQueue => _addQueue ?? _shownQueue;
+  String _other(String q) => q == 'Solo' ? 'Together' : 'Solo';
+
+  Future<void> _addOther() async {
+    final other = _other(_shownQueue);
+    final pick = await showModalBottomSheet<bool>(
       context: context,
-      builder: (context) => const _AddDialog(),
+      builder: (context) => SafeArea(
+        child: ListTile(
+          key: const ValueKey('media-add-other'),
+          leading: const Icon(Icons.add),
+          title: Text('Add to $other'),
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ),
     );
-    final t = title?.trim() ?? '';
-    if (t.isEmpty) return;
-    final queue = view == MediaView.backlogTogether ? 'Together' : 'Solo';
-    final id = newMediaId();
-    await _apply(
-      'Add $t',
-      (state) => [
-        addEntryChange(id: id, title: t, added: widget.today()),
-        queueAddChange(state, person, queue, id, kind: 'entry'),
-      ],
-    );
+    if (pick == true) _enterAdd(other);
   }
 
+  void _enterAdd(String? queue0) {
+    setState(() {
+      adding = true;
+      _addQueue = queue0;
+      _results = null;
+    });
+    _searchFocus.requestFocus();
+    _runSearch(_search.text);
+  }
+
+  void _leaveAdd() {
+    _debounce?.cancel();
+    _searchGeneration++;
+    adding = false;
+    _addQueue = null;
+    _results = null;
+    _searching = false;
+    _search.clear();
+    _query = '';
+  }
+
+  void _onSearchChanged(String text) {
+    setState(() => _query = text.trim().toLowerCase());
+    if (adding) _runSearch(text);
+  }
+
+  void _runSearch(String text) {
+    _debounce?.cancel();
+    final catalog = widget.catalog;
+    final q = text.trim();
+    if (catalog == null || q.length < 2 || !catalog.canSearch(games: games)) {
+      _searchGeneration++;
+      _results = null;
+      _searching = false;
+      return;
+    }
+    _searching = true;
+    final generation = ++_searchGeneration;
+    final forGames = games;
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      final found = await catalog.search(q, games: forGames);
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _results = found;
+        _searching = false;
+      });
+    });
+  }
+
+  Future<void> _addCandidate(MediaAddCandidate c) async {
+    final person = widget.person!;
+    final q = _targetQueue;
+    final today = widget.today();
+    await _apply('Add ${c.title}', (state) {
+      final built = c.build(state, today);
+      final s = state;
+      return [
+        ...built.changes,
+        queueAddChange(s, person, q, built.id, kind: 'entry'),
+      ];
+    });
+    _afterAdd(q);
+  }
+
+  Future<void> _addTyped(String title) async {
+    final person = widget.person!;
+    final q = _targetQueue;
+    final id = newMediaId();
+    await _apply(
+      'Add $title',
+      (state) => [
+        addEntryChange(
+          id: id,
+          title: title,
+          type: games ? 'Game' : 'Show',
+          added: widget.today(),
+        ),
+        queueAddChange(state, person, q, id, kind: 'entry'),
+      ],
+    );
+    _afterAdd(q);
+  }
+
+  void _afterAdd(String q) {
+    if (!mounted || _actionError != null) return;
+    setState(() {
+      _leaveAdd();
+      view = MediaView.backlog;
+      queue = q;
+      filters.clear();
+    });
+    _searchFocus.unfocus();
+  }
+
+  List<Widget> _addRows(String person) {
+    final theme = Theme.of(context);
+    final text = _search.text.trim();
+    final q = text.toLowerCase();
+    final own = q.isEmpty
+        ? const <MediaEntry>[]
+        : [
+            for (final e in widget.state.search(text))
+              if (_kind(e)) e,
+          ];
+    final ownTitles = {for (final e in own) e.title.toLowerCase()};
+    final results = [
+      for (final r in _results ?? const <MediaAddCandidate>[])
+        if (r.catalogId == null ||
+            widget.state.byCatalog(r.provider, r.catalogId!) == null)
+          r,
+    ];
+    final catalogName = games ? 'IGDB' : 'TMDB';
+    return [
+      if (own.isNotEmpty) ...[
+        const MediaHeading('In your media'),
+        for (final e in own.take(8))
+          MediaRow(
+            key: ValueKey('media-own-${e.id}'),
+            title: e.title,
+            cover: e.cover,
+            catalog: widget.catalog,
+            line2: _ownLine(e, person),
+            onTap: () => _open(e),
+          ),
+      ],
+      if (results.isNotEmpty) ...[
+        MediaHeading('Add to $_targetQueue from $catalogName'),
+        for (final (i, r) in results.indexed)
+          MediaRow(
+            key: ValueKey('media-result-$i'),
+            title: r.title,
+            cover: r.cover,
+            catalog: widget.catalog,
+            line2: [
+              if (r.year != null) '${r.year}',
+              ?r.typeLabel,
+              if (r.platforms.isNotEmpty) r.platforms.take(4).join(' · '),
+            ].join(' · '),
+            trailing: OutlinedButton(
+              onPressed: widget.busy ? null : () => _addCandidate(r),
+              child: const Text('Add'),
+            ),
+            onTap: widget.busy ? null : () => _addCandidate(r),
+          ),
+      ] else if (_searching)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: LinearProgressIndicator(),
+        ),
+      if (text.isNotEmpty && !ownTitles.contains(q))
+        MediaRow(
+          key: const ValueKey('media-add-typed'),
+          title: 'Add “$text” as typed',
+          line2: own.isEmpty && results.isEmpty && !_searching
+              ? 'to $_targetQueue'
+              : null,
+          leading: SizedBox(
+            width: 40,
+            child: Icon(Icons.add, color: theme.colorScheme.primary),
+          ),
+          onTap: widget.busy ? null : () => _addTyped(text),
+        ),
+    ];
+  }
+
+  String? _ownLine(MediaEntry e, String person) {
+    final r = e.released;
+    final state = e.activeOf(person) != null
+        ? 'In progress'
+        : widget.state.doneFor(e, person)
+        ? 'Finished'
+        : null;
+    final parts = [?r?.substring(0, 4), ?state];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  // ------------------------------------------------------------- actions
+
+  void _open(MediaEntry e) {
+    final open = widget.onOpenEntry;
+    if (open != null) {
+      open(e.id);
+    } else {
+      unawaited(_entryActions(e));
+    }
+  }
+
+  void _openRun(MediaRun run) {
+    final open = widget.onOpenList;
+    if (open != null) {
+      open(run.list.id, run: run.id);
+    } else {
+      final next = widget.state.runProgress(run).next;
+      if (next != null) _open(next);
+    }
+  }
+
+  /// Interim entry actions until the entry page is connected.
   Future<void> _entryActions(MediaEntry e) async {
     final person = widget.person!;
     final active = e.activeOf(person);
@@ -251,12 +823,135 @@ class MediaPageState extends State<MediaPage> {
           (s) => dropChanges(s, e.id, person: person, date: today),
         );
       case 'played':
+        await _playedToday(e);
+    }
+  }
+
+  Future<void> _playedToday(MediaEntry e) => _apply(
+    'Played ${e.title}',
+    (s) => [?playedTodayChange(s, e.id, widget.today())],
+  );
+
+  Future<void> _progressMenu(MediaEntry e) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('media-menu-played'),
+              leading: const Icon(Icons.today_outlined),
+              title: const Text('Played today'),
+              onTap: () => Navigator.of(context).pop('played'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.open_in_new),
+              title: const Text('Open'),
+              onTap: () => Navigator.of(context).pop('open'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == 'played') await _playedToday(e);
+    if (choice == 'open') _open(e);
+  }
+
+  String _rowTitle(MediaBacklogRow r) => r.entry?.title ?? r.run!.list.name;
+
+  Future<void> _move(MediaBacklogRow r, MediaQueuePlace place) {
+    final person = widget.person!, q = queue;
+    return _apply(
+      'Move ${_rowTitle(r)}',
+      (s) => moveQueueRowChanges(s, person, q, r.row.target, place),
+    );
+  }
+
+  Future<void> _backlogMenu(MediaBacklogRow r) async {
+    final person = widget.person!, q = queue, other = _other(queue);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (key, icon, label) in [
+              ('top', Icons.vertical_align_top, 'Move to top'),
+              ('bottom', Icons.vertical_align_bottom, 'Move to bottom'),
+              ('after', Icons.low_priority, 'Move after…'),
+              ('other', Icons.swap_horiz, 'Move to $other'),
+            ])
+              ListTile(
+                key: ValueKey('media-menu-$key'),
+                leading: Icon(icon),
+                title: Text(label),
+                onTap: () => Navigator.of(context).pop(key),
+              ),
+            if (q == 'Solo')
+              CheckboxListTile(
+                key: const ValueKey('media-menu-saved'),
+                secondary: const Icon(Icons.visibility_outlined),
+                title: const Text('Saved for watching'),
+                value: r.row.saved,
+                onChanged: (_) => Navigator.of(context).pop('saved'),
+              ),
+          ],
+        ),
+      ),
+    );
+    switch (choice) {
+      case 'top':
+        await _move(r, const MediaQueueTop());
+      case 'bottom':
+        await _move(r, const MediaQueueBottom());
+      case 'after':
+        final after = await _pickAfter(r);
+        if (after != null) await _move(r, MediaQueueAfter(after));
+      case 'other':
         await _apply(
-          'Played ${e.title}',
-          (s) => [?playedTodayChange(s, e.id, today)],
+          'Move ${_rowTitle(r)} to $other',
+          (s) => [
+            queueRemoveChange(s, person, q, r.row.target),
+            queueAddChange(s, person, other, r.row.target, kind: r.row.kind),
+          ],
+        );
+      case 'saved':
+        await _apply(
+          r.row.saved
+              ? 'Not saved for watching: ${_rowTitle(r)}'
+              : 'Saved for watching: ${_rowTitle(r)}',
+          (s) => [?queueSavedChange(s, person, r.row.target, !r.row.saved)],
         );
     }
   }
+
+  Future<String?> _pickAfter(MediaBacklogRow moving) {
+    final rows = [
+      for (final r in widget.state.view(widget.person!).backlog(queue))
+        if (r.row.target != moving.row.target) r,
+    ];
+    return showDialog<String>(
+      context: context,
+      builder: (context) => _AfterPicker(
+        title: 'Move ${_rowTitle(moving)} after',
+        rows: [for (final r in rows) (r.row.target, _rowTitle(r))],
+      ),
+    );
+  }
+
+  /// [to] is the index after removing [from] (onReorderItem).
+  Future<void> _onReorder(List<MediaBacklogRow> rows, int from, int to) {
+    if (to == from) return Future.value();
+    final moving = rows[from];
+    final rest = [...rows]..removeAt(from);
+    final place = to == 0
+        ? MediaQueueBefore(rest.first.row.target) as MediaQueuePlace
+        : MediaQueueAfter(rest[to - 1].row.target);
+    return _move(moving, place);
+  }
+
+  // ---------------------------------------------------------------- rows
 
   String _groupTitle(MediaProgressGroup g) {
     final others = g.others.map(_name).join(', ');
@@ -268,105 +963,312 @@ class MediaPageState extends State<MediaPage> {
     };
   }
 
-  String _hours(int minutes) {
-    final h = (minutes / 30).round() / 2;
-    return h == h.roundToDouble() ? '${h.round()} h' : '$h h';
-  }
+  List<String> _slotNames(MediaPlaythrough p, String person) => [
+    for (final s in widget.state.slots)
+      if (s.person == person && p.slots.contains(s.id)) s.name,
+  ];
 
-  String? _line2(MediaEntry e) {
-    final o = e.objectives;
-    final parts = [
-      if (o != null && o.open > 0) '${o.label}: ${o.open} objectives open',
-      if (e.lastPlayed != null) 'played ${e.lastPlayed}',
-      if (e.playMinutes != null) _hours(e.playMinutes!),
-      if (e.hltbMainMinutes != null) 'HLTB ${_hours(e.hltbMainMinutes!)}',
-      if (e.metacritic != null) 'MC ${e.metacritic}',
-      if (e.notes.isNotEmpty) e.notes.last.text.split('\n').first,
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
-  }
-
-  Widget _entryTile(MediaEntry e, {String? subtitle}) => ListTile(
-    key: ValueKey('media-row-${e.id}'),
-    title: Text(e.title),
-    subtitle: (subtitle ?? _line2(e)) == null
-        ? null
-        : Text(subtitle ?? _line2(e)!, maxLines: 2),
-    onTap: widget.busy ? null : () => _entryActions(e),
+  Widget _progressRow(MediaProgressRow r, String person) => MediaRow(
+    key: ValueKey('media-row-${r.entry.id}'),
+    title: r.entry.title,
+    cover: r.entry.cover,
+    catalog: widget.catalog,
+    line2: mediaProgressLine(
+      r.entry,
+      r.playthrough,
+      today: widget.state.today,
+      slotNames: _slotNames(r.playthrough, person),
+    ),
+    line3: mediaLatestNote(r.entry),
+    onTap: widget.busy ? null : () => _open(r.entry),
+    onLongPress: widget.busy ? null : () => _progressMenu(r.entry),
   );
 
-  Widget _header(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+  Widget _empty(String text) => Padding(
+    key: const ValueKey('media-empty'),
+    padding: const EdgeInsets.all(24),
+    child: Center(
+      child: Text(
+        text,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+    ),
   );
 
-  List<Widget> _rows(String person) {
-    final v = widget.state.view(person);
-    switch (view) {
-      case MediaView.inProgress:
-        return [
-          for (final g in v.inProgress) ...[
-            _header(_groupTitle(g)),
-            for (final r in g.rows) _entryTile(r.entry),
-          ],
-          for (final s in v.openSlots)
-            ListTile(
-              title: Text(s.slot.name),
-              subtitle: Text('Open · next: ${s.candidate?.title ?? '—'}'),
-            ),
-          if (v.inProgress.isEmpty && v.openSlots.isEmpty)
-            const ListTile(title: Text('Nothing in progress')),
-        ];
-      case MediaView.ongoing:
-        return [
-          for (final r in v.ongoing) _entryTile(r.entry),
-          if (v.ongoing.isEmpty) const ListTile(title: Text('Nothing ongoing')),
-        ];
-      case MediaView.backlogSolo || MediaView.backlogTogether:
-        final rows = v.backlog(
-          view == MediaView.backlogSolo ? 'Solo' : 'Together',
-        );
-        return [
-          for (final r in rows)
-            if (r.entry != null)
-              _entryTile(r.entry!)
-            else if (r.run != null)
-              () {
-                final p = widget.state.runProgress(r.run!);
-                return ListTile(
-                  key: ValueKey('media-run-${r.run!.id}'),
-                  title: Text(r.run!.list.name),
-                  subtitle: Text(
-                    '${p.done} of ${p.total}'
-                    '${p.next == null ? '' : ' · next: ${p.next!.title}'}',
-                  ),
-                );
-              }(),
-          if (rows.isEmpty) const ListTile(title: Text('Backlog is empty')),
-        ];
-      case MediaView.finished:
-        String? year;
-        final out = <Widget>[];
-        for (final r in v.finished) {
-          final y = r.playthrough.finished?.substring(0, 4) ?? 'Undated';
-          if (y != year) out.add(_header(year = y));
-          out.add(_entryTile(r.entry, subtitle: r.playthrough.verdict));
-        }
-        if (v.dropped.isNotEmpty) {
-          out.add(
-            ExpansionTile(
-              title: Text('Dropped (${v.dropped.length})'),
-              children: [
-                for (final r in v.dropped) _entryTile(r.entry, subtitle: ''),
-              ],
-            ),
-          );
-        }
-        if (out.isEmpty) {
-          out.add(const ListTile(title: Text('Nothing finished')));
-        }
-        return out;
+  List<Widget> _inProgress(MediaPersonView v, String person) {
+    final out = <Widget>[];
+    for (final g in v.inProgress) {
+      final rows = [
+        for (final r in g.rows)
+          if (_kind(r.entry) && _passes(r.entry)) r,
+      ];
+      if (rows.isEmpty) continue;
+      out.add(MediaHeading(_groupTitle(g)));
+      for (final r in rows) {
+        out.add(_progressRow(r, person));
+      }
     }
+    if (games && filters.isEmpty && _query.isEmpty) {
+      for (final s in v.openSlots) {
+        final c = s.candidate;
+        out.add(
+          MediaRow(
+            key: ValueKey('media-slot-${s.slot.id}'),
+            title: '${s.slot.name} · Open',
+            line2: c == null ? null : 'next: ${c.title}',
+            cover: c?.cover,
+            catalog: widget.catalog,
+            dimmed: true,
+            trailing: c == null
+                ? null
+                : TextButton(
+                    key: ValueKey('media-slot-start-${s.slot.id}'),
+                    onPressed: widget.busy
+                        ? null
+                        : () => _apply(
+                            'Start ${c.title}',
+                            (st) => startChanges(
+                              st,
+                              c.id,
+                              person: person,
+                              started: widget.today(),
+                              slots: [s.slot.id],
+                            ),
+                          ),
+                    child: const Text('Start'),
+                  ),
+            onTap: c == null || widget.busy ? null : () => _open(c),
+          ),
+        );
+      }
+    }
+    if (out.isEmpty) {
+      out.add(
+        _empty(
+          filters.isEmpty && _query.isEmpty
+              ? 'Nothing in progress'
+              : 'Nothing matches',
+        ),
+      );
+    }
+    return out;
+  }
+
+  List<Widget> _ongoing(MediaPersonView v, String person) {
+    final rows = [
+      for (final r in _ongoingOf(v))
+        if (_passes(r.entry)) r,
+    ];
+    return [
+      for (final r in rows) _progressRow(r, person),
+      if (rows.isEmpty)
+        _empty(
+          filters.isEmpty && _query.isEmpty
+              ? 'Nothing ongoing'
+              : 'Nothing matches',
+        ),
+    ];
+  }
+
+  List<Widget> _finished(MediaPersonView v) {
+    final today = widget.state.today;
+    final rows = [
+      for (final r in v.finished)
+        if (_kind(r.entry) && _passes(r.entry)) r,
+    ];
+    final dropped = [
+      for (final r in v.dropped)
+        if (_kind(r.entry) && _passes(r.entry)) r,
+    ];
+    final years = <String, int>{};
+    for (final r in rows) {
+      final y = r.playthrough.finished?.substring(0, 4) ?? 'Undated';
+      years[y] = (years[y] ?? 0) + 1;
+    }
+    Widget row(MediaFinishedRow r) => MediaRow(
+      key: ValueKey('media-finished-${r.playthrough.id}'),
+      title: r.entry.title,
+      cover: r.entry.cover,
+      catalog: widget.catalog,
+      replay: r.entry.plannedOf(widget.person!) != null,
+      line2: mediaFinishedLine(r.playthrough, today: today),
+      onTap: widget.busy ? null : () => _open(r.entry),
+    );
+    String? year;
+    final out = <Widget>[];
+    for (final r in rows) {
+      final y = r.playthrough.finished?.substring(0, 4) ?? 'Undated';
+      if (y != year) out.add(MediaHeading(year = y, count: years[y]));
+      out.add(row(r));
+    }
+    if (dropped.isNotEmpty) {
+      out.add(
+        ExpansionTile(
+          key: const ValueKey('media-dropped'),
+          title: Text('Dropped (${dropped.length})'),
+          children: [for (final r in dropped) row(r)],
+        ),
+      );
+    }
+    if (out.isEmpty) {
+      out.add(
+        _empty(
+          filters.isEmpty && _query.isEmpty
+              ? 'Nothing finished'
+              : 'Nothing matches',
+        ),
+      );
+    }
+    return out;
+  }
+
+  Widget _backlogRow(MediaBacklogRow r, int index, String person, bool drag) {
+    final theme = Theme.of(context);
+    final handle = drag
+        ? ReorderableDragStartListener(
+            index: index,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Icon(
+                Icons.drag_handle,
+                semanticLabel: 'Reorder',
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : null;
+    final saved = r.row.saved
+        ? Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Icon(
+              Icons.visibility_outlined,
+              size: 18,
+              semanticLabel: 'Saved for watching',
+              color: theme.colorScheme.primary,
+            ),
+          )
+        : null;
+    final trailing = saved == null && handle == null
+        ? null
+        : Row(mainAxisSize: MainAxisSize.min, children: [?saved, ?handle]);
+    final menu = widget.busy ? null : () => _backlogMenu(r);
+    final run = r.run;
+    if (run != null) {
+      final p = widget.state.runProgress(run);
+      return MediaRow(
+        key: ValueKey('media-run-${run.id}'),
+        title: run.list.name,
+        cover: p.next?.cover,
+        catalog: widget.catalog,
+        line2: mediaRunLine(run, p),
+        trailing: trailing,
+        onTap: widget.busy ? null : () => _openRun(run),
+        onLongPress: menu,
+      );
+    }
+    final e = r.entry!;
+    return MediaRow(
+      key: ValueKey('media-row-${e.id}'),
+      title: e.title,
+      cover: e.cover,
+      catalog: widget.catalog,
+      replay: widget.state.doneFor(e, person) && e.plannedOf(person) != null,
+      dimmed: !mediaReleased(e.released, widget.state.today),
+      line2: mediaBacklogLine(e, person: person),
+      line3: mediaLatestNote(e),
+      trailing: trailing,
+      onTap: widget.busy ? null : () => _open(e),
+      onLongPress: menu,
+    );
+  }
+
+  Widget _backlog(MediaPersonView v, String person) {
+    final rows = _shownBacklog(v);
+    if (rows.isEmpty) {
+      return ListView(
+        key: const ValueKey('media-rows'),
+        children: [
+          _empty(
+            filters.isEmpty && _query.isEmpty
+                ? 'Nothing in $queue'
+                : 'Nothing matches',
+          ),
+        ],
+      );
+    }
+    final drag = filters.isEmpty && _query.isEmpty && !widget.busy;
+    return ReorderableListView.builder(
+      key: const ValueKey('media-rows'),
+      buildDefaultDragHandles: false,
+      itemCount: rows.length,
+      onReorderItem: (from, to) => _onReorder(rows, from, to),
+      itemBuilder: (context, i) => KeyedSubtree(
+        key: ValueKey('media-q-${rows[i].row.target}'),
+        child: _backlogRow(rows[i], i, person, drag),
+      ),
+    );
+  }
+
+  Widget _searchField() {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: TextField(
+        key: const ValueKey('media-search'),
+        controller: _search,
+        focusNode: _searchFocus,
+        onChanged: _onSearchChanged,
+        textInputAction: TextInputAction.search,
+        onSubmitted: adding && _search.text.trim().isNotEmpty
+            ? (_) {
+                final results = _results;
+                if (results == null || results.isEmpty) {
+                  _addTyped(_search.text.trim());
+                }
+              }
+            : null,
+        decoration: InputDecoration(
+          isDense: true,
+          border: const OutlineInputBorder(),
+          prefixIcon: Icon(adding ? Icons.add : Icons.search),
+          hintText: adding ? 'Add to $_targetQueue' : 'Search media',
+          hintMaxLines: 1,
+          suffixIcon: adding || _search.text.isNotEmpty
+              ? IconButton(
+                  key: const ValueKey('media-search-close'),
+                  tooltip: adding ? 'Close Add' : 'Clear search',
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    setState(_leaveAdd);
+                    _searchFocus.unfocus();
+                  },
+                )
+              : null,
+          focusedBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: colors.primary, width: 2),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rows(String person) {
+    final v = widget.state.view(person);
+    if (adding) {
+      return ListView(
+        key: const ValueKey('media-add-rows'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: _addRows(person),
+      );
+    }
+    if (view == MediaView.backlog) return _backlog(v, person);
+    final children = switch (view) {
+      MediaView.inProgress => _inProgress(v, person),
+      MediaView.ongoing => _ongoing(v, person),
+      MediaView.finished => _finished(v),
+      MediaView.backlog => const <Widget>[],
+    };
+    return ListView(key: const ValueKey('media-rows'), children: children);
   }
 
   @override
@@ -391,13 +1293,11 @@ class MediaPageState extends State<MediaPage> {
                     ),
                   ),
                 ),
+              if (person != null) _searchField(),
               Expanded(
                 child: person == null
                     ? const Center(child: Text('Choose a person'))
-                    : ListView(
-                        key: const ValueKey('media-rows'),
-                        children: _rows(person),
-                      ),
+                    : _rows(person),
               ),
             ],
           ),
@@ -407,43 +1307,76 @@ class MediaPageState extends State<MediaPage> {
   }
 }
 
-class _AddDialog extends StatefulWidget {
-  const _AddDialog();
+/// "Move after…": pick the row to follow, with a search field.
+class _AfterPicker extends StatefulWidget {
+  const _AfterPicker({required this.title, required this.rows});
+  final String title;
+  final List<(String, String)> rows;
   @override
-  State<_AddDialog> createState() => _AddDialogState();
+  State<_AfterPicker> createState() => _AfterPickerState();
 }
 
-class _AddDialogState extends State<_AddDialog> {
-  final controller = TextEditingController();
-
+class _AfterPickerState extends State<_AfterPicker> {
+  String _q = '';
   @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    final rows = [
+      for (final r in widget.rows)
+        if (_q.isEmpty || r.$2.toLowerCase().contains(_q)) r,
+    ];
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text(
+              widget.title,
+              style: Theme.of(context).textTheme.titleMedium,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              key: const ValueKey('media-after-search'),
+              autofocus: true,
+              decoration: const InputDecoration(
+                isDense: true,
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search the queue',
+              ),
+              onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final r in rows)
+                  ListTile(
+                    key: ValueKey('media-after-${r.$1}'),
+                    title: Text(
+                      r.$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => Navigator.of(context).pop(r.$1),
+                  ),
+              ],
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add'),
-    content: TextField(
-      key: const ValueKey('media-add-title'),
-      controller: controller,
-      autofocus: true,
-      decoration: const InputDecoration(labelText: 'Title'),
-      onSubmitted: (v) => Navigator.of(context).pop(v),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        key: const ValueKey('media-add-confirm'),
-        onPressed: () => Navigator.of(context).pop(controller.text),
-        child: const Text('Add'),
-      ),
-    ],
-  );
 }
 
 /// Rebuilds [builder] with each published Media projection, and recomputes
