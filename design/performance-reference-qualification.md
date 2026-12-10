@@ -33,15 +33,14 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   `e02af7c82104d43c40cb5042d3e2e611a7ba3343710efe30272586522360cdc7`, also pinned in
   `validate.yml`. It retains the one-sample automatic-confirmation rule and every
   existing budget, adding four Keeps for labels at the existing Food edit/undo limits
-  and (branch `vex/media-tracker`) six prospective `media.*` labels; the reference
-  host re-registers this limits hash before the next qualification.
+  and six prospective `media.*` labels (2026.12.1-rc.1).
 - **Toolchain and libraries:** Dart 3.13.4 `dart`/`gen_snapshot`, `libtandemlog_text.so`
   and `libsqlite3.so` by hash (`toolHashes`; libraries/dependencies re-registered 2026-11-15, see
   `libraryReregistration`), plus the lockfile, package contract and compiled-dependency
   inventory. A native or dependency change needs new provenance review and
   re-registration before a request. Do not modify binaries or package roots to get a pass.
 - **Controller:** r8, SHA-256
-  `ce07993d13b38b4de9c5ac34f473ed257ce41b8e30e18ed6312bb1243ef4dde5`, with its pressure
+  `1c9c57a79e92a0eabbf6d87a2a878e387ae1d36f306291f2d74ea2aec0b2424d`, with its pressure
   module `f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10`. The
   controller source is private; only its hash is published. r8 admits the household's
   idle `vex-adb.service` ADB server, so qualification does not stop it
@@ -293,6 +292,11 @@ qualification authorizes none of them.
 The RC117 registration adds four Keeps for labels using the existing Food edit/undo
 budgets and growth limits; no existing budget or resource control changed. The
 controller differs only in its limits digest.
+
+The 2026.12.1-rc.1 registration adds the six prospective `media.*` labels with
+budgets declared before their first measurement; no existing budget, bound or
+resource control changed. Its controller (`1c9c57a7…`) differs from `ce07993d…`
+only in the limits digest it pins.
 
 ## History
 
