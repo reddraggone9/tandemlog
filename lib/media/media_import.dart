@@ -7,19 +7,15 @@ import 'media_changes.dart';
 import 'media_record.dart';
 import 'media_state.dart';
 
-/// Media import plan v1 (design/media.md "Import plan"): a reviewed JSON plan
+/// Media import plan version 2 (design/media.md §5): a reviewed JSON plan
 /// whose every action becomes one Tandemlog action (one Undo). Identities
 /// are UUIDv5 of the plan keys, so a retried import finds everything present
-/// and writes nothing.
+/// and writes nothing. People are named in the plan and resolved to the
+/// workspace's people at import.
 class MediaImportPlan {
-  MediaImportPlan._(
-    this.planHash,
-    this.sourceSha256,
-    this.sources,
-    this.actions,
-  );
-  final String planHash, sourceSha256;
-  final List<Map<String, Object?>> sources;
+  MediaImportPlan._(this.planHash, this.inputSha256, this.inputs, this.actions);
+  final String planHash, inputSha256;
+  final List<Map<String, Object?>> inputs;
   final List<MediaImportAction> actions;
 
   static MediaImportPlan decode(List<int> bytes) {
@@ -29,25 +25,27 @@ class MediaImportPlan {
     } catch (_) {
       throw const MediaInputFailure('The plan is not JSON.');
     }
-    if (json is! Map ||
-        json['format'] != 'tandemlog.media-import-plan' ||
-        json['version'] != 1) {
+    if (json is! Map || json['format'] != 'tandemlog.media-import-plan') {
+      throw const MediaInputFailure('Not a tandemlog.media-import-plan.');
+    }
+    if (json['version'] != 2) {
       throw const MediaInputFailure(
-        'Not a tandemlog.media-import-plan version 1.',
+        'Only tandemlog.media-import-plan version 2 is read (version 1 wrote '
+        'the replaced prerelease format).',
       );
     }
-    _only(json, {'format', 'version', 'sources', 'actions'}, 'plan');
-    final sources = json['sources'];
-    if (sources is! List || sources.isEmpty) {
-      throw const MediaInputFailure('The plan names no sources.');
+    _only(json, {'format', 'version', 'inputs', 'actions'}, 'plan');
+    final inputs = json['inputs'];
+    if (inputs is! List || inputs.isEmpty) {
+      throw const MediaInputFailure('The plan names no inputs.');
     }
-    for (final s in sources) {
-      _only(s, {'kind', 'path', 'sha256'}, 'source');
+    for (final s in inputs) {
+      _only(s, {'kind', 'path', 'sha256'}, 'input');
       if (s['kind'] is! String ||
           s['path'] is! String ||
           !isEventHash(s['sha256'])) {
         throw const MediaInputFailure(
-          'Each source has kind, path and a sha256.',
+          'Each input has kind, path and a sha256.',
         );
       }
     }
@@ -58,8 +56,8 @@ class MediaImportPlan {
     final planHash = sha256.convert(bytes).toString();
     final plan = MediaImportPlan._(
       planHash,
-      sha256.convert(utf8.encode(canonicalDataJson(sources))).toString(),
-      [for (final s in sources) Map<String, Object?>.from(s as Map)],
+      sha256.convert(utf8.encode(canonicalDataJson(inputs))).toString(),
+      [for (final s in inputs) Map<String, Object?>.from(s as Map)],
       [
         for (final (i, a) in actions.indexed)
           MediaImportAction._decode(i, a, planHash),
@@ -81,8 +79,11 @@ class MediaImportPlan {
     'kind': 'media.import',
     'namespace': mediaDerivedId('media-import', '$planHash\n$index'),
     'planHash': planHash,
-    'sourceSha256': sourceSha256,
+    'sourceSha256': inputSha256,
   };
+
+  /// Every person name the plan uses (to check against the workspace).
+  Set<String> get people => {for (final a in actions) ...a.people};
 }
 
 void _only(Object? value, Set<String> keys, String what) {
@@ -93,12 +94,17 @@ void _only(Object? value, Set<String> keys, String what) {
   }
 }
 
+/// Plan key → ID. `id:<uuid>` names an existing item; `catalog:igdb:<id>`
+/// derives the same entry ID as an in-app catalogue fill.
 String entryIdForKey(String key) => key.startsWith('id:')
     ? key.substring(3)
     : mediaDerivedId('media-entry', key);
 String listIdForKey(String key) => key.startsWith('id:')
     ? key.substring(3)
     : mediaDerivedId('media-list', key);
+String runIdForKey(String key) => key.startsWith('id:')
+    ? key.substring(3)
+    : mediaDerivedId('media-run', key);
 String slotIdForKey(String key) => key.startsWith('id:')
     ? key.substring(3)
     : mediaDerivedId('media-slot', key);
@@ -109,91 +115,49 @@ String childId(String kind, String entryKey, String key) =>
 
 int? _minutes(Object? hours, String what) {
   if (hours == null) return null;
-  if (hours is! num || hours < 0 || hours > 100000) {
+  if (hours is! num || hours < 0 || hours > 1000000) {
     throw MediaInputFailure('$what must be a number of hours.');
   }
   return (hours * 60).round();
 }
 
-/// Plan layer fields → wire layer fields (hours become whole minutes; numeric
-/// source IDs become text). Slots are returned separately.
-(Map<String, Object?>, Map<String, bool>) _layer(
-  Object? value,
-  String what, {
-  bool slots = false,
-}) {
-  if (value == null) return (<String, Object?>{}, <String, bool>{});
-  _only(value, {
-    'target',
-    'released',
-    'genres',
-    'developers',
-    'publishers',
-    'platforms',
-    'hltbMainHours',
-    'hltb100Hours',
-    'opencritic',
-    'ids',
-    if (slots) 'slots',
-  }, what);
-  final out = <String, Object?>{};
-  final slotOut = <String, bool>{};
-  for (final e in (value as Map).entries) {
-    final key = e.key as String;
-    switch (key) {
-      case 'hltbMainHours':
-        out['hltbMainMinutes'] = _minutes(e.value, '$what.$key');
-      case 'hltb100Hours':
-        out['hltb100Minutes'] = _minutes(e.value, '$what.$key');
-      case 'ids':
-        if (e.value is! Map) throw MediaInputFailure('$what.ids is an object.');
-        final ids = <String, Object?>{
-          for (final i in (e.value as Map).entries)
-            i.key as String: i.value is num ? '${i.value}' : i.value,
-        };
-        if (ids.isNotEmpty) out['ids'] = ids;
-      case 'slots':
-        if (e.value is! Map) {
-          throw MediaInputFailure('$what.slots is an object.');
-        }
-        for (final s in (e.value as Map).entries) {
-          if (s.value is! bool) {
-            throw MediaInputFailure('$what.slots values are true or false.');
-          }
-          slotOut[slotIdForKey(s.key as String)] = s.value as bool;
-        }
-      case 'opencritic':
-        out[key] = e.value is num ? (e.value as num).round() : e.value;
-      default:
-        out[key] = e.value;
-    }
-  }
-  try {
-    for (final e in out.entries) {
-      validateMediaLayerField(e.key, e.value);
-    }
-  } on FormatException catch (error) {
-    throw MediaInputFailure('$what: ${error.message}');
-  }
-  return (out, slotOut);
-}
+/// Resolves plan person names to person IDs.
+typedef MediaPeople = String Function(String name);
 
 class MediaImportAction {
   MediaImportAction._(
     this.index,
     this.label,
+    this.planHash,
     this.entries,
     this.lists,
+    this.runs,
+    this.queues,
     this.slots,
+    this.sources,
     this.edits,
-    this.planHash,
   );
   final int index;
   final String label, planHash;
-  final List<Map<String, Object?>> entries, lists, slots, edits;
+  final List<Map<String, Object?>> entries,
+      lists,
+      runs,
+      queues,
+      slots,
+      sources,
+      edits;
 
   static MediaImportAction _decode(int index, Object? value, String planHash) {
-    _only(value, {'label', 'entries', 'lists', 'slots', 'edits'}, 'action');
+    _only(value, {
+      'label',
+      'entries',
+      'lists',
+      'runs',
+      'queues',
+      'slots',
+      'sources',
+      'edits',
+    }, 'action');
     final a = value as Map;
     List<Map<String, Object?>> items(String name) {
       final v = a[name] ?? const [];
@@ -213,16 +177,22 @@ class MediaImportAction {
     final result = MediaImportAction._(
       index,
       label,
+      planHash,
       items('entries'),
       items('lists'),
+      items('runs'),
+      items('queues'),
       items('slots'),
+      items('sources'),
       items('edits'),
-      planHash,
     );
     final count =
         result.entries.length +
         result.lists.length +
+        result.runs.length +
+        result.queues.length +
         result.slots.length +
+        result.sources.length +
         result.edits.length;
     if (count == 0 || count > 10000) {
       throw MediaInputFailure('Action "$label" needs 1-10,000 items.');
@@ -230,126 +200,127 @@ class MediaImportAction {
     return result;
   }
 
+  /// Person names this action uses.
+  Set<String> get people {
+    final out = <String>{};
+    void names(Object? v) {
+      if (v is List) out.addAll(v.whereType<String>());
+    }
+
+    for (final e in entries) {
+      for (final p in (e['playthroughs'] as List?) ?? const []) {
+        if (p is Map) {
+          names(p['who']);
+          names(p['watchers']);
+        }
+      }
+      final w = (e['manual'] as Map?)?['watched'];
+      if (w is Map) out.addAll(w.keys.whereType<String>());
+    }
+    for (final l in lists) {
+      names(l['owners']);
+    }
+    for (final r in runs) {
+      if (r['person'] is String) out.add(r['person'] as String);
+    }
+    for (final q in queues) {
+      if (q['person'] is String) out.add(q['person'] as String);
+    }
+    for (final s in slots) {
+      if (s['person'] is String) out.add(s['person'] as String);
+    }
+    return out;
+  }
+
   /// The changes this action writes against [state], with a report. Items
-  /// already present are skipped (retry writes nothing); edits write only
-  /// fields that differ. A status edit is dated with its `date`, else
-  /// [today] (the import's local date, as an app status tap would be).
+  /// already present are skipped (a retry writes nothing); source records
+  /// and edits write only fields that differ.
   (List<MediaChange>, MediaImportReport) changes(
     MediaState state, {
-    String? today,
+    required MediaPeople people,
   }) {
     final report = MediaImportReport(index, label);
-    final imports = <String, Map<String, dynamic>>{};
     final out = <MediaChange>[];
+    final known = {
+      for (final e in state.entries.values)
+        if (!e.deleted) e.id,
+    };
+    for (final s in sources) {
+      _only(s, {
+        'id',
+        'name',
+        'description',
+        'schedule',
+        'notes',
+      }, 'source');
+      final key = s['id'];
+      if (key is! String) throw const MediaInputFailure('A source needs an id.');
+      final change = sourceChange(state, key, {
+        for (final f in const ['name', 'description', 'schedule', 'notes'])
+          if (s.containsKey(f)) f: s[f],
+      });
+      if (change != null) {
+        out.add(change);
+        report.sources.add(key);
+      }
+    }
     for (final e in entries) {
       final key = _key(e['key'], 'entry');
       final id = entryIdForKey(key);
       // Shape is checked even for a present entry: a bad plan fails whole.
-      final value = _entryValue(key, e);
+      final value = _entryValue(key, e, people);
       if (state.entries.containsKey(id)) {
         report.entriesPresent.add(key);
         continue;
       }
-      imports[id] = value;
+      out.add(_import(id, key, value));
+      known.add(id);
       report.entriesNew.add(key);
     }
     for (final e in edits) {
-      _only(e, {
-        'entry',
-        'manual',
-        'status',
-        'parkedReason',
-        'who',
-        'date',
-      }, 'edit');
-      final date = e.containsKey('date') ? e['date'] : today;
-      if (date != null && !isMediaPartialDate(date)) {
-        throw const MediaInputFailure(
-          'edit.date must be YYYY, YYYY-MM or YYYY-MM-DD.',
-        );
-      }
+      _only(e, {'entry', 'manual', 'addons'}, 'edit');
       final key = _key(e['entry'], 'edit.entry');
       final id = entryIdForKey(key);
-      final (manual, slots) = _layer(e['manual'], 'edit.manual', slots: true);
-      final pending = imports[id];
+      final manual = _layer(e['manual'], 'edit.manual', people, manual: true);
+      final addons = _addons(e['addons'], 'edit.addons');
+      final pending = out
+          .where((c) => c.family == 'entry.import' && c.subject == id)
+          .firstOrNull;
       if (pending != null) {
         // Same action: the edit becomes part of the entry's one effect.
-        final values = pending['values'] as Map<String, dynamic>;
-        final into = pending['manual'] as Map<String, dynamic>;
+        final into = pending.value['manual'] as Map<String, dynamic>;
         for (final m in manual.entries) {
-          // Source IDs merge per source, as an edit's would.
-          into[m.key] = m.key == 'ids' && into['ids'] is Map
-              ? {...into['ids'] as Map, ...m.value as Map}
+          into[m.key] = mediaKeyedFields.contains(m.key) && into[m.key] is Map
+              ? {...into[m.key] as Map, ...m.value as Map}
               : m.value;
         }
-        (pending['slots'] as Map<String, dynamic>).addAll(slots);
-        if (e['status'] != null) values['status'] = e['status'];
-        if (e.containsKey('parkedReason')) {
-          values['parkedReason'] = e['parkedReason'];
-        }
-        if (e['who'] != null) values['who'] = sortedPeople(_people(e['who']));
+        (pending.value['addons'] as Map<String, dynamic>).addAll(addons);
+        validateMediaValue('entry.import', id, mediaNamespace, pending.value);
         report.edits.add(key);
         continue;
       }
-      if (!state.entries.containsKey(id) || state.entries[id]!.deleted) {
+      if (!known.contains(id)) {
         throw MediaInputFailure('Edit names unknown entry $key.');
       }
-      final before = out.length;
-      final edit = editEntryChange(
-        state,
-        id,
-        manual: manual,
-        slots: slots,
-        values: {if (e['who'] != null) 'who': sortedPeople(_people(e['who']))},
-      );
-      if (edit != null) out.add(edit);
-      final status = e['status'] as String?;
-      final entry = state.entries[id]!;
-      final reason = e['parkedReason'] as String?;
-      if (status != null &&
-          (status != entry.status ||
-              status == 'Parked' && reason != entry.parkedReason)) {
-        final action = switch (status) {
-          'In progress' => MediaStatusAction.start,
-          'Parked' => MediaStatusAction.park,
-          'Finished' => MediaStatusAction.finish,
-          'Dropped' => MediaStatusAction.drop,
-          'Backlog' => MediaStatusAction.backlog,
-          _ => throw MediaInputFailure('Unknown status $status.'),
-        };
-        out.addAll(
-          statusChanges(
-            state,
-            id,
-            action,
-            date: date as String?,
-            reason: reason,
-            // One playthrough per plan action: a later plan's Finish never
-            // writes into an earlier one's.
-            playthroughId: childId(
-              'media-playthrough',
-              key,
-              'import-status:$planHash:$index:$status',
-            ),
-          ),
-        );
+      final edit = editEntryChange(state, id, manual: manual, addons: addons);
+      if (edit != null) {
+        out.add(edit);
+        report.edits.add(key);
       }
-      if (out.length > before) report.edits.add(key);
     }
-    // Entries first, in plan order, then edits, lists and slots.
-    out.insertAll(0, [
-      for (final MapEntry(key: id, value: value) in imports.entries)
-        _import(id, value),
-    ]);
-    final known = {
-      ...state.entries.keys.where((id) => !state.entries[id]!.deleted),
-      ...imports.keys,
-    };
     for (final l in lists) {
-      _only(l, {'key', 'name', 'kind', 'notes', 'position', 'members'}, 'list');
+      _only(l, {
+        'key',
+        'name',
+        'kind',
+        'notes',
+        'owners',
+        'catalog',
+        'members',
+      }, 'list');
       final key = _key(l['key'], 'list');
       final id = listIdForKey(key);
-      if (state.lists.any((x) => x.id == id)) {
+      if (state.list(id) != null) {
         report.listsPresent.add(key);
         continue;
       }
@@ -358,17 +329,23 @@ class MediaImportAction {
       final seen = <String>{};
       final wire = <Map<String, Object?>>[];
       for (final (i, m) in members.indexed) {
-        _only(m, {'entry', 'excluded', 'manualPosition'}, 'member');
+        _only(m, {'entry', 'excluded', 'manualPosition', 'after', 'auto'}, 'member');
         final entryKey = _key((m as Map)['entry'], 'member.entry');
         final entry = entryIdForKey(entryKey);
         if (!known.contains(entry)) {
           throw MediaInputFailure('List $key names unknown entry $entryKey.');
         }
         if (!seen.add(entry)) continue;
+        final after = m['after'];
         wire.add({
           'entry': entry,
+          if (m['auto'] == true) 'auto': true else 'in': true,
           'excluded': m['excluded'] == true,
           'manualPosition': (m['manualPosition'] as int?) ?? i,
+          if (after != null)
+            'after': after == 'start'
+                ? 'start'
+                : entryIdForKey(_key(after, 'member.after')),
         });
       }
       try {
@@ -379,7 +356,10 @@ class MediaImportAction {
               'name': l['name'],
               'kind': l['kind'] ?? 'Other',
               'notes': l['notes'] ?? '',
-              'position': l['position'] ?? 0,
+              'owners': sortedPeople([
+                for (final o in _names(l['owners'], 'list.owners')) people(o),
+              ]),
+              if (l['catalog'] != null) 'catalog': l['catalog'],
             },
             members: wire,
           ),
@@ -389,25 +369,110 @@ class MediaImportAction {
       }
       report.listsNew.add(key);
     }
+    final newRuns = <String>{};
+    for (final r in runs) {
+      _only(r, {
+        'key',
+        'list',
+        'person',
+        'queue',
+        'goal',
+        'scope',
+        'include',
+        'exclude',
+      }, 'run');
+      final key = _key(r['key'], 'run');
+      final id = runIdForKey(key);
+      if (state.run(id) != null) {
+        report.runsPresent.add(key);
+        continue;
+      }
+      final include = _names(r['include'], 'run.include');
+      final exclude = _names(r['exclude'], 'run.exclude');
+      try {
+        out.add(
+          runChange(
+            id,
+            values: {
+              'list': listIdForKey(_key(r['list'], 'run.list')),
+              'person': people(_name(r['person'], 'run.person')),
+              'queue': r['queue'],
+              'goal': r['goal'],
+              'scope': r['scope'] ?? (include.isEmpty ? 'all' : 'chosen'),
+            },
+            members: [
+              for (final k in include) {'entry': entryIdForKey(k), 'in': true},
+              for (final k in exclude) {'entry': entryIdForKey(k), 'in': false},
+            ],
+          ),
+        );
+      } on FormatException catch (error) {
+        throw MediaInputFailure('Run $key: ${error.message}');
+      }
+      newRuns.add(id);
+      report.runsNew.add(key);
+    }
+    for (final q in queues) {
+      _only(q, {'person', 'queue', 'rows'}, 'queue');
+      final person = people(_name(q['person'], 'queue.person'));
+      final queue = q['queue'];
+      if (!mediaQueues.contains(queue)) {
+        throw const MediaInputFailure('queue.queue is Solo or Together.');
+      }
+      final existing = state.queue(person, queue as String);
+      final rows = q['rows'];
+      if (rows is! List) throw const MediaInputFailure('queue.rows is a list.');
+      // New rows keep the plan's order below the rows already there.
+      var next = existing == null || existing.rows.isEmpty
+          ? 0
+          : existing.rows.map((r) => r.position).reduce((a, b) => a > b ? a : b) +
+                1024;
+      final wire = <Map<String, Object?>>[];
+      final seen = <String>{};
+      for (final row in rows) {
+        _only(row, {'entry', 'run', 'saved'}, 'queue row');
+        final r = row as Map;
+        if ((r['entry'] == null) == (r['run'] == null)) {
+          throw const MediaInputFailure('A queue row names an entry or a run.');
+        }
+        final kind = r['entry'] != null ? 'entry' : 'run';
+        final target = kind == 'entry'
+            ? entryIdForKey(_key(r['entry'], 'row.entry'))
+            : runIdForKey(_key(r['run'], 'row.run'));
+        if (kind == 'entry' && !known.contains(target)) {
+          throw MediaInputFailure('Queue names unknown entry ${r['entry']}.');
+        }
+        if (kind == 'run' && !newRuns.contains(target) && state.run(target) == null) {
+          throw MediaInputFailure('Queue names unknown run ${r['run']}.');
+        }
+        if (!seen.add(target) || existing?.positionOf(target) != null) continue;
+        wire.add({
+          'target': target,
+          'kind': kind,
+          'position': next,
+          if (r['saved'] == true) 'saved': true,
+        });
+        next += 1024;
+      }
+      if (wire.isEmpty) continue;
+      out.add(queueChange(person, queue, wire));
+      report.queueRows += wire.length;
+    }
     for (final s in slots) {
-      _only(s, {'key', 'name', 'position', 'candidates'}, 'slot');
+      _only(s, {'key', 'name', 'person', 'position', 'candidates'}, 'slot');
       final key = _key(s['key'], 'slot');
       final id = slotIdForKey(key);
       if (state.slots.any((x) => x.id == id)) {
         report.slotsPresent.add(key);
         continue;
       }
-      final name = s['name'];
       try {
         out.add(
           slotChange(id, {
-            'name': name,
+            'name': s['name'],
+            'person': people(_name(s['person'], 'slot.person')),
             'position': s['position'] ?? 0,
-            'candidates':
-                s['candidates'] ??
-                (name is String && name.trim().toLowerCase() == 'series'
-                    ? 'series'
-                    : 'tags'),
+            'candidates': s['candidates'] ?? 'tags',
           }),
         );
       } on FormatException catch (error) {
@@ -419,17 +484,14 @@ class MediaImportAction {
     return (out, report);
   }
 
-  MediaChange _import(String id, Map<String, dynamic> value) {
+  MediaChange _import(String id, String key, Map<String, dynamic> value) {
     try {
       validateMediaValue('entry.import', id, mediaNamespace, value);
     } on FormatException catch (error) {
-      throw MediaInputFailure('Entry ${_keyOf(id)}: ${error.message}');
+      throw MediaInputFailure('Entry $key: ${error.message}');
     }
     return MediaChange('entry.import', id, value);
   }
-
-  final _keys = <String, String>{};
-  String _keyOf(String id) => _keys[id] ?? id;
 
   String _key(Object? value, String what) {
     if (value is! String || value.isEmpty || value.length > 1000) {
@@ -445,66 +507,179 @@ class MediaImportAction {
     return value;
   }
 
-  List<String> _people(Object? who) {
-    if (who is! List || who.any((w) => w is! String)) {
-      throw const MediaInputFailure('who is a list of names.');
+  String _name(Object? v, String what) {
+    if (v is! String || v.trim().isEmpty) {
+      throw MediaInputFailure('$what is a person name.');
     }
-    return who.cast<String>();
+    return v;
   }
 
-  Map<String, dynamic> _entryValue(String key, Map<String, Object?> e) {
+  List<String> _names(Object? v, String what) {
+    if (v == null) return const [];
+    if (v is! List || v.any((w) => w is! String)) {
+      throw MediaInputFailure('$what is a list of names.');
+    }
+    return v.cast<String>();
+  }
+
+  Map<String, String?> _addons(Object? v, String what) {
+    if (v == null) return const {};
+    if (v is! Map) throw MediaInputFailure('$what is an object.');
+    return {
+      for (final e in v.entries)
+        '${e.key}': e.value == 'undecided' ? null : e.value as String?,
+    };
+  }
+
+  /// Plan layer fields → wire layer fields: hours become whole minutes,
+  /// numeric IDs text, `watched` person names person IDs.
+  Map<String, Object?> _layer(
+    Object? value,
+    String what,
+    MediaPeople people, {
+    required bool manual,
+  }) {
+    if (value == null) return <String, Object?>{};
+    if (value is! Map) throw MediaInputFailure('$what is an object.');
+    final out = <String, Object?>{};
+    for (final e in value.entries) {
+      final key = e.key as String;
+      switch (key) {
+        case 'hltbMainHours':
+          out['hltbMainMinutes'] = _minutes(e.value, '$what.$key');
+        case 'hltb100Hours':
+          out['hltb100Minutes'] = _minutes(e.value, '$what.$key');
+        case 'playHours':
+          out['playMinutes'] = _minutes(e.value, '$what.$key');
+        case 'ids':
+          if (e.value is! Map) throw MediaInputFailure('$what.ids is an object.');
+          final ids = <String, Object?>{
+            for (final i in (e.value as Map).entries)
+              i.key as String: i.value is num ? '${i.value}' : i.value,
+          };
+          if (ids.isNotEmpty) out['ids'] = ids;
+        case 'watched':
+          if (e.value is! Map) {
+            throw MediaInputFailure('$what.watched maps names to counts.');
+          }
+          out['watched'] = {
+            for (final w in (e.value as Map).entries)
+              people(w.key as String): w.value,
+          };
+        case 'metacritic' || 'igdbRatings' || 'episodes':
+          out[key] = e.value is num ? (e.value as num).round() : e.value;
+        case 'released':
+          out[key] = e.value is num ? '${e.value}' : e.value;
+        default:
+          out[key] = e.value;
+      }
+    }
+    try {
+      for (final e in out.entries) {
+        validateMediaLayerField(e.key, e.value, manual: manual);
+      }
+    } on FormatException catch (error) {
+      throw MediaInputFailure('$what: ${error.message}');
+    }
+    return out;
+  }
+
+  Map<String, dynamic> _entryValue(
+    String key,
+    Map<String, Object?> e,
+    MediaPeople people,
+  ) {
     _only(e, {
       'key',
       'type',
       'title',
       'partOf',
-      'status',
-      'parkedReason',
-      'who',
       'added',
+      'addonOf',
       'manual',
       'auto',
-      'autoSlots',
+      'source',
+      'addons',
       'owned',
       'notes',
       'playthroughs',
     }, 'entry');
-    _keys[entryIdForKey(key)] = key;
-    final (manual, slots) = _layer(e['manual'], 'manual', slots: true);
-    final (auto, _) = _layer(e['auto'], 'auto');
+    final manual = _layer(e['manual'], 'manual', people, manual: true);
+    // `auto` is one layer from `source` (default `import`), or several
+    // layers keyed by source when `source` is "*".
+    final auto = <String, Object?>{};
+    final source = e['source'] ?? 'import';
+    if (source == '*') {
+      for (final s in ((e['auto'] as Map?) ?? const {}).entries) {
+        final layer = _layer(s.value, 'auto.${s.key}', people, manual: false);
+        if (layer.isNotEmpty) auto[s.key as String] = layer;
+      }
+    } else {
+      if (!isMediaSourceKey(source)) {
+        throw MediaInputFailure('Entry $key: source must be a source key.');
+      }
+      final layer = _layer(e['auto'], 'auto', people, manual: false);
+      if (layer.isNotEmpty) auto[source as String] = layer;
+    }
     final owned = <String, Map<String, Object?>>{};
     for (final o in (e['owned'] as List?) ?? const []) {
-      _only(o, {'platform', 'format'}, 'owned');
+      _only(o, {'platform', 'format', 'via'}, 'owned');
       final platform = (o as Map)['platform'];
       final format = o['format'] ?? 'unknown';
       final id = childId('media-owned', key, '$platform\n$format');
-      owned[id] = {'id': id, 'platform': platform, 'format': format};
+      owned[id] = {
+        'id': id,
+        'platform': platform,
+        'format': format,
+        'via': o['via'],
+      };
     }
     final playIds = <String, String>{};
     final plays = <Map<String, Object?>>[];
     for (final p in (e['playthroughs'] as List?) ?? const []) {
       _only(p, {
         'key',
+        'state',
+        'who',
+        'watchers',
+        'with',
+        'goal',
         'started',
         'finished',
         'level',
         'verdict',
-        'ended',
+        'minutes',
         'hours',
         'platform',
+        'slots',
       }, 'playthrough');
       final pk = _key((p as Map)['key'], 'playthrough');
       final id = childId('media-playthrough', key, pk);
       playIds[pk] = id;
+      final who = _names(p['who'], 'playthrough.who');
+      if (who.isEmpty) {
+        throw MediaInputFailure('Playthrough $pk of $key names who plays.');
+      }
       plays.add({
         'id': id,
+        'state': p['state'],
+        'who': sortedPeople([for (final w in who) people(w)]),
+        'watchers': sortedPeople([
+          for (final w in _names(p['watchers'], 'playthrough.watchers'))
+            people(w),
+        ]),
+        'with': p['with'],
+        'goal': p['goal'],
         'started': p['started'],
         'finished': p['finished'],
         'level': p['level'] ?? 'unknown',
         'verdict': p['verdict'],
-        'ended': p['ended'],
-        'minutes': _minutes(p['hours'], 'playthrough.hours'),
+        'minutes': p['minutes'] ?? _minutes(p['hours'], 'playthrough.hours'),
         'platform': p['platform'],
+        'slots': [
+          for (final s in _names(p['slots'], 'playthrough.slots'))
+            slotIdForKey(s),
+        ]..sort(),
       });
     }
     final notes = <Map<String, Object?>>[];
@@ -524,24 +699,23 @@ class MediaImportAction {
                   )),
       });
     }
-    final status = e['status'] ?? 'Backlog';
+    final addonOf = e['addonOf'];
     return {
       'values': {
         'type': e['type'] ?? 'Game',
         'title': e['title'] is String ? (e['title'] as String).trim() : null,
         'partOf': e['partOf'],
-        'status': status,
-        'parkedReason': status == 'Parked' ? e['parkedReason'] : null,
-        'who': sortedPeople(_people(e['who'] ?? const ['Lee'])),
         'added': e['added'],
+        'addonOf': addonOf == null
+            ? null
+            : entryIdForKey(_key(addonOf, 'entry.addonOf')),
       },
       'manual': manual,
       'auto': auto,
-      'slots': slots,
-      'autoSlots': [
-        for (final s in ((e['autoSlots'] as List?) ?? const []))
-          slotIdForKey(s as String),
-      ]..sort(),
+      'addons': <String, dynamic>{
+        for (final a in _addons(e['addons'], 'entry.addons').entries)
+          if (a.value != null) a.key: a.value,
+      },
       'owned': owned.values.toList(),
       'notes': notes,
       'playthroughs': plays,
@@ -555,8 +729,11 @@ class MediaImportReport {
   final String label;
   final entriesNew = <String>[], entriesPresent = <String>[];
   final listsNew = <String>[], listsPresent = <String>[];
+  final runsNew = <String>[], runsPresent = <String>[];
   final slotsNew = <String>[], slotsPresent = <String>[];
+  final sources = <String>[];
   final edits = <String>[];
+  int queueRows = 0;
   int effects = 0;
 
   /// Action ID once written; null when nothing needed writing.
@@ -570,7 +747,10 @@ class MediaImportReport {
     'effects': effects,
     'entries': {'new': entriesNew.length, 'present': entriesPresent.length},
     'lists': {'new': listsNew.length, 'present': listsPresent.length},
+    'runs': {'new': runsNew.length, 'present': runsPresent.length},
     'slots': {'new': slotsNew.length, 'present': slotsPresent.length},
+    'queueRows': queueRows,
+    'sources': sources.length,
     'edits': edits.length,
     if (entriesPresent.isNotEmpty) 'presentEntryKeys': entriesPresent,
   };
