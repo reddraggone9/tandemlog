@@ -1,763 +1,433 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tandemlog/domain/current_operation.dart';
-import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_state.dart';
 
 import 'support/media_ops.dart';
 
-const today = '2026-12-09';
+// Projection rules of the r2 model (design/media.md §3) on invented data:
+// people Kim and Dana, invented titles.
 
-MediaState fold(MediaOps ops) => MediaState.fold(ops.all, today: today);
-
-void main() {
-  group('manual and automatic layers', () {
-    test(
-      'display is manual if present, else automatic; Use automatic restores',
-      () {
-        final ops = MediaOps();
-        final id = uid(1);
-        ops.entry(
-          writerA,
-          1,
-          id,
-          'Bastion',
-          auto: {'target': 'Credits', 'released': '2011-07-20'},
-        );
-        expect(fold(ops).entries[id]!.target, 'Credits');
-        ops.op(writerA, 2, 'entry.edit', id, {
-          'manual': {'target': '100%'},
-        });
-        expect(fold(ops).entries[id]!.target, '100%');
-        // Enrichment later changes the automatic value: the manual one stays.
-        ops.op(writerB, 3, 'entry.auto', id, {
-          'auto': {'target': 'Credits', 'hltbMainMinutes': 420},
-        });
-        var e = fold(ops).entries[id]!;
-        expect(e.target, '100%');
-        expect(e.manual['target'], '100%');
-        expect(e.auto['target'], 'Credits');
-        expect(e.hltbMainMinutes, 420);
-        ops.op(writerA, 4, 'entry.edit', id, {
-          'useAuto': ['target'],
-        });
-        e = fold(ops).entries[id]!;
-        expect(e.target, 'Credits');
-        expect(e.isManual('target'), isFalse);
-      },
-    );
-
-    test('a manual empty value is a real value', () {
-      final ops = MediaOps();
-      final id = uid(1);
-      ops.entry(
-        writerA,
-        1,
-        id,
-        'X',
-        auto: {
-          'genres': ['RPG'],
-        },
-      );
-      ops.op(writerA, 2, 'entry.edit', id, {
-        'manual': {'genres': <String>[], 'released': null},
-      });
-      final e = fold(ops).entries[id]!;
-      expect(e.list('genres'), isEmpty);
-      expect(e.isManual('released'), isTrue);
-      expect(e.released, isNull);
-    });
-
-    test('source IDs merge per source across layers', () {
-      final ops = MediaOps();
-      final id = uid(1);
-      ops.entry(
-        writerA,
-        1,
-        id,
-        'X',
-        auto: {
-          'ids': {'igdb': '1', 'giantbomb': '2'},
-        },
-      );
-      ops.op(writerA, 2, 'entry.edit', id, {
-        'manual': {
-          'ids': {'igdb': '9'},
-        },
-      });
-      expect(fold(ops).entries[id]!.ids, {'igdb': '9', 'giantbomb': '2'});
-      ops.op(writerA, 3, 'entry.edit', id, {
-        'useAuto': ['ids.igdb'],
-      });
-      expect(fold(ops).entries[id]!.ids, {'igdb': '1', 'giantbomb': '2'});
-    });
-
-    test(
-      'per-slot manual overrides beat the automatic set through refreshes',
-      () {
-        final ops = MediaOps();
-        final id = uid(1), modern = uid(100), watch = uid(101);
-        ops.entry(writerA, 1, id, 'FFXVI', autoSlots: [modern]);
-        expect(fold(ops).entries[id]!.slots, {modern});
-        ops.op(writerA, 2, 'entry.edit', id, {
-          'slots': {modern: false, watch: true},
-        });
-        expect(fold(ops).entries[id]!.slots, {watch});
-        ops.op(writerB, 3, 'entry.auto', id, {
-          'autoSlots': [modern],
-        });
-        expect(fold(ops).entries[id]!.slots, {watch}, reason: 'off sticks');
-        ops.op(writerA, 4, 'entry.edit', id, {
-          'slots': {modern: null},
-        });
-        expect(fold(ops).entries[id]!.slots, {modern, watch});
-      },
-    );
-
-    test('change builders never write the manual layer from enrichment', () {
-      final ops = MediaOps();
-      final id = uid(1);
-      ops.entry(
-        writerA,
-        1,
-        id,
-        'X',
-        manual: {'target': '100%'},
-        auto: {'target': 'Credits'},
-      );
-      final state = fold(ops);
-      final change = autoEntryChange(state, id, auto: {'target': 'Credits'});
-      expect(change, isNull, reason: 'no real change, nothing written');
-      final real = autoEntryChange(state, id, auto: {'target': '100%'})!;
-      expect(real.family, 'entry.auto');
-      expect(real.value.keys, ['auto']);
-    });
-  });
-
-  group('lists', () {
-    MediaOps zelda({String nextStatus = 'Backlog'}) {
-      final ops = MediaOps();
-      ops.entry(
-        writerA,
-        1,
-        uid(1),
-        'Ocarina of Time',
-        status: 'Finished',
-        auto: {'released': '1998-11-21'},
-      );
-      ops.entry(
-        writerA,
-        2,
-        uid(2),
-        'Majora',
-        status: nextStatus,
-        auto: {'released': '2000'},
-      );
-      ops.entry(
-        writerA,
-        3,
-        uid(3),
-        'Minish Cap',
-        status: 'In progress',
-        auto: {'released': '2004-11'},
-      );
-      ops.entry(
-        writerA,
-        4,
-        uid(4),
-        'Twilight Princess',
-        auto: {'released': '2006-11-19'},
-      );
-      ops.entry(
-        writerA,
-        5,
-        uid(5),
-        'Echoes 2',
-        auto: {'released': '2031-01-01'},
-      );
-      ops.entry(writerA, 6, uid(6), 'Mystery', manual: {});
-      ops.entry(writerA, 7, uid(7), 'Zelda CD-i', auto: {'released': '1993'});
-      ops.op(writerA, 8, 'list.edit', uid(50), {
-        'values': {
-          'name': 'Zelda',
-          'kind': 'Series',
-          'position': 0,
-          'notes': '',
-        },
-        'members': [
-          for (final n in [4, 2, 1, 5, 3, 6])
-            {'entry': uid(n), 'excluded': false, 'manualPosition': n},
-          {'entry': uid(7), 'excluded': true, 'manualPosition': 7},
-        ],
-      });
-      return ops;
-    }
-
-    test(
-      'series lists sort by release date; unknown dates last; excluded at the end',
-      () {
-        final list = fold(zelda()).lists.single;
-        expect(
-          [for (final m in list.members) m.entry.title],
-          [
-            'Ocarina of Time',
-            'Majora',
-            'Minish Cap',
-            'Twilight Princess',
-            'Echoes 2',
-            'Mystery',
-          ],
-        );
-        expect([for (final m in list.excluded) m.entry.title], ['Zelda CD-i']);
-        expect(list.done, 1);
-        expect(list.total, 6);
-      },
-    );
-
-    test('Next is the first Backlog, released, not excluded member', () {
-      expect(fold(zelda()).lists.single.next!.title, 'Majora');
-      // In progress, Parked, Finished and Dropped members are never Next.
-      for (final status in ['In progress', 'Parked', 'Finished', 'Dropped']) {
-        expect(
-          fold(zelda(nextStatus: status)).lists.single.next!.title,
-          'Twilight Princess',
-        );
-      }
-    });
-
-    test(
-      'a known future release is never Next; unknown counts as released',
-      () {
-        final ops = zelda();
-        for (final n in [2, 4]) {
-          ops.op(writerA, 10 + n, 'entry.status', uid(n), {
-            'status': 'Finished',
-            'parkedReason': null,
-            'playthrough': null,
-          });
-        }
-        expect(fold(ops).lists.single.next!.title, 'Mystery');
-      },
-    );
-
-    test('a replay is Backlog with a finished playthrough, never Next', () {
-      final ops = MediaOps();
-      ops.entry(
-        writerA,
-        1,
-        uid(1),
-        'Bastion',
-        manual: {'target': '100%'},
-        playthroughs: [finishedPlay(uid(900), finished: '2014-01-02')],
-      );
-      ops.op(writerA, 2, 'list.edit', uid(50), {
-        'values': {'name': 'Supergiant', 'kind': 'Developer', 'position': 0},
-        'members': [
-          {'entry': uid(1), 'excluded': false},
-        ],
-      });
-      final state = fold(ops);
-      expect(state.entries[uid(1)]!.replay, isTrue);
-      // Next is the next unplayed entry (Lee's spec): a replay is played.
-      expect(state.lists.single.next, isNull);
-      expect(state.lists.single.done, 1);
-    });
-
-    test(
-      'other lists keep manual order; members stay through every status',
-      () {
-        final ops = MediaOps();
-        for (var i = 1; i <= 3; i++) {
-          ops.entry(
-            writerA,
-            i,
-            uid(i),
-            'G$i',
-            status: i == 1 ? 'Finished' : 'Backlog',
-          );
-        }
-        ops.op(writerA, 9, 'list.edit', uid(50), {
-          'values': {'name': 'Up Next', 'kind': 'Other', 'position': 0},
-          'members': [
-            {'entry': uid(3), 'manualPosition': 0},
-            {'entry': uid(1), 'manualPosition': 1},
-            {'entry': uid(2), 'manualPosition': 2},
-          ],
-        });
-        final list = fold(ops).lists.single;
-        expect(
-          [for (final m in list.members) m.entry.title],
-          ['G3', 'G1', 'G2'],
-        );
-        expect(list.next!.title, 'G3');
-      },
-    );
-  });
-
-  group('slots', () {
-    test(
-      'Series slot takes the top Series list Next; others walk lists then added',
-      () {
-        final ops = MediaOps();
-        final retro = uid(100),
-            modern = uid(101),
-            series = uid(102),
-            handheld = uid(103);
-        ops.op(writerA, 1, 'slot.edit', retro, {
-          'values': {'name': 'One-handed retro', 'position': 0},
-        });
-        ops.op(writerA, 2, 'slot.edit', modern, {
-          'values': {'name': 'Modern', 'position': 1},
-        });
-        ops.op(writerA, 3, 'slot.edit', handheld, {
-          'values': {'name': 'Dual-screen handheld', 'position': 2},
-        });
-        ops.op(writerA, 4, 'slot.edit', series, {
-          'values': {'name': 'Series', 'position': 3, 'candidates': 'series'},
-        });
-        ops.entry(
-          writerA,
-          10,
-          uid(1),
-          'HM Mineral Town',
-          status: 'In progress',
-          slots: {retro: true},
-        );
-        ops.entry(
-          writerA,
-          11,
-          uid(2),
-          'Control',
-          added: '2020-01-01',
-          slots: {modern: true},
-        );
-        ops.entry(
-          writerA,
-          12,
-          uid(3),
-          'Alan Wake 2',
-          added: '2019-01-01',
-          slots: {modern: true},
-        );
-        ops.entry(writerA, 13, uid(4), 'Twilight Princess');
-        ops.entry(writerA, 14, uid(5), 'Halo', slots: {handheld: false});
-        ops.op(writerA, 20, 'list.edit', uid(50), {
-          'values': {'name': 'Up Next', 'kind': 'Other', 'position': 0},
-          'members': [
-            {'entry': uid(2), 'manualPosition': 0},
-          ],
-        });
-        ops.op(writerA, 21, 'list.edit', uid(51), {
-          'values': {'name': 'Zelda', 'kind': 'Series', 'position': 1},
-          'members': [
-            {'entry': uid(4), 'manualPosition': 0},
-          ],
-        });
-        final state = fold(ops);
-        final slots = {for (final s in state.slots) s.name: s};
-        expect(slots.keys, [
-          'One-handed retro',
-          'Modern',
-          'Dual-screen handheld',
-          'Series',
-        ]);
-        expect(
-          slots['One-handed retro']!.filling.single.title,
-          'HM Mineral Town',
-        );
-        expect(slots['One-handed retro']!.candidate, isNull);
-        // The first list Next tagged Modern wins over an older tagged entry.
-        expect(slots['Modern']!.candidate!.title, 'Control');
-        expect(slots['Modern']!.candidateList!.name, 'Up Next');
-        expect(slots['Series']!.candidate!.title, 'Twilight Princess');
-        expect(slots['Dual-screen handheld']!.candidate, isNull);
-        // Without a list Next, the oldest added tagged Backlog entry.
-        ops.op(writerA, 22, 'list.edit', uid(50), {
-          'values': {},
-          'members': [
-            {'entry': uid(2), 'in': false},
-          ],
-        });
-        final later = fold(ops);
-        expect(later.slots[1].candidate!.title, 'Alan Wake 2');
-        expect(later.otherInProgress, isEmpty);
-      },
-    );
-  });
-
-  group('status and repair rule', () {
-    test(
-      'status builders open, close and resume playthroughs in one effect',
-      () {
-        final ops = MediaOps();
-        ops.entry(writerA, 1, uid(1), 'BG3', manual: {'target': 'Credits'});
-        var state = fold(ops);
-        var c = statusChange(
-          state,
-          uid(1),
-          MediaStatusAction.start,
-          date: '2026-12-01',
-          playthroughId: uid(900),
-        );
-        ops.op(writerA, 2, c.family, c.subject, c.value);
-        state = fold(ops);
-        expect(state.entries[uid(1)]!.playthroughs.single.ended, 'open');
-        c = statusChange(
-          state,
-          uid(1),
-          MediaStatusAction.park,
-          reason: 'Waiting for patch',
-        );
-        expect(c.value['playthrough'], isNull);
-        ops.op(writerA, 3, c.family, c.subject, c.value);
-        state = fold(ops);
-        expect(state.entries[uid(1)]!.parkedReason, 'Waiting for patch');
-        expect(state.entries[uid(1)]!.playthroughs.single.ended, 'open');
-        c = statusChange(state, uid(1), MediaStatusAction.start);
-        expect(
-          c.value['playthrough'],
-          isNull,
-          reason: 'resume keeps the open one',
-        );
-        ops.op(writerA, 4, c.family, c.subject, c.value);
-        c = statusChange(
-          fold(ops),
-          uid(1),
-          MediaStatusAction.finish,
-          date: '2026-12-08',
-          verdict: 'Loved it',
-        );
-        ops.op(writerA, 5, c.family, c.subject, c.value);
-        final p = fold(ops).entries[uid(1)]!.playthroughs.single;
-        expect(p.toJson(), {
-          'id': uid(900),
-          'started': '2026-12-01',
-          'finished': '2026-12-08',
-          'level': 'Credits',
-          'verdict': 'Loved it',
-          'ended': 'finished',
-          'minutes': null,
-          'platform': null,
-        });
-        c = statusChange(fold(ops), uid(1), MediaStatusAction.backlog);
-        ops.op(writerA, 6, c.family, c.subject, c.value);
-        expect(fold(ops).entries[uid(1)]!.replay, isTrue);
-      },
-    );
-
-    test(
-      'concurrent status edits display repaired values and write nothing',
-      () {
-        final ops = MediaOps();
-        ops.entry(writerA, 1, uid(1), 'X');
-        final base = fold(ops);
-        // A starts (opens p1); B, not having seen it, sends it to Dropped
-        // without a playthrough. B's status is later and wins.
-        final start = statusChange(
-          base,
-          uid(1),
-          MediaStatusAction.start,
-          playthroughId: uid(901),
-        );
-        ops.op(writerA, 10, start.family, start.subject, start.value);
-        ops.op(writerB, 11, 'entry.status', uid(1), {
-          'status': 'Dropped',
-          'parkedReason': null,
-          'playthrough': null,
-        });
-        var e = fold(ops).entries[uid(1)]!;
-        expect(e.status, 'Dropped');
-        final open = e.playthroughs.single;
-        expect(open.ended, 'unfinished');
-        expect(open.repaired, isTrue);
-        expect(open.finished, isNull);
-        expect(ops.all, hasLength(3), reason: 'the projection wrote nothing');
-        // Now B finishes the open one while A, not having seen it, resumes:
-        // In progress wins with no open playthrough.
-        ops.op(writerB, 20, 'entry.status', uid(1), {
-          'status': 'Finished',
-          'parkedReason': null,
-          'playthrough': {
-            'id': uid(901),
-            'finished': '2026-12-08',
-            'ended': 'finished',
-            'level': 'Credits',
-          },
-        });
-        ops.op(writerA, 21, 'entry.status', uid(1), {
-          'status': 'In progress',
-          'parkedReason': null,
-          'playthrough': null,
-        });
-        e = fold(ops).entries[uid(1)]!;
-        expect(e.status, 'In progress');
-        expect(e.playthroughs.where((p) => p.synthetic).single.started, isNull);
-        // The next status command writes the real values.
-        final next = statusChange(
-          fold(ops),
-          uid(1),
-          MediaStatusAction.start,
-          playthroughId: uid(903),
-        );
-        expect((next.value['playthrough'] as Map)['id'], uid(903));
-      },
-    );
-  });
-
-  group('undo and order', () {
-    test(
-      'Undo retracts every write of its operation; an imported entry disappears',
-      () {
-        final ops = MediaOps();
-        final imported = ops.entry(writerA, 1, uid(1), 'Old title');
-        final edit = ops.op(writerA, 2, 'entry.edit', uid(1), {
-          'values': {'title': 'New title'},
-          'manual': {'target': '100%'},
-        });
-        ops.op(writerB, 3, 'entry.edit', uid(1), {
-          'values': {'partOf': 'Saga'},
-        });
-        ops.op(writerA, 4, 'media.undo', mediaSpace, {'retracts': edit.id});
-        var e = fold(ops).entries[uid(1)]!;
-        expect(e.title, 'Old title');
-        expect(e.isManual('target'), isFalse);
-        expect(e.partOf, 'Saga');
-        final undo = ops.op(writerA, 5, 'media.undo', mediaSpace, {
-          'retracts': imported.id,
-        });
-        ops.op(writerA, 6, 'media.undo', mediaSpace, {'retracts': undo.id});
-        // B's later edit does not keep a ghost: the entry's creation is
-        // undone, so it no longer exists.
-        expect(fold(ops).entries, isEmpty);
-      },
-    );
-
-    test('the projection is independent of delivery order', () {
-      final ops = MediaOps();
-      ops.entry(writerA, 1, uid(1), 'A', autoSlots: [uid(100)]);
-      ops.op(writerB, 1, 'entry.edit', uid(1), {
-        'values': {'title': 'B wins the tie by writer'},
-      });
-      ops.op(writerA, 2, 'note.edit', uid(1), {
-        'note': {
-          'id': uid(800),
-          'date': '2026-12-01',
-          'text': 'mods',
-          'playthrough': null,
-        },
-      });
-      ops.op(writerB, 3, 'owned.edit', uid(1), {
-        'owned': {'id': uid(700), 'platform': 'Switch', 'format': 'physical'},
-      });
-      final forward = jsonEncode(fold(ops).entries[uid(1)]!.toJson());
-      final reversed = MediaState.fold(ops.all.reversed, today: today);
-      expect(jsonEncode(reversed.entries[uid(1)]!.toJson()), forward);
-      expect(reversed.entries[uid(1)]!.title, 'B wins the tie by writer');
-    });
-  });
-
-  group('incremental projection', () {
-    String snapshot(MediaState s) => jsonEncode({
-      'entries': [
-        for (final e
-            in (s.entries.values.toList()
-              ..sort((a, b) => a.id.compareTo(b.id))))
-          e.toJson(),
-      ],
-      'lists': [for (final l in s.lists) l.toJson()],
-      'slots': [for (final x in s.slots) x.toJson()],
-      'listsOf': {
-        for (final e
-            in (s.listsOf.entries.toList()
-              ..sort((a, b) => a.key.compareTo(b.key))))
-          e.key: [for (final l in e.value) l.id],
-      },
-    });
-
-    test('random batches and delivery orders equal a whole fold', () {
-      final records = [
-        for (final line in const LineSplitter().convert(
-          File('test/fixtures/media/families-v1.operations').readAsStringSync(),
-        ))
-          MediaRecord.decode(line),
-      ];
-      // More history: concurrent edits, an out-of-order peer write and
-      // an Undo of a list edit.
-      final ops = MediaOps()..all.addAll(records);
-      final extra = MediaOps();
-      extra.op(writerB, 1005, 'entry.edit', uid(0x1), {
-        'values': {'title': 'Bastion (peer, earlier clock)'},
-      });
-      final listEdit = extra.op(writerB, 1020, 'list.edit', uid(0x500), {
-        'values': {'kind': 'Other'},
-        'members': [
-          {'entry': uid(0x1), 'excluded': true},
-        ],
-      });
-      extra.op(writerB, 1021, 'media.undo', mediaSpace, {
-        'retracts': listEdit.id,
-      });
-      extra.op(writerB, 1022, 'entry.status', uid(0x2), {
-        'status': 'Backlog',
-        'parkedReason': null,
-        'playthrough': null,
-      });
-      final all = [...ops.all, ...extra.all];
-      final whole = snapshot(MediaState.fold(all, today: today));
-      for (var seed = 0; seed < 40; seed++) {
-        final random = Random(seed);
-        final order = [...all]..shuffle(random);
-        final projection = MediaProjection();
-        final delivered = <MediaRecord>[];
-        while (delivered.length < order.length) {
-          final n = 1 + random.nextInt(4);
-          delivered.addAll(order.skip(delivered.length).take(n));
-          projection.update(delivered, today: today);
-        }
-        expect(snapshot(projection.state), whole, reason: 'seed $seed');
-      }
-    });
-
-    test('a newest write rebuilds only its entry and the lists naming it', () {
-      final ops = MediaOps();
-      for (var i = 1; i <= 50; i++) {
-        ops.entry(writerA, i, uid(i), 'G$i');
-      }
-      ops.op(writerA, 100, 'list.edit', uid(500), {
-        'values': {'name': 'L', 'kind': 'Other', 'position': 0},
-        'members': [
-          for (var i = 1; i <= 10; i++) {'entry': uid(i), 'manualPosition': i},
-        ],
-      });
-      ops.op(writerA, 101, 'list.edit', uid(501), {
-        'values': {'name': 'M', 'kind': 'Other', 'position': 1},
-        'members': [
-          {'entry': uid(20), 'manualPosition': 0},
-        ],
-      });
-      final projection = MediaProjection()..update(ops.all, today: today);
-      final entries = projection.rebuiltEntries,
-          lists = projection.rebuiltLists,
-          replays = projection.replays;
-      final change = statusChange(
-        projection.state,
-        uid(3),
-        MediaStatusAction.start,
-      );
-      final started = ops.op(
-        writerA,
-        102,
-        change.family,
-        change.subject,
-        change.value,
-      );
-      projection.update(ops.all, today: today);
-      expect(projection.rebuiltEntries - entries, 1);
-      expect(projection.rebuiltLists - lists, 1);
-      expect(projection.replays, replays);
-      expect(projection.state.lists.first.next!.title, 'G1');
-      // An Undo replays only its target's subject.
-      final undo = ops.op(writerA, 103, 'media.undo', mediaSpace, {
-        'retracts': started.id,
-      });
-      projection.update(ops.all, today: today);
-      expect(projection.replays, replays + 1);
-      expect(projection.state.entries[uid(3)]!.status, 'Backlog');
-      expect(undo.family, 'media.undo');
-    });
-
-    test('a projection ahead of the admitted set starts over', () {
-      final ops = MediaOps();
-      ops.entry(writerA, 1, uid(1), 'Kept');
-      final phantom = ops.entry(writerA, 2, uid(2), 'Never published');
-      final projection = MediaProjection()..update(ops.all, today: today);
-      final admitted = ops.all.where((r) => r != phantom).toList();
-      expect(projection.update(admitted, today: today).entries.keys, [uid(1)]);
-    });
-  });
-
-  group('codec', () {
-    test('records round-trip their exact bytes', () {
-      final ops = MediaOps();
-      final r = ops.entry(writerA, 1, uid(1), 'Ünïcode — title');
-      expect(MediaRecord.decode(r.encode()).encode(), r.encode());
-    });
-
-    test(
-      'unknown fields, families and revisions stop with the update message',
-      () {
-        final ops = MediaOps();
-        final r = ops.op(writerA, 1, 'slot.edit', uid(100), {
-          'values': {'name': 'Modern'},
-        });
-        final json = jsonDecode(r.encode()) as Map<String, dynamic>;
-        Map<String, dynamic> rehash(Map<String, dynamic> j) {
-          final op = CurrentOperation(
-            module: j['module'] as String,
-            space: j['space'] as String,
-            author: j['author'] as String,
-            writer: writerA,
-            sequence: 1,
-            clock: j['clock'] as String,
-            subject: j['subject'] as String,
-            family: (j['operation'] as Map)['family'] as String,
-            revision: (j['operation'] as Map)['revision'] as int,
-            value: j['value'] as Map<String, dynamic>,
-            predecessor: j['predecessor'] as String,
-          );
-          return op.toJson();
-        }
-
-        for (final mutate in <void Function(Map<String, dynamic>)>[
-          (j) => (j['value']['values'] as Map)['colour'] = 'red',
-          (j) => j['operation'] = {'family': 'slot.edit', 'revision': 2},
-          (j) => j['operation'] = {'family': 'entry.rate', 'revision': 1},
-        ]) {
-          final copy = jsonDecode(jsonEncode(json)) as Map<String, dynamic>;
-          mutate(copy);
-          final raw = canonical(rehash(copy));
-          expect(
-            () => MediaRecord.decode(raw),
-            throwsA(
-              isA<FormatException>().having(
-                (e) => e.message,
-                'message',
-                contains('Update the app; history was preserved'),
-              ),
-            ),
-          );
-        }
-      },
-    );
-
-    test('bounds: title 500, text 200, notes 20,000', () {
-      final ops = MediaOps();
-      expect(
-        () => ops.entry(writerA, 1, uid(1), 'x' * 501),
-        throwsFormatException,
-      );
-      expect(
-        () => ops.op(writerA, 1, 'owned.edit', uid(1), {
-          'owned': {'id': uid(2), 'platform': 'p' * 201},
-        }),
-        throwsFormatException,
-      );
-      expect(
-        () => ops.op(writerA, 1, 'note.edit', uid(1), {
-          'note': {'id': uid(2), 'text': 'n' * 20001},
-        }),
-        throwsFormatException,
-      );
-      ops.op(writerA, 1, 'note.edit', uid(1), {
-        'note': {'id': uid(2), 'text': 'n' * 20000},
-      });
-    });
+String _fold(List<MediaRecord> records, String today) {
+  final s = MediaState.fold(records, today: today);
+  return jsonEncode({
+    'entries': [for (final e in s.entries.values) e.toJson()],
+    'lists': [for (final l in s.lists) l.toJson()],
+    'runs': [for (final r in s.runs) r.toJson()],
+    'queues': {
+      for (final q in s.queues.values)
+        q.id: [for (final r in q.rows) '${r.target}:${r.position}:${r.saved}'],
+    },
+    'sources': {for (final x in s.sources.values) x.key: x.toJson()},
+    'settings': s.settingsSet.toList()..sort(),
   });
 }
 
-String canonical(Map<String, dynamic> j) => canonicalDataJson(j);
+void main() {
+  test('In progress groups by company for each person', () {
+    final ops = MediaOps();
+    final solo = ops.add('Lantern Road');
+    final watched = ops.add('Copper Isles');
+    final together = ops.add('Glass Harbor');
+    final outside = ops.add('Velvet Signal');
+    ops.apply((s) => startChanges(s, solo, person: kim, started: '2026-12-01'));
+    ops.apply(
+      (s) => startChanges(
+        s,
+        watched,
+        person: kim,
+        watchers: [dana],
+        started: '2026-12-02',
+      ),
+    );
+    ops.apply(
+      (s) => startChanges(
+        s,
+        together,
+        person: kim,
+        who: [kim, dana],
+        started: '2026-12-03',
+      ),
+    );
+    ops.apply(
+      (s) => startChanges(
+        s,
+        outside,
+        person: kim,
+        withText: 'a cousin',
+        started: '2026-12-04',
+      ),
+    );
+    final state = ops.state;
+    String title(MediaProgressGroup g) =>
+        '${g.company.name}${g.others.isEmpty ? '' : ':${g.others.join(',')}'}'
+        ' ${[for (final r in g.rows) r.entry.title].join('|')}';
+    expect(state.view(kim).inProgress.map(title), [
+      'solo Lantern Road',
+      'watched:$dana Copper Isles',
+      'together Velvet Signal|Glass Harbor',
+    ]);
+    expect(state.view(dana).inProgress.map(title), [
+      'watching:$kim Copper Isles',
+      'together Glass Harbor',
+    ]);
+  });
+
+  test('an Ongoing game is In progress while objectives are open', () {
+    final ops = MediaOps();
+    final g = ops.add('Endless Meadow');
+    ops.apply((s) => startChanges(s, g, person: kim, ongoing: true));
+    expect(ops.state.view(kim).ongoing.single.entry.id, g);
+    expect(ops.state.view(kim).inProgress, isEmpty);
+
+    ops.apply(
+      (s) => [
+        autoEntryChange(
+          s,
+          g,
+          source: 'tracker',
+          auto: {
+            'objectives': {'open': 3, 'label': 'Plan'},
+          },
+        )!,
+      ],
+    );
+    final row = ops.state.view(kim).inProgress.single.rows.single;
+    expect(row.entry.objectives, (open: 3, label: 'Plan'));
+    expect(ops.state.view(kim).ongoing, isEmpty);
+
+    ops.apply(
+      (s) => [
+        autoEntryChange(
+          s,
+          g,
+          source: 'tracker',
+          auto: {
+            'objectives': {'open': 0, 'label': 'Plan'},
+          },
+        )!,
+      ],
+    );
+    expect(ops.state.view(kim).ongoing, hasLength(1));
+
+    // Set a goal: a finish line, In progress, then Finished.
+    ops.apply((s) => [setGoalChange(s, g, person: kim, goal: 'Credits')]);
+    expect(ops.state.view(kim).inProgress.single.rows.single.entry.id, g);
+    ops.apply((s) => finishChanges(s, g, person: kim, date: '2026-12-09'));
+    expect(ops.state.view(kim).finished.single.entry.id, g);
+  });
+
+  test('queues: new rows on top, hidden while played, Drop brings it back', () {
+    final ops = MediaOps();
+    final a = ops.add('Amber Steps');
+    final b = ops.add('Brass Lantern');
+    final c = ops.add('Cedar Hollow');
+    for (final e in [a, b, c]) {
+      ops.apply((s) => [queueAddChange(s, kim, 'Solo', e, kind: 'entry')]);
+    }
+    List<String> titles() => [
+      for (final r in ops.state.view(kim).backlog('Solo')) r.entry!.title,
+    ];
+    expect(titles(), ['Cedar Hollow', 'Brass Lantern', 'Amber Steps']);
+
+    ops.apply(
+      (s) => moveQueueRowChanges(s, kim, 'Solo', a, const MediaQueueTop()),
+    );
+    ops.apply(
+      (s) => moveQueueRowChanges(s, kim, 'Solo', c, MediaQueueAfter(b)),
+    );
+    expect(titles(), ['Amber Steps', 'Brass Lantern', 'Cedar Hollow']);
+
+    ops.apply((s) => startChanges(s, b, person: kim));
+    expect(titles(), ['Amber Steps', 'Cedar Hollow']);
+    ops.apply((s) => dropChanges(s, b, person: kim));
+    expect(titles(), ['Amber Steps', 'Brass Lantern', 'Cedar Hollow']);
+
+    // Finished: hidden until a replay is planned.
+    ops.apply((s) => finishChanges(s, a, person: kim, date: '2026-12-01'));
+    expect(titles(), ['Brass Lantern', 'Cedar Hollow']);
+    ops.apply((s) => [planChange(s, a, person: kim)]);
+    expect(titles(), ['Amber Steps', 'Brass Lantern', 'Cedar Hollow']);
+    expect(ops.state.view(kim).finished.single.entry.id, a);
+
+    // A dropped game with no row goes to the top of the fitting queue.
+    final d = ops.add('Dune Relay');
+    ops.apply((s) => startChanges(s, d, person: kim, who: [kim, dana]));
+    ops.apply((s) => dropChanges(s, d, person: kim));
+    expect(ops.state.view(kim).backlog('Together').single.entry!.id, d);
+    expect([
+      for (final r in ops.state.view(kim).dropped) r.entry.title,
+    ], containsAll(['Dune Relay', 'Brass Lantern']));
+
+    // Saved for watching and removal.
+    ops.apply((s) => [queueSavedChange(s, kim, c, true)!]);
+    expect(ops.state.view(kim).counts['savedForWatching'], 1);
+    ops.apply((s) => [queueRemoveChange(s, kim, 'Solo', c)]);
+    expect(titles(), ['Amber Steps', 'Brass Lantern']);
+  });
+
+  test('runs count their own members; shared lists count together or both', () {
+    final ops = MediaOps();
+    final one = ops.add('Orbit One', auto: {'released': '2001-01-01'});
+    final two = ops.add('Orbit Two', auto: {'released': '2003-01-01'});
+    final three = ops.add('Orbit Three', auto: {'released': '2005-01-01'});
+    final list = uid(0x100);
+    ops.apply(
+      (s) => [
+        createListChange(
+          id: list,
+          name: 'Orbit series',
+          kind: 'Series',
+          owners: [kim, dana],
+        ),
+        listChange(
+          list,
+          members: [
+            for (final e in [three, one, two]) {'entry': e, 'in': true},
+          ],
+        ),
+      ],
+    );
+    final run = uid(0x200);
+    ops.apply(
+      (s) => createRunChanges(
+        s,
+        id: run,
+        list: list,
+        person: kim,
+        queue: 'Together',
+        goal: 'campaigns',
+        scope: 'chosen',
+        members: {one: true, three: true},
+      ),
+    );
+    var state = ops.state;
+    expect(
+      [for (final m in state.list(list)!.members) m.entry.title],
+      ['Orbit One', 'Orbit Two', 'Orbit Three'],
+      reason: 'Series lists sort by release',
+    );
+    var p = state.runProgress(state.run(run)!);
+    expect((p.done, p.total, p.next?.title), (0, 2, 'Orbit One'));
+    expect(state.view(kim).backlog('Together').single.run!.id, run);
+
+    // Kim alone: not done on the shared list; together: done.
+    ops.apply((s) => finishChanges(s, one, person: kim, date: '2026-01-01'));
+    state = ops.state;
+    expect(state.listProgress(state.list(list)!, kim).done, 0);
+    ops.apply((s) => finishChanges(s, one, person: dana, date: '2026-01-02'));
+    ops.apply(
+      (s) => [
+        playthroughChange(s, two, {
+          'id': uid(0x300),
+          'state': 'finished',
+          'who': sortedPeople([dana, kim]),
+          'watchers': <String>[],
+          'with': null,
+          'goal': null,
+          'started': null,
+          'finished': '2026-02',
+          'level': 'Credits',
+          'verdict': null,
+          'minutes': null,
+          'platform': null,
+          'slots': <String>[],
+        }),
+      ],
+    );
+    state = ops.state;
+    expect(state.listProgress(state.list(list)!, kim).done, 2);
+    p = state.runProgress(state.run(run)!);
+    expect((p.done, p.total, p.next?.title), (1, 2, 'Orbit Three'));
+  });
+
+  test('layers: manual beats automatic; sums, latest dates, max watched', () {
+    final ops = MediaOps();
+    final e = ops.add(
+      'Harbor Lights',
+      type: 'Show',
+      auto: {
+        'metacritic': 81,
+        'lastPlayed': '2026-11-01',
+        'playMinutes': 60,
+        'episodes': 10,
+        'watched': {kim: 4},
+      },
+      source: 'alpha',
+    );
+    ops.apply(
+      (s) => [
+        autoEntryChange(
+          s,
+          e,
+          source: 'beta',
+          auto: {
+            'lastPlayed': '2026-11-20',
+            'playMinutes': 30,
+            'watched': {dana: 10},
+          },
+        )!,
+      ],
+    );
+    ops.apply(
+      (s) => [
+        editEntryChange(
+          s,
+          e,
+          manual: {
+            'metacritic': 90,
+            'lastPlayed': '2026-11-10',
+            'watched': {kim: 6},
+          },
+        )!,
+      ],
+    );
+    var x = ops.state.entries[e]!;
+    expect(x.metacritic, 90);
+    expect(x.lastPlayed, '2026-11-20', reason: 'latest across layers');
+    expect(x.sourcesOf('lastPlayed'), ['beta']);
+    expect(x.playMinutes, 90, reason: 'sum of sources');
+    expect(x.sourcesOf('playMinutes'), ['alpha', 'beta']);
+    expect(x.watched, {kim: 6, dana: 10});
+    expect(ops.state.doneFor(x, dana), isTrue, reason: 'all episodes');
+    expect(ops.state.doneFor(x, kim), isFalse);
+
+    // An automatic write of an unchanged value writes nothing.
+    expect(
+      autoEntryChange(ops.state, e, source: 'alpha', auto: {'metacritic': 81}),
+      isNull,
+    );
+    ops.apply(
+      (s) => [
+        editEntryChange(s, e, useAuto: ['metacritic', 'watched.$kim'])!,
+      ],
+    );
+    x = ops.state.entries[e]!;
+    expect(x.metacritic, 81);
+    expect(x.watched[kim], 4);
+  });
+
+  test('add-ons: offered, undecided, Leave off, included as own entry', () {
+    final ops = MediaOps(today: '2026-12-10');
+    final g = ops.add(
+      'Sky Forge',
+      auto: {
+        'ids': {'igdb': '500'},
+        'addons': [
+          {'id': '501', 'name': 'Sky Forge: Ember', 'ratings': 40},
+          {'id': '502', 'name': 'Sky Forge: Frost', 'released': '2026-06-01'},
+          {'id': '503', 'name': 'Sky Forge: Skins', 'ratings': 2},
+        ],
+      },
+      source: 'igdb',
+    );
+    var e = ops.state.entries[g]!;
+    expect(e.offeredAddons(ops.today).map((a) => a.id), ['501', '502']);
+    expect(e.undecidedAddons(ops.today), hasLength(2));
+
+    ops.apply((s) => addonDecisionChanges(s, g, {'501': 'included'}));
+    final ember = mediaCatalogEntryId('igdb', '501');
+    final state = ops.state;
+    expect(state.entries[ember]!.addonOf, g);
+    expect(state.addonsOf[g]!.single.id, ember);
+    ops.apply((s) => [leaveAddonsOffChange(s, g)!]);
+    e = ops.state.entries[g]!;
+    expect(e.addonDecisions, {'501': 'included', '502': 'skipped'});
+    expect(e.undecidedAddons(ops.today), isEmpty);
+  });
+
+  test('hidden by filter: old, rarely rated catalogue members only', () {
+    final ops = MediaOps(today: '2026-12-10');
+    final rare = ops.add(
+      'Old Rare',
+      auto: {'released': '2010-01-01', 'igdbRatings': 3},
+    );
+    final rated = ops.add(
+      'Old Rated',
+      auto: {'released': '2010-01-01', 'igdbRatings': 80},
+    );
+    final mine = ops.add(
+      'Old Mine',
+      auto: {'released': '2010-01-01', 'igdbRatings': 1},
+    );
+    final pack = ops.add('A Pack', auto: {'gameType': 'pack'});
+    final list = uid(0x400);
+    ops.apply(
+      (s) => [
+        createListChange(id: list, name: 'Studio', kind: 'Developer'),
+        listChange(
+          list,
+          members: [
+            {'entry': rare, 'auto': true},
+            {'entry': rated, 'auto': true},
+            {'entry': pack, 'auto': true},
+            {'entry': mine, 'in': true},
+          ],
+        ),
+      ],
+    );
+    final l = ops.state.list(list)!;
+    expect([for (final m in l.members) m.entry.title]..sort(), [
+      'Old Mine',
+      'Old Rated',
+    ]);
+    expect([for (final m in l.hidden) m.entry.title], ['Old Rare']);
+  });
+
+  test('sources and settings: own records, real changes only', () {
+    final ops = MediaOps();
+    expect(
+      () => sourceChange(ops.state, 'igdb', {'name': 'x'}),
+      throwsA(isA<MediaInputFailure>()),
+    );
+    ops.apply(
+      (s) => [
+        sourceChange(s, 'tracker', {'name': 'Tracker', 'schedule': 'hourly'})!,
+      ],
+    );
+    expect(ops.state.sources['tracker']!.schedule, 'hourly');
+    expect(sourceChange(ops.state, 'tracker', {'schedule': 'hourly'}), isNull);
+    ops.apply((s) => [settingChange(s, 'igdb.clientId', 'invented-id')!]);
+    expect(ops.state.setting('igdb.clientId'), 'invented-id');
+    expect(settingChange(ops.state, 'igdb.clientId', 'invented-id'), isNull);
+    ops.apply((s) => [settingChange(s, 'igdb.clientId', null)!]);
+    expect(ops.state.settingsSet, isEmpty);
+  });
+
+  test('the projection is the same in any record order', () {
+    final ops = MediaOps();
+    final a = ops.add('Order One', writer: writerA);
+    final b = ops.add('Order Two', writer: writerB);
+    ops.apply((s) => [queueAddChange(s, kim, 'Solo', a, kind: 'entry')]);
+    ops.apply(
+      (s) => [queueAddChange(s, kim, 'Solo', b, kind: 'entry')],
+      writer: writerB,
+    );
+    ops.apply((s) => startChanges(s, a, person: kim, started: '2026-03'));
+    ops.apply(
+      (s) => [
+        noteChange(s, b, {
+          'id': uid(0x500),
+          'date': '2026-03-02',
+          'text': 'Second chapter',
+          'playthrough': null,
+        }),
+      ],
+      writer: writerB,
+    );
+    ops.apply(
+      (s) => [
+        sourceChange(s, 'tracker', {'name': 'Tracker'})!,
+      ],
+    );
+    ops.apply((s) => [settingChange(s, 'tmdb.apiKey', 'invented')!]);
+    final expected = _fold(ops.all, ops.today);
+    expect(_fold(ops.all.reversed.toList(), ops.today), expected);
+    for (var seed = 0; seed < 5; seed++) {
+      expect(_fold([...ops.all]..shuffle(Random(seed)), ops.today), expected);
+    }
+  });
+}

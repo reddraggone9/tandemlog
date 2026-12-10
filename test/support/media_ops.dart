@@ -1,18 +1,33 @@
 import 'package:tandemlog/domain/event.dart';
+import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_state.dart';
 
+/// Invented household for Media tests: two people known by ID, names only
+/// for output.
 const mediaSpace = '5ace0000-0000-4000-8000-000000000001';
 const writerA = '00000000-0000-4000-8000-00000000000a';
 const writerB = '00000000-0000-4000-8000-00000000000b';
+const kim = '00000000-0000-4000-8000-0000000000c1';
+const dana = '00000000-0000-4000-8000-0000000000c2';
+const testPeople = {'Kim': kim, 'Dana': dana};
 
 String uid(int n) =>
     '00000000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
 
-/// Builds chained synthetic Media records per writer with explicit clocks.
+/// Person names of an import plan to the test IDs.
+String testPerson(String name) =>
+    testPeople[name] ?? (throw MediaInputFailure('Unknown person $name.'));
+
+/// Builds chained synthetic Media records per writer with explicit clocks,
+/// either raw ([op]) or from the app's change builders ([apply]).
 class MediaOps {
+  MediaOps({this.today = '2026-12-10'});
+  final String today;
   final _seq = <String, int>{};
   final _head = <String, String>{};
   final all = <MediaRecord>[];
+  var _clock = 1000;
 
   MediaRecord op(
     String writer,
@@ -35,57 +50,44 @@ class MediaOps {
     _seq[writer] = sequence;
     _head[writer] = record.hash;
     all.add(record);
+    if (clock >= _clock) _clock = clock + 1;
     return record;
   }
 
-  MediaRecord entry(
-    String writer,
-    int clock,
-    String id,
-    String title, {
-    String status = 'Backlog',
-    Map<String, Object?> manual = const {},
-    Map<String, Object?> auto = const {},
-    Map<String, bool> slots = const {},
-    List<String> autoSlots = const [],
-    List<Map<String, Object?>> playthroughs = const [],
-    List<Map<String, Object?>> notes = const [],
-    List<Map<String, Object?>> owned = const [],
-    String? added,
-    List<String> who = const ['Lee'],
-    String type = 'Game',
-  }) => op(writer, clock, 'entry.import', id, {
-    'values': {
-      'type': type,
-      'title': title,
-      'partOf': null,
-      'status': status,
-      'parkedReason': null,
-      'who': who,
-      'added': added,
-    },
-    'manual': manual,
-    'auto': auto,
-    'slots': slots,
-    'autoSlots': autoSlots,
-    'owned': owned,
-    'notes': notes,
-    'playthroughs': playthroughs,
-  });
-}
+  MediaState get state => MediaState.fold(all, today: today);
 
-Map<String, Object?> finishedPlay(
-  String id, {
-  String? started,
-  String? finished,
-  String level = 'Credits',
-}) => {
-  'id': id,
-  'started': started,
-  'finished': finished,
-  'level': level,
-  'verdict': null,
-  'ended': 'finished',
-  'minutes': null,
-  'platform': null,
-};
+  /// Writes the changes [plan] builds against the current state.
+  List<MediaRecord> apply(
+    List<MediaChange> Function(MediaState state) plan, {
+    String writer = writerA,
+  }) => [
+    for (final c in plan(state))
+      op(writer, _clock++, c.family, c.subject, c.value),
+  ];
+
+  /// A new entry (app Add) with optional automatic facts from [source].
+  String add(
+    String title, {
+    String? id,
+    String type = 'Game',
+    String added = '2026-01-01',
+    Map<String, Object?> auto = const {},
+    String source = 'example',
+    String writer = writerA,
+  }) {
+    final entry = id ?? newMediaId();
+    apply(
+      (s) => [
+        addEntryChange(id: entry, title: title, type: type, added: added),
+      ],
+      writer: writer,
+    );
+    if (auto.isNotEmpty) {
+      apply(
+        (s) => [?autoEntryChange(s, entry, source: source, auto: auto)],
+        writer: writer,
+      );
+    }
+    return entry;
+  }
+}
