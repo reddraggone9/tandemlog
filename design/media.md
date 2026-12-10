@@ -99,7 +99,8 @@ watch), `with` (free text: people outside the household), `goal` (Credits,
 `gameType`, `remakeOf`, `lastPlayed`, `playMinutes`, `objectives`
 `{open, label}`, `episodes`, `watched` (per person). Automatic only:
 `igdbRatings`, `versions`, `addons`, `matches` (catalogue items `{id, name,
-label?, released?, ratings?, gameType?, platforms?}`). Manual only:
+label?, released?, ratings?, gameType?, platforms?, cover?}`; `cover` only
+in `matches`). Manual only:
 `version` (a picked version's id), `countsFor` (a remake counts for the game
 it remakes). Every automatic value carries the **source** key that wrote it:
 the app's own sources are `igdb`, `tmdb` and `import`; any other key is an
@@ -179,15 +180,18 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   date (a year before its months; unknown last), then manual placement
   (`after`) and `manualPosition`, then first appearance; Other lists by
   placement. Included add-ons follow their game. **Hidden by filter**: a
-  catalogue-filled member nobody added or played, released over two years
-  ago with fewer than 20 ratings; bundles, packs, mods, updates and forks are
+  catalogue-filled member nobody added or touched (no playthrough, note,
+  owned copy, manual value or queue row), released over two years ago with
+  fewer than 20 ratings; bundles, packs, mods, updates and forks are
   never shown.
 - **Runs.** A run is a list's row in one person's queue with its own goal
   and members (all, or chosen; per-member include/exclude). "N of M" counts
-  done members; **Next** is the first member that is released, not being
+  done members (a Together run counts only finishes with two or more
+  household people, or people from outside: a solo finish is not done
+  together); **Next** is the first member that is released, not being
   played and not done (or done with a replay planned).
-- **Add-ons.** Offered when rated 10+ times, released within a year, or not
-  yet released; a decided add-on always stays. "Undecided" = offered with no
+- **Add-ons.** Offered once released, when rated 10+ times or released
+  within a year; a decided add-on always stays. "Undecided" = offered with no
   decision. Including one writes its own entry (catalogue-derived ID) with
   `addonOf`; Leave off skips every undecided one.
 - **Slots** belong to a person. A slot is open when none of the person's
@@ -276,38 +280,90 @@ Coverage: [performance-gate.md](performance-gate.md#media-coverage-added-2026-12
 (family `media-tracker`, a synthetic r2 library of 600 games, 2,000 parts, 45
 lists, a run, two queues and five slots).
 
-## 8. UI: UX brief (written before building, 2026-12-09)
+## 8. UI: UX brief (r2 views, request 2026-12-10; written before building)
 
-Section **Media** beside Tasks and Food: the toolbar section menu, an Android
-launcher shortcut, and the remembered section (`media`). It reuses Food's
-pieces: `TaskToolbar` (section menu, Add, Undo, Filter, identity), the Filter
-menu as the view chooser, the Search field above the rows, `ListRowSurface`
-rows with sticky group headings, `EditorSurface` (a side pane from 900 px, a
-centered dialog below) and a session Undo stack of 50 actions. Every change
-is one action and one Undo; there is no Save button because each control
-writes when used (a title or note is written when its dialog's button is
-pressed).
+Section **Media** beside Tasks and Food (toolbar section menu, launcher
+shortcut, remembered section `media`). Everything is per person: the device
+opens as its person, and the identity menu switches person. Every change is
+one action and one Undo; automatic catalogue writes are not actions (no Undo,
+collapsed in Activity). No explanatory paragraphs anywhere: labels and empty
+states only.
 
-**Toolbar.** Media ▾ · Add · Undo · Filter ▾ · person. Filter lists the views
-(Slots, Lists, All; Slots only when the workspace has slots) and, in All,
-More filters… (who, type, status). A badge on Filter only when a filter
-narrows All.
+**Toolbar.** Media ▾ · (Backlog only: a compact two-part **Solo | Together**
+switch right after Media ▾) · Add · Undo · Filter ▾ · person. Above the rows
+there is the app bar and the Search field, nothing else: no full-width
+toggles, chips rows, banners or footers. The queue counts live in the Filter
+menu, not on the switch.
 
-**Slots** (default when slots exist). Question: *what am I playing in each
-slot, and what's next for an empty one?* One sticky heading per slot in slot
-order; under it that slot's In progress entries as entry rows. An empty slot
-shows one dimmed row: `Open · next: Twilight Princess`, its list's name as
-line 2 when the suggestion came from a list, and a Start button; with no
-candidate the row is just `Open`. An over-full slot lists everything, no
-badge. Last group: **Other in progress** (In progress entries in no slot),
-only when there are any. Left out: Parked, counts, warnings, hints.
-Next action: open an entry (tap), Start the suggestion.
+**Filter menu.** Question: *which part of my media am I looking at?* Views
+(one checked): In progress · Backlog `Solo N · Tog. N` · Finished ·
+Ongoing `N`. Then Games | Shows & movies (one checked). Then filters with
+their counts, each a toggle that narrows the current view: Not owned,
+Unreleased, Saved for watching, Choose match (a 0 shows too: it says there
+is nothing to do), then All lists… (opens the lists chooser).
+Left out: sort options (each view has one order), who/status filters (views
+are per person and per state).
 
-**Lists.** Question: *which series am I working through, how far along, what's
-next?* One row per list in priority order: line 1 the name; line 2
-`7 of 19 · Next: Twilight Princess` (Next omitted when there is
-none; the count is done members, Finished or replay). Tap opens the list. Reorder by dragging the handle (one Undo). Left
-out: kind (the name says it), member previews.
+**In progress** (default view). Question: *what can I play or watch now, and
+with whom?* Groups by company for the viewing person, in the order Solo,
+"<name> watching", "Watching <name>", Together; empty groups hidden. Within a
+group the most recent activity first (last played, start, dated note). Each
+game once. An Ongoing game with open objectives (> 0) appears here in its
+group. After the groups, one dimmed row per **empty** slot:
+`<slot> · Open · next: <title>` (just `Open` with no candidate); a filled slot
+has no line of its own, its name is a tag on its game. Rows: see Entry row.
+Empty state: `Nothing in progress`. Next action: tap opens the entry page;
+long-press offers Played today.
+
+**Ongoing** view. Question: *which no-finish-line games do I keep up with?*
+Ongoing playthroughs with no open objectives, most recent activity first, as
+entry rows (line 2: objectives, last played, hours). No footer. Empty state:
+`Nothing ongoing`. Next action: open the entry (Set a goal lives there).
+
+**Backlog** view. Question: *what's waiting, in my order?* The queue the
+switch shows, top first. A row is an entry or a **run**: run line 1 is the
+list name, line 2 `goal · 2 of 17 · next: <title>` (only values that exist).
+A row whose entry is being played is hidden while it is (Drop brings it back
+in place). Reorder: drag the handle for short moves; long-press → Move to top
+/ Move to bottom / Move after… (search picker) / Move to <other queue> /
+Saved for watching (Solo rows). "Saved for watching" rows carry a small
+eye mark; the filter of that name shows only them. Empty state:
+`Nothing in Solo` / `Nothing in Together`. Next action: open the entry or
+list; reorder.
+
+**Finished** view. Question: *what did I finish, when, and what did I think?*
+Finished playthroughs, newest finish first, under year headings (`2026`,
+`Undated` last) with the year's count at the right. Row line 2:
+`Oct 13 · 100% · verdict` (finish day, level when not Credits, verdict, only
+existing values). Dropped ones are one collapsed `Dropped (N)` group at the
+end. Empty state: `Nothing finished`.
+
+**Entry row** (every view; two lines at most, three only for a note). Cover
+thumbnail (40×56; the title's initial while no cover is cached), line 1 the
+title (↻ when a replay is planned). Line 2, only values that exist, in this
+order: slot tags · goal (`Goal: …`, not Credits) · objectives
+(`<label>: N objectives open`) · `played Jun 13` · `9½ h` ·
+`HLTB 28 h · MC 87`; then the first line of the latest note as a dimmed
+third line. Left out: who (the group says it), genres, platforms, sources.
+
+**Add.** Question: *is it already here, and if not, which exact game or
+show?* Add turns the Search field into the Add field (focused) and the rows
+into results: **In your media** (own matches with year and state, tap opens
+the entry), then **Add to <queue> from IGDB** (or TMDB in Shows & movies):
+cover, title, line 2 `year · type (Remake, Remaster…) · platforms`, an Add
+button; then `Add "<typed>" as typed`. Offline or without a key only own
+matches and Add as typed show. The new row lands at the top of the queue the
+switch shows (In progress/Finished/Ongoing: Solo); long-press Add offers the
+other queue. Close (×) in the field leaves Add. Left out: the old title
+dialog, a queue chip row, any footer hint.
+
+**Search** (the field when not adding). Filters the current view's rows by
+title, part of, note text and developer, keeping its grouping.
+
+**Pages opened from here** (entry page, list page, lists chooser, Settings)
+are briefed with those pages.
+
+**r1 text below, until the list and entry pages are rebuilt.**
 
 **List.** Question: *what's in this series, in order, and where am I?* A back
 row with the list name heads the rows (one line: ← name · `7 of 19`); a
@@ -319,21 +375,6 @@ place; the group holding Next starts open with its group row pinned above its
 members. The list opens with Next two rows from the top, whole rows only.
 Excluded members are a group at the end under an `Excluded` heading.
 Next action: open an entry, Start the Next.
-
-**All.** Question: *what do I have, by status?* Every entry matching the
-filters, grouped In progress, Parked, Backlog, Finished, Dropped (heading with
-count; empty groups hidden). Backlog by `added`, oldest first (as slot
-candidates use); Finished by finish date, newest first; others by title.
-Search works from every view and shows matches grouped the same way, ending
-with `Add "query"` when no title matches exactly.
-
-**Entry row** (two lines at most). Line 1: title, then a status mark only
-where rows aren't already grouped by status (List view): an icon with a
-spoken label (In progress, Parked, Finished, Dropped; Backlog has none), or
-`Next`. Line 2 only values that exist, in this order: part of (outside its
-group) · year · owned platforms · `HLTB 28 h / 52 h` · `OC 87` · `Target 100%` (only that target: Credits is the usual one and
-would repeat on almost every row). Left out: who, genres, developer (in the
-editor).
 
 **Entry editor** (pane or dialog; the title is its heading; tap it to rename;
 Close beside it). Row titles and details are one line each, ellipsized; row
