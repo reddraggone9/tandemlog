@@ -1,0 +1,548 @@
+import 'package:flutter/material.dart';
+
+import '../media_changes.dart';
+import '../media_state.dart';
+import 'media_ui_common.dart';
+
+/// A list's own page (design/media.md §11 "List page"): members in order
+/// with year, version chip and status mark, the add-ons link, included
+/// add-ons indented, Excluded at the end. Shared lists show each owner's
+/// progress per row. With two runs of the list for [person], a Solo |
+/// Together switch picks the run.
+///
+/// Rebuild it with each published state (e.g. inside `MediaStoreBuilder`).
+class MediaListPage extends StatefulWidget {
+  const MediaListPage({
+    super.key,
+    required this.state,
+    required this.listId,
+    required this.person,
+    required this.people,
+    required this.onApply,
+    required this.onOpenEntry,
+    this.runId,
+    this.coverImage,
+    this.onBack,
+  });
+  final MediaState state;
+  final String listId;
+
+  /// The run to show first (from a backlog row); else the list's first run
+  /// of [person], else the whole list.
+  final String? runId;
+
+  /// The person this device opens as.
+  final String person;
+
+  /// Household people by ID (names for shared-list badges).
+  final Map<String, String> people;
+  final MediaWrite onApply;
+  final MediaOpenEntry onOpenEntry;
+  final MediaCoverImage? coverImage;
+
+  /// Back; default pops the route.
+  final VoidCallback? onBack;
+
+  @override
+  State<MediaListPage> createState() => _MediaListPageState();
+}
+
+class _Block {
+  _Block(this.member);
+  final MediaMember member;
+  final addons = <MediaMember>[];
+}
+
+class _MediaListPageState extends State<MediaListPage> {
+  String? _runId;
+  bool _searching = false;
+  final _query = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _runId = widget.runId;
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  List<MediaRun> _runs() => [
+    for (final r in widget.state.runsOf(widget.listId))
+      if (r.person == widget.person) r,
+  ]..sort((a, b) => a.queue.compareTo(b.queue));
+
+  MediaRun? _run(List<MediaRun> runs) {
+    if (runs.isEmpty) return null;
+    return runs.where((r) => r.id == _runId).firstOrNull ?? runs.first;
+  }
+
+  void _back() =>
+      widget.onBack != null ? widget.onBack!() : Navigator.of(context).pop();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final list = state.list(widget.listId);
+    if (list == null) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: _back),
+          title: const Text('List'),
+        ),
+        body: const Center(child: Text('This list was deleted')),
+      );
+    }
+    final runs = _runs();
+    final run = _run(runs);
+    final progress = run == null
+        ? state.listProgress(list, widget.person)
+        : state.runProgress(run);
+    final members = run?.members ?? list.members;
+    final inRun = {for (final m in members) m.entry.id};
+    final excluded = [
+      ...list.excluded,
+      if (run != null)
+        for (final m in list.members)
+          if (!inRun.contains(m.entry.id) && !m.addon) m,
+    ];
+    final blocks = <_Block>[];
+    for (final m in members) {
+      if (m.addon && blocks.isNotEmpty) {
+        blocks.last.addons.add(m);
+      } else {
+        blocks.add(_Block(m));
+      }
+    }
+    final q = _query.text.trim().toLowerCase();
+    bool matches(MediaMember m) => m.entry.title.toLowerCase().contains(q);
+    final shown = q.isEmpty
+        ? blocks
+        : [
+            for (final b in blocks)
+              if (matches(b.member) || b.addons.any(matches)) b,
+          ];
+    final shownExcluded = q.isEmpty
+        ? excluded
+        : [
+            for (final m in excluded)
+              if (matches(m)) m,
+          ];
+    final ctx = _RowContext(
+      state: state,
+      person: run?.person ?? widget.person,
+      list: list,
+      next: progress.next,
+      people: widget.people,
+      coverImage: widget.coverImage,
+      onOpenEntry: widget.onOpenEntry,
+    );
+
+    Widget blockWidget(_Block b) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _MemberRow(ctx, b.member),
+        for (final a in b.addons) _MemberRow(ctx, a, indent: true),
+      ],
+    );
+
+    final footer = <Widget>[
+      if (shownExcluded.isNotEmpty) ...[
+        _Heading('Excluded'),
+        for (final m in shownExcluded) _MemberRow(ctx, m, excluded: true),
+      ],
+    ];
+    final empty = blocks.isEmpty && excluded.isEmpty
+        ? 'No members yet'
+        : (shown.isEmpty && shownExcluded.isEmpty ? 'No match' : null);
+
+    final Widget body;
+    if (empty != null) {
+      body = Center(child: Text(empty));
+    } else if (q.isNotEmpty) {
+      body = ListView(
+        key: const ValueKey('media-list-rows'),
+        children: [for (final b in shown) blockWidget(b), ...footer],
+      );
+    } else {
+      body = ReorderableListView.builder(
+        key: const ValueKey('media-list-rows'),
+        buildDefaultDragHandles: false,
+        itemCount: shown.length,
+        footer: footer.isEmpty
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: footer,
+              ),
+        itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
+          key: ValueKey('media-member-${shown[i].member.entry.id}'),
+          index: i,
+          child: Material(
+            type: MaterialType.transparency,
+            child: blockWidget(shown[i]),
+          ),
+        ),
+        onReorderItem: (from, to) => _reorder(list, shown, from, to),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: BackButton(onPressed: _back),
+        titleSpacing: 0,
+        title: _searching
+            ? TextField(
+                key: const ValueKey('media-list-search'),
+                controller: _query,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: 'Search ${list.name}',
+                  border: InputBorder.none,
+                ),
+                onChanged: (_) => setState(() {}),
+              )
+            : Text(list.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          if (!_searching)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, right: 4),
+              child: Center(
+                child: Text(
+                  '${progress.done} of ${progress.total}',
+                  key: const ValueKey('media-list-count'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          if (runs.length >= 2 && !_searching)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: SegmentedButton<String>(
+                key: const ValueKey('media-run-switch'),
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                segments: [
+                  for (final r in runs.take(2))
+                    ButtonSegment(
+                      value: r.id,
+                      label: Text(r.queue == 'Together' ? 'Tog.' : r.queue),
+                      tooltip: r.queue,
+                    ),
+                ],
+                selected: {run!.id},
+                onSelectionChanged: (s) => setState(() => _runId = s.first),
+              ),
+            ),
+          IconButton(
+            key: const ValueKey('media-list-search-toggle'),
+            tooltip: _searching ? 'Close search' : 'Search',
+            icon: Icon(_searching ? Icons.close : Icons.search),
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) _query.clear();
+            }),
+          ),
+          if (list.hidden.isNotEmpty)
+            PopupMenuButton<String>(
+              key: const ValueKey('media-list-menu'),
+              tooltip: 'More',
+              onSelected: (_) => _showHidden(list),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'hidden',
+                  child: Text('Hidden by filter (${list.hidden.length})'),
+                ),
+              ],
+            ),
+        ],
+      ),
+      body: body,
+    );
+  }
+
+  Future<void> _reorder(
+    MediaList list,
+    List<_Block> shown,
+    int from,
+    int to,
+  ) async {
+    if (to == from) return;
+    final order = [...shown];
+    final moved = order.removeAt(from);
+    order.insert(to, moved);
+    final before = to == 0 ? null : order[to - 1];
+    // Anchor after the last row of the block above (its game).
+    final after = before?.member.entry.id;
+    final entry = moved.member.entry;
+    await widget.onApply(
+      'Move ${entry.title}',
+      (s) => [placeMemberChange(s, list.id, entry.id, after: after)],
+    );
+  }
+
+  void _showHidden(MediaList list) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(
+            title: Text('Hidden by filter (${list.hidden.length})'),
+          ),
+          body: ListView(
+            key: const ValueKey('media-hidden-rows'),
+            children: [
+              for (final m in list.hidden)
+                ListTile(
+                  key: ValueKey('media-hidden-${m.entry.id}'),
+                  leading: MediaCover(
+                    entry: m.entry,
+                    coverImage: widget.coverImage,
+                  ),
+                  title: Text(m.entry.title),
+                  subtitle: m.entry.released == null
+                      ? null
+                      : Text(m.entry.released!.substring(0, 4)),
+                  onTap: () => widget.onOpenEntry(m.entry.id),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RowContext {
+  const _RowContext({
+    required this.state,
+    required this.person,
+    required this.list,
+    required this.next,
+    required this.people,
+    required this.coverImage,
+    required this.onOpenEntry,
+  });
+  final MediaState state;
+  final String person;
+  final MediaList list;
+  final MediaEntry? next;
+  final Map<String, String> people;
+  final MediaCoverImage? coverImage;
+  final MediaOpenEntry onOpenEntry;
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
+}
+
+class _MemberRow extends StatelessWidget {
+  const _MemberRow(
+    this.ctx,
+    this.member, {
+    this.indent = false,
+    this.excluded = false,
+  });
+  final _RowContext ctx;
+  final MediaMember member;
+  final bool indent, excluded;
+
+  Widget? _mark(BuildContext context, MediaEntry e) {
+    final scheme = Theme.of(context).colorScheme;
+    final s = ctx.state;
+    final list = ctx.list;
+    if (list.shared) {
+      final marks = <Widget>[];
+      final together = s.doneShared(e, list.owners);
+      for (final (i, owner) in list.owners.indexed) {
+        final done = together || s.doneFor(e, owner);
+        final watched = e.watched[owner];
+        if (!done && (watched == null || watched == 0 || e.episodes == null)) {
+          continue;
+        }
+        marks.add(
+          MediaPersonMark(
+            name: ctx.people[owner] ?? '?',
+            index: i,
+            done: done,
+            watched: watched,
+            episodes: e.episodes,
+          ),
+        );
+      }
+      if (marks.isEmpty) {
+        return identical(e, ctx.next) && !excluded ? _nextLabel(context) : null;
+      }
+      return Wrap(spacing: 10, children: marks);
+    }
+    final p = ctx.person;
+    if (e.activeOf(p) != null) {
+      return Icon(
+        Icons.play_circle_outline,
+        color: scheme.primary,
+        semanticLabel: 'Playing',
+      );
+    }
+    final done = s.doneFor(e, p);
+    if (done && e.plannedOf(p) != null) {
+      return Icon(
+        Icons.replay,
+        color: scheme.primary,
+        semanticLabel: 'Replay planned',
+      );
+    }
+    if (done) {
+      return Icon(
+        Icons.check_circle,
+        color: scheme.primary,
+        semanticLabel: 'Done',
+      );
+    }
+    if (identical(e, ctx.next) && !excluded) return _nextLabel(context);
+    return null;
+  }
+
+  Widget _nextLabel(BuildContext context) => Text(
+    'Next',
+    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+      color: Theme.of(context).colorScheme.primary,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final e = member.entry;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final today = ctx.state.today;
+    final released = e.released;
+    final unreleased = released != null && !mediaReleased(released, today);
+    final remake = e.remakeOf == null ? null : ctx.state.remakeTarget(e);
+    final version = e.versionPick;
+    final line2 = <Widget>[];
+    void add(Widget w) {
+      if (line2.isNotEmpty) line2.add(const Text(' · '));
+      line2.add(w);
+    }
+
+    final small = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    if (ctx.list.shared && e.type != 'Game') add(Text(e.type));
+    if (released != null) {
+      add(Text(unreleased ? mediaDate(released) : released.substring(0, 4)));
+    }
+    if (version != null) {
+      add(MediaInlineChip(version.label ?? version.name));
+    }
+    if (remake != null) {
+      add(
+        Flexible(
+          child: Text(
+            'Remake of ${remake.title}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+    }
+    final undecided = indent || excluded
+        ? const <MediaCatalogItem>[]
+        : e.undecidedAddons(today);
+    final mark = _mark(context, e);
+    final row = InkWell(
+      key: ValueKey('media-member-row-${e.id}'),
+      onTap: () => ctx.onOpenEntry(e.id),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(indent ? 40 : 16, 8, 16, 8),
+        child: Row(
+          children: [
+            MediaCover(
+              entry: e,
+              coverImage: ctx.coverImage,
+              width: indent ? 28 : 36,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    e.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                  if (line2.isNotEmpty)
+                    DefaultTextStyle.merge(
+                      style: small,
+                      child: Row(children: line2),
+                    ),
+                ],
+              ),
+            ),
+            if (mark != null) ...[const SizedBox(width: 12), mark],
+          ],
+        ),
+      ),
+    );
+    final children = <Widget>[
+      Opacity(opacity: unreleased || excluded ? 0.55 : 1, child: row),
+      if (undecided.isNotEmpty)
+        InkWell(
+          key: ValueKey('media-addons-link-${e.id}'),
+          onTap: () => ctx.onOpenEntry(e.id, section: MediaEntrySection.addons),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(64, 0, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        undecided.length == 1
+                            ? '1 add-on not decided'
+                            : '${undecided.length} add-ons not decided',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.primary,
+                        ),
+                      ),
+                      Text(
+                        undecided.map((a) => a.name).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
+    ];
+    return Column(mainAxisSize: MainAxisSize.min, children: children);
+  }
+}
