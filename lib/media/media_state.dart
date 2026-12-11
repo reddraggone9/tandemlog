@@ -1144,6 +1144,36 @@ class MediaPersonView {
     ];
   }();
 
+  /// [inProgress] in household order (design/media.md §8 In progress): the
+  /// groups of games the household's first person plays (on their own
+  /// screen Solo, then "`<name> watching`"; on another's "`Watching <name>`"),
+  /// then Together, then the games the other people play, in [household]
+  /// order. So Kim sees Solo, Dana watching, Together; Dana sees Watching
+  /// Kim, Together, then her own. With [household] empty the viewer counts
+  /// as first.
+  List<MediaProgressGroup> inProgressIn(List<String> household) {
+    final order = household.isEmpty ? [person] : household;
+    int rank(MediaProgressGroup g) {
+      final player = switch (g.company) {
+        MediaCompany.together => null,
+        MediaCompany.watching => g.others.firstOrNull,
+        _ => person,
+      };
+      if (player == null) return 1;
+      final i = order.indexOf(player);
+      if (i == 0) return 0;
+      return 2 + (i < 0 ? order.length : i);
+    }
+
+    final groups = [...inProgress];
+    final index = {for (final (i, g) in groups.indexed) g: i};
+    groups.sort((a, b) {
+      final c = rank(a).compareTo(rank(b));
+      return c != 0 ? c : index[a]!.compareTo(index[b]!);
+    });
+    return groups;
+  }
+
   /// Ongoing playthroughs with no open objectives (the Ongoing view), most
   /// recent activity first.
   late final List<MediaProgressRow> ongoing = () {

@@ -1021,7 +1021,7 @@ class MediaPageState extends State<MediaPage> {
 
   List<Widget> _inProgress(MediaPersonView v, String person) {
     final out = <Widget>[];
-    for (final g in v.inProgress) {
+    for (final g in v.inProgressIn(widget.people.keys.toList())) {
       final rows = [
         for (final r in g.rows)
           if (_kind(r.entry) && _passes(r.entry)) r,

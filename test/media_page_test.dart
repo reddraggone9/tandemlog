@@ -141,8 +141,15 @@ void main() {
   testWidgets('the second person sees their side', (tester) async {
     await _pump(tester, MediaUiFixture().build(), person: dana);
     final texts = _texts(tester);
-    expect(texts.indexOf('Solo'), lessThan(texts.indexOf('Watching Kim')));
+    // Household order: Kim's games (Watching Kim), Together, then Dana's.
     expect(texts.indexOf('Watching Kim'), lessThan(texts.indexOf('Together')));
+    expect(texts.indexOf('Together'), lessThan(texts.indexOf('Solo')));
+    // With no household known the viewer counts as first.
+    final v = MediaUiFixture().build().state.view(dana);
+    expect(
+      [for (final g in v.inProgressIn(const [])) g.company.name],
+      ['solo', 'together', 'watching'],
+    );
     expect(find.text('Moonlit Bakery'), findsOneWidget);
     expect(find.text('Lantern Road'), findsNothing);
     expect(find.textContaining('Handheld'), findsNothing);

@@ -327,8 +327,11 @@ Left out: sort options (each view has one order), who/status filters (views
 are per person and per state).
 
 **In progress** (default view). Question: *what can I play or watch now, and
-with whom?* Groups by company for the viewing person, in the order Solo,
-"<name> watching", "Watching <name>", Together; empty groups hidden. Within a
+with whom?* Groups by company for the viewing person, in household order
+(Kim: Solo, "Dana watching", Together; Dana: "Watching Kim", Together,
+then hers): the games the household's first person plays (Solo,
+then "<name> watching" on their screen; "Watching <name>" on another's), then
+Together, then the games the other people play; empty groups hidden. Within a
 group the most recent activity first (last played, start, dated note). Each
 game once. An Ongoing game with open objectives (> 0) appears here in its
 group. After the groups, one dimmed row per **empty** slot:
