@@ -1109,13 +1109,17 @@ class MediaPageState extends State<MediaPage> {
       final y = r.playthrough.finished?.substring(0, 4) ?? 'Undated';
       years[y] = (years[y] ?? 0) + 1;
     }
-    Widget row(MediaFinishedRow r) => MediaRow(
+    Widget row(MediaFinishedRow r, {bool underYear = false}) => MediaRow(
       key: ValueKey('media-finished-${r.playthrough.id}'),
       title: r.entry.title,
       cover: r.entry.cover,
       catalog: widget.catalog,
       replay: r.entry.plannedOf(widget.person!) != null,
-      line2: mediaFinishedLine(r.playthrough, today: today),
+      line2: mediaFinishedLine(
+        r.playthrough,
+        today: today,
+        underYear: underYear,
+      ),
       onTap: widget.busy ? null : () => _open(r.entry),
     );
     String? year;
@@ -1123,7 +1127,7 @@ class MediaPageState extends State<MediaPage> {
     for (final r in rows) {
       final y = r.playthrough.finished?.substring(0, 4) ?? 'Undated';
       if (y != year) out.add(MediaHeading(year = y, count: years[y]));
-      out.add(row(r));
+      out.add(row(r, underYear: y != 'Undated'));
     }
     if (dropped.isNotEmpty) {
       out.add(

@@ -85,6 +85,18 @@ void main() {
     expect(mediaHours(20), '½ h');
     final f = MediaUiFixture().build();
     final s = f.state;
+    final old = f.state
+        .view(kim)
+        .finished
+        .firstWhere((r) => r.entry.title == 'Old Lighthouse');
+    expect(
+      mediaFinishedLine(old.playthrough, today: '2026-12-10', underYear: true),
+      startsWith('Nov 8 · '),
+    );
+    expect(
+      mediaFinishedLine(old.playthrough, today: '2026-12-10'),
+      startsWith('Nov 2025 · '),
+    );
     final realm = s.entries[f.ids['Realm Eternal']!]!;
     expect(
       mediaProgressLine(realm, realm.activeOf(kim)!, today: s.today),

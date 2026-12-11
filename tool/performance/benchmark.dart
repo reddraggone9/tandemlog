@@ -3665,7 +3665,11 @@ Future<void> mediaTracker(Audit a) async {
 
     await a.measure('media.view.slots', rep, () async {
       final view = media.state.view(person);
-      final rows = view.inProgress.expand((g) => g.rows).length;
+      // The order the In progress screen shows (lib/media/media_page.dart).
+      final rows = view
+          .inProgressIn([_mediaPeople['A']!, _mediaPeople['B']!])
+          .expand((g) => g.rows)
+          .length;
       require(
         rows > 0 && view.ongoing.isNotEmpty && view.openSlots.isNotEmpty,
         'In progress rows differ',

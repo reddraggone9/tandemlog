@@ -111,10 +111,20 @@ String mediaRunLine(MediaRun run, ({int done, int total, MediaEntry? next}) p) {
   ].join(' · ');
 }
 
-/// Line 2 of a Finished row: `Oct 13 · 100% · Loved it`.
-String? mediaFinishedLine(MediaPlaythrough p, {required String today}) {
+/// Line 2 of a Finished row: `Oct 13 · 100% · Loved it`. Under a year
+/// heading ([underYear]) the date leaves the year out (`Nov 8` under 2025).
+String? mediaFinishedLine(
+  MediaPlaythrough p, {
+  required String today,
+  bool underYear = false,
+}) {
+  final f = p.finished;
   final parts = [
-    if (p.finished != null) mediaShortDate(p.finished!, today),
+    if (f != null)
+      mediaShortDate(
+        f,
+        underYear && f.length >= 4 ? '${f.substring(0, 4)}-01-01' : today,
+      ),
     if (p.level.isNotEmpty && p.level != 'unknown') p.level,
     ?p.verdict,
   ];
