@@ -3562,7 +3562,7 @@ List<int> mediaFixturePlan() => utf8.encode(
             ],
           },
           {
-            'person': 'A',
+            'people': ['A', 'B'],
             'queue': 'Together',
             'rows': [
               for (var i = 0; i < 600; i += 7) {'entry': 'game:$i'},
