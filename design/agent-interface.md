@@ -683,6 +683,11 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--platform] [--format] [--via] [--delete]`.
 - `media addon <entry> [--decide <add-on>=included|skipped|undecided …]
   [--leave-off]`: one action; including an add-on creates its entry.
+- Queue commands act on the person's Solo queue or on the household's one
+  shared Together queue (design/media.md §3 "Queues"): `--for` only names
+  whose view it is, and the first Together row starts the queue for all
+  workspace people. Run JSON names `people` (the Solo person, or the
+  Together queue's people).
 - `media queue add <entry|run> [--queue] [--for] [--bottom] [--saved]`,
   `media queue move <row> [--queue] [--for] (--to top|bottom | --after <row>
   | --before <row>)`, `media queue remove <row> [--queue] [--for]`, `media

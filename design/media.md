@@ -64,6 +64,7 @@ refuse it by revision rather than by value.
 
 **People are person IDs** (the workspace's people, as task assignees), never
 names: playthrough `who`/`watchers`, list `owners`, run/queue/slot `person`,
+Together run/queue `people`,
 `watched` keys. There is no built-in person; a view is for the person this
 device opens as.
 
@@ -78,8 +79,8 @@ setting ID; the space for Undo):
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
 | `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}` |
 | `list.edit` | `values` (name, kind, notes, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
-| `run.edit` | `values` (list, person, queue, goal, scope `all`/`chosen`, deleted) and `members[]` `{entry, in}` |
-| `queue.edit` | `person`, `queue` (Solo / Together), `rows[]` `{target, kind entry/run, position?, saved?, removed?}` |
+| `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, deleted) and `members[]` `{entry, in}` |
+| `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?}` |
 | `slot.edit` | `values` (name, person, position, candidates `tags`/`series`, deleted) |
 | `source.edit` | `key` and `values` (name, description, schedule, notes, lastRun, lastChange, status) |
 | `setting.edit` | `name` (`igdb.clientId`, `igdb.clientSecret`, `tmdb.apiKey`) and `value` (null removes) |
@@ -116,7 +117,9 @@ space.
 
 Derived IDs are UUIDv5 under the fixed namespace
 `8f3c2d1e-6a4b-4c7d-9e2f-1b5a7c3d9e40` of `tandemlog:<kind>:v1\n<key>`
-(`media-entry`, `media-list`, `media-run`, `media-queue` of `person\nqueue`,
+(`media-entry`, `media-list`, `media-run`, `media-queue` of `person\nSolo`
+for a Solo queue and of the sorted people joined by `\n` then `\nTogether`
+for a Together queue,
 `media-slot`, `media-source` of the key, `media-setting` of the name,
 `media-import`; child items `media-note`/`media-playthrough`/`media-owned` of
 `<entryKey>\n<childKey>`). An entry filled from a catalogue item is
@@ -163,11 +166,23 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   (last played, start, newest note). An **Ongoing** playthrough (no finish
   line) is here while its displayed `objectives.open` is above 0, and in the
   **Ongoing** view otherwise. "Set a goal" makes it inProgress with a goal.
-- **Queues.** Each person has a Solo and a Together queue of rows (entries
-  or runs) ordered by `position`; new rows go to the top; a move writes one
-  row when a gap exists, else renumbers. A row is hidden (not removed) while
-  its entry has an active playthrough of that person, and while it is
-  finished by them with no replay planned; Drop makes it reappear where it
+- **Queues.** Each person has a Solo queue; the household shares **one
+  Together queue** (decided 2026-12-10: Together is the household's shared
+  list, one order everyone in it sees and any of them reorders, not a copy
+  per person). A Together queue is keyed by the people in it (`people`, sorted);
+  a person's Together queue is the one that includes them (if several do,
+  the one with the most people, then by ID). The first Together row anyone
+  writes starts the queue for the household people (everyone known to the
+  workspace); later writes go to the existing queue, so a person added later
+  does not split it. Rows (entries or runs) are ordered by `position`; new
+  rows go to the top; a move writes one row when a gap exists, else
+  renumbers. A Solo row is hidden (not removed) while its entry has an
+  active playthrough of that person, and while it is finished by them with
+  no replay planned. A Together row is hidden while any of the queue's
+  people has an active playthrough of the entry (whatever its company), and
+  while it is done together by all of them (the Runs rule below)
+  with no replay planned by any of them; so a solo finish brings it back
+  (they still mean to play it together). Drop makes a row reappear where it
   was; a dropped game with no row goes to the top of the queue that fits its
   company. "Saved for watching" is a flag on a Solo row.
 - **Done** for P: a finished playthrough involving P, all episodes watched by
@@ -184,12 +199,16 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   owned copy, manual value or queue row), released over two years ago with
   fewer than 20 ratings; bundles, packs, mods, updates and forks are
   never shown.
-- **Runs.** A run is a list's row in one person's queue with its own goal
-  and members (all, or chosen; per-member include/exclude). "N of M" counts
-  done members (a Together run counts only finishes with two or more
-  household people, or people from outside: a solo finish is not done
-  together); **Next** is the first member that is released, not being
-  played and not done (or done with a replay planned).
+- **Runs.** A run is a list's row in one queue with its own goal and
+  members (all, or chosen; per-member include/exclude): a Solo run belongs
+  to its `person`, a Together run to the shared queue's `people` (moving a
+  run between queues rewrites its owner). "N of M" counts done members; a
+  Together run counts a member done when each of its people has a finish
+  done together (two or more household people, or people from outside; a
+  solo finish is not done together), so one finish by all of them counts
+  for all. **Next** is the first member that is released, played now by
+  none of the run's people and not done (or done with a replay planned by
+  one of them).
 - **Add-ons.** Offered once released, when rated 10+ times or released
   within a year; a decided add-on always stays. "Undecided" = offered with no
   decision. Including one writes its own entry (catalogue-derived ID) with
@@ -248,9 +267,12 @@ plan before anything is written).
   names to counts.
 - `lists[]`: `{key, name, kind, notes?, owners?, catalog?, members[{entry,
   auto?, excluded?, manualPosition?, after?}]}`.
-- `runs[]`: `{key, list, person, queue, goal?, scope?, include?[],
-  exclude?[]}`.
-- `queues[]`: `{person, queue, rows[{entry}|{run}, saved?]}`, top first.
+- `runs[]`: `{key, list, queue, person (Solo) | people[] (Together), goal?,
+  scope?, include?[], exclude?[]}`.
+- `queues[]`: `{queue: "Solo", person, rows[…]}` or `{queue: "Together",
+  people[], rows[…]}`; rows `{entry}|{run}` with `saved?`, top first. A
+  Together queue names every person who shares it (names, any order); a
+  Solo queue with `people` or a Together queue with `person` is refused.
 - `slots[]`: `{key, name, person?, position?, candidates?}`.
 - `edits[]`: `{entry, manual?, addons?}` for entries already present (or in
   the same action, merged into its `entry.import`).
@@ -321,7 +343,9 @@ entry rows (line 2: objectives, last played, hours). No footer. Empty state:
 `Nothing ongoing`. Next action: open the entry (Set a goal lives there).
 
 **Backlog** view. Question: *what's waiting, in my order?* The queue the
-switch shows, top first. A row is an entry or a **run**: run line 1 is the
+switch shows, top first: the viewer's Solo queue, or the household's one
+shared Together queue (the same rows and order on every person's device;
+either person's reorder moves it for both). A row is an entry or a **run**: run line 1 is the
 list name, line 2 `goal · 2 of 17 · next: <title>` (only values that exist).
 A row whose entry is being played is hidden while it is (Drop brings it back
 in place). Reorder: drag the handle for short moves; long-press → Move to top
