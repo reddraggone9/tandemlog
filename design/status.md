@@ -64,6 +64,13 @@ and the Media section UI (Slots, Lists, a list, All, Search, entry editor,
 session Undo, remembered section and Android launcher shortcut, Activity
 labels). [Evidence](../evidence/prerelease-2026.12.1-rc.1/README.md).
 
+2026.12.1-rc.2 (build 131, branch `vex/media-rework-rc`): Media format r2
+and the reworked screens ([media.md](media.md) §2, §8, §10, §11): per-playthrough
+states without Parked, In progress / Ongoing / Backlog (Solo and the shared
+Together queue) / Finished views, Filter menu, Add with the IGDB/TMDB
+catalogue, covers, entry, list and lists pages, catalogue keys in Settings.
+r1 Media records from rc.1 are refused with the update-style message.
+
 ## Commands
 
 The build needs Flutter 3.47.5 (pinned in `.github/actions/setup-flutter`) and the
