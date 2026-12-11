@@ -16,7 +16,8 @@ replaces Grouvee and an old Pokémon checklist. Lee uses it directly; Vex reads
 it through `tandemlog-cli` for picks when he asks.
 
 Agreed requirements (Lee's spec walk-through, 2026-12-09): statuses Backlog /
-In progress / Parked (with reason) / Finished / Dropped; playthrough history
+In progress / Finished / Dropped (Parked dropped 2026-12-09: a dropped game
+returns to the backlog and the next start is a fresh playthrough); playthrough history
 with dates, completion level and notes, several per entry; ordered Series
 lists (release order) and Developer lists with exclusions, where any entry can
 be pulled out and stays in its lists through every status; ownership
@@ -129,8 +130,7 @@ item converge.
 **Settings** are ordinary synced values in history (request, 2026-12-10).
 Readers keep only the value; the app shows which settings are set and never
 renders a value (Activity: "IGDB key changed"). The setting record's value
-is one field of one family so that copies of history can treat it on its
-own.
+is one field of one family.
 
 Frozen synthetic bytes for every r2 family, their projection and one
 complete action are in `test/fixtures/media/` (README there; never
@@ -390,46 +390,11 @@ title, part of, note text and developer, keeping its grouping.
 **Pages opened from here** (entry page, list page, lists chooser, Settings)
 are briefed with those pages.
 
-**r1 text below, until the list and entry pages are rebuilt.**
+**Lists chooser** (Filter → All lists…). Every list by name with a search
+field; line 2 the list's kind, the person's `7 of 19` and `next: <title>`.
+Tap opens the list page. Empty state: `No lists`.
 
-**List.** Question: *what's in this series, in order, and where am I?* A back
-row with the list name heads the rows (one line: ← name · `7 of 19`); a
-Notes row under it when the list has notes (opens them). Members in list order
-as entry rows with a status mark; the Next row says `Next` and is scrolled
-into view on open. Consecutive members with the same part-of collapse into
-one group row (`Pokémon Red`, `12 of 151 · Next: Pikachu`) that expands in
-place; the group holding Next starts open with its group row pinned above its
-members. The list opens with Next two rows from the top, whole rows only.
-Excluded members are a group at the end under an `Excluded` heading.
-Next action: open an entry, Start the Next.
-
-**Entry editor** (pane or dialog; the title is its heading; tap it to rename;
-Close beside it). Row titles and details are one line each, ellipsized; row
-icons grow with the text size.
-In order: status line (`In progress since 2026-11-02`, or the parked reason)
-with only the status actions that apply; Type; Who; Target; Slots (chips,
-the shown tags; tapping one overrides, tapping back returns to automatic);
-Lists (chips; tap opens the list; Add to list…); Owned (chips; Add copy…);
-Released; Notes (newest first; Add note); Playthroughs
-(`2023-02 → 2023-04 · 100% · 31 h · Loved it`; tap to edit); Details
-(developers, publishers, genres, platforms, HLTB, OpenCritic, links by site
-name). An automatic value looks like any value; a person's override of an
-automatic value shows **Use automatic** beside it. Delete is at the end.
-
-**Status actions.** Backlog: Start, Finish, Drop. In progress: Park, Finish,
-Drop, Back to backlog. Parked: Resume (Start), Finish, Drop, Back to backlog.
-Finished/Dropped: Start again, Back to backlog. Start, Drop and Back to
-backlog act at once (Undo reverses); Park asks for an optional reason; Finish
-asks for the date (today; a year or month also works), level (the target, else Credits/Watched/Read) and
-an optional verdict and hours.
-
-**Add.** Add (or `Add "query"` from Search) asks for a title, type Game by
-default, and opens the new entry's editor. Details fill in later from Vex's
-enrichment job; no catalog picker in v1.
-
-**Not in v1:** list create/rename/delete and membership reordering in the app
-(the CLI does it; Add to list and Exclude are in the editor), slot
-add/rename, selection and bulk edit, a parts editor.
+**Settings** shows the catalogue keys (§11 "Settings: catalogue keys").
 
 ## 9. Not yet
 
@@ -574,7 +539,7 @@ where do its facts come from?*
 - **Your playthrough** (heading = its state: Playing now / Ongoing):
   With (`Kim plays · Dana watches`, `Together with Dana`, outside people),
   Since (start · platform), Goal, Slot, then the source-fed rows: objectives
-  (`N objectives open` under the source's label), Last played, Hours,
+  (`N objectives open` under the source's label; `None open` at 0), Last played, Hours,
   Watched (shows, per person); with nothing active these rows sit under
   `Played` / `Watched`. Each automatic value has `<source> ·
   automatic` under it. Actions: Finish, Drop, Note (its dialog also has

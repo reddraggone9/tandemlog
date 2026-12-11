@@ -367,7 +367,11 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       if (o != null)
         _Line(
           label: o.label,
-          value: o.open == 1 ? '1 objective open' : '${o.open} objectives open',
+          value: switch (o.open) {
+            <= 0 => 'None open',
+            1 => '1 objective open',
+            _ => '${o.open} objectives open',
+          },
           source:
               e
                       .sourcesOf('objectives')

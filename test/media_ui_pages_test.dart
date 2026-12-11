@@ -788,7 +788,7 @@ void main() {
       );
       await captureUx(tester, 'entry-ongoing');
       expect(find.text('Ongoing'), findsOneWidget);
-      expect(find.text('0 objectives open'), findsOneWidget);
+      expect(find.text('None open'), findsOneWidget);
       expect(find.text('Quest board · automatic'), findsNothing);
       expect(find.text('576 h'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('media-entry-set-goal')));

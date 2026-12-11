@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/application/activity_log.dart';
 import 'package:tandemlog/main.dart';
 import 'package:tandemlog/media/media_page.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
 import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/platform/android_section_navigation.dart';
 import 'package:tandemlog/presentation/section_menu.dart';
@@ -101,13 +102,18 @@ void main() {
 
       final page = tester.state<MediaPageState>(find.byType(MediaPage));
       expect(page.view, MediaView.backlog, reason: 'Add shows its queue');
+      // A tap opens the entry page (a route over the section).
       expect(page.openEntry(entry.id), isTrue);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('media-start')));
+      expect(find.byType(MediaEntryPage), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-entry-start')));
       await host.ready(
         tester,
         () => media.state.entries[entry.id]!.activeOf(person) != null,
       );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaEntryPage), findsNothing);
       expect(find.byTooltip('Undo Start Synthetic quest'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('undo-media-action')));
       await host.ready(
@@ -126,10 +132,16 @@ void main() {
       ];
       expect(labels, ['Media change undone', 'Media started', 'Media added']);
 
-      tester.widget<SectionMenu>(find.byType(SectionMenu)).onSelected!(
-        AppSection.tasks,
-      );
+      // Leaving Media closes an open entry page.
+      expect(page.openEntry(entry.id), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaEntryPage), findsOneWidget);
+      tester
+          .widget<SectionMenu>(find.byType(SectionMenu, skipOffstage: false))
+          .onSelected!(AppSection.tasks);
       await host.ready(tester, () => app.tasksVisible == true);
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaEntryPage), findsNothing);
       expect(app.settings.lastSection, AppSection.tasks);
       await native(tester, 1, 'media');
       await host.ready(tester, () => app.mediaVisible == true);

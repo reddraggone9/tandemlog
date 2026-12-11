@@ -72,7 +72,7 @@ class _MediaListPageState extends State<MediaListPage> {
 
   List<MediaRun> _runs() => [
     for (final r in widget.state.runsOf(widget.listId))
-      if (r.person == widget.person) r,
+      if (r.people.contains(widget.person)) r,
   ]..sort((a, b) => a.queue.compareTo(b.queue));
 
   MediaRun? _run(List<MediaRun> runs) {
@@ -140,7 +140,7 @@ class _MediaListPageState extends State<MediaListPage> {
           ];
     final ctx = _RowContext(
       state: state,
-      person: run?.person ?? widget.person,
+      person: widget.person,
       list: list,
       next: progress.next,
       people: widget.people,

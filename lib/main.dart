@@ -66,11 +66,17 @@ import 'storage/workspace_state.dart';
 import 'storage/checklist_expansion_store.dart';
 import 'food/food_page.dart';
 import 'food/food_store.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'media/media_store.dart';
 import 'media/media_page.dart';
 import 'media/media_catalog_access.dart';
 import 'media/media_changes.dart' show MediaChange;
-import 'media/media_state.dart' show MediaState;
+import 'media/media_state.dart' show MediaEntry, MediaState;
+import 'media/ui/media_entry_page.dart';
+import 'media/ui/media_key_settings.dart';
+import 'media/ui/media_list_page.dart';
+import 'media/ui/media_lists_chooser.dart';
+import 'media/ui/media_ui_common.dart';
 import 'application/media_undo_history.dart';
 import 'food/food_record.dart';
 import 'food/inventory.dart' show FoodContainer;
@@ -720,8 +726,16 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     return true;
   }
 
-  Future<bool> _closeMediaEditor() async =>
-      await mediaPageKey.currentState?.requestCloseEditor() ?? true;
+  Future<bool> _closeMediaEditor() async {
+    // The entry, list and lists pages are routes over the section; leaving
+    // Media (section switch, launcher shortcut, workspace change) closes them.
+    final open = [..._mediaRoutes];
+    _mediaRoutes.clear();
+    for (final route in open.reversed) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    }
+    return await mediaPageKey.currentState?.requestCloseEditor() ?? true;
+  }
 
   Widget _sectionMenu(bool compact) => SectionMenu(
     section: section,
@@ -1087,11 +1101,143 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         busy: busy,
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         catalog: _catalogFor(origin),
-        // TODO(media pages): connect onOpenEntry / onOpenList / onOpenLists
-        // to the entry page, list page and lists chooser; until then a tap
-        // offers the entry's actions in a dialog.
+        onOpenEntry: (id) => _openMediaEntry(origin, id, people),
+        onOpenList: (id, {run}) =>
+            _openMediaList(origin, id, people, runId: run),
+        onOpenLists: () => _openMediaLists(origin, people),
         undoLabel: undo == null ? 'Undo' : 'Undo ${undo.label}',
         onUndo: undo == null ? null : () => _undoMediaLatest(origin),
+      ),
+    );
+  }
+
+  // Media pages (design/media.md §11) open as routes over the Media section;
+  // each rebuilds with the store's published state and the catalogue's
+  // covers, and writes through the section's apply/Undo.
+  static const _mediaShowTypes = {'Show', 'Season', 'Movie', 'Episode'};
+  final _mediaRoutes = <Route<void>>[];
+
+  void _pushMediaRoute(
+    MediaStore origin,
+    Widget Function(BuildContext, MediaState) builder,
+  ) {
+    final route = MaterialPageRoute<void>(
+      builder: (_) => _mediaRoute(origin, builder),
+    );
+    _mediaRoutes.add(route);
+    Navigator.of(
+      context,
+    ).push(route).whenComplete(() => _mediaRoutes.remove(route));
+  }
+
+  Widget _mediaRoute(
+    MediaStore origin,
+    Widget Function(BuildContext, MediaState) builder,
+  ) {
+    final catalog = _catalogFor(origin);
+    return MediaStoreBuilder(
+      store: origin,
+      builder: (context, state) => catalog == null
+          ? builder(context, state)
+          : ListenableBuilder(
+              listenable: catalog,
+              builder: (context, _) => builder(context, state),
+            ),
+    );
+  }
+
+  MediaCoverImage? _mediaCovers(MediaStore origin) {
+    final catalog = _catalogFor(origin);
+    if (catalog == null) return null;
+    return (cover, {bool large = false}) => catalog.cover(cover, big: large);
+  }
+
+  /// "Wrong game?" on the entry page: the Add search of the entry's kind.
+  MediaCatalogSearch? _mediaRelinkSearch(MediaStore origin) {
+    final catalog = _catalogFor(origin);
+    if (catalog == null) return null;
+    return (String query, MediaEntry entry) async {
+      final games = !_mediaShowTypes.contains(entry.type);
+      if (!catalog.canSearch(games: games)) return null;
+      final found = await catalog.search(query, games: games);
+      if (found == null) return null;
+      return [
+        for (final c in found)
+          if (c.catalogId != null)
+            MediaCatalogPick(
+              key: c.provider,
+              id: c.catalogId!,
+              title: c.title,
+              year: c.year,
+              label: c.typeLabel,
+            ),
+      ];
+    };
+  }
+
+  bool _mediaPersonReady(MediaStore origin) =>
+      mounted && identical(mediaStore, origin) && user != null;
+
+  void _openMediaEntry(
+    MediaStore origin,
+    String entryId,
+    Map<String, String> people, {
+    MediaEntrySection? section,
+  }) {
+    if (!_mediaPersonReady(origin)) return;
+    final person = user!;
+    _pushMediaRoute(
+      origin,
+      (context, state) => MediaEntryPage(
+        state: state,
+        entryId: entryId,
+        person: person,
+        people: people,
+        section: section,
+        onApply: (label, plan) => _mediaApply(origin, label, plan),
+        onOpenList: (id, {runId}) =>
+            _openMediaList(origin, id, people, runId: runId),
+        coverImage: _mediaCovers(origin),
+        searchCatalog: _mediaRelinkSearch(origin),
+        onOpenLink: (uri) =>
+            launchUrl(uri, mode: LaunchMode.externalApplication),
+      ),
+    );
+  }
+
+  void _openMediaList(
+    MediaStore origin,
+    String listId,
+    Map<String, String> people, {
+    String? runId,
+  }) {
+    if (!_mediaPersonReady(origin)) return;
+    final person = user!;
+    _pushMediaRoute(
+      origin,
+      (context, state) => MediaListPage(
+        state: state,
+        listId: listId,
+        runId: runId,
+        person: person,
+        people: people,
+        onApply: (label, plan) => _mediaApply(origin, label, plan),
+        onOpenEntry: (id, {section}) =>
+            _openMediaEntry(origin, id, people, section: section),
+        coverImage: _mediaCovers(origin),
+      ),
+    );
+  }
+
+  void _openMediaLists(MediaStore origin, Map<String, String> people) {
+    if (!_mediaPersonReady(origin)) return;
+    final person = user!;
+    _pushMediaRoute(
+      origin,
+      (context, state) => MediaListsChooser(
+        state: state,
+        person: person,
+        onOpenList: (id) => _openMediaList(origin, id, people),
       ),
     );
   }
@@ -1547,6 +1693,17 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                       'No file manager is available to open this folder.',
                     ),
                   ),
+                if (mediaStore case final media?) ...[
+                  const Divider(height: 32),
+                  MediaStoreBuilder(
+                    store: media,
+                    builder: (context, state) => MediaKeySettings(
+                      state: state,
+                      enabled: !busy,
+                      onApply: (label, plan) => _mediaApply(media, label, plan),
+                    ),
+                  ),
+                ],
                 const Divider(height: 32),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
