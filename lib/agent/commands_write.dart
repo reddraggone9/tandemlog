@@ -1206,7 +1206,7 @@ _Observed _observe(AgentCall call) {
       for (final q in media.queues.values)
         q.id: jsonEncode({
           'kind': 'media.queue',
-          'person': q.person,
+          'people': q.people,
           'queue': q.queue,
           'rows': [
             for (final r in q.rows) [r.target, r.kind, r.position, r.saved],

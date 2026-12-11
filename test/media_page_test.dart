@@ -331,4 +331,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.state.entries[f.ids['Harvest Hollow']]!.lastPlayed, f.ops.today);
   });
+
+  testWidgets('Together shows the one shared queue to whoever views it', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    List<String> together(String p) => [
+      for (final r in f.state.view(p).backlog('Together'))
+        r.entry?.title ?? r.run!.list.name,
+    ];
+    expect(together(dana), together(kim));
+    expect(together(dana), isNotEmpty);
+    final page = await _pump(tester, f, person: dana);
+    await _choose(tester, 'media-view-backlog');
+    await tester.tap(find.byKey(const ValueKey('media-queue-Together')));
+    await tester.pumpAndSettle();
+    expect(page.queue, 'Together');
+    // Kim's rows, in the shared order, on Dana's device.
+    final texts = _texts(tester);
+    final shown = [
+      for (final t in together(kim))
+        if (texts.contains(t)) t,
+    ];
+    expect(shown, isNotEmpty);
+    expect([
+      for (final t in shown) texts.indexOf(t),
+    ], orderedEquals([for (final t in shown) texts.indexOf(t)]..sort()));
+    expect(find.text('Twin Lanterns'), findsOneWidget);
+
+    // Dana moves Twin Lanterns to the bottom; Kim's order follows.
+    await tester.longPress(find.text('Twin Lanterns'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-menu-bottom')));
+    await tester.pumpAndSettle();
+    expect(together(kim).last, 'Twin Lanterns');
+    expect(together(dana), together(kim));
+  });
 }

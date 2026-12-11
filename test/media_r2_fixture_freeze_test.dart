@@ -171,6 +171,7 @@ List<MediaRecord> fixtureRecords() {
       person: dana,
       queue: 'Together',
       goal: 'campaigns',
+      household: [kim, dana],
     ),
     writer: writerB,
   );

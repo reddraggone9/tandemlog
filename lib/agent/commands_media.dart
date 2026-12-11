@@ -127,6 +127,14 @@ List<String> _persons(AgentCall call, String arg) => [
 /// Person ids to names for output.
 Map<String, String> _names(AgentCall call) => people(call);
 
+/// The household people (a new Together queue is shared by all of them).
+Iterable<String> _household(AgentCall call) => people(call).keys;
+
+/// The subject of the queue [person] means by [queue] (Together: the shared
+/// one), after a write.
+String _queueId(AgentCall call, String person, String queue) =>
+    mediaState(call).queue(person, queue)?.id ?? mediaQueueId(person, queue);
+
 String _name(Map<String, String> names, String id) => names[id] ?? shortId(id);
 
 String? _queueArg(AgentCall call, {String name = 'queue'}) {
@@ -295,7 +303,7 @@ Map<String, Object?> runJson(MediaState state, MediaRun r) {
     'rev': mediaRev(r.toJson()),
     'list': r.list.id,
     'name': r.list.name,
-    'person': r.person,
+    'people': r.people,
     'queue': r.queue,
     'goal': r.goal,
     'scope': r.scope,
@@ -1095,13 +1103,14 @@ List<AgentCommand> _entryCommands() => [
               id,
               kind: 'entry',
               bottom: call.flag('bottom'),
+              household: _household(call),
             ),
         ];
       });
       return mediaWriteResult(call, before, 'Added ${call.require('title')}.', [
         id,
         for (final l in lists) l.id,
-        if (queue != null) mediaQueueId(person!, queue),
+        if (queue != null) _queueId(call, person!, queue),
       ]);
     },
   ),
@@ -1571,12 +1580,13 @@ List<AgentCommand> _playCommands() => [
           person: person,
           date: date,
           playthroughId: playId,
+          household: _household(call),
         ),
         guard: guard,
       );
       return mediaWriteResult(call, before, 'Dropped ${e.title}.', [
         e.id,
-        for (final q in mediaQueues) mediaQueueId(person, q),
+        for (final q in mediaQueues) _queueId(call, person, q),
       ]);
     },
   ),
@@ -1817,11 +1827,12 @@ List<AgentCommand> _queueCommands() => [
             kind: t.kind,
             bottom: call.flag('bottom'),
             saved: call.flag('saved'),
+            household: _household(call),
           ),
         ],
       );
       return mediaWriteResult(call, before, 'Added to $queue.', [
-        mediaQueueId(person, queue),
+        _queueId(call, person, queue),
       ]);
     },
   ),
@@ -1877,7 +1888,7 @@ List<AgentCommand> _queueCommands() => [
         (state) => moveQueueRowChanges(state, person, queue, t.id, place),
       );
       return mediaWriteResult(call, before, 'Moved in $queue.', [
-        mediaQueueId(person, queue),
+        _queueId(call, person, queue),
       ]);
     },
   ),
@@ -1906,7 +1917,7 @@ List<AgentCommand> _queueCommands() => [
         (state) => [queueRemoveChange(state, person, queue, t.id)],
       );
       return mediaWriteResult(call, before, 'Removed from $queue.', [
-        mediaQueueId(person, queue),
+        _queueId(call, person, queue),
       ]);
     },
     destructive: true,
@@ -2008,13 +2019,14 @@ List<AgentCommand> _queueCommands() => [
                   for (final x in include) x: true,
                   for (final x in exclude) x: false,
                 },
+                household: _household(call),
               ),
       );
       return mediaWriteResult(
         call,
         before,
         'Run of ${l.name} added to $queue.',
-        [id, mediaQueueId(person, queue)],
+        [id, _queueId(call, person, queue)],
       );
     },
   ),
@@ -2078,8 +2090,10 @@ List<AgentCommand> _queueCommands() => [
         (state) => [
           runChange(r.id, values: values, members: members),
           if (call.flag('delete') &&
-              state.queue(r.person, r.queue)?.positionOf(r.id) != null)
-            queueRemoveChange(state, r.person, r.queue, r.id),
+              state.queueOfRun(r)?.positionOf(r.id) != null)
+            queueChange(state.queueOfRun(r)!.people, r.queue, [
+              {'target': r.id, 'kind': 'run', 'removed': true},
+            ]),
         ],
       );
       return mediaWriteResult(call, before, 'Run of ${r.list.name} changed.', [

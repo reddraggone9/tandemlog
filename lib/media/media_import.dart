@@ -221,9 +221,11 @@ class MediaImportAction {
     }
     for (final r in runs) {
       if (r['person'] is String) out.add(r['person'] as String);
+      names(r['people']);
     }
     for (final q in queues) {
       if (q['person'] is String) out.add(q['person'] as String);
+      names(q['people']);
     }
     for (final s in slots) {
       if (s['person'] is String) out.add(s['person'] as String);
@@ -376,6 +378,7 @@ class MediaImportAction {
         'key',
         'list',
         'person',
+        'people',
         'queue',
         'goal',
         'scope',
@@ -396,8 +399,7 @@ class MediaImportAction {
             id,
             values: {
               'list': listIdForKey(_key(r['list'], 'run.list')),
-              'person': people(_name(r['person'], 'run.person')),
-              'queue': r['queue'],
+              ..._owner(r, 'run', people),
               'goal': r['goal'],
               'scope': r['scope'] ?? (include.isEmpty ? 'all' : 'chosen'),
             },
@@ -414,13 +416,16 @@ class MediaImportAction {
       report.runsNew.add(key);
     }
     for (final q in queues) {
-      _only(q, {'person', 'queue', 'rows'}, 'queue');
-      final person = people(_name(q['person'], 'queue.person'));
-      final queue = q['queue'];
-      if (!mediaQueues.contains(queue)) {
-        throw const MediaInputFailure('queue.queue is Solo or Together.');
-      }
-      final existing = state.queue(person, queue as String);
+      _only(q, {'person', 'people', 'queue', 'rows'}, 'queue');
+      final owner = _owner(q, 'queue', people);
+      final queue = owner['queue'] as String;
+      final owners = queue == 'Together'
+          ? owner['people'] as List<String>
+          : [owner['person'] as String];
+      final existing =
+          state.queues[queue == 'Together'
+              ? mediaTogetherQueueId(owners)
+              : mediaQueueId(owners.single, queue)];
       final rows = q['rows'];
       if (rows is! List) throw const MediaInputFailure('queue.rows is a list.');
       // New rows keep the plan's order below the rows already there.
@@ -460,7 +465,7 @@ class MediaImportAction {
         next += 1024;
       }
       if (wire.isEmpty) continue;
-      out.add(queueChange(person, queue, wire));
+      out.add(queueChange(owners, queue, wire));
       report.queueRows += wire.length;
     }
     for (final s in slots) {
@@ -517,6 +522,37 @@ class MediaImportAction {
       throw MediaInputFailure('$what is a person name.');
     }
     return v;
+  }
+
+  /// A plan run's or queue's owner: `{queue: Solo, person}` or `{queue:
+  /// Together, people[]}` (the shared Together queue; names sorted to IDs).
+  Map<String, Object?> _owner(Map q, String what, MediaPeople people) {
+    final queue = q['queue'];
+    if (!mediaQueues.contains(queue)) {
+      throw MediaInputFailure('$what.queue is Solo or Together.');
+    }
+    if (queue == 'Together') {
+      if (q.containsKey('person')) {
+        throw MediaInputFailure(
+          'A Together $what names its shared people[], not a person.',
+        );
+      }
+      final names = _names(q['people'], '$what.people');
+      if (names.isEmpty) {
+        throw MediaInputFailure('A Together $what names its people[].');
+      }
+      return {
+        'queue': queue,
+        'people': sortedPeople([for (final n in names) people(n)]),
+      };
+    }
+    if (q.containsKey('people')) {
+      throw MediaInputFailure('A Solo $what names one person, not people[].');
+    }
+    return {
+      'queue': queue,
+      'person': people(_name(q['person'], '$what.person')),
+    };
   }
 
   List<String> _names(Object? v, String what) {

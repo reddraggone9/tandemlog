@@ -542,21 +542,26 @@ class MediaList {
   };
 }
 
-/// A list's row in one person's queue (design/media.md §3 "Runs").
+/// A list's row in one queue (design/media.md §3 "Runs"): a person's Solo
+/// queue, or the Together queue shared by [people].
 class MediaRun {
   MediaRun._(
     this.id,
     this.list,
-    this.person,
+    this.people,
     this.queue,
     this.goal,
     this.scope,
     this.members,
     this.chosen,
   );
-  final String id, person, queue, scope;
+  final String id, queue, scope;
   final String? goal;
   final MediaList list;
+
+  /// Whose run it is: the Solo run's person, or the Together queue's people
+  /// (sorted).
+  final List<String> people;
 
   /// The run's members in list order.
   final List<MediaMember> members;
@@ -567,7 +572,7 @@ class MediaRun {
   Map<String, Object?> toJson() => {
     'id': id,
     'list': list.id,
-    'person': person,
+    'people': people,
     'queue': queue,
     'goal': goal,
     'scope': scope,
@@ -584,9 +589,15 @@ class MediaQueueRow {
   final bool saved;
 }
 
+/// A person's Solo queue, or the one Together queue shared by [people]
+/// (design/media.md §3 "Queues").
 class MediaQueue {
-  MediaQueue._(this.id, this.person, this.queue, this.rows);
-  final String id, person, queue;
+  MediaQueue._(this.id, this.people, this.queue, this.rows);
+  final String id, queue;
+
+  /// Who the queue belongs to, sorted: the Solo queue's person, or everyone
+  /// sharing the Together queue.
+  final List<String> people;
 
   /// Every row in order, hidden ones included (see [MediaPersonView]).
   final List<MediaQueueRow> rows;
@@ -652,6 +663,7 @@ class _RunBuilder {
   _RunBuilder(this.id);
   final String id;
   String? list, person, queue, goal;
+  List<String>? people;
   String scope = 'all';
   bool deleted = false;
   final chosen = <String, bool>{};
@@ -660,7 +672,8 @@ class _RunBuilder {
 class _QueueBuilder {
   _QueueBuilder(this.id);
   final String id;
-  String person = '', queue = 'Solo';
+  String queue = 'Solo';
+  List<String> people = const [];
   final rows = <String, Map<String, Object?>>{};
 }
 
@@ -836,8 +849,40 @@ class MediaState {
 
   MediaList? list(String id) => lists.where((l) => l.id == id).firstOrNull;
   MediaRun? run(String id) => runs.where((r) => r.id == id).firstOrNull;
-  MediaQueue? queue(String person, String queue) =>
-      queues[mediaQueueId(person, queue)];
+
+  /// The queue [person] sees as [queue]: their Solo queue, or the Together
+  /// queue they share ([togetherQueueOf]).
+  MediaQueue? queue(String person, String queue) => queue == 'Together'
+      ? togetherQueueOf(person)
+      : queues[mediaQueueId(person, queue)];
+
+  /// The queue [run] is in: its person's Solo queue, or the Together queue
+  /// of its people.
+  MediaQueue? queueOfRun(MediaRun run) =>
+      queues[run.queue == 'Together'
+          ? mediaTogetherQueueId(run.people)
+          : mediaQueueId(run.people.single, run.queue)];
+
+  /// The Together queue that includes [person]. A household writes one; if
+  /// several include them, the one shared by the most people (then by ID).
+  MediaQueue? togetherQueueOf(String person) => _together[person];
+
+  late final Map<String, MediaQueue> _together = () {
+    final out = <String, MediaQueue>{};
+    for (final q in queues.values) {
+      if (q.queue != 'Together') continue;
+      for (final p in q.people) {
+        final had = out[p];
+        if (had == null ||
+            q.people.length > had.people.length ||
+            (q.people.length == had.people.length &&
+                q.id.compareTo(had.id) < 0)) {
+          out[p] = q;
+        }
+      }
+    }
+    return out;
+  }();
   List<MediaRun> runsOf(String listId) => [
     for (final r in runs)
       if (r.list.id == listId) r,
@@ -925,33 +970,40 @@ class MediaState {
         ({...p.who, ...p.watchers}.length >= 2 || p.hasOutsidePeople),
   );
 
+  /// Done together by all of [people] (the people of a Together queue):
+  /// each has a finish done together ([doneTogether]); one finish with all
+  /// of them counts for everyone.
+  bool doneTogetherBy(MediaEntry entry, List<String> people) =>
+      people.every((p) => doneTogether(entry, p));
+
   bool _done(
     MediaEntry e,
-    String person,
+    List<String> people,
     List<String>? shared,
     bool together,
   ) => shared != null
       ? doneShared(e, shared)
       : together
-      ? doneTogether(e, person)
-      : doneFor(e, person);
+      ? doneTogetherBy(e, people)
+      : people.every((p) => doneFor(e, p));
 
-  /// A member is a candidate for Next for [person]: released, not playing
-  /// now, and not done (or done with a planned replay).
+  /// A member is a candidate for Next for [people]: released, played now by
+  /// none of them, and not done (or done with a replay planned by one).
   bool _nextFor(
     MediaEntry e,
-    String person, {
+    List<String> people, {
     List<String>? shared,
     bool together = false,
   }) {
     if (!mediaReleased(e.released, today)) return false;
-    if (e.activeOf(person) != null) return false;
-    return !_done(e, person, shared, together) || e.plannedOf(person) != null;
+    if (people.any((p) => e.activeOf(p) != null)) return false;
+    return !_done(e, people, shared, together) ||
+        people.any((p) => e.plannedOf(p) != null);
   }
 
   ({int done, int total, MediaEntry? next}) _progress(
     List<MediaMember> members,
-    String person, {
+    List<String> people, {
     List<String>? shared,
     bool together = false,
   }) {
@@ -959,10 +1011,10 @@ class MediaState {
     MediaEntry? next;
     for (final m in members) {
       final e = m.entry;
-      final d = _done(e, person, shared, together);
+      final d = _done(e, people, shared, together);
       if (d) done++;
       if (next == null &&
-          _nextFor(e, person, shared: shared, together: together)) {
+          _nextFor(e, people, shared: shared, together: together)) {
         next = e;
       }
     }
@@ -971,14 +1023,15 @@ class MediaState {
 
   final _runProgress = <String, ({int done, int total, MediaEntry? next})>{};
 
-  /// "N of M" and Next of [run] for its person. A Together run counts only
-  /// finishes done together ([doneTogether]).
+  /// "N of M" and Next of [run] for its people. A Together run counts a
+  /// member done once every person of its queue finished it together
+  /// ([doneTogetherBy]).
   ({int done, int total, MediaEntry? next}) runProgress(MediaRun run) =>
       _runProgress.putIfAbsent(
         run.id,
         () => _progress(
           run.members,
-          run.person,
+          run.people,
           shared: run.list.shared ? run.list.owners : null,
           together: run.queue == 'Together',
         ),
@@ -993,11 +1046,9 @@ class MediaState {
     String person,
   ) => _listProgress.putIfAbsent(
     '${list.id}\n$person',
-    () => _progress(
-      list.members,
+    () => _progress(list.members, [
       person,
-      shared: list.shared ? list.owners : null,
-    ),
+    ], shared: list.shared ? list.owners : null),
   );
 
   /// Fold [records] (any order) into the projection as of [today] (local
@@ -1149,13 +1200,21 @@ class MediaPersonView {
     return List<MediaOpenSlot>.unmodifiable(out);
   }();
 
-  /// Whether queue row [row] is hidden for this person: its entry is being
-  /// played (hidden, not removed), or finished with no replay planned; a run
-  /// whose list is gone.
-  bool hidden(MediaQueueRow row) {
+  /// Whether row [row] of [queue] is hidden: its entry is being played by
+  /// one of the queue's people (hidden, not removed), or done with no replay
+  /// planned (Solo: their last playthrough finished; Together: finished
+  /// together by all of the queue's people, [MediaState.doneTogetherBy]); a
+  /// run whose list is gone.
+  bool hidden(MediaQueueRow row, MediaQueue queue) {
     if (row.kind == 'run') return state.run(row.target) == null;
     final e = state.entries[row.target];
     if (e == null || e.deleted) return true;
+    if (queue.queue == 'Together') {
+      final people = queue.people;
+      if (people.any((p) => e.activeOf(p) != null)) return true;
+      return state.doneTogetherBy(e, people) &&
+          !people.any((p) => e.plannedOf(p) != null);
+    }
     if (e.activeOf(person) != null) return true;
     final mine = e.playthroughsOf(person);
     final last = mine.where((p) => p.state != 'planned').lastOrNull;
@@ -1165,14 +1224,15 @@ class MediaPersonView {
 
   final _backlog = <String, List<MediaBacklogRow>>{};
 
-  /// The visible rows of this person's [queue] (Solo or Together), top first.
+  /// The visible rows of this person's [queue] (their Solo queue, or the
+  /// Together queue they share), top first.
   List<MediaBacklogRow> backlog(String queue) =>
       _backlog.putIfAbsent(queue, () {
         final q = state.queue(person, queue);
         if (q == null) return const [];
         return List.unmodifiable([
           for (final r in q.rows)
-            if (!hidden(r))
+            if (!hidden(r, q))
               r.kind == 'run'
                   ? MediaBacklogRow(r, run: state.run(r.target))
                   : MediaBacklogRow(r, entry: state.entries[r.target]),
@@ -1579,6 +1639,9 @@ class MediaProjection {
         final values = v['values'] as Map;
         if (values.containsKey('list')) r.list = values['list'] as String;
         if (values.containsKey('person')) r.person = values['person'] as String;
+        if (values.containsKey('people')) {
+          r.people = (values['people'] as List).cast<String>();
+        }
         if (values.containsKey('queue')) r.queue = values['queue'] as String;
         if (values.containsKey('goal')) r.goal = values['goal'] as String?;
         if (values.containsKey('scope')) r.scope = values['scope'] as String;
@@ -1595,8 +1658,10 @@ class MediaProjection {
         }
       case 'queue.edit':
         final q = _queues[op.subject] ??= _QueueBuilder(op.subject);
-        q.person = v['person'] as String;
         q.queue = v['queue'] as String;
+        q.people = q.queue == 'Together'
+            ? (v['people'] as List).cast<String>()
+            : [v['person'] as String];
         for (final r in v['rows'] as List) {
           final row = r as Map;
           (q.rows[row['target'] as String] ??= {}).addAll({
@@ -1819,7 +1884,11 @@ class MediaProjection {
     final runs = <MediaRun>[];
     for (final r in _runs.values) {
       final list = byId[r.list];
-      if (r.deleted || list == null || r.person == null || r.queue == null) {
+      // A Solo run is its person's; a Together run its queue's people.
+      final people = r.queue == 'Together'
+          ? r.people ?? [?r.person]
+          : [?r.person];
+      if (r.deleted || list == null || people.isEmpty || r.queue == null) {
         continue;
       }
       final members = [
@@ -1836,7 +1905,7 @@ class MediaProjection {
         MediaRun._(
           r.id,
           list,
-          r.person!,
+          List.unmodifiable(people),
           r.queue!,
           r.goal,
           r.scope,
@@ -1864,7 +1933,7 @@ class MediaProjection {
           });
       queues[q.id] = MediaQueue._(
         q.id,
-        q.person,
+        List.unmodifiable(q.people),
         q.queue,
         List.unmodifiable(rows),
       );

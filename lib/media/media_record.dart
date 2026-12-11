@@ -186,9 +186,14 @@ const maximumMediaTitle = 500,
 String mediaDerivedId(String kind, String key) =>
     const Uuid().v5(mediaNamespace, 'tandemlog:$kind:v1\n$key');
 
-/// The queue subject of [person]'s [queue] (Solo or Together).
+/// The queue subject of [person]'s Solo queue, or of the shared Together
+/// queue of [people] (sorted person IDs; design/media.md §3 "Queues").
 String mediaQueueId(String person, String queue) =>
     mediaDerivedId('media-queue', '$person\n$queue');
+
+/// The subject of the one Together queue shared by [people] (sorted, unique).
+String mediaTogetherQueueId(List<String> people) =>
+    mediaDerivedId('media-queue', '${people.join('\n')}\nTogether');
 
 /// The subject of the source record with [key].
 String mediaSourceId(String key) => mediaDerivedId('media-source', key);
@@ -1060,6 +1065,7 @@ void validateMediaValue(
       _keys(v['values'], {
         'list',
         'person',
+        'people',
         'queue',
         'goal',
         'scope',
@@ -1068,6 +1074,12 @@ void validateMediaValue(
       final values = v['values'] as Map;
       if (values.containsKey('list')) _id(values['list'], 'run.list');
       if (values.containsKey('person')) _id(values['person'], 'run.person');
+      if (values.containsKey('people')) {
+        _people(values['people'], 'run.people');
+        if ((values['people'] as List).isEmpty) {
+          _invalid('run.people names nobody.');
+        }
+      }
       if (values.containsKey('queue')) {
         _choice(values['queue'], mediaQueues, 'run.queue');
       }
@@ -1094,17 +1106,30 @@ void validateMediaValue(
         _invalid('run.edit changes nothing.');
       }
     case 'queue.edit':
+      // Solo belongs to one `person`; Together is shared by `people`.
+      _keys(v, {'person', 'people', 'queue', 'rows'}, what: family);
+      _choice(v['queue'], mediaQueues, 'queue.queue');
+      final together = v['queue'] == 'Together';
+      final owner = together ? 'people' : 'person';
       _keys(
         v,
-        {'person', 'queue', 'rows'},
-        required: {'person', 'queue', 'rows'},
+        {owner, 'queue', 'rows'},
+        required: {owner, 'queue', 'rows'},
         what: family,
       );
-      _id(v['person'], 'queue.person');
-      _choice(v['queue'], mediaQueues, 'queue.queue');
+      if (together) {
+        _people(v['people'], 'queue.people');
+        if ((v['people'] as List).isEmpty) {
+          _invalid('queue.people names nobody.');
+        }
+      } else {
+        _id(v['person'], 'queue.person');
+      }
       if (subject !=
-          mediaQueueId(v['person'] as String, v['queue'] as String)) {
-        _invalid('queue.edit subject is not its person and queue.');
+          (together
+              ? mediaTogetherQueueId((v['people'] as List).cast<String>())
+              : mediaQueueId(v['person'] as String, 'Solo'))) {
+        _invalid('queue.edit subject is not its owner and queue.');
       }
       final rows = v['rows'];
       if (rows is! List ||

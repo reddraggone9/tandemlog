@@ -75,7 +75,18 @@ class MediaUiFixture {
   );
 
   void _queue(String person, String queue, String target, String kind) =>
-      ops.apply((s) => [queueAddChange(s, person, queue, target, kind: kind)]);
+      ops.apply(
+        (s) => [
+          queueAddChange(
+            s,
+            person,
+            queue,
+            target,
+            kind: kind,
+            household: [kim, dana],
+          ),
+        ],
+      );
 
   void _finish(String title, String date, {String? level, String? verdict}) {
     _start(title, started: date);
@@ -233,6 +244,7 @@ class MediaUiFixture {
         list: series,
         person: kim,
         queue: 'Together',
+        household: [kim, dana],
       ),
     );
 
@@ -274,7 +286,7 @@ class MediaUiFixture {
     _note('Twin Lanterns', 'Co-op: one controller each', '2026-11-30', 3);
     _queue(kim, 'Together', togetherRun, 'run');
     _add('Cardboard Kart', cover: 'c6', auto: {'released': '2023-10-20'});
-    _queue(kim, 'Together', ids['Cardboard Kart']!, 'entry');
+    // The Together queue is shared: Dana adds to the same one.
     _queue(dana, 'Together', ids['Cardboard Kart']!, 'entry');
 
     // Finished and dropped.

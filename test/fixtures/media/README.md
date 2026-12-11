@@ -59,7 +59,12 @@ byte-for-byte as they were; they now prove that every r1 record and action
 is refused whole with the r1 message (`mediaRetiredR1Message`), never read
 with r2 meaning. Their projections are no longer replayed.
 
-## Format r2 (frozen 2026-12-10)
+## Format r2 (frozen 2026-12-10, re-frozen the same day)
+
+Re-frozen on 2026-12-10, before any release carried r2, when the Together
+queue became one queue shared by the household people in it (`queue.edit`
+and Together `run.edit` carry `people[]`; design/media.md §2–§3). This was
+allowed only because no release had carried r2 (stable refuses it whole).
 
 Invented data only (people Kim and Dana by fixed test IDs, invented titles,
 an invented setting value). Written once by
@@ -67,22 +72,23 @@ an invented setting value). Written once by
 fixture test reads only these bytes.
 
 - `families-r2.operations` — SHA-256
-  `4cfddeba853e45f0036aae1265de5872bfcbf3ce011ae529b0a45676ecd1e4d9`.
+  `3f286a9f753220a450895b925ddc126b34d3e6f552f53860059976645c6bf23b`.
   Seventeen Media effects (revision 2) from two writers covering all thirteen
   families: an entry.import from a v2 plan (people, playthrough with two
   players, owned copy, note, automatic facts from `import`), slot.edit with a
   person, an app Add with its Solo queue row, source.edit, entry.auto from an
   outside source (objectives, last played, play time), entry.edit (manual
   value) from the other writer, an Ongoing playthrough with a slot tag,
-  note.edit, owned.edit, a shared Series list (list.edit), a run with its
-  Together queue row (run.edit + queue.edit), setting.edit, and media.undo
+  note.edit, owned.edit, a shared Series list (list.edit), a Together run
+  of Kim and Dana with its row in their one shared Together queue (run.edit +
+  queue.edit with `people`), setting.edit, and media.undo
   retracting a title edit.
 - `families-r2.projection.json` — SHA-256
-  `f7fc6af4ee87333fc65b9398ae68e6a08293c2880ec94ed348799ba941c25654`.
+  `ac9a701c2052cde631f00d6f7dbf829c939541f9be2a7832dee687b33797e265`.
   Their projection as of 2026-12-10: entries, lists, runs, queues, slots,
   sources, which settings are set (never values), and each person's views.
 - `import-action-r2.applog` — SHA-256
-  `4c0139dfb6c85f6e86f33fb2d71d95432fa5f4c36fc5208044683e750d60487d`.
+  `387f3a7867efd3f54f2a3a588dfbca46119dff453307824ff5a5451ff364ff18`.
   One complete action written by the real store: the plan's entry.import with
   `media.import` provenance.
 

@@ -33,11 +33,11 @@ const _r1 = {
 /// Format r2, frozen 2026-12-10 (README.md).
 const _r2 = {
   'families-r2.operations':
-      '4cfddeba853e45f0036aae1265de5872bfcbf3ce011ae529b0a45676ecd1e4d9',
+      '3f286a9f753220a450895b925ddc126b34d3e6f552f53860059976645c6bf23b',
   'families-r2.projection.json':
-      'f7fc6af4ee87333fc65b9398ae68e6a08293c2880ec94ed348799ba941c25654',
+      'ac9a701c2052cde631f00d6f7dbf829c939541f9be2a7832dee687b33797e265',
   'import-action-r2.applog':
-      '4c0139dfb6c85f6e86f33fb2d71d95432fa5f4c36fc5208044683e750d60487d',
+      '387f3a7867efd3f54f2a3a588dfbca46119dff453307824ff5a5451ff364ff18',
 };
 
 List<String> _lines(String name) =>

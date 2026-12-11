@@ -280,6 +280,33 @@ void main() {
       );
       final runRow = (backlog['rows'] as List).last['run'] as Map;
       expect((runRow['done'], runRow['total']), (1, 2));
+
+      // The Together queue is shared: Dana sees the same order and her
+      // move reorders it for Kim too.
+      List<Object?> titles(Map<String, dynamic> b) => [
+        for (final r in b['rows'] as List)
+          r['run']?['name'] ?? r['entry']['title'],
+      ];
+      Future<Map<String, dynamic>> together(String who) =>
+          json(['media', 'backlog', '--for', who, '--queue', 'Together']);
+      expect(titles(await together('Dana')), [
+        'Copper Isles',
+        'Lantern series',
+      ]);
+      await json([
+        'media',
+        'queue',
+        'move',
+        'Lantern series Together',
+        '--queue',
+        'Together',
+        '--for',
+        'Dana',
+        '--to',
+        'top',
+      ]);
+      expect(titles(await together('Kim')), ['Lantern series', 'Copper Isles']);
+      expect(titles(await together('Dana')), titles(await together('Kim')));
     },
   );
 

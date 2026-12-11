@@ -340,6 +340,7 @@ List<MediaChange> dropChanges(
   required String person,
   String? date,
   String? playthroughId,
+  Iterable<String> household = const [],
 }) {
   final e = requireEntry(state, entry);
   final p = playthroughId == null
@@ -360,7 +361,16 @@ List<MediaChange> dropChanges(
     final queue = mediaCompany(p, person) == MediaCompany.together
         ? 'Together'
         : 'Solo';
-    out.add(queueAddChange(state, person, queue, entry, kind: 'entry'));
+    out.add(
+      queueAddChange(
+        state,
+        person,
+        queue,
+        entry,
+        kind: 'entry',
+        household: household,
+      ),
+    );
   }
   return out;
 }
@@ -587,6 +597,7 @@ List<MediaChange> createRunChanges(
   String? goal,
   String scope = 'all',
   Map<String, bool> members = const {},
+  Iterable<String> household = const [],
 }) {
   requireList(state, list);
   return [
@@ -594,8 +605,7 @@ List<MediaChange> createRunChanges(
       id,
       values: {
         'list': list,
-        'person': person,
-        'queue': queue,
+        ...runOwnerValues(state, person, queue, household: household),
         'goal': goal,
         'scope': scope,
       },
@@ -603,26 +613,64 @@ List<MediaChange> createRunChanges(
         for (final m in members.entries) {'entry': m.key, 'in': m.value},
       ],
     ),
-    queueAddChange(state, person, queue, id, kind: 'run'),
+    queueAddChange(state, person, queue, id, kind: 'run', household: household),
   ];
 }
 
+/// The run values naming whose queue a run is in: `person` for Solo, the
+/// shared queue's `people` for Together ([queuePeople]).
+Map<String, Object?> runOwnerValues(
+  MediaState state,
+  String person,
+  String queue, {
+  Iterable<String> household = const [],
+}) => queue == 'Together'
+    ? {
+        'queue': queue,
+        'people': queuePeople(state, person, queue, household: household),
+      }
+    : {'queue': queue, 'person': person};
+
 // ------------------------------------------------------------------- queues
 
-MediaChange queueChange(
+/// Who owns the queue [person] means by [queue], sorted: [person] for Solo;
+/// for Together the people of the Together queue that includes them, or,
+/// when there is none yet, the [household] (with [person]) so that the
+/// first row starts the one queue everyone in it shares.
+List<String> queuePeople(
+  MediaState state,
   String person,
+  String queue, {
+  Iterable<String> household = const [],
+}) {
+  if (queue != 'Together') return [person];
+  return state.togetherQueueOf(person)?.people ??
+      ({...household, person}.toList()..sort());
+}
+
+/// A queue.edit of the queue owned by [people] (one person for Solo, the
+/// sorted people of a shared Together queue).
+MediaChange queueChange(
+  List<String> people,
   String queue,
   List<Map<String, Object?>> rows,
-) => _change('queue.edit', mediaQueueId(person, queue), {
-  'person': person,
-  'queue': queue,
-  'rows': rows,
-});
+) => queue == 'Together'
+    ? _change('queue.edit', mediaTogetherQueueId(people), {
+        'people': people,
+        'queue': queue,
+        'rows': rows,
+      })
+    : _change('queue.edit', mediaQueueId(people.single, queue), {
+        'person': people.single,
+        'queue': queue,
+        'rows': rows,
+      });
 
 const _gap = 1024;
 
-/// A row at the top (default) or bottom of [person]'s [queue]. New rows go
-/// to the top (design/media.md §3 "Queues").
+/// A row at the top (default) or bottom of [person]'s [queue] (Together:
+/// the shared queue, see [queuePeople]). New rows go to the top
+/// (design/media.md §3 "Queues").
 MediaChange queueAddChange(
   MediaState state,
   String person,
@@ -631,6 +679,7 @@ MediaChange queueAddChange(
   required String kind,
   bool bottom = false,
   bool saved = false,
+  Iterable<String> household = const [],
 }) {
   final rows = state.queue(person, queue)?.rows ?? const <MediaQueueRow>[];
   final others = rows.where((r) => r.target != target);
@@ -639,15 +688,46 @@ MediaChange queueAddChange(
       : bottom
       ? others.map((r) => r.position).reduce((a, b) => a > b ? a : b) + _gap
       : others.map((r) => r.position).reduce((a, b) => a < b ? a : b) - _gap;
-  return queueChange(person, queue, [
-    {
-      'target': target,
-      'kind': kind,
-      'position': position,
-      'removed': false,
-      if (saved) 'saved': true,
-    },
-  ]);
+  return queueChange(
+    queuePeople(state, person, queue, household: household),
+    queue,
+    [
+      {
+        'target': target,
+        'kind': kind,
+        'position': position,
+        'removed': false,
+        if (saved) 'saved': true,
+      },
+    ],
+  );
+}
+
+/// Move a row from [person]'s [from] queue to the top of their [to] queue
+/// as one action; a run also moves (its queue and owner change with it).
+List<MediaChange> moveToQueueChanges(
+  MediaState state,
+  String person,
+  String from,
+  String to,
+  String target, {
+  Iterable<String> household = const [],
+}) {
+  final remove = queueRemoveChange(state, person, from, target);
+  final kind = state
+      .queue(person, from)!
+      .rows
+      .firstWhere((r) => r.target == target)
+      .kind;
+  return [
+    remove,
+    queueAddChange(state, person, to, target, kind: kind, household: household),
+    if (kind == 'run' && state.run(target) != null)
+      runChange(
+        target,
+        values: runOwnerValues(state, person, to, household: household),
+      ),
+  ];
 }
 
 /// Where a moved row goes.
@@ -723,13 +803,13 @@ List<MediaChange> moveQueueRowChanges(
   if (single != null) {
     if (single == positions[target]) return const [];
     return [
-      queueChange(person, queue, [
+      queueChange(q!.people, queue, [
         {'target': target, 'kind': row.kind, 'position': single},
       ]),
     ];
   }
   return [
-    queueChange(person, queue, [
+    queueChange(q!.people, queue, [
       for (var i = 0; i < order.length; i++)
         if (positions[order[i]] != i * _gap)
           {'target': order[i], 'kind': kinds[order[i]], 'position': i * _gap},
@@ -743,13 +823,10 @@ MediaChange queueRemoveChange(
   String queue,
   String target,
 ) {
-  final row = state
-      .queue(person, queue)
-      ?.rows
-      .where((r) => r.target == target)
-      .firstOrNull;
+  final q = state.queue(person, queue);
+  final row = q?.rows.where((r) => r.target == target).firstOrNull;
   if (row == null) throw const MediaInputFailure('Not in that queue.');
-  return queueChange(person, queue, [
+  return queueChange(q!.people, queue, [
     {'target': target, 'kind': row.kind, 'removed': true},
   ]);
 }
@@ -768,9 +845,13 @@ MediaChange? queueSavedChange(
       .firstOrNull;
   if (row == null) throw const MediaInputFailure('Not in the Solo queue.');
   if (row.saved == saved) return null;
-  return queueChange(person, 'Solo', [
-    {'target': target, 'kind': row.kind, 'saved': saved},
-  ]);
+  return queueChange(
+    [person],
+    'Solo',
+    [
+      {'target': target, 'kind': row.kind, 'saved': saved},
+    ],
+  );
 }
 
 // ------------------------------------------------------- slots and sources

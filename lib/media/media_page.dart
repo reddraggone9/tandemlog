@@ -627,7 +627,14 @@ class MediaPageState extends State<MediaPage> {
       final s = state;
       return [
         ...built.changes,
-        queueAddChange(s, person, q, built.id, kind: 'entry'),
+        queueAddChange(
+          s,
+          person,
+          q,
+          built.id,
+          kind: 'entry',
+          household: widget.people.keys,
+        ),
       ];
     });
     _afterAdd(q);
@@ -646,7 +653,14 @@ class MediaPageState extends State<MediaPage> {
           type: games ? 'Game' : 'Show',
           added: widget.today(),
         ),
-        queueAddChange(state, person, q, id, kind: 'entry'),
+        queueAddChange(
+          state,
+          person,
+          q,
+          id,
+          kind: 'entry',
+          household: widget.people.keys,
+        ),
       ],
     );
     _afterAdd(q);
@@ -820,7 +834,13 @@ class MediaPageState extends State<MediaPage> {
       case 'drop':
         await _apply(
           'Drop ${e.title}',
-          (s) => dropChanges(s, e.id, person: person, date: today),
+          (s) => dropChanges(
+            s,
+            e.id,
+            person: person,
+            date: today,
+            household: widget.people.keys,
+          ),
         );
       case 'played':
         await _playedToday(e);
@@ -911,10 +931,14 @@ class MediaPageState extends State<MediaPage> {
       case 'other':
         await _apply(
           'Move ${_rowTitle(r)} to $other',
-          (s) => [
-            queueRemoveChange(s, person, q, r.row.target),
-            queueAddChange(s, person, other, r.row.target, kind: r.row.kind),
-          ],
+          (s) => moveToQueueChanges(
+            s,
+            person,
+            q,
+            other,
+            r.row.target,
+            household: widget.people.keys,
+          ),
         );
       case 'saved':
         await _apply(
