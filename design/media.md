@@ -559,7 +559,7 @@ Question: *what's in this list, in order, where am I and what's next?*
   kind, who shares it, notes) · Edit <queue> run (while a run is shown: its
   goal, which games, Delete) · Add to Solo / Add to Together (the list as a
   run, a row at the top of that queue; only for a queue it isn't in) ·
-  Hidden by filter (N), only when N > 0 · Delete list (its runs go too; one
+  Show N hidden by filter, only when N > 0 · Delete list (its runs go too; one
   Undo)).
 - The list's notes, when it has any, above the games, formatted like an
   entry's notes; tapping them opens Edit list. When the viewing person has two runs of the list
