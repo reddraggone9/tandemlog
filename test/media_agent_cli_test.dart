@@ -411,6 +411,39 @@ void main() {
     );
   });
 
+  test(
+    'queue add of a finished game plans its replay so the row shows',
+    () async {
+      await people();
+      final road = await add('Lantern Road', [
+        '--for',
+        'Kim',
+        '--queue',
+        'none',
+      ]);
+      await json([
+        'media',
+        'finish',
+        road,
+        '--for',
+        'Kim',
+        '--date',
+        '2026-01-02',
+      ]);
+      final r = await json(['media', 'queue', 'add', road, '--for', 'Kim']);
+      expect(r['actions'], hasLength(1), reason: '$r');
+      final backlog = await json(['media', 'backlog', '--for', 'Kim']);
+      expect(
+        [for (final row in backlog['rows'] as List) row['entry']?['title']],
+        ['Lantern Road'],
+      );
+      final show = await json(['media', 'show', road, '--for', 'Kim']);
+      expect([
+        for (final p in show['playthroughs'] as List) p['state'],
+      ], containsAll(['finished', 'planned']));
+    },
+  );
+
   test('settings: value read from a file, never echoed or listed', () async {
     const secret = 'invented-secret-4f1c9a';
     final file = File('${root.path}/value')..writeAsStringSync('$secret\n');

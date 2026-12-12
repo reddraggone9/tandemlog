@@ -1841,7 +1841,7 @@ List<AgentCommand> _playCommands() => [
 List<AgentCommand> _queueCommands() => [
   AgentCommand(
     'media queue add',
-    'Put an entry or run in a person\'s queue (top by default).',
+    'Put an entry or run in a person\'s queue (top by default); a game already done there gets a planned replay so its row shows.',
     CommandKind.write,
     [
       const AgentArg(
@@ -1863,18 +1863,29 @@ List<AgentCommand> _queueCommands() => [
       final before = ownHead(call);
       await _apply(
         call,
-        (state) => [
-          queueAddChange(
-            state,
-            person,
-            queue,
-            t.id,
-            kind: t.kind,
-            bottom: call.flag('bottom'),
-            saved: call.flag('saved'),
-            household: _household(call),
-          ),
-        ],
+        (state) => t.kind == 'entry'
+            // A done game's row would stay hidden: it plans the replay.
+            ? queueEntryChanges(
+                state,
+                person,
+                queue,
+                t.id,
+                bottom: call.flag('bottom'),
+                saved: call.flag('saved'),
+                household: _household(call),
+              )
+            : [
+                queueAddChange(
+                  state,
+                  person,
+                  queue,
+                  t.id,
+                  kind: t.kind,
+                  bottom: call.flag('bottom'),
+                  saved: call.flag('saved'),
+                  household: _household(call),
+                ),
+              ],
       );
       return mediaWriteResult(call, before, 'Added to $queue.', [
         _queueId(call, person, queue),
