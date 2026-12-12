@@ -859,6 +859,47 @@ List<MediaChange> moveQueueRowChanges(
   ];
 }
 
+/// Put [entry] in [person]'s [queue] (the entry page's "Add to Solo" /
+/// "Add to Together", `media queue add`) as one action. A row of a game already done there
+/// would stay hidden (design/media.md §3 "Queues"), so adding one also
+/// plans the replay: with [person] for Solo, with the queue's people for
+/// Together.
+List<MediaChange> queueEntryChanges(
+  MediaState state,
+  String person,
+  String queue,
+  String entry, {
+  bool bottom = false,
+  bool saved = false,
+  Iterable<String> household = const [],
+}) {
+  final e = requireEntry(state, entry);
+  final people = queuePeople(state, person, queue, household: household);
+  final done = queue == 'Together'
+      ? state.doneTogetherBy(e, people) &&
+            !people.any((p) => e.plannedOf(p) != null)
+      : e.plannedOf(person) == null &&
+            e
+                    .playthroughsOf(person)
+                    .where((p) => p.state != 'planned')
+                    .lastOrNull
+                    ?.state ==
+                'finished';
+  return [
+    queueAddChange(
+      state,
+      person,
+      queue,
+      entry,
+      kind: 'entry',
+      bottom: bottom,
+      saved: saved,
+      household: household,
+    ),
+    if (done) planChange(state, entry, person: person, who: people),
+  ];
+}
+
 MediaChange queueRemoveChange(
   MediaState state,
   String person,

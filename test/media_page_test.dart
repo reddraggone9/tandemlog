@@ -301,6 +301,44 @@ void main() {
     expect(find.text('Long Winter'), findsNothing, reason: 'collapsed');
   });
 
+  testWidgets('Backlog: Remove from the queue (an entry, a run)', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    await _pump(tester, f);
+    await _choose(tester, 'media-view-backlog');
+    await tester.longPress(find.text('Paper Moon Rising'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove from Solo'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-menu-remove')));
+    await tester.pumpAndSettle();
+    expect(find.text('Paper Moon Rising'), findsNothing);
+    expect(
+      f.state.queue(kim, 'Solo')!.positionOf(f.ids['Paper Moon Rising']!),
+      isNull,
+    );
+    // The entry stays; only its row goes.
+    expect(f.state.entries[f.ids['Paper Moon Rising']!]!.deleted, isFalse);
+    // A run's row: the run ends with it (one action).
+    await tester.scrollUntilVisible(
+      find.text('achievements · 2 of 5 · next: Orbit Saga 3'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.longPress(
+      find.text('achievements · 2 of 5 · next: Orbit Saga 3'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-menu-remove')));
+    await tester.pumpAndSettle();
+    expect(f.state.run(f.soloRun), isNull);
+    expect(f.state.run(f.togetherRun), isNotNull);
+    expect(
+      find.text('achievements · 2 of 5 · next: Orbit Saga 3'),
+      findsNothing,
+    );
+  });
+
   testWidgets('Backlog: switch, runs, saved filter, move, other queue', (
     tester,
   ) async {

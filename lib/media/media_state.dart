@@ -1343,7 +1343,7 @@ class MediaPersonView {
   }
 
   /// A slot's name as rows, the entry page and pickers show it: a `series`
-  /// slot names the series it follows (`Series: Zelda`), so two games in
+  /// slot names the series it follows (`Series: Starfall`), so two games in
   /// one Series slot tell apart.
   String slotLabel(MediaSlot slot, {MediaEntry? entry}) {
     final series = slotSeries(slot, entry: entry);

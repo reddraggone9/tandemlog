@@ -908,6 +908,7 @@ class MediaPageState extends State<MediaPage> {
               ('bottom', Icons.vertical_align_bottom, 'Move to bottom'),
               ('after', Icons.low_priority, 'Move after…'),
               ('other', Icons.swap_horiz, 'Move to $other'),
+              ('remove', Icons.delete_outline, 'Remove from $q'),
             ])
               ListTile(
                 key: ValueKey('media-menu-$key'),
@@ -946,6 +947,15 @@ class MediaPageState extends State<MediaPage> {
             r.row.target,
             household: widget.people.keys,
           ),
+        );
+      case 'remove':
+        await _apply(
+          'Remove ${_rowTitle(r)} from $q',
+          (s) => [
+            queueRemoveChange(s, person, q, r.row.target),
+            // A run lives in one queue: removing its row ends the run.
+            if (r.run != null) runChange(r.run!.id, values: {'deleted': true}),
+          ],
         );
       case 'saved':
         await _apply(

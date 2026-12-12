@@ -243,6 +243,13 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   active playthroughs carries it; an open `series` slot suggests the Next of
   the first Series run in the Solo queue; a `tags` slot the first Solo row
   (an entry, or a run's Next) whose planned playthrough carries the slot.
+  A `series` slot **names the series it follows** wherever it shows (row
+  tag, open line, entry page, slot picker, CLI): `Series: Zelda`, the
+  slot's name and the list's (request, 2026-12-12: "On the row it just says
+  'Series', with no hint that it follows Zelda"). For an open slot it is the
+  list of the run its suggestion comes from; for a game, its Series list,
+  the one with a run in the person's Solo queue first, else its first; a
+  game in no Series list shows the plain slot name.
 - **Dates of differing precision** sort a year before its months and a month
   before its days. Notes show newest date first; same-day notes by first
   write in canonical order.
@@ -382,7 +389,8 @@ list name, line 2 `goal · 2 of 17 · next: <title>` (only values that exist).
 A row whose entry is being played is hidden while it is (Drop brings it back
 in place). Reorder: drag the handle for short moves; long-press → Move to top
 / Move to bottom / Move after… (search picker) / Move to <other queue> /
-Saved for watching (Solo rows). "Saved for watching" rows carry a small
+Saved for watching (Solo rows) / Remove from <queue> (the row goes; the
+entry stays; a run's row ends the run). "Saved for watching" rows carry a small
 eye mark; the filter of that name shows only them. Empty state:
 `Nothing in Solo` / `Nothing in Together`. Next action: open the entry or
 list; reorder.
@@ -421,7 +429,8 @@ are briefed with those pages.
 
 **Lists chooser** (Filter → All lists…). Every list by name with a search
 field; line 2 the list's kind, the person's `7 of 19` and `next: <title>`.
-Tap opens the list page. Empty state: `No lists`.
+Tap opens the list page; **+** (New list) asks name and kind, creates the
+list and opens it. Empty state: `No lists`.
 
 **Settings** shows the catalogue keys (§11 "Settings: catalogue keys").
 
@@ -532,8 +541,10 @@ explain. Code: `lib/media/ui/`.
 
 **List page** (a Series, Developer or Other list; also a run's list).
 Question: *what's in this list, in order, where am I and what's next?*
-- Own app bar: back, list name, `3 of 31`, search, ⋮ (Hidden by filter
-  (N), only when N > 0). When the viewing person has two runs of the list
+- Own app bar: back, list name, `3 of 31`, search, ⋮ (Rename (name and
+  kind) · Add to Solo / Add to Together (the list as a run, a row at the top
+  of that queue; only for a queue it isn't in) · Hidden by filter (N), only
+  when N > 0 · Delete list (its runs go too; one Undo)). When the viewing person has two runs of the list
   (Solo and Together), the title's second line names the run and its count
   (`Together · 0 of 8 ▾`) and opens a Solo / Together menu; the page shows
   that run's members, count and Next.
@@ -559,8 +570,9 @@ Question: *what's in this list, in order, where am I and what's next?*
 
 **Entry page.** Question: *where am I with this, what do I do next, and
 where do its facts come from?*
-- App bar: back, title, ⋮ (Wrong game?, only when a catalogue search is
-  available).
+- App bar: back, title, ⋮ (Edit · Add to / Remove from Solo · Add to /
+  Remove from Together · Add to list… · Add owned copy · Wrong game?, only
+  when a catalogue search is available). See §12.
 - Header: cover, then year · platforms, developer, genres, the first list
   as a link, `Ongoing` for a no-finish-line game.
 - **Choose match** (only while the catalogue found several): candidates
@@ -570,7 +582,8 @@ where do its facts come from?*
   Since (start · platform), Goal, Slot, then the source-fed rows: objectives
   (`N objectives open` under the source's label; `None open` at 0), Last played, Hours,
   Watched (shows, per person); with nothing active these rows sit under
-  `Played` / `Watched`. Each automatic value has `<source> ·
+  `Played` / `Watched`. The heading's ✎ opens the playthrough editor (§12);
+  tapping Last played or Hours sets a person's value. Each automatic value has `<source> ·
   automatic` under it. Actions: Finish, Drop, Note (its dialog also has
   Played today); Ongoing: Set a goal, Note; nothing active: Start.
   **Several runs going** (§3 "Runs at the same time"): one section per
@@ -597,19 +610,21 @@ where do its facts come from?*
   group silently). Reuses the verdict dialog pattern. Next action: the new
   run's section on the same page (Undo in the snackbar host).
 - **Next playthrough** (a planned one, shown while its company isn't
-  running): who and goal; Start (starts that plan), Remove.
+  running): who and goal; Start (starts that plan), Remove; ✎ edits it.
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
   undecided. No caption.
 - **Notes** newest first (date · text). Tapping one opens it: edit the text,
   change or clear the date, or Delete (one Undo).
-- **Lists**: each list with `N of M`; tap opens it.
-- **Owned**: platform · format · store.
+- **Lists**: each list with `N of M`; tap opens it; long-press: Exclude /
+  Include again, Remove from <list>.
+- **Owned**: platform · format · store; tap edits or deletes the copy.
 - **Earlier playthroughs**: finished/dropped, newest first: date · level
-  · verdict · hours · company.
+  · verdict · hours · company; tap opens the playthrough editor.
 - **Details**: Main story / 100% (HLTB ↗), Critic score (MC ↗), Released,
   Developer, Publisher, Genres, Platforms, Version; each automatic value
-  `<source> · automatic`; a person's override shows **Use automatic**.
+  `<source> · automatic`; tapping a value sets a person's own (it wins over
+  every source); a person's override shows **Use automatic**.
 - **Synced from**: one card per outside source feeding this entry, its
   record verbatim (name, last run / last change, description, schedule,
   notes, status). Tandemlog writes none of that text.
@@ -626,3 +641,81 @@ value `Set` or `Not set` (never the key). Not set: tap asks for the key
 Remove. The provider's credit shows under its row only while its key is
 set. Writes go through one function (`writeMediaKey`), so where the value
 is stored can change in one place.
+
+## 12. Editing in the app (request, 2026-12-12)
+
+Goal (Lee): "check and see what other things it would make sense to be
+user-editable in the app but aren't ... notes seems like such an obvious
+miss". He uses the app directly, not only through Vex (2026-12-09). Rule:
+whatever the format and the agent CLI let a person change about their own
+media, the app lets them change too, through the same change builders
+(`media_changes.dart`, one action and one Undo each). Left to Vex: bulk
+imports, outside sources' records and automatic values, catalogue keys'
+storage, anything a person would only do in bulk.
+
+**UX brief (written before building).** Question: *this is wrong or
+missing; how do I fix it here?* Reuses the note editor's pattern: tap the
+thing to edit it, a centered dialog titled with the thing (the entry's
+title), fields with the app's own labels, Delete at the left, Cancel, Save;
+errors beside the field and Save disabled while one shows; Cancel writes
+nothing. No new screens, no explanatory text.
+
+- **Playthrough editor** (✎ on each running playthrough's heading and on Next playthrough;
+  tap an earlier playthrough): State (Next · In progress · Ongoing ·
+  Finished · Dropped), Plays and Watches (a chip per household person; one
+  person is in one of them), With (people outside the household),
+  Platform, Goal, Started, Finished/Dropped date, Level and Verdict (only
+  for an ended one), Hours, Slot (the person's slots, labelled as above).
+  Dates take `2015`, `2015-06` or `2015-06-21` typed, or a day picked.
+  Changing a finish back to In progress clears its end date (undoing a
+  finish or a drop); Delete removes the playthrough.
+- **Entry** (⋮ Edit): Title, Type, Released (a person's date over the
+  catalogue's; emptying it goes back to the catalogue's), Part of; Delete
+  deletes the entry and goes back (Undo restores it).
+- **A person's value over a source**: tap Last played, Hours, Main story,
+  100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
+  Save sets the manual value, Use automatic (or emptying it) removes it.
+  Last played still shows the latest of every source and the person's date
+  (§3), so a person's date only moves it later. Episode counts and watched
+  episodes are not offered: they come from their sources (Lee 12-10, no
+  manual watch entry).
+- **Queues from the entry**: ⋮ Add to Solo / Add to Together puts it at the
+  top; for a game already done there (Solo: finished by the person;
+  Together: done together by the queue's people) that row would stay
+  hidden, so the same action plans the replay (with the person, or with
+  the queue's people). `media queue add` does the same. ⋮ Remove from
+  <queue>; the Backlog row's long-press has Remove from <queue> too.
+- **Lists from the entry**: ⋮ Add to list… (search; first item New list…),
+  long-press a list: Exclude / Include again / Remove from <list>.
+- **Owned copies**: ⋮ Add owned copy; tap a copy to edit or delete it
+  (Platform, Format physical/digital/unknown, Store).
+- **Lists**: New list (lists chooser +), Rename / kind, Add to a queue as a
+  run, Delete list (list page ⋮).
+- Left out (deliberately): editing a source record or an automatic value
+  directly, the catalogue's matches/versions/add-on offers (they have their
+  own pickers), setting values.
+
+**Inventory (2026-12-12).** What a person can change and where; "CLI" =
+`tandemlog-cli` only so far.
+
+| Thing | App | Notes |
+|---|---|---|
+| Playthrough: start, finish (verdict), drop, set a goal | yes | |
+| Playthrough: every field, state, delete | yes (12-12) | editor |
+| Planned (next) playthrough: create | queue add of a done game; CLI `media plan` | a plain "Plan" button: not yet |
+| Notes | yes (12-12 branch) | |
+| Entry title, type, released, part of, delete | yes (12-12) | |
+| Manual values over sources (hours, last played, HLTB, MC, names, released) | yes (12-12) | |
+| Watched episodes per person | no, by design | Lee 12-10 |
+| Version pick, Choose match, Wrong game? | yes | |
+| "Counts for" (a remake counts for its original) | CLI | not yet |
+| Add-on decisions | yes | undecided again: CLI only |
+| Owned copies | yes (12-12) | |
+| Queue rows: add, move, other queue, saved, remove | yes (remove/add 12-12) | |
+| Lists: create, rename, kind, delete, members add/exclude/remove, order | yes (12-12) | owners (shared list), notes: CLI |
+| Runs: create (list into a queue), remove (row) | yes (12-12) | goal, scope, per-member include: CLI |
+| Slots: assign to a playthrough | yes (12-12) | create, rename, delete, kind: CLI |
+| Source records, automatic values | no, by design | outside sources write them |
+| Catalogue keys | yes | |
+| Import | no, by design | agent, planned commit |
+

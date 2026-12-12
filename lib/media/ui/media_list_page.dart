@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../media_changes.dart';
+import '../media_record.dart';
 import '../media_state.dart';
+import 'media_edit_dialogs.dart';
 import 'media_ui_common.dart';
 
 /// A list's own page (design/media.md §11 "List page"): members in order
@@ -283,18 +285,26 @@ class _MediaListPageState extends State<MediaListPage> {
               if (!_searching) _query.clear();
             }),
           ),
-          if (list.hidden.isNotEmpty)
-            PopupMenuButton<String>(
-              key: const ValueKey('media-list-menu'),
-              tooltip: 'More',
-              onSelected: (_) => _showHidden(list),
-              itemBuilder: (_) => [
+          PopupMenuButton<String>(
+            key: const ValueKey('media-list-menu'),
+            tooltip: 'More',
+            onSelected: (v) => _menu(list, runs, v),
+            itemBuilder: (_) => [
+              for (final (value, label) in [
+                ('rename', 'Rename'),
+                for (final q in mediaQueues)
+                  if (!runs.any((r) => r.queue == q)) ('run-$q', 'Add to $q'),
+                if (list.hidden.isNotEmpty)
+                  ('hidden', 'Hidden by filter (${list.hidden.length})'),
+                ('delete', 'Delete list'),
+              ])
                 PopupMenuItem(
-                  value: 'hidden',
-                  child: Text('Hidden by filter (${list.hidden.length})'),
+                  key: ValueKey('media-list-menu-$value'),
+                  value: value,
+                  child: Text(label),
                 ),
-              ],
-            ),
+            ],
+          ),
         ],
       ),
       body: body,
@@ -319,6 +329,53 @@ class _MediaListPageState extends State<MediaListPage> {
       'Move ${entry.title}',
       (s) => [placeMemberChange(s, list.id, entry.id, after: after)],
     );
+  }
+
+  Future<void> _menu(MediaList list, List<MediaRun> runs, String v) async {
+    switch (v) {
+      case 'hidden':
+        _showHidden(list);
+      case 'rename':
+        final r = await showDialog<(String, String)>(
+          context: context,
+          builder: (c) => MediaListDialog(name: list.name, kind: list.kind),
+        );
+        if (r == null || (r.$1 == list.name && r.$2 == list.kind)) return;
+        await widget.onApply(
+          'Rename ${list.name}',
+          (s) => [
+            listChange(
+              list.id,
+              values: {
+                if (r.$1 != list.name) 'name': r.$1,
+                if (r.$2 != list.kind) 'kind': r.$2,
+              },
+            ),
+          ],
+        );
+      case 'delete':
+        await widget.onApply(
+          'Delete ${list.name}',
+          (s) => deleteListChanges(s, list.id),
+        );
+        if (mounted) _back();
+      case final v when v.startsWith('run-'):
+        // The list as a row of that queue, at the top (one action).
+        final q = v.substring(4);
+        final id = newMediaId();
+        await widget.onApply(
+          'Add ${list.name} to $q',
+          (s) => createRunChanges(
+            s,
+            id: id,
+            list: list.id,
+            person: widget.person,
+            queue: q,
+            household: widget.people.keys,
+          ),
+        );
+        if (mounted) setState(() => _runId = id);
+    }
   }
 
   void _showHidden(MediaList list) {
