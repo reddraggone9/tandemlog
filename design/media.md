@@ -344,20 +344,25 @@ one action and one Undo; automatic catalogue writes are not actions (no Undo,
 collapsed in Activity). No explanatory paragraphs anywhere: labels and empty
 states only.
 
-**Toolbar.** Media ▾ · (Backlog only: a compact two-part **Solo | Together**
-switch right after Media ▾) · Add · Undo · Filter ▾ · person. Above the rows
-there is the app bar and the Search field, nothing else: no full-width
-toggles, chips rows, banners or footers. The queue counts live in the Filter
-menu, not on the switch.
+**Toolbar.** Media ▾ · Add · Undo · Filter ▾ · person, one row at every
+phone width and text size (ux-principles 38). Above the rows there is the app
+bar and the Search field, nothing else: no full-width toggles, chip rows,
+banners or footers. The Search field's hint is the view's name (`Solo
+backlog`, `In progress`; the magnifier says it searches), so the view shows
+without a control of its own and still fits at 200% text on 360 dp. The Backlog queue is chosen in the Filter menu, not in the bar
+(12-12: on a 384 dp phone the bar's Solo | Together switch pushed the
+actions onto a second row).
 
-**Filter menu.** Question: *which part of my media am I looking at?* Views
-(one checked): In progress · Backlog `Solo N · Tog. N` · Finished ·
-Ongoing `N`. Then Games | Shows & movies (one checked). Then filters with
-their counts, each a toggle that narrows the current view: Not owned,
-Unreleased, Saved for watching, Choose match (a 0 shows too: it says there
-is nothing to do), then All lists… (opens the lists chooser).
-Left out: sort options (each view has one order), who/status filters (views
-are per person and per state).
+**Filter menu.** Question: *which part of my media am I looking at?* Views,
+one chosen (radio marks): In progress · Solo backlog `N` · Together backlog
+`N` · Finished · Ongoing `N`. Then Games | Shows & movies, one chosen (radio
+marks). Then filters with their counts, each a checkbox that narrows the
+current view and stacks with the others: Not owned, Unreleased, Saved for
+watching (Backlog only), Choose match (a 0 shows too: it says there is
+nothing to do); then All lists… (opens the lists chooser). Radio items are
+menu radio items to assistive tech, filters menu checkboxes (ux-principles
+39). Left out: sort options (each view has one order), who/status filters
+(views are per person and per state).
 
 **In progress** (default view). Question: *what can I play or watch now, and
 with whom?* Groups by company for the viewing person, in household order
@@ -381,8 +386,8 @@ Ongoing playthroughs with no open objectives, most recent activity first, as
 entry rows (line 2: objectives, last played, hours). No footer. Empty state:
 `Nothing ongoing`. Next action: open the entry (Set a goal lives there).
 
-**Backlog** view. Question: *what's waiting, in my order?* The queue the
-switch shows, top first: the viewer's Solo queue, or the household's one
+**Backlog** view. Question: *what's waiting, in my order?* The queue chosen
+in the Filter menu, top first: the viewer's Solo queue, or the household's one
 shared Together queue (the same rows and order on every person's device;
 either person's reorder moves it for both). A row is an entry or a **run**: run line 1 is the
 list name, line 2 `goal · 2 of 17 · next: <title>` (only values that exist).
@@ -402,7 +407,8 @@ Finished playthroughs, newest finish first, under year headings (`2026`,
 values). Dropped ones are one collapsed `Dropped (N)` group at the
 end. Empty state: `Nothing finished`.
 
-**Entry row** (every view; two lines at most, three only for a note). Cover
+**Entry row** (every view; two lines at most, three only for a note; at
+enlarged text line 2 may wrap once so its end, e.g. `played Dec 5`, still shows). Cover
 thumbnail (40×56; the title's initial while no cover is cached), line 1 the
 title (↻ when a replay is planned). Line 2, only values that exist, in this
 order: slot tags · goal (`Goal: …`, not Credits) · objectives
@@ -417,7 +423,7 @@ the entry), then **Add to <queue> from IGDB** (or TMDB in Shows & movies):
 cover, title, line 2 `year · type (Remake, Remaster…) · platforms`, an Add
 button; then `Add "<typed>" as typed`. Offline or without a key only own
 matches and Add as typed show. The new row lands at the top of the queue the
-switch shows (In progress/Finished/Ongoing: Solo); long-press Add offers the
+Backlog shows (In progress/Finished/Ongoing: Solo); long-press Add offers the
 other queue. Close (×) in the field leaves Add. Left out: the old title
 dialog, a queue chip row, any footer hint.
 

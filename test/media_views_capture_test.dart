@@ -121,10 +121,9 @@ void main() {
   testWidgets('Backlog Solo and the shared Together queue', (tester) async {
     for (final (person, name) in [(kim, 'kim'), (dana, 'dana')]) {
       await _pump(tester, person: person);
-      await _choose(tester, 'media-view-backlog');
+      await _choose(tester, 'media-view-backlog-solo');
       if (person == kim) await _shot(tester, '06-backlog-solo-kim');
-      await tester.tap(find.byKey(const ValueKey('media-queue-Together')));
-      await tester.pumpAndSettle();
+      await _choose(tester, 'media-view-backlog-together');
       expect(find.text('Cardboard Kart'), findsOneWidget);
       await _shot(tester, '07-backlog-together-$name');
     }
@@ -167,7 +166,7 @@ void main() {
     await _shot(tester, '09-in-progress-kim-light');
     await _pump(tester, width: 390, textScale: 2);
     await _shot(tester, '10-in-progress-kim-390-200pct');
-    await _choose(tester, 'media-view-backlog');
+    await _choose(tester, 'media-view-backlog-solo');
     await _shot(tester, '11-backlog-solo-kim-390-200pct');
   });
 }
