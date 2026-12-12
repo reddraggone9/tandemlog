@@ -52,3 +52,5 @@ contradicting it. Rules dated 9-30–10-24 come from Lee's earlier decisions wit
 36. Release notes: user-visible changes only, one change per bullet (10-27).
 
 37. Suggestions live in the field they change: dimmed until accepted, with an in-field apply button; no separate offer line (Lee 11-13).
+38. The app bar stays one row at phone width (down to 360 dp) and at 200% text. Above a list sit the app bar and at most one full-width control (normally search); a mode that doesn't fit the bar goes in its menu, and the search hint can name the current view (Lee 12-10, 12-12).
+39. A menu marks how each group works: radio marks (filled and empty) for a one-of choice, checkboxes for filters that stack; assistive tech hears radio or checkbox items, checked or not (Lee 12-12).
