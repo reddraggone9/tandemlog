@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "153b09cd6d1e4f064bd072e1bede3a4c",
-  "issuedAtUTC": "2026-12-11T10:29:12.864366+00:00",
-  "sourceRevision": "f80b39b1ea55a743ad357af96fd15e0fb9fc08c1",
+  "requestId": "b565b044c371e46d5799f5c5af105d0d",
+  "issuedAtUTC": "2026-12-12T17:17:05.994143+00:00",
+  "sourceRevision": "71fab3bb983e0311a4e32a1cb83a7bd46fa7157e",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "c36b7623d3cd94ec2c6fd6238c1fd76630b4ed647da333ac192cd422cca38c96",
+    "sha256": "75f5bb128a469932499e73ad3eccc56fa0c184e3f049d63ee8ffda444fd5dac9",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -25,7 +25,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "41aa69b4025adea3689f5be40163fe3aea28b64be81ec08008527a452f692c35",
+        "sha256": "b312958cb47a9f26b97f0f9d40777a0b698a2049036cd2fca2a8befa0f130409",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -269,7 +269,7 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "08cc7e06122ddb868a4ff35aa25cac9bc098bcb79c4178d1312179d27160117b",
+        "sha256": "b2a9771b70181162d6329cd0ff14d17861abad9ae95d27eeb10999245c002743",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
@@ -281,7 +281,7 @@
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "4ea57d795f11f4bb6e7f54856b73eeda94ba1cb1e814adc4e3577391c0ce70ca",
+        "sha256": "a872ce59536dfef2a13b41078ef1de77bb93a3ef32df9e04d7a233d4f842dc4c",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
@@ -681,7 +681,7 @@
         "mode": "100644"
       },
       "pubspec.lock": {
-        "sha256": "4e96fd717fe52afc6e529508c4207f5162266230f8aeca1bfa8f705957285acf",
+        "sha256": "c3d65707911022bb9a1c6100b51fe373eeb14b99bec248448cb57a301bdbed5c",
         "mode": "100644"
       },
       "tool/performance/benchmark.dart": {
@@ -729,7 +729,7 @@
         "mode": "100644"
       },
       "tool/performance/reference-host-v1.json": {
-        "sha256": "21f1574b0375206dde361220bcee3cfaa5778b58e6d2181d130815c8b8462983",
+        "sha256": "86945a4140dfc07276708f9ce69c22b0f2c4ee59fbf36cb376b28531c6c05ed3",
         "mode": "100644"
       },
       "tool/performance/reference_receipt.py": {
@@ -754,7 +754,7 @@
       }
     }
   },
-  "hostProfileSHA256": "21f1574b0375206dde361220bcee3cfaa5778b58e6d2181d130815c8b8462983",
+  "hostProfileSHA256": "86945a4140dfc07276708f9ce69c22b0f2c4ee59fbf36cb376b28531c6c05ed3",
   "controllerSHA256": "1c9c57a79e92a0eabbf6d87a2a878e387ae1d36f306291f2d74ea2aec0b2424d",
   "controllerPath": "/home/nibbler/tandemlog-perf-20261022-evidence/vex-media-20261209/controller-limits-e02af7c8/controller_r8.py"
 }
