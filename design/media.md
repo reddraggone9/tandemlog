@@ -649,7 +649,7 @@ but isn't (notes, add-only until then, were the obvious miss); the app is
 used directly, not only through the agent (2026-12-09). Rule:
 whatever the format and the agent CLI let a person change about their own
 media, the app lets them change too, through the same change builders
-(`media_changes.dart`, one action and one Undo each). Left to Vex: bulk
+(`media_changes.dart`, one action and one Undo each). Left to the agent: bulk
 imports, outside sources' records and automatic values, catalogue keys'
 storage, anything a person would only do in bulk.
 
