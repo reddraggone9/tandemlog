@@ -936,7 +936,8 @@ class MediaPageState extends State<MediaPage> {
     );
   }
 
-  /// The person's slots: tap one to rename, change or delete it; New slot.
+  /// The person's slots: tap one to rename, change or delete it; drag to
+  /// reorder (one action); New slot.
   Future<void> _slotsDialog() async {
     final person = widget.person;
     if (person == null) return;
@@ -946,43 +947,71 @@ class MediaPageState extends State<MediaPage> {
     ];
     final choice = await showDialog<Object>(
       context: context,
-      builder: (c) => AlertDialog(
-        key: const ValueKey('media-slots-dialog'),
-        title: const Text('Slots'),
-        contentPadding: const EdgeInsets.only(top: 12),
-        content: SizedBox(
-          width: 420,
-          child: slots.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24),
-                  child: Text('No slots yet'),
-                )
-              : ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final s in slots)
-                      ListTile(
-                        key: ValueKey('media-slots-${s.id}'),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setDialog) => AlertDialog(
+          key: const ValueKey('media-slots-dialog'),
+          title: const Text('Slots'),
+          contentPadding: const EdgeInsets.only(top: 12),
+          content: SizedBox(
+            width: 420,
+            child: slots.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24),
+                    child: Text('No slots yet'),
+                  )
+                : ReorderableListView(
+                    shrinkWrap: true,
+                    buildDefaultDragHandles: false,
+                    onReorderItem: (from, to) {
+                      setDialog(() => slots.insert(to, slots.removeAt(from)));
+                      final order = [...slots];
+                      unawaited(
+                        _apply(
+                          'Reorder slots',
+                          (st) => [
+                            for (final (i, sl) in order.indexed)
+                              if (sl.position != i)
+                                slotChange(sl.id, {'position': i}),
+                          ],
                         ),
-                        title: Text(s.name),
-                        onTap: () => Navigator.pop(c, s),
-                      ),
-                  ],
-                ),
+                      );
+                    },
+                    children: [
+                      for (final (i, s) in slots.indexed)
+                        ListTile(
+                          key: ValueKey('media-slots-${s.id}'),
+                          contentPadding: const EdgeInsetsDirectional.only(
+                            start: 24,
+                            end: 8,
+                          ),
+                          title: Text(s.name),
+                          trailing: ReorderableDragStartListener(
+                            index: i,
+                            child: const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: Icon(
+                                Icons.drag_handle,
+                                semanticLabel: 'Reorder',
+                              ),
+                            ),
+                          ),
+                          onTap: () => Navigator.pop(c, s),
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey('media-slots-new'),
+              onPressed: () => Navigator.pop(c, 'new'),
+              child: const Text('New slot'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Close'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            key: const ValueKey('media-slots-new'),
-            onPressed: () => Navigator.pop(c, 'new'),
-            child: const Text('New slot'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
     if (!mounted) return;

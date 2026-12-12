@@ -784,7 +784,8 @@ nothing. No new screens, no explanatory text.
 - **Slots** (Filter → Slots…, or long-press an open slot's row): New slot,
   then name and "When empty, suggest" (Next game of the top Series run / A
   game planned for this slot; a new slot named Series picks the first, as
-  `media slot add` does); Delete. `media slot edit` is the CLI's.
+  `media slot add` does); Delete; drag a slot's handle to reorder.
+  `media slot edit` is the CLI's.
 - **Values no source has**: the Details line shows `—` and is tapped like
   any other (no special case for values a source already gave).
 - Left out (deliberately): editing a source record or an automatic value
@@ -811,7 +812,7 @@ app now; the "no" rows are by design.
 | Queue rows: add, move, other queue, saved, remove | yes (12-12) | |
 | Lists: create, rename, kind, notes, owners, delete, members, order | yes (notes, owners: rc.3) | |
 | Runs: create, goal, scope, per-member include, delete | yes (goal, scope, members: rc.3) | |
-| Slots: assign, create, rename, kind, delete | yes (create…delete: rc.3) | CLI `media slot edit` added |
+| Slots: assign, create, rename, kind, order, delete | yes (create…delete: rc.3) | CLI `media slot edit` added |
 | Source records, automatic values | no, by design | outside sources write them |
 | Catalogue keys | yes | |
 | Import | no, by design | agent, planned commit |

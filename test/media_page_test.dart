@@ -367,6 +367,34 @@ void main() {
     expect(find.byKey(ValueKey('media-slot-${couch.id}')), findsNothing);
   });
 
+  testWidgets('Slots: drag a slot up, one action reorders them', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    await _pump(tester, f);
+    await _choose(tester, 'media-slots');
+    final series = f.state.slots.singleWhere((s) => s.name == 'Series');
+    final handle = find.descendant(
+      of: find.byKey(ValueKey('media-slots-${series.id}')),
+      matching: find.byIcon(Icons.drag_handle),
+    );
+    final g = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 10; i++) {
+      await g.moveBy(const Offset(0, -12));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final s in f.state.slots)
+          if (s.person == kim) s.name,
+      ],
+      ['Series', 'Handheld'],
+    );
+  });
+
   testWidgets('Backlog: a run row long-presses to Edit run (goal)', (
     tester,
   ) async {
