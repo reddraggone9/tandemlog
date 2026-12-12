@@ -844,33 +844,36 @@ class MediaPageState extends State<MediaPage> {
     final person = widget.person!, q = queue, other = _other(queue);
     final choice = await showModalBottomSheet<String>(
       context: context,
+      // Scrolls when enlarged text makes it taller than the sheet may be.
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (key, icon, label) in [
-              ('top', Icons.vertical_align_top, 'Move to top'),
-              ('bottom', Icons.vertical_align_bottom, 'Move to bottom'),
-              ('after', Icons.low_priority, 'Move after…'),
-              ('other', Icons.swap_horiz, 'Move to $other'),
-              if (r.run != null) ('run', Icons.tune, 'Edit run'),
-              ('remove', Icons.delete_outline, 'Remove from $q'),
-            ])
-              ListTile(
-                key: ValueKey('media-menu-$key'),
-                leading: Icon(icon),
-                title: Text(label),
-                onTap: () => Navigator.of(context).pop(key),
-              ),
-            if (q == 'Solo')
-              CheckboxListTile(
-                key: const ValueKey('media-menu-saved'),
-                secondary: const Icon(Icons.visibility_outlined),
-                title: const Text('Saved for watching'),
-                value: r.row.saved,
-                onChanged: (_) => Navigator.of(context).pop('saved'),
-              ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (key, icon, label) in [
+                ('top', Icons.vertical_align_top, 'Move to top'),
+                ('bottom', Icons.vertical_align_bottom, 'Move to bottom'),
+                ('after', Icons.low_priority, 'Move after…'),
+                ('other', Icons.swap_horiz, 'Move to $other'),
+                if (r.run != null) ('run', Icons.tune, 'Edit run'),
+                ('remove', Icons.delete_outline, 'Remove from $q'),
+              ])
+                ListTile(
+                  key: ValueKey('media-menu-$key'),
+                  leading: Icon(icon),
+                  title: Text(label),
+                  onTap: () => Navigator.of(context).pop(key),
+                ),
+              if (q == 'Solo')
+                CheckboxListTile(
+                  key: const ValueKey('media-menu-saved'),
+                  secondary: const Icon(Icons.visibility_outlined),
+                  title: const Text('Saved for watching'),
+                  value: r.row.saved,
+                  onChanged: (_) => Navigator.of(context).pop('saved'),
+                ),
+            ],
+          ),
         ),
       ),
     );
