@@ -414,7 +414,8 @@ title (↻ when a replay is planned). Line 2, only values that exist, in this
 order: slot tags · goal (`Goal: …`, not Credits) · objectives
 (`<label>: N objectives open`) · `played Jun 13` · `9½ h` ·
 `HLTB 28 h · MC 87`; then the first line of the latest note as a dimmed
-third line. Left out: who (the group says it), genres, platforms, sources.
+third line, as plain text (a Markdown link shows its label, no list or
+heading markers; §11 "Notes as Markdown"). Left out: who (the group says it), genres, platforms, sources.
 
 **Add.** Question: *is it already here, and if not, which exact game or
 show?* Add turns the Search field into the Add field (focused) and the rows
@@ -620,8 +621,11 @@ where do its facts come from?*
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
   undecided. No caption.
-- **Notes** newest first (date · text). Tapping one opens it: edit the text,
-  change or clear the date, or Delete (one Undo).
+- **Notes** newest first: the date as a small line above (none when
+  undated), then the text across the full width, formatted as Markdown
+  ("Notes as Markdown" below). Tapping a link opens it in the browser;
+  tapping anywhere else opens the note: edit the text (raw Markdown), change
+  or clear the date, or Delete (one Undo).
 - **Lists**: each list with `N of M`; tap opens it; long-press: Exclude /
   Include again, Remove from <list>.
 - **Owned**: platform · format · store; tap edits or deletes the copy.
@@ -639,6 +643,55 @@ where do its facts come from?*
   watched state).
 - Next action: Finish / Drop / Note, an add-on switch, open a list, the
   link-outs.
+
+**Notes as Markdown** (request 2026-12-12: a note that is a Markdown list
+of guide links showed as raw text, every URL wrapping over ~30 lines, in the
+right half of the row beside a half-width date column). Question: *what did
+I write down for this game, and can I get to the guide I linked?*
+- Each note: date (small, muted) on its own line, then the formatted text
+  across the row; a thin divider between notes. Links show their label
+  (link colour, underlined); a bare URL shows as its site name
+  (`myanimelist.net/…` when it points below the site). A list item that is
+  only a link opens it from the whole line, at least 40 px tall (a guide
+  list is a column of targets). Lists with bullets drawn per level (dot,
+  ring, square) and numbers in the same column, renumbered (`1.` `1.` `1.`
+  → 1, 2, 3), a wider gap between items when any item has several lines,
+  task boxes (read-only), headings, fenced code (monospace on a tinted
+  block; long lines scroll sideways rather than wrap, so a config line
+  stays one line), quotes, emphasis, strikethrough, inline code; tables as
+  one line per row, cells joined by ` · `. A single
+  line break stays a line break (as in Obsidian, where the imported backlog
+  notes came from); a blank line starts a new paragraph.
+- Safety: only http, https and mailto links open (through the host's
+  link opener, the same one the Details link-outs use); any other scheme or
+  a relative link shows as plain text and a tap there opens the note. Raw
+  HTML is never interpreted (shown as written). Images never load: the alt
+  text, after an image icon, links to the image. Unparseable text shows as
+  written.
+- Left out: link previews, selecting text on the page (the editor has the
+  raw text), ticking task boxes in place (edit the note), footnotes, emoji
+  shortcodes.
+- Reuses: the link-label rule (ux-principles 28), the entry page's heading
+  and row insets, the existing note editor (unchanged).
+- Next action: open a link; tap the note to edit it.
+- Built on the dart-lang `markdown` parser (CommonMark plus the GitHub task
+  lists, tables, strikethrough and bare-URL autolinks; review in
+  [dependencies.md](dependencies.md#markdown-740--2026-12-12)) with this
+  app's own small widget mapping (`lib/media/ui/media_note_markdown.dart`).
+  Rejected: `flutter_markdown` (discontinued by the Flutter team in 2025);
+  its community fork `flutter_markdown_plus` (adds a large general renderer
+  and loads network images unless every image builder is overridden, for
+  the same parser underneath); `markdown_widget`/`gpt_markdown` (bring
+  highlighting, SVG, HTTP and LaTeX packages); a hand-written parser (the
+  imported notes already use nested lists with fenced code inside them,
+  escaped parentheses in link targets and backslash line breaks, which a
+  small parser gets wrong). Rendering parses once per note text and theme;
+  no idle or background work.
+- UX review 2026-12-12 (widget captures, not native): fixed: link lines
+  too small to hit (whole line, 40 px), wrapped code lines, notes running
+  together (divider), multi-line list items blurring, long bare-URL labels,
+  numbers indented past bullets. Open judgment calls: cap line length in wide
+  windows; heading size inside a note; no visible edit hint.
 
 **Settings: catalogue keys.** Question: *is the catalogue connected, and
 how do I change or remove a key?* Two rows, `IGDB key` and `TMDB key`,
