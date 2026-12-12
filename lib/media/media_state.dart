@@ -54,6 +54,15 @@ class MediaPlaythrough {
   bool get active => state == 'inProgress' || state == 'ongoing';
   bool get hasOutsidePeople => (withText ?? '').trim().isNotEmpty;
 
+  /// Who this playthrough is with, as [person] sees it ([mediaCompanyKey]);
+  /// null when it does not involve them.
+  String? companyKey(String person) => mediaCompanyKey(
+    person: person,
+    who: who,
+    watchers: watchers,
+    withText: withText,
+  );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'state': state,
@@ -94,6 +103,36 @@ MediaCompany? mediaCompany(MediaPlaythrough p, String person) {
     return MediaCompany.solo;
   }
   if (p.watchers.contains(person)) return MediaCompany.watching;
+  return null;
+}
+
+/// Identifies a run by its company as [person] sees it: the company plus the
+/// other people in it (household IDs, then the outside `with` text), e.g.
+/// `solo`, `watched|dana`, `watching|kim`, `together|dana|`. A person can
+/// have one active playthrough per company key of an entry at once (a solo
+/// and a together run of the same game; design/media.md §3 "Runs at the same
+/// time"). Null when [person] is neither a player nor a watcher.
+String? mediaCompanyKey({
+  required String person,
+  required List<String> who,
+  List<String> watchers = const [],
+  String? withText,
+}) {
+  final outside = (withText ?? '').trim().toLowerCase();
+  final others = <String>{
+    ...who,
+    ...watchers,
+  }.where((p) => p != person).toList()..sort();
+  if (who.contains(person)) {
+    if (who.length >= 2 || outside.isNotEmpty) {
+      return 'together|${others.join(',')}|$outside';
+    }
+    if (others.isNotEmpty) return 'watched|${others.join(',')}';
+    return 'solo';
+  }
+  if (watchers.contains(person)) {
+    return 'watching|${([...who]..sort()).join(',')}';
+  }
   return null;
 }
 
@@ -384,16 +423,42 @@ class MediaEntry {
       if (p.involves(person)) p,
   ];
 
-  /// The active playthrough of [person] shown on In progress: the most
-  /// recently started one (each game appears once).
-  MediaPlaythrough? activeOf(String person) {
-    MediaPlaythrough? best;
+  /// The most recently started active playthrough of [person] (any
+  /// company); see [activesOf] for all of them.
+  MediaPlaythrough? activeOf(String person) => activesOf(person).firstOrNull;
+
+  /// [person]'s active runs, one per company key (a solo run and a together
+  /// run of the same game can both be going), most recently started first.
+  /// When two active playthroughs share a company key (two devices started
+  /// the same game, or an import) the most recently started one stands for
+  /// it.
+  List<MediaPlaythrough> activesOf(String person) {
+    final best = <String, MediaPlaythrough>{};
     for (final p in playthroughs) {
-      if (!p.active || !p.involves(person)) continue;
-      if (best == null || _byStart(p, best) > 0) best = p;
+      if (!p.active) continue;
+      final key = p.companyKey(person);
+      if (key == null) continue;
+      final b = best[key];
+      if (b == null || _byStart(p, b) > 0) best[key] = p;
     }
-    return best;
+    return best.values.toList()..sort((a, b) => _byStart(b, a));
   }
+
+  /// [person]'s active run with company [key] ([mediaCompanyKey]), if any.
+  MediaPlaythrough? activeWith(String person, String key) =>
+      activesOf(person).where((p) => p.companyKey(person) == key).firstOrNull;
+
+  /// Whether [person] is playing this as far as queue [queue] is concerned
+  /// (the queue hides the row and its runs skip it for Next). Together: any
+  /// run of theirs ("a Together row hides while either of you is playing
+  /// that game"). Solo: a run they play without another household player
+  /// (solo or watched), so a Together run or watching someone else's doesn't
+  /// hide their own Solo row, and the solo run can start beside it.
+  bool playingFor(String person, String queue) => activesOf(person).any((p) {
+    if (queue == 'Together') return true;
+    final c = mediaCompany(p, person);
+    return c == MediaCompany.solo || c == MediaCompany.watched;
+  });
 
   MediaPlaythrough? plannedOf(String person) => playthroughs
       .where((p) => p.state == 'planned' && p.involves(person))
@@ -409,8 +474,12 @@ class MediaEntry {
   /// Latest activity of [person] on this entry: last played, or the start of
   /// their active playthrough (for play the sources haven't reported yet).
   /// Notes never count: adding or importing a note doesn't move a game.
-  String? activity(String person) {
-    final candidates = <String>[?lastPlayed, ?activeOf(person)?.started];
+  String? activity(String person) => activityOf(activeOf(person));
+
+  /// Latest activity of run [p]: last played (the sources report per game,
+  /// not per run) or [p]'s start.
+  String? activityOf(MediaPlaythrough? p) {
+    final candidates = <String>[?lastPlayed, ?p?.started];
     if (candidates.isEmpty) return null;
     return candidates.reduce((a, b) => compareMediaDates(a, b) >= 0 ? a : b);
   }
@@ -984,15 +1053,23 @@ class MediaState {
       : people.every((p) => doneFor(e, p));
 
   /// A member is a candidate for Next for [people]: released, played now by
-  /// none of them, and not done (or done with a replay planned by one).
+  /// none of them (for a run, as its queue counts it,
+  /// [MediaEntry.playingFor]: a Together run of a game doesn't stop it being
+  /// a Solo run's Next), and not done (or done with a replay planned by
+  /// one).
   bool _nextFor(
     MediaEntry e,
     List<String> people, {
     List<String>? shared,
     bool together = false,
+    String? queue,
   }) {
     if (!mediaReleased(e.released, today)) return false;
-    if (people.any((p) => e.activeOf(p) != null)) return false;
+    if (people.any(
+      (p) => queue == null ? e.activeOf(p) != null : e.playingFor(p, queue),
+    )) {
+      return false;
+    }
     return !_done(e, people, shared, together) ||
         people.any((p) => e.plannedOf(p) != null);
   }
@@ -1002,6 +1079,7 @@ class MediaState {
     List<String> people, {
     List<String>? shared,
     bool together = false,
+    String? queue,
   }) {
     var done = 0;
     MediaEntry? next;
@@ -1010,7 +1088,13 @@ class MediaState {
       final d = _done(e, people, shared, together);
       if (d) done++;
       if (next == null &&
-          _nextFor(e, people, shared: shared, together: together)) {
+          _nextFor(
+            e,
+            people,
+            shared: shared,
+            together: together,
+            queue: queue,
+          )) {
         next = e;
       }
     }
@@ -1030,6 +1114,7 @@ class MediaState {
           run.people,
           shared: run.list.shared ? run.list.owners : null,
           together: run.queue == 'Together',
+          queue: run.queue,
         ),
       );
 
@@ -1108,26 +1193,27 @@ class MediaPersonView {
 
   /// In progress, grouped by company in the order solo, watched, watching,
   /// together (empty groups omitted); most recent activity first within a
-  /// group. Ongoing playthroughs appear here while their open-objectives
-  /// count is above zero.
+  /// group. Each active run is a row ([MediaEntry.activesOf]), so a game with
+  /// a solo and a together run shows in both groups. Ongoing playthroughs
+  /// appear here while their open-objectives count is above zero.
   late final List<MediaProgressGroup> inProgress = () {
     final groups =
         <String, (MediaCompany, List<String>, List<MediaProgressRow>)>{};
     for (final e in state.visible) {
-      final p = e.activeOf(person);
-      if (p == null) continue;
-      if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0) continue;
-      final company = mediaCompany(p, person)!;
-      final others = switch (company) {
-        MediaCompany.watched => [...p.watchers.where((w) => w != person)],
-        MediaCompany.watching => [...p.who],
-        _ => <String>[],
-      }..sort();
-      final key = '${company.index}\n${others.join(',')}';
-      groups
-          .putIfAbsent(key, () => (company, others, <MediaProgressRow>[]))
-          .$3
-          .add(MediaProgressRow(e, p, e.activity(person)));
+      for (final p in e.activesOf(person)) {
+        if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0) continue;
+        final company = mediaCompany(p, person)!;
+        final others = switch (company) {
+          MediaCompany.watched => [...p.watchers.where((w) => w != person)],
+          MediaCompany.watching => [...p.who],
+          _ => <String>[],
+        }..sort();
+        final key = '${company.index}\n${others.join(',')}';
+        groups
+            .putIfAbsent(key, () => (company, others, <MediaProgressRow>[]))
+            .$3
+            .add(MediaProgressRow(e, p, e.activityOf(p)));
+      }
     }
     final keys = groups.keys.toList()..sort();
     return [
@@ -1175,9 +1261,9 @@ class MediaPersonView {
   late final List<MediaProgressRow> ongoing = () {
     final rows = <MediaProgressRow>[
       for (final e in state.visible)
-        if (e.activeOf(person) case final p?)
+        for (final p in e.activesOf(person))
           if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0)
-            MediaProgressRow(e, p, e.activity(person)),
+            MediaProgressRow(e, p, e.activityOf(p)),
     ];
     return List<MediaProgressRow>.unmodifiable(rows..sort(_byActivity));
   }();
@@ -1191,8 +1277,9 @@ class MediaPersonView {
     if (mine.isEmpty) return const <MediaOpenSlot>[];
     final filled = <String>{};
     for (final e in state.visible) {
-      final p = e.activeOf(person);
-      if (p != null) filled.addAll(p.slots);
+      for (final p in e.activesOf(person)) {
+        filled.addAll(p.slots);
+      }
     }
     final solo = backlog('Solo');
     final out = <MediaOpenSlot>[];
@@ -1226,22 +1313,25 @@ class MediaPersonView {
     return List<MediaOpenSlot>.unmodifiable(out);
   }();
 
-  /// Whether row [row] of [queue] is hidden: its entry is being played by
-  /// one of the queue's people (hidden, not removed), or done with no replay
-  /// planned (Solo: their last playthrough finished; Together: finished
-  /// together by all of the queue's people, [MediaState.doneTogetherBy]); a
-  /// run whose list is gone.
+  /// Whether row [row] of [queue] is hidden: its entry is being played
+  /// (hidden, not removed; [MediaEntry.playingFor]: Together while any of
+  /// the queue's people plays it in any company, Solo while this person
+  /// plays it solo or watched, so a Together run leaves the Solo row there
+  /// to start the solo run beside it), or done with no replay planned (Solo:
+  /// their last playthrough finished; Together: finished together by all of
+  /// the queue's people, [MediaState.doneTogetherBy]); a run whose list is
+  /// gone.
   bool hidden(MediaQueueRow row, MediaQueue queue) {
     if (row.kind == 'run') return state.run(row.target) == null;
     final e = state.entries[row.target];
     if (e == null || e.deleted) return true;
     if (queue.queue == 'Together') {
       final people = queue.people;
-      if (people.any((p) => e.activeOf(p) != null)) return true;
+      if (people.any((p) => e.playingFor(p, 'Together'))) return true;
       return state.doneTogetherBy(e, people) &&
           !people.any((p) => e.plannedOf(p) != null);
     }
-    if (e.activeOf(person) != null) return true;
+    if (e.playingFor(person, 'Solo')) return true;
     final mine = e.playthroughsOf(person);
     final last = mine.where((p) => p.state != 'planned').lastOrNull;
     if (last?.state == 'finished' && e.plannedOf(person) == null) return true;

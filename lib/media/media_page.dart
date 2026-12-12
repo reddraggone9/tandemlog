@@ -829,7 +829,13 @@ class MediaPageState extends State<MediaPage> {
       case 'finish':
         await _apply(
           'Finish ${e.title}',
-          (s) => finishChanges(s, e.id, person: person, date: today),
+          (s) => finishChanges(
+            s,
+            e.id,
+            person: person,
+            date: today,
+            playthroughId: active?.id,
+          ),
         );
       case 'drop':
         await _apply(
@@ -839,6 +845,7 @@ class MediaPageState extends State<MediaPage> {
             e.id,
             person: person,
             date: today,
+            playthroughId: active?.id,
             household: widget.people.keys,
           ),
         );
@@ -993,7 +1000,13 @@ class MediaPageState extends State<MediaPage> {
   ];
 
   Widget _progressRow(MediaProgressRow r, String person) => MediaRow(
-    key: ValueKey('media-row-${r.entry.id}'),
+    // A game with two runs going (solo and together) has two rows; the
+    // most recently started keeps the plain key.
+    key: ValueKey(
+      identical(r.playthrough, r.entry.activeOf(person))
+          ? 'media-row-${r.entry.id}'
+          : 'media-row-${r.entry.id}-${r.playthrough.id}',
+    ),
     title: r.entry.title,
     cover: r.entry.cover,
     catalog: widget.catalog,
@@ -1002,6 +1015,7 @@ class MediaPageState extends State<MediaPage> {
       r.playthrough,
       today: widget.state.today,
       slotNames: _slotNames(r.playthrough, person),
+      since: r.entry.activesOf(person).length > 1,
     ),
     line3: mediaLatestNote(r.entry),
     onTap: widget.busy ? null : () => _open(r.entry),

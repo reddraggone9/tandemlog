@@ -123,7 +123,8 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         body: const Center(child: Text('This entry was deleted')),
       );
     }
-    final active = e.activeOf(me);
+    final actives = e.activesOf(me);
+    final active = actives.firstOrNull;
     final planned = e.plannedOf(me);
     final offered = e.offeredAddons(today);
     final lists = s.listsOf[e.id] ?? const <MediaList>[];
@@ -168,8 +169,10 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         children: [
           _header(e, lists, active),
           if (e.needsMatch) ..._chooseMatch(e),
-          ..._yourPlaythrough(e, active),
-          if (planned != null && active == null) ..._next(e, planned),
+          ..._yourPlaythrough(e, actives),
+          if (planned != null &&
+              e.activeWith(me, planned.companyKey(me)!) == null)
+            ..._next(e, planned),
           if (offered.isNotEmpty) ..._addons(e, offered),
           if (notes.isNotEmpty) ...[
             _heading('Notes'),
@@ -410,9 +413,70 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     ];
   }
 
-  List<Widget> _yourPlaythrough(MediaEntry e, MediaPlaythrough? p) {
+  /// The runs [me] could start that aren't going: Solo, then for each other
+  /// household person "X watching", "Together with X", "Watching X".
+  List<_Company> _companies(MediaEntry e) {
+    final going = {for (final p in e.activesOf(me)) p.companyKey(me)};
+    final others = [
+      for (final id in widget.people.keys)
+        if (id != me) id,
+    ];
+    final all = <_Company>[
+      _Company('Solo', [me], const []),
+      for (final o in others) ...[
+        _Company('${_name(o)} watching', [me], [o]),
+        _Company('Together with ${_name(o)}', [me, o], const []),
+        _Company('Watching ${_name(o)}', [o], [me]),
+      ],
+    ];
+    return [
+      for (final c in all)
+        if (!going.contains(
+          mediaCompanyKey(person: me, who: c.who, watchers: c.watchers),
+        ))
+          c,
+    ];
+  }
+
+  /// Start a run, asking who it's with when the household has anyone else
+  /// (a game can have a solo and a together run at once).
+  Future<void> _start(MediaEntry e) async {
+    final choices = _companies(e);
+    if (choices.isEmpty) return;
+    final c = choices.length == 1
+        ? choices.single
+        : await showDialog<_Company>(
+            context: context,
+            builder: (d) => SimpleDialog(
+              key: const ValueKey('media-start-company'),
+              title: Text('Start ${e.title}'),
+              children: [
+                for (final c in choices)
+                  SimpleDialogOption(
+                    key: ValueKey('media-start-${c.key(me)}'),
+                    onPressed: () => Navigator.pop(d, c),
+                    child: Text(c.label),
+                  ),
+              ],
+            ),
+          );
+    if (c == null || !mounted) return;
+    await _apply(
+      'Start ${e.title}',
+      (st) => startChanges(
+        st,
+        e.id,
+        person: me,
+        who: c.who,
+        watchers: c.watchers,
+        started: today,
+      ),
+    );
+  }
+
+  List<Widget> _yourPlaythrough(MediaEntry e, List<MediaPlaythrough> runs) {
     final rows = _sourceRows(e);
-    if (p == null) {
+    if (runs.isEmpty) {
       final planned = e.plannedOf(me);
       return [
         if (rows.isNotEmpty) ...[
@@ -423,10 +487,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           if (planned == null)
             FilledButton(
               key: const ValueKey('media-entry-start'),
-              onPressed: () => _apply(
-                'Start ${e.title}',
-                (st) => startChanges(st, e.id, person: me, started: today),
-              ),
+              onPressed: () => _start(e),
               child: const Text('Start'),
             ),
           OutlinedButton(
@@ -437,14 +498,67 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         ]),
       ];
     }
+    final several = runs.length > 1;
+    final another = _companies(e).isNotEmpty;
+    return [
+      for (final (i, p) in runs.indexed) ...[
+        if (i > 0) const Divider(height: 24, indent: 16, endIndent: 16),
+        ..._run(
+          e,
+          p,
+          // The first run keeps the plain keys; later ones carry their ID.
+          suffix: i == 0 ? '' : '-${p.id}',
+          several: several,
+          rows: several ? const [] : rows,
+        ),
+      ],
+      if (another)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('media-entry-start-another'),
+              onPressed: () => _start(e),
+              icon: const Icon(Icons.add),
+              label: const Text('Start another run'),
+            ),
+          ),
+        ),
+      if (several && rows.isNotEmpty) ...[
+        _heading(e.type == 'Game' ? 'Played' : 'Watched'),
+        ...rows,
+      ],
+    ];
+  }
+
+  /// One active run: its heading, With, Since, Goal, Slot, [rows], and its
+  /// own actions. With [several] runs going the heading names the company
+  /// (`Solo`, `Together with Dana`; Ongoing runs add `· Ongoing`) so each
+  /// section says which run its Finish belongs to, and there is no With row.
+  List<Widget> _run(
+    MediaEntry e,
+    MediaPlaythrough p, {
+    required String suffix,
+    required bool several,
+    required List<Widget> rows,
+  }) {
     final ongoing = p.state == 'ongoing';
     final slots = [
       for (final sl in s.slots)
         if (p.slots.contains(sl.id)) sl.name,
     ];
+    final withText = _withText(p);
     return [
-      _heading(ongoing ? 'Ongoing' : 'Playing now'),
-      if (_withText(p) != 'Solo') _Line(label: 'With', value: _withText(p)),
+      if (several)
+        _heading(
+          ongoing ? '$withText · Ongoing' : withText,
+          key: ValueKey('media-entry-run$suffix'),
+        )
+      else ...[
+        _heading(ongoing ? 'Ongoing' : 'Playing now'),
+        if (withText != 'Solo') _Line(label: 'With', value: withText),
+      ],
       if (p.started != null || p.platform != null)
         _Line(
           label: 'Since',
@@ -459,28 +573,34 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       _Actions([
         if (ongoing)
           FilledButton(
-            key: const ValueKey('media-entry-set-goal'),
-            onPressed: () => _setGoal(e),
+            key: ValueKey('media-entry-set-goal$suffix'),
+            onPressed: () => _setGoal(e, p),
             child: const Text('Set a goal'),
           )
         else ...[
           FilledButton(
-            key: const ValueKey('media-entry-finish'),
-            onPressed: () => _finish(e),
+            key: ValueKey('media-entry-finish$suffix'),
+            onPressed: () => _finish(e, p),
             child: const Text('Finish'),
           ),
           OutlinedButton(
-            key: const ValueKey('media-entry-drop'),
+            key: ValueKey('media-entry-drop$suffix'),
             onPressed: () => _apply(
               'Drop ${e.title}',
-              (st) => dropChanges(st, e.id, person: me, date: today),
+              (st) => dropChanges(
+                st,
+                e.id,
+                person: me,
+                date: today,
+                playthroughId: p.id,
+              ),
             ),
             child: const Text('Drop'),
           ),
         ],
         OutlinedButton(
-          key: const ValueKey('media-entry-note'),
-          onPressed: () => _note(e),
+          key: ValueKey('media-entry-note$suffix'),
+          onPressed: () => _note(e, p),
           child: const Text('Note'),
         ),
       ]),
@@ -665,7 +785,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
 
   // ----------------------------------------------------------- dialogs
 
-  Future<void> _finish(MediaEntry e) async {
+  Future<void> _finish(MediaEntry e, MediaPlaythrough p) async {
     final verdict = await showDialog<String>(
       context: context,
       builder: (c) => SimpleDialog(
@@ -698,11 +818,12 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         person: me,
         date: today,
         verdict: verdict.isEmpty ? null : verdict,
+        playthroughId: p.id,
       ),
     );
   }
 
-  Future<void> _note(MediaEntry e) async {
+  Future<void> _note(MediaEntry e, [MediaPlaythrough? run]) async {
     final result = await showDialog<(String, bool)>(
       context: context,
       builder: (c) => _NoteDialog(title: e.title),
@@ -718,7 +839,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             'id': newMediaId(),
             'date': today,
             'text': text,
-            'playthrough': e.activeOf(me)?.id,
+            'playthrough': run?.id,
           }),
         if (played) ?playedTodayChange(st, e.id, today),
       ],
@@ -753,7 +874,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     );
   }
 
-  Future<void> _setGoal(MediaEntry e) async {
+  Future<void> _setGoal(MediaEntry e, MediaPlaythrough p) async {
     final goal = await showDialog<String>(
       context: context,
       builder: (c) => _GoalDialog(title: e.title),
@@ -761,7 +882,15 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     if (goal == null || goal.trim().isEmpty) return;
     await _apply(
       'Set a goal for ${e.title}',
-      (st) => [setGoalChange(st, e.id, person: me, goal: goal.trim())],
+      (st) => [
+        setGoalChange(
+          st,
+          e.id,
+          person: me,
+          goal: goal.trim(),
+          playthroughId: p.id,
+        ),
+      ],
     );
   }
 
@@ -1260,5 +1389,20 @@ class _RelinkDialogState extends State<_RelinkDialog> {
         ),
       ],
     );
+  }
+}
+
+/// A company to start a run with (the entry page's Start chooser).
+class _Company {
+  const _Company(this.label, this.who, this.watchers);
+  final String label;
+  final List<String> who, watchers;
+
+  /// Stable test key: `solo`, `watched-<id>`, `together-<id>`, `watching-<id>`.
+  String key(String me) {
+    final other = [...who, ...watchers].where((p) => p != me).firstOrNull;
+    if (other == null) return 'solo';
+    if (who.length >= 2) return 'together-$other';
+    return who.contains(me) ? 'watched-$other' : 'watching-$other';
   }
 }

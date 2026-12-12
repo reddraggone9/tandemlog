@@ -192,6 +192,17 @@ Map<String, Object?> entryJson(
       ],
       'replayPlanned': planned != null,
       'activity': e.activity(person),
+      if (e.activesOf(person) case final runs when runs.length > 1)
+        'runsInProgress': [
+          for (final p in runs)
+            {
+              'playthrough': p.id,
+              'company': mediaCompany(p, person)!.name,
+              'state': p.state,
+              'goal': p.goal,
+              'started': p.started,
+            },
+        ],
     },
     'released': e.released,
     'target': e.target,
@@ -276,7 +287,19 @@ String _mark(MediaState state, MediaEntry e, String? person) {
   return '·';
 }
 
-String entryLine(MediaState state, MediaEntry e, {String? person}) {
+/// One entry as a text line; [run] (a row of In progress or Ongoing) gives
+/// the goal when a game has several runs going.
+String entryLine(
+  MediaState state,
+  MediaEntry e, {
+  String? person,
+  MediaPlaythrough? run,
+}) {
+  final goal = run != null
+      ? run.goal
+      : person == null
+      ? null
+      : e.activeOf(person)?.goal;
   final o = e.objectives;
   final parts = <String>[
     if (e.released != null) e.released!.substring(0, 4),
@@ -289,8 +312,7 @@ String entryLine(MediaState state, MediaEntry e, {String? person}) {
     if (e.hltbMainMinutes != null || e.hltb100Minutes != null)
       'HLTB ${_hoursText(e.hltbMainMinutes)} h / ${_hoursText(e.hltb100Minutes)} h',
     if (e.metacritic != null) 'MC ${e.metacritic}',
-    if (person != null && e.activeOf(person)?.goal != null)
-      e.activeOf(person)!.goal!,
+    ?goal,
   ];
   return '${shortId(e.id)} ${_mark(state, e, person)} ${e.title}'
       '${parts.isEmpty ? '' : ' · ${parts.join(' · ')}'}';
@@ -592,7 +614,7 @@ List<String> _rowsText(
   String person,
 ) => [
   for (final r in rows)
-    '  ${entryLine(state, r.entry, person: person)}'
+    '  ${entryLine(state, r.entry, person: person, run: r.playthrough)}'
         '${r.playthrough.slots.isEmpty ? '' : ' · ${[for (final s in state.slots)
                 if (r.playthrough.slots.contains(s.id)) s.name].join(', ')}'}',
 ];
@@ -604,6 +626,14 @@ Map<String, Object?> _progressRowJson(
   Map<String, String> names,
 ) => {
   ...entryJson(state, r.entry, person: person, names: names),
+  // The row's own run (a game with a solo and a together run has a row for
+  // each).
+  'state': r.playthrough.state,
+  'goal': r.playthrough.goal,
+  'slots': [
+    for (final s in state.slots)
+      if (r.playthrough.slots.contains(s.id)) s.name,
+  ],
   'playthrough': playthroughJson(r.playthrough, names),
   'activity': r.activity,
 };
@@ -1452,7 +1482,7 @@ List<AgentCommand> _entryCommands() => [
 List<AgentCommand> _playCommands() => [
   AgentCommand(
     'media start',
-    'Start a playthrough (or resume a planned one); --ongoing for a game with no finish line.',
+    'Start a run (or resume a planned one); one run per company can be going at once (a solo and a together run), the same company reuses the running one; no --who/--watcher/--with = solo (or the planned one); --ongoing for a game with no finish line.',
     CommandKind.write,
     [
       _entryArg,
@@ -1643,12 +1673,21 @@ List<AgentCommand> _playCommands() => [
         positional: true,
       ),
       _forArg,
+      const AgentArg(
+        'playthrough',
+        'string',
+        'Playthrough ID or prefix (when several runs are going).',
+      ),
       _ifRev,
     ],
     (call) async {
       final e = resolveEntry(call, call.require('entry'));
       final guard = _entryGuard(call, e);
       final person = mediaPerson(call);
+      final play = call.string('playthrough');
+      final playId = play == null
+          ? null
+          : resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
       final before = ownHead(call);
       await _apply(
         call,
@@ -1658,6 +1697,7 @@ List<AgentCommand> _playCommands() => [
             e.id,
             person: person,
             goal: call.require('goal'),
+            playthroughId: playId,
           ),
         ],
         guard: guard,
