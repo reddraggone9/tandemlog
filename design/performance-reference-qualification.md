@@ -743,6 +743,19 @@ in isolated compile-only preparation, without measuring or qualifying a workload
 This registration is not a qualification: wait for other CI to be green before
 a fresh controlled request; retained receipts are not rewritten.
 
+### Dependency registration refresh (2026-12-12)
+
+The reviewed `markdown` 7.4.0 dependency ([dependencies.md](dependencies.md))
+adds one package to the lock. The host profile now binds the new lockfile
+(`c3d65707…`), package names (plus `markdown`), package contract
+(`31d7a3c7…`) and compiled dependency/SDK inventory (5,383 files,
+`bc08539a…`). The inventory and contract were derived with the runner's own
+`create_owned_source_fork`/`compiled_inventory`/`package_contract` functions
+without compiling or measuring; the same derivation on the 2026.12.1-rc.2
+qualified source reproduced the previous registration exactly. Dart,
+gen_snapshot, text engine, SQLite, controller, caps, limits and budgets are
+unchanged. Not a qualification; the release source is qualified afresh.
+
 
 ### Prepared package cache metadata
 

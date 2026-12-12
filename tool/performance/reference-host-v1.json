@@ -31,12 +31,12 @@
     "pids.max": "128"
   },
   "limitsSHA256": "e02af7c82104d43c40cb5042d3e2e611a7ba3343710efe30272586522360cdc7",
-  "pubspecLockSHA256": "4e96fd717fe52afc6e529508c4207f5162266230f8aeca1bfa8f705957285acf",
+  "pubspecLockSHA256": "c3d65707911022bb9a1c6100b51fe373eeb14b99bec248448cb57a301bdbed5c",
   "compiledDependencies": {
-    "count": 5290,
-    "sha256": "60b65e429eb2540d4e3b46399a7edcfcdb1f316a9aa841d5c01d9bbcfe42135f"
+    "count": 5383,
+    "sha256": "bc08539a99b268db3f295536b0ae2dccc1dee5aae154c7edcd8622dd138a2f8b"
   },
-  "packageContractSHA256": "2ad5c3f221757cf14cce0843766eb7b000d8ff5cc5e8b8dd431e6514e525126f",
+  "packageContractSHA256": "31d7a3c788c8a543abc711fc312e594ebc778705a1fbac95aaf94f3822c3a26f",
   "packageNames": [
     "args",
     "async",
@@ -78,6 +78,7 @@
     "leak_tracker_testing",
     "lints",
     "logging",
+    "markdown",
     "matcher",
     "material_color_utilities",
     "meta",
@@ -136,7 +137,7 @@
     "collectedUTC": "2026-12-07T16:35:00Z",
     "libtandemlog_text.so": "Built by tool/build_text_engine.py --platform linux with Rust 1.99.0 and cargo --locked from native/ at 3249b042 (Cargo.lock sha256 5c98bc38...; only serde_json 1.0.154->1.0.157 changed); /home/nibbler/rc128-reference-libraries/libtandemlog_text.so",
     "libsqlite3.so": "Unchanged since 2026-11-15: reviewed sqlite3 3.9.1 exact Linux release asset, SQLite 3.54.1",
-    "inventory": "Unchanged since 2026-11-15 (pubspec.lock unchanged); 5290 files",
+    "inventory": "Re-registered 2026-12-12 for the reviewed markdown 7.4.0 dependency (pubspec.lock, package contract/names, 5383 files); libraries unchanged",
     "evidence": "design/performance-reference-qualification.md#text-engine-and-arc-accounting-refresh-2026-12-07"
   }
 }
