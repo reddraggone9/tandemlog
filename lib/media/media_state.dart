@@ -2233,3 +2233,27 @@ int _byPlaythroughDate(MediaPlaythrough a, MediaPlaythrough b) {
   final o = a.order.compareTo(b.order);
   return o != 0 ? o : a.id.compareTo(b.id);
 }
+
+/// Who a run is with, one wording everywhere (In progress headings, the
+/// entry page, the Start and Plan a replay choosers, the CLI): the verb on
+/// each side so two runs with the same person can't read alike.
+/// [others] are the other people's names (household, then outside).
+String mediaCompanyLabel(MediaCompany company, List<String> others) {
+  final names = mediaNames(others);
+  return switch (company) {
+    MediaCompany.solo => 'Solo',
+    MediaCompany.together =>
+      names.isEmpty ? 'Together' : 'Together with $names',
+    MediaCompany.watched =>
+      'I play, $names ${others.length > 1 ? 'watch' : 'watches'}',
+    MediaCompany.watching =>
+      '$names ${others.length > 1 ? 'play' : 'plays'}, I watch',
+  };
+}
+
+/// `Dana`, `Dana and Sam`, `Dana, Sam and Lou`.
+String mediaNames(List<String> names) => switch (names.length) {
+  0 => '',
+  1 => names.single,
+  _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
+};

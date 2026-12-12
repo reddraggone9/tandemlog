@@ -638,15 +638,8 @@ Map<String, Object?> _progressRowJson(
   'activity': r.activity,
 };
 
-String _groupTitle(MediaProgressGroup g, Map<String, String> names) {
-  final others = [for (final o in g.others) _name(names, o)].join(', ');
-  return switch (g.company) {
-    MediaCompany.solo => 'Solo',
-    MediaCompany.together => 'Together',
-    MediaCompany.watched => '$others watching',
-    MediaCompany.watching => 'Watching $others',
-  };
-}
+String _groupTitle(MediaProgressGroup g, Map<String, String> names) =>
+    mediaCompanyLabel(g.company, [for (final o in g.others) _name(names, o)]);
 
 Map<String, Object?> _backlogRowJson(
   MediaState state,

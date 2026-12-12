@@ -379,15 +379,21 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         if (w != me) _name(w),
     ];
     final outside = (p.withText ?? '').trim();
+    // The same words as the Start chooser and In progress
+    // (mediaCompanyLabel).
     if (others.isNotEmpty || outside.isNotEmpty) {
-      return 'Together with ${[...others, if (outside.isNotEmpty) outside].join(', ')}';
+      return mediaCompanyLabel(MediaCompany.together, [
+        ...others,
+        if (outside.isNotEmpty) outside,
+      ]);
     }
     if (!p.who.contains(me)) {
-      return 'Watching ${p.who.map(_name).join(', ')}';
+      return mediaCompanyLabel(MediaCompany.watching, [...p.who.map(_name)]);
     }
-    // The same words as the Start chooser and In progress: "Dana watching".
-    if (watchers.isNotEmpty) return '${watchers.join(', ')} watching';
-    return 'Solo';
+    if (watchers.isNotEmpty) {
+      return mediaCompanyLabel(MediaCompany.watched, watchers);
+    }
+    return mediaCompanyLabel(MediaCompany.solo, const []);
   }
 
   List<Widget> _sourceRows(MediaEntry e) {
@@ -443,8 +449,8 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   }
 
   /// The runs [me] could start that aren't going (every one with
-  /// [evenGoing]): Solo, then for each other household person "X watching",
-  /// "Together with X", "Watching X".
+  /// [evenGoing]): Solo, then for each other household person "I play,
+  /// X watches", "Together with X", "X plays, I watch" (mediaCompanyLabel).
   List<_Company> _companies(MediaEntry e, {bool evenGoing = false}) {
     final going = {
       if (!evenGoing)
@@ -457,9 +463,20 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final all = <_Company>[
       _Company('Solo', [me], const []),
       for (final o in others) ...[
-        _Company('${_name(o)} watching', [me], [o]),
-        _Company('Together with ${_name(o)}', [me, o], const []),
-        _Company('Watching ${_name(o)}', [o], [me]),
+        _Company(
+          mediaCompanyLabel(MediaCompany.watched, [_name(o)]),
+          [me],
+          [o],
+        ),
+        _Company(mediaCompanyLabel(MediaCompany.together, [_name(o)]), [
+          me,
+          o,
+        ], const []),
+        _Company(
+          mediaCompanyLabel(MediaCompany.watching, [_name(o)]),
+          [o],
+          [me],
+        ),
       ],
     ];
     return [

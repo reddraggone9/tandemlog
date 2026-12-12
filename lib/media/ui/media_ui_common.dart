@@ -212,3 +212,150 @@ String mediaFirstLine(String text) => text
     .split('\n')
     .map((l) => l.trim())
     .firstWhere((l) => l.isNotEmpty, orElse: () => '');
+
+/// A dialog's title: the thing on one line (ellipsized), then what about it
+/// in small text, e.g. the run's company. Capped at 130% text so a large
+/// text setting doesn't spend the dialog on its title.
+class MediaDialogTitle extends StatelessWidget {
+  const MediaDialogTitle(this.title, {super.key, this.subtitle});
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textScaler: scaler,
+        ),
+        if (subtitle != null)
+          Text(
+            subtitle!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One dialog button: [filled] for the main action, [danger] for Delete.
+typedef MediaDialogButton = ({
+  Key? key,
+  String label,
+  VoidCallback? onPressed,
+  bool filled,
+  bool danger,
+});
+
+MediaDialogButton mediaButton(
+  String label,
+  VoidCallback? onPressed, {
+  Key? key,
+  bool filled = false,
+  bool danger = false,
+}) => (
+  key: key,
+  label: label,
+  onPressed: onPressed,
+  filled: filled,
+  danger: danger,
+);
+
+/// A dialog's buttons: [start] (Delete, in the error colour, or another
+/// side action) at the left edge, [end] (Cancel, Save) at the right. When
+/// they don't fit on one row (large text), [start] gets its own row at the
+/// left above the others, so Delete never sits next to or over Cancel.
+class MediaDialogActions extends StatelessWidget {
+  const MediaDialogActions({super.key, this.start, required this.end});
+  final MediaDialogButton? start;
+  final List<MediaDialogButton> end;
+
+  Widget _button(BuildContext context, MediaDialogButton b) {
+    final child = Text(b.label);
+    if (b.filled) {
+      return FilledButton(key: b.key, onPressed: b.onPressed, child: child);
+    }
+    return TextButton(
+      key: b.key,
+      onPressed: b.onPressed,
+      style: b.danger
+          ? TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            )
+          : null,
+      child: child,
+    );
+  }
+
+  /// About how wide [b] lays out: its label at the current text scale plus
+  /// the button's own padding.
+  double _width(BuildContext context, MediaDialogButton b) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: b.label,
+        style: Theme.of(context).textTheme.labelLarge,
+      ),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width + (b.filled ? 48 : 24);
+    painter.dispose();
+    return width < 64 ? 64 : width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = 8.0;
+    final ends = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: gap,
+      runSpacing: gap,
+      children: [for (final b in end) _button(context, b)],
+    );
+    if (start == null) return ends;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final need = [
+          start!,
+          ...end,
+        ].fold<double>(gap * end.length, (w, b) => w + _width(context, b));
+        if (need <= box.maxWidth) {
+          return Row(
+            children: [
+              _button(context, start!),
+              const Spacer(),
+              for (final (i, b) in end.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                _button(context, b),
+              ],
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _button(context, start!),
+            ),
+            const SizedBox(height: gap),
+            Align(alignment: AlignmentDirectional.centerEnd, child: ends),
+          ],
+        );
+      },
+    );
+  }
+}
