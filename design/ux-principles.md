@@ -52,3 +52,4 @@ contradicting it. Rules dated 9-30–10-24 come from Lee's earlier decisions wit
 36. Release notes: user-visible changes only, one change per bullet (10-27).
 
 37. Suggestions live in the field they change: dimmed until accepted, with an in-field apply button; no separate offer line (Lee 11-13).
+38. Long free text (notes) uses the full width; its date or label goes on a small line above, never in a side column that squeezes the text. Written formatting (Markdown) is shown formatted, links by their labels (12-12).

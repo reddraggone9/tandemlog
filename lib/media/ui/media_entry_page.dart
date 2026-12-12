@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../media_changes.dart';
 import '../media_state.dart';
+import 'media_note_markdown.dart';
 import 'media_ui_common.dart';
 
 /// One catalogue candidate for "Wrong game?" (from the host's catalogue
@@ -177,11 +178,12 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           if (notes.isNotEmpty) ...[
             _heading('Notes'),
             for (final n in notes)
-              _Line(
+              MediaNoteTile(
                 key: ValueKey('media-entry-note-${n.id}'),
-                label: n.date == null ? '' : mediaDate(n.date!, today: today),
-                value: n.text,
+                date: n.date == null ? null : mediaDate(n.date!, today: today),
+                text: n.text,
                 onTap: () => _editNote(e, n),
+                onOpenLink: widget.onOpenLink,
               ),
           ],
           if (lists.isNotEmpty) ...[
@@ -971,7 +973,6 @@ String? _typeLabel(String? type) => switch (type) {
 /// source.
 class _Line extends StatelessWidget {
   const _Line({
-    super.key,
     required this.label,
     required this.value,
     this.source,
