@@ -485,7 +485,7 @@ void main() {
       expect(find.text('DX'), findsOneWidget);
       expect(find.text('Remake of Starfall: Echo Bell'), findsOneWidget);
       expect(find.text('Mar 2027'), findsNothing);
-      expect(find.text('Excluded'), findsOneWidget);
+      expect(find.text('Not counted in Starfall'), findsOneWidget);
       // Tidecaller has two undecided add-ons; Ember Crown one (the other is
       // included and shown indented).
       expect(find.text('2 add-ons not decided'), findsOneWidget);
@@ -650,8 +650,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Together · 0 of 2'), findsOneWidget);
       await captureUx(tester, 'list-run-together');
-      // Members the Together run leaves out are excluded for it.
-      expect(find.text('Excluded'), findsOneWidget);
+      // Members the Together run leaves out are their own group, apart
+      // from the ones the list doesn't count.
+      expect(find.text('Left out of Together run'), findsOneWidget);
     });
   });
 
@@ -678,7 +679,7 @@ void main() {
         );
         await captureUx(tester, 'entry-game');
         expect(find.text('Playing now'), findsOneWidget);
-        expect(find.text('Dana watching'), findsOneWidget);
+        expect(find.text('I play, Dana watches'), findsOneWidget);
         expect(find.text('Credits'), findsOneWidget);
         expect(find.text('Play log · automatic'), findsNWidgets(2));
         expect(find.text('Add-ons · 1 not decided'), findsOneWidget);
@@ -803,9 +804,10 @@ void main() {
         [
           'Start Starfall Saga II',
           'Solo',
-          'Dana watching',
+          'I play, Dana watches',
           'Together with Dana',
-          'Watching Dana',
+          'Dana plays, I watch',
+          'Cancel',
         ],
       );
       await tester.tap(

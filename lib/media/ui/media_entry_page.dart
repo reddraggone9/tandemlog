@@ -212,7 +212,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             _heading('Lists'),
             for (final l in lists)
               () {
-                final p = s.listProgress(l, me);
+                final p = s.progressFor(l, me);
                 return ListTile(
                   key: ValueKey('media-entry-list-${l.id}'),
                   title: Text(l.name),
@@ -1368,7 +1368,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final verdict = await showDialog<String>(
       context: context,
       builder: (c) => SimpleDialog(
-        title: Text('Finish ${e.title}'),
+        title: MediaDialogTitle('Finish ${e.title}'),
         children: [
           for (final v in const [
             'Loved it',
@@ -1576,10 +1576,11 @@ class _Line extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              // Grows with large text (to 160%) so "Developer" isn't cut.
+              // Grows with large text (to 140%; a long label takes two lines) so
+              // "Developer" isn't cut and the value keeps room.
               width: MediaQuery.textScalerOf(
                 context,
-              ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(112),
+              ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112),
               child: Text(
                 label,
                 maxLines: 2,
@@ -1626,7 +1627,7 @@ class _NotSet extends StatelessWidget {
           SizedBox(
             width: MediaQuery.textScalerOf(
               context,
-            ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(112),
+            ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112),
             child: Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(
@@ -1740,7 +1741,7 @@ class _NoteDialogState extends State<_NoteDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
+    title: MediaDialogTitle(widget.title),
     content: TextField(
       key: const ValueKey('media-note-text'),
       controller: _text,
@@ -1751,17 +1752,22 @@ class _NoteDialogState extends State<_NoteDialog> {
       onChanged: (_) => setState(() {}),
     ),
     actions: [
-      TextButton(
-        key: const ValueKey('media-played-today'),
-        onPressed: () => Navigator.pop(context, (_text.text.trim(), true)),
-        child: const Text('Played today'),
-      ),
-      FilledButton(
-        key: const ValueKey('media-note-save'),
-        onPressed: _text.text.trim().isEmpty
-            ? null
-            : () => Navigator.pop(context, (_text.text.trim(), false)),
-        child: const Text('Add note'),
+      MediaDialogActions(
+        start: mediaButton(
+          'Played today',
+          () => Navigator.pop(context, (_text.text.trim(), true)),
+          key: const ValueKey('media-played-today'),
+        ),
+        end: [
+          mediaButton(
+            'Add note',
+            _text.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(context, (_text.text.trim(), false)),
+            key: const ValueKey('media-note-save'),
+            filled: true,
+          ),
+        ],
       ),
     ],
   );
@@ -1817,7 +1823,7 @@ class _NoteEditDialogState extends State<_NoteEditDialog> {
   Widget build(BuildContext context) {
     final text = _text.text.trim();
     return AlertDialog(
-      title: const Text('Note'),
+      title: const MediaDialogTitle('Note'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1856,21 +1862,24 @@ class _NoteEditDialogState extends State<_NoteEditDialog> {
         ],
       ),
       actions: [
-        TextButton(
-          key: const ValueKey('media-note-delete'),
-          onPressed: () => Navigator.pop(context, const _NoteEdit.delete()),
-          child: const Text('Delete'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const ValueKey('media-note-edit-save'),
-          onPressed: text.isEmpty
-              ? null
-              : () => Navigator.pop(context, _NoteEdit(text, _date)),
-          child: const Text('Save'),
+        MediaDialogActions(
+          start: mediaButton(
+            'Delete',
+            () => Navigator.pop(context, const _NoteEdit.delete()),
+            key: const ValueKey('media-note-delete'),
+            danger: true,
+          ),
+          end: [
+            mediaButton('Cancel', () => Navigator.pop(context)),
+            mediaButton(
+              'Save',
+              text.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, _NoteEdit(text, _date)),
+              key: const ValueKey('media-note-edit-save'),
+              filled: true,
+            ),
+          ],
         ),
       ],
     );
@@ -1894,7 +1903,7 @@ class _GoalDialogState extends State<_GoalDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Goal for ${widget.title}'),
+    title: MediaDialogTitle(widget.title, subtitle: 'Goal'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1974,7 +1983,7 @@ class _RelinkDialogState extends State<_RelinkDialog> {
   Widget build(BuildContext context) {
     final results = _results;
     return AlertDialog(
-      title: const Text('Wrong game?'),
+      title: const MediaDialogTitle('Wrong game?'),
       contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
       content: SizedBox(
         width: 420,

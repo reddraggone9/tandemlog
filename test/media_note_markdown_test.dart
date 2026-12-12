@@ -357,8 +357,10 @@ void main() {
     expect(find.text('Red\nHeavy Ball'), findsOneWidget);
     expect(find.byKey(const ValueKey('media-note-bullet-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-note-bullet-2')), findsOneWidget);
-    expect(find.byIcon(Icons.check_box_outline_blank), findsOneWidget);
-    expect(find.byIcon(Icons.check_box_outlined), findsOneWidget);
+    // Task boxes are list markers, not controls: a tick and a hollow square.
+    expect(find.byKey(const ValueKey('media-note-task-open')), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.byIcon(Icons.check_box_outline_blank), findsNothing);
     expect(find.text('Android achievements'), findsOneWidget);
     expect(find.text('[Shadow Quality]\nResolution = 4096'), findsOneWidget);
     // Bare URLs link with a short label.

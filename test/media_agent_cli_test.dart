@@ -141,12 +141,12 @@ void main() {
           for (final g in kim['groups'] as List)
             '${g['title']}: ${[for (final r in g['rows'] as List) r['title']].join('|')}',
         ],
-        ['Dana watching: Lantern Road', 'Together: Copper Isles'],
+        ['I play, Dana watches: Lantern Road', 'Together: Copper Isles'],
       );
       final dana = await json(['media', 'inprogress', '--for', 'Dana']);
       expect(
         [for (final g in dana['groups'] as List) g['title']],
-        ['Watching Kim', 'Together'],
+        ['Kim plays, I watch', 'Together'],
       );
       expect(
         [

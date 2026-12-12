@@ -294,14 +294,15 @@ class _NoteBuilder {
     final kids = e.children ?? const <md.Node>[];
     switch (e.tag) {
       case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
-        // Every level at the size of the page's own section headings
-        // (titleSmall), never larger: a note's heading heads part of the
-        // note, not the page. Bold and in the text colour, so it doesn't
-        // read as one of the page's sections.
+        // Bold at the note's own text size (h1 one step up), so it reads as
+        // a heading of the note, above its paragraphs, and still well under
+        // the page's title. In the text colour, not the page's coloured
+        // section headings.
         return _paragraph(
           kids,
-          (theme.textTheme.titleSmall ?? base).copyWith(
+          base.copyWith(
             fontWeight: FontWeight.w700,
+            fontSize: e.tag == 'h1' ? (base.fontSize ?? 16) * 1.125 : null,
             color: base.color ?? theme.colorScheme.onSurface,
           ),
         );
@@ -373,15 +374,37 @@ class _NoteBuilder {
       if (box is md.Element && box.tag == 'input') {
         kids = kids.skip(1).toList();
         final checked = box.attributes['checked'] == 'true';
-        marker = Padding(
-          padding: EdgeInsets.only(top: (_lineHeight - _em * 1.1) / 2),
-          child: Icon(
-            checked ? Icons.check_box_outlined : Icons.check_box_outline_blank,
-            size: _em * 1.1,
-            color: theme.colorScheme.onSurfaceVariant,
-            semanticLabel: checked ? 'Done' : 'Not done',
-          ),
-        );
+        // A list marker, not a control (tapping a note edits it): a tick
+        // for done, a small hollow square, bullet-sized, for not done.
+        final color = theme.colorScheme.onSurfaceVariant;
+        marker = checked
+            ? Padding(
+                padding: EdgeInsets.only(top: (_lineHeight - _em) / 2),
+                child: Icon(
+                  Icons.check,
+                  size: _em,
+                  color: color,
+                  semanticLabel: 'Done',
+                ),
+              )
+            : Semantics(
+                key: const ValueKey('media-note-task-open'),
+                label: 'Not done',
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: (_lineHeight - _em * 0.5) / 2,
+                    left: _em * 0.25,
+                    right: _em * 0.25,
+                  ),
+                  child: Container(
+                    width: _em * 0.5,
+                    height: _em * 0.5,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: color, width: 1.2),
+                    ),
+                  ),
+                ),
+              );
       } else if (ordered) {
         marker = Text(
           '${number++}.',

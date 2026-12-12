@@ -1132,6 +1132,21 @@ class MediaState {
     ], shared: list.shared ? list.owners : null),
   );
 
+  /// The count a page shows for [list] to [person]: their first run of it
+  /// (Solo before Together, as the list page opens) when they have one, so
+  /// the entry page, the lists chooser and the list page agree and Next
+  /// skips games that run leaves out; else [listProgress].
+  ({int done, int total, MediaEntry? next}) progressFor(
+    MediaList list,
+    String person,
+  ) {
+    final runs = [
+      for (final r in runsOf(list.id))
+        if (r.people.contains(person)) r,
+    ]..sort((a, b) => a.queue.compareTo(b.queue));
+    return runs.isEmpty ? listProgress(list, person) : runProgress(runs.first);
+  }
+
   /// Fold [records] (any order) into the projection as of [today] (local
   /// civil date, YYYY-MM-DD; it decides what is released).
   factory MediaState.fold(

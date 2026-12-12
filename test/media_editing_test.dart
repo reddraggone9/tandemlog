@@ -394,7 +394,7 @@ void main() {
       );
       expect(comfort.kind, 'Other');
       expect(comfort.members.single.entry.id, lib.forever);
-      // Long-press a list: exclude, include again, remove.
+      // Long-press a list: stop counting, count again, remove.
       final row = find.byKey(ValueKey('media-entry-list-${comfort.id}'));
       await tester.longPress(row);
       await tester.pumpAndSettle();
@@ -403,7 +403,8 @@ void main() {
       expect(lib.state.list(comfort.id)!.excluded.single.entry.id, lib.forever);
       await tester.longPress(row);
       await tester.pumpAndSettle();
-      expect(find.text('Include again'), findsOneWidget);
+      expect(find.text('Count in Comfort games again'), findsOneWidget);
+      expect(find.text("Don't count in Comfort games"), findsNothing);
       await _tap(tester, 'media-entry-list-exclude');
       expect(lib.state.list(comfort.id)!.members.single.entry.id, lib.forever);
       await tester.longPress(row);
