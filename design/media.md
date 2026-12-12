@@ -157,9 +157,14 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   page names the source of each automatic value and shows the source records
   verbatim ("Synced from").
 - **Company** of a playthrough for viewing person P: Solo (who = [P], no
-  watchers), Watched (P plays, household people watch: "Dana watching"),
-  Watching (P watches someone else's: "Watching Kim"), Together (two or more
-  household players, or `with` set).
+  watchers), Watched (P plays, household people watch: "I play, Dana
+  watches"), Watching (P watches someone else's: "Kim plays, I watch"),
+  Together (two or more household players, or `with` set: "Together with
+  Dana"). One label function (`mediaCompanyLabel`) gives these words
+  everywhere: In progress groups, entry headings and Company row, the Start
+  and Plan a replay choosers, the playthrough editor's title and the CLI
+  (UX review 2026-12-12 F1: "Dana watching" and "Watching Dana" were two
+  opposite runs told apart only by word order).
 - **Runs at the same time** (requested 2026-12-09 and 2026-12-12: a co-op
   game played together, and a solo run of it started later; the agreed
   model: "a solo run later is a second playthrough, even at the same time").
@@ -367,9 +372,10 @@ menu radio items to assistive tech, filters menu checkboxes (ux-principles
 
 **In progress** (default view). Question: *what can I play or watch now, and
 with whom?* Groups by company for the viewing person, in household order
-(Kim: Solo, "Dana watching", Together; Dana: "Watching Kim", Together,
-then hers): the games the household's first person plays (Solo,
-then "<name> watching" on their screen; "Watching <name>" on another's), then
+(Kim: Solo, "I play, Dana watches", Together; Dana: "Kim plays, I watch",
+Together, then hers): the games the household's first person plays (Solo,
+then "I play, <name> watches" on their screen; "<name> plays, I watch" on
+another's), then
 Together, then the games the other people play; empty groups hidden. Within a
 group the most recent activity first (last played or start; never a note). Each
 run once: a game with a solo and a together run is a row in Solo and a row in
@@ -569,16 +575,21 @@ Question: *what's in this list, in order, where am I and what's next?*
   decided ›` with their names; it opens the game's page at Add-ons. No
   buttons on the line.
 - Included add-ons follow their game, indented, with their own mark.
-- `Excluded` heading and its members at the end; members a run leaves out
-  are excluded for that run. A row there long-presses to Include in
-  <queue> run / Include again / Remove (rows above it long-press to drag,
-  so leaving a game out of a run is on its entry page's Lists row).
+- Two groups at the end, two different things (UX review 2026-12-12 F18:
+  one `Excluded` group offered "Exclude" on an excluded game and didn't
+  say out of what): `Left out of <queue> run` (games the run shown leaves
+  out; the list still counts them) and `Not counted in <list>` (the list's
+  own exclusion: listed, no run includes it). A row there long-presses to
+  only what changes something: Include in <queue> run or Count in <list>
+  again, and Remove from <list> (rows above it long-press to drag, so
+  leaving a game out of a run is on its entry page's Lists row). The
+  sheet's first line names the game.
 - **Shared list** (two or more owners): instead of one mark, each owner's
   progress on the right: initial badge with ✓, or `24/33` episodes for a
   show. No source header, no per-row source lines.
 - Left out: the list's kind, sources, any caption. A shared list of
   shows and films keeps each item's type on line 2 (`Movie · 2025`).
-- Excluded rows keep list order, carry no mark and are not dimmed.
+- Rows in those groups keep list order, carry no mark and are not dimmed.
 - Empty states: `No members yet`; search with no match: `No match`.
 - Next action: open an entry (tap), the add-ons link, drag.
 
@@ -592,8 +603,10 @@ where do its facts come from?*
 - **Choose match** (only while the catalogue found several): candidates
   with year and type; tap links one.
 - **Your playthrough** (heading = its state: Playing now / Ongoing):
-  With (`Dana watching`, `Watching Dana`, `Together with Dana`, outside
-  people: the same words as the Start chooser and In progress headings),
+  Company (`I play, Dana watches`, `Dana plays, I watch`, `Together with
+  Dana`, outside people: the same words as the Start chooser and In
+  progress headings; "Company", since the editor's "Also with" is only the
+  people outside the household),
   Since (start · platform), Goal, Slot, then the source-fed rows: objectives
   (`N objectives open` under the source's label; `None open` at 0), Last played, Hours,
   Watched (shows, per person); with nothing active these rows sit under
@@ -607,7 +620,7 @@ where do its facts come from?*
   row's run when the game has several going.
   **Several runs going** (§3 "Runs at the same time"): one section per
   run, most recently started first, divided by a rule; each heading names
-  the run's company (`Solo`, `Together with Dana`, `Dana watching`;
+  the run's company (`Solo`, `Together with Dana`, `I play, Dana watches`;
   `· Ongoing` added for an Ongoing run) instead of Playing now,
   with no With row, so each Finish sits under the run it finishes (UX
   review 2026-12-12: two identical `Playing now` headings left only line 2
@@ -617,10 +630,10 @@ where do its facts come from?*
   line after the runs, also with one run going) while some company isn't
   running yet.
 - **Start** (and Start another run) asks who it's with when the household
-  has anyone else: a simple dialog `Start <title>` listing Solo, then per
-  other person `<name> watching`, `Together with <name>`, `Watching <name>`
-  (the In progress group names), leaving out companies already running;
-  one tap starts. With nobody else in the household it starts Solo
+  has anyone else: a dialog `Start <title>` listing Solo, then per other
+  person `I play, <name> watches`, `Together with <name>`, `<name> plays,
+  I watch` (the In progress group names) as full-height rows, and Cancel;
+  companies already running are left out; one tap starts. With nobody else in the household it starts Solo
   directly. UX brief (2026-12-12): question *who am I playing this with?*,
   asked at the one moment it's decided (before this every app Start made a
   Solo run, so a Together backlog game started from the app landed in
@@ -632,15 +645,21 @@ where do its facts come from?*
   running): who and goal; Start (starts that plan), Remove; ✎ edits it.
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
-  undecided; a decided one long-presses to Not decided. No caption.
+  undecided; a decided one long-presses to a sheet titled with the add-on:
+  Mark not decided. No caption.
 - **Notes** newest first: the date as a small line above (none when
   undated), then the text across the full width, formatted as Markdown
   ("Notes as Markdown" below). Tapping a link opens it in the browser;
   tapping anywhere else opens the note: edit the text (raw Markdown), change
   or clear the date, or Delete (one Undo).
-- **Lists**: each list with `N of M`; tap opens it; long-press: Leave out
-  of / Include in <queue> run (each of the person's runs of that list),
-  Exclude / Include again, Remove from <list>.
+- **Lists**: each list with `N of M`, the same count as the list page:
+  the person's first run of it (Solo before Together) when they have one,
+  else the list's (`MediaState.progressFor`; the lists chooser too, and
+  Next skips games that run leaves out). Tap opens it; long-press (sheet
+  titled `<game> in <list>`): Leave out of / Include in <queue> run (each
+  of the person's runs of that list), Don't count in <list> ("Stays
+  listed; no run includes it") / Count in <list> again, Remove from
+  <list>.
 - **Owned**: platform · format · store; tap edits or deletes the copy.
 - **Earlier playthroughs**: finished/dropped, newest first: date · level
   · verdict · hours · company; tap opens the playthrough editor.
@@ -673,7 +692,10 @@ I write down for this game, and can I get to the guide I linked?*
   list is a column of targets). Lists with bullets drawn per level (dot,
   ring, square) and numbers in the same column, renumbered (`1.` `1.` `1.`
   → 1, 2, 3), a wider gap between items when any item has several lines,
-  task boxes (read-only), headings, fenced code (monospace on a tinted
+  task boxes (read-only, drawn as list markers: a tick for done, a small
+  hollow square for open, so they don't look like checkboxes to tap),
+  headings (bold at the note's text size, `#` one step up: they head part
+  of the note, not the page), fenced code (monospace on a tinted
   block; long lines scroll sideways rather than wrap, so a config line
   stays one line), quotes, emphasis, strikethrough, inline code; tables as
   one line per row, cells joined by ` · `. A single
@@ -739,18 +761,29 @@ title), fields with the app's own labels, Delete at the left, Cancel, Save;
 errors beside the field and Save disabled while one shows; Cancel writes
 nothing. No new screens, no explanatory text.
 
+Shared by every editor (UX review 2026-12-12 F5/F6/F25): the title is one
+line, ellipsized, its text at most 130% (a run's editor adds the company on
+a small second line); Delete (in the error colour) or a side action (Use
+automatic, Played today, New slot) sits at the left edge, Cancel and Save
+at the right; when they don't fit one row (large text) the left button
+gets its own row above, so Delete never sits next to or over Cancel. A
+two-way choice is a pair of radio rows (they wrap at any text size; a
+dropdown cut its value at 200%). Radio and menu marks grow with text up to
+160%; Details labels up to 140% (two lines for a long label).
+
 - **Playthrough editor** (✎ on each running playthrough's heading and on Next playthrough;
   tap an earlier playthrough): State (Next · In progress · Ongoing ·
   Finished · Dropped), Plays and Watches (a chip per household person; one
-  person is in one of them), With (people outside the household),
+  person is in one of them), Also with (people outside the household),
   Platform, Goal, Started, Finished/Dropped date, Level and Verdict (only
   for an ended one), Hours, Slot (the person's slots, labelled as above).
   Dates take `2015`, `2015-06` or `2015-06-21` typed, or a day picked.
   Changing a finish back to In progress clears its end date (undoing a
   finish or a drop); Delete removes the playthrough.
 - **Entry** (⋮ Edit): Title, Type, Released (a person's date over the
-  catalogue's; emptying it goes back to the catalogue's), Part of; Delete
-  deletes the entry and goes back (Undo restores it).
+  catalogue's; emptying it goes back to the catalogue's), Part of (the game
+  this is DLC or an add-on of); Delete deletes the entry and goes back
+  (Undo restores it).
 - **A person's value over a source**: tap Last played, Hours, Main story,
   100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
   Save sets the manual value, Use automatic (or emptying it) removes it.
@@ -765,29 +798,45 @@ nothing. No new screens, no explanatory text.
   the queue's people). `media queue add` does the same. ⋮ Remove from
   <queue>; the Backlog row's long-press has Remove from <queue> too.
 - **Lists from the entry**: ⋮ Add to list… (search; first item New list…),
-  long-press a list: Exclude / Include again / Remove from <list>.
+  long-press a list: Don't count in / Count in <list> again, Remove from
+  <list> (and each run, above).
 - **Owned copies**: ⋮ Add owned copy; tap a copy to edit or delete it
   (Platform, Format physical/digital/unknown, Store).
 - **Lists**: New list (lists chooser +, Add to list… → New list…), Edit
   list: name, kind, notes, **Shared by** (a chip per household person; two
-  or more make it a shared list), Add to a queue as a run, Delete list
-  (list page ⋮).
+  or more make it a shared list; "Pick two or more to share it"; New list
+  starts with the person creating it picked), Add to a queue as a run,
+  Delete list (list page ⋮).
 - **Runs**: Edit run (list page ⋮ while the run is shown, Backlog run row
-  long-press): Goal, Games (Every game in the list / Only games I pick),
-  Delete (the run and its row). A game in or out of a run: the entry page's
-  Lists row long-press, or an Excluded row on the list page.
+  long-press): Goal, Games (The list's games, "Games added later join ·
+  N left out" / Only games I pick, "Games added later stay out"), Delete
+  run (the run and its row; the list stays, Undo "Delete <list> run (list
+  kept)"). A game in or out of a run: the entry page's Lists row
+  long-press, or a `Left out of <queue> run` row on the list page. The
+  Backlog run row's sheet is titled `<list> · <queue> run`; its Remove is
+  "Delete run · <list> stays", and it has no Saved for watching (a game's).
 - **Plan a replay** (entry page, a done game with nothing planned): the
   company asked like Start; `media plan` does the same.
 - **Counts for** (⋮ Edit, only on a game the catalogue says is a remake):
-  "Finishing it counts for <original>"; off removes the choice.
-- **Add-on back to not decided**: long-press a decided add-on.
+  "Finishing it counts for <original> (<year>)" (the year tells it from a
+  remake of the same name); off removes the choice.
+- **Add-on back to not decided**: long-press a decided add-on → Mark not
+  decided.
 - **Slots** (Filter → Slots…, or long-press an open slot's row): New slot,
   then name and "When empty, suggest" (Next game of the top Series run / A
-  game planned for this slot; a new slot named Series picks the first, as
+  game planned for this slot, as radio rows; a new slot named Series picks
+  the first, as
   `media slot add` does); Delete; drag a slot's handle to reorder.
   `media slot edit` is the CLI's.
-- **Values no source has**: the Details line shows `—` and is tapped like
-  any other (no special case for values a source already gave).
+- **Values no source has**: one `Not set` line at the end of Details names
+  them all, each name a button that opens the same editor as a filled
+  line (UX review 2026-12-12 F22: a `—` line per value was a wall of
+  dashes on unmatched entries and broke "lines that don't apply
+  disappear"; every empty value stays settable, with no special case for
+  values a source already gave). Last played with no source or person date
+  shows the latest playthrough's end (or start), `from playthroughs`, and
+  isn't listed as not set. The value editor is titled with the entry, the
+  field carries the value's name (`Critic score`, `/ 100`).
 - Left out (deliberately): editing a source record or an automatic value
   directly, the catalogue's matches/versions/add-on offers (they have their
   own pickers), setting values.
