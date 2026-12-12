@@ -625,7 +625,8 @@ for people outside the household.
 
 Reads (MCP `readOnlyHint`), all with `--format json`:
 - `media inprogress [--for]`: company `groups` (`company`, `title` such as
-  "Solo", "<name> watching", "Watching <name>", "Together", `rows` with the
+  "Solo", "I play, <name> watches", "<name> plays, I watch", "Together",
+  the app's words, `rows` with the
   playthrough and `activity`), Ongoing games with open objectives included;
   `openSlots` with `candidate` and `run`.
 - `media ongoing [--for]`: Ongoing games with no open objectives.
