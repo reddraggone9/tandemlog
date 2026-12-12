@@ -73,12 +73,14 @@ catalogue, covers, entry, list and lists pages, catalogue keys in Settings.
 r1 Media records from rc.1 are refused with the update-style message.
 [Evidence](../evidence/prerelease-2026.12.1-rc.2/README.md).
 
-2026.12.1-rc.3 (build 132, branch `vex/media-rc3-release`): Media r2
+[2026.12.1-rc.3](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.3)
+(build 132, prerelease 2026-12-12, in the owner's trial): Media r2
 unchanged (rc.2 data reads as is); runs at the same time per company,
 editing in the app for everything the CLI can change ([media.md](media.md)
 §3, §8, §11, §12), Markdown notes (dependency `markdown` 7.4.0), one-row
 top bar with the views in the Filter menu, In progress order without notes,
 `media slot edit`.
+[Evidence](../evidence/prerelease-2026.12.1-rc.3/README.md).
 
 ## Commands
 
