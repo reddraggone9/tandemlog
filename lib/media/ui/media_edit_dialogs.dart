@@ -109,6 +109,15 @@ String mediaStateLabel(String state) => switch (state) {
 /// the series a Series slot follows).
 typedef MediaSlotChoice = ({String id, String label});
 
+/// Checks an edited playthrough: state, who, watchers, outside company.
+typedef MediaPlaythroughClash =
+    String? Function(
+      String state,
+      List<String> who,
+      List<String> watchers,
+      String? withText,
+    );
+
 /// Edits one playthrough: state, who plays and watches, outside company,
 /// dates, platform, goal, level, verdict, hours, slots; or deletes it.
 /// Pops the changed fields with `id` (or `{id, deleted: true}`), null on
@@ -121,9 +130,14 @@ class MediaPlaythroughDialog extends StatefulWidget {
     required this.people,
     required this.slots,
     required this.today,
+    this.clash,
   });
   final String title;
   final MediaPlaythrough playthrough;
+
+  /// Why the edited playthrough can't be saved as it stands (a run of the
+  /// same company already going), or null.
+  final MediaPlaythroughClash? clash;
 
   /// Household people by ID.
   final Map<String, String> people;
@@ -164,7 +178,15 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       ? 'A number of hours'
       : null;
 
+  String? get _clash => widget.clash?.call(
+    _state,
+    [..._who]..sort(),
+    [..._watchers]..sort(),
+    _text(_with),
+  );
+
   bool get _valid =>
+      _clash == null &&
       _who.isNotEmpty &&
       _hoursError == null &&
       MediaDateField.error(_started.text) == null &&
@@ -267,7 +289,11 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
               isExpanded: true,
               key: const ValueKey('media-pt-state'),
               initialValue: _state,
-              decoration: const InputDecoration(labelText: 'State'),
+              decoration: InputDecoration(
+                labelText: 'State',
+                errorText: _clash,
+                errorMaxLines: 2,
+              ),
               items: [
                 for (final s in mediaStates)
                   DropdownMenuItem(value: s, child: _one(mediaStateLabel(s))),
@@ -279,6 +305,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
             TextField(
               key: const ValueKey('media-pt-with'),
               controller: _with,
+              onChanged: (_) => changed(),
               decoration: const InputDecoration(labelText: 'With'),
             ),
             TextField(

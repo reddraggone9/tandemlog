@@ -909,6 +909,8 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         people: widget.people,
         slots: _slotChoices(e),
         today: today,
+        clash: (state, who, watchers, withText) =>
+            _clash(e, p.id, state, who, watchers, withText),
       ),
     );
     if (r == null || r.length < 2) return;
@@ -918,6 +920,33 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           : 'Edit playthrough of ${e.title}',
       (st) => [playthroughChange(st, e.id, r)],
     );
+  }
+
+  /// A person has one running playthrough per company of a game (§3 "Runs
+  /// at the same time"): an edit that would make a second one is refused.
+  String? _clash(
+    MediaEntry e,
+    String id,
+    String state,
+    List<String> who,
+    List<String> watchers,
+    String? withText,
+  ) {
+    if (state != 'inProgress' && state != 'ongoing') return null;
+    for (final person in {...who, ...watchers}) {
+      final key = mediaCompanyKey(
+        person: person,
+        who: who,
+        watchers: watchers,
+        withText: withText,
+      );
+      if (key == null) continue;
+      final going = e
+          .activesOf(person)
+          .any((q) => q.id != id && q.companyKey(person) == key);
+      if (going) return 'Already in progress with this company';
+    }
+    return null;
   }
 
   Future<void> _editOwned(MediaEntry e, MediaOwned? o) async {

@@ -162,6 +162,32 @@ void main() {
       expect(find.byKey(const ValueKey('media-entry-start')), findsOneWidget);
     });
 
+    testWidgets('no second running playthrough with the same company', (
+      tester,
+    ) async {
+      final lib = Library();
+      final old = _e(lib, lib.first).playthroughs.single;
+      lib.ops.apply(
+        (s) => startChanges(s, lib.first, person: kim, started: '2026-12-01'),
+      );
+      await _entry(tester, lib, lib.first);
+      await _tap(tester, 'media-entry-earlier-${old.id}');
+      await _choose(tester, 'media-pt-state', 'In progress');
+      expect(
+        find.text('Already in progress with this company'),
+        findsOneWidget,
+      );
+      FilledButton save() => tester.widget<FilledButton>(
+        find.byKey(const ValueKey('media-pt-save')),
+      );
+      expect(save().onPressed, isNull);
+      // Together with Dana is another company: allowed.
+      await _tap(tester, 'media-pt-plays-$dana');
+      expect(find.text('Already in progress with this company'), findsNothing);
+      await _tap(tester, 'media-pt-save');
+      expect(_e(lib, lib.first).activesOf(kim), hasLength(2));
+    });
+
     testWidgets('the next playthrough is edited the same way', (tester) async {
       final lib = Library();
       final planned = _e(lib, lib.third).plannedOf(kim)!;
