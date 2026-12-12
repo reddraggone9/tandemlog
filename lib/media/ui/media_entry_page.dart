@@ -175,8 +175,10 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             _heading('Notes'),
             for (final n in notes)
               _Line(
+                key: ValueKey('media-entry-note-${n.id}'),
                 label: n.date == null ? '' : mediaDate(n.date!, today: today),
                 value: n.text,
+                onTap: () => _editNote(e, n),
               ),
           ],
           if (lists.isNotEmpty) ...[
@@ -723,6 +725,34 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     );
   }
 
+  Future<void> _editNote(MediaEntry e, MediaNote n) async {
+    final result = await showDialog<_NoteEdit>(
+      context: context,
+      builder: (c) => _NoteEditDialog(note: n, today: today),
+    );
+    if (result == null) return;
+    if (result.delete) {
+      await _apply(
+        'Delete note on ${e.title}',
+        (st) => [
+          noteChange(st, e.id, {'id': n.id, 'deleted': true}),
+        ],
+      );
+      return;
+    }
+    if (result.text == n.text && result.date == n.date) return;
+    await _apply(
+      'Edit note on ${e.title}',
+      (st) => [
+        noteChange(st, e.id, {
+          'id': n.id,
+          if (result.text != n.text) 'text': result.text,
+          if (result.date != n.date) 'date': result.date,
+        }),
+      ],
+    );
+  }
+
   Future<void> _setGoal(MediaEntry e) async {
     final goal = await showDialog<String>(
       context: context,
@@ -812,6 +842,7 @@ String? _typeLabel(String? type) => switch (type) {
 /// source.
 class _Line extends StatelessWidget {
   const _Line({
+    super.key,
     required this.label,
     required this.value,
     this.source,
@@ -972,6 +1003,116 @@ class _NoteDialogState extends State<_NoteDialog> {
       ),
     ],
   );
+}
+
+/// The result of the note editor: new text and date (null: no date), or
+/// delete.
+class _NoteEdit {
+  const _NoteEdit(this.text, this.date) : delete = false;
+  const _NoteEdit.delete() : text = '', date = null, delete = true;
+  final String text;
+  final String? date;
+  final bool delete;
+}
+
+class _NoteEditDialog extends StatefulWidget {
+  const _NoteEditDialog({required this.note, required this.today});
+  final MediaNote note;
+  final String today;
+  @override
+  State<_NoteEditDialog> createState() => _NoteEditDialogState();
+}
+
+class _NoteEditDialogState extends State<_NoteEditDialog> {
+  late final _text = TextEditingController(text: widget.note.text);
+  late String? _date = widget.note.date;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.parse(widget.today);
+    final initial = _date == null ? now : DateTime.parse(_date!);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(1970),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    setState(
+      () => _date =
+          '${picked.year.toString().padLeft(4, '0')}-'
+          '${picked.month.toString().padLeft(2, '0')}-'
+          '${picked.day.toString().padLeft(2, '0')}',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _text.text.trim();
+    return AlertDialog(
+      title: const Text('Note'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const ValueKey('media-note-edit-text'),
+            controller: _text,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 8,
+            decoration: const InputDecoration(labelText: 'Note'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              TextButton.icon(
+                key: const ValueKey('media-note-edit-date'),
+                onPressed: _pickDate,
+                icon: const Icon(Icons.event, size: 18),
+                label: Text(
+                  _date == null
+                      ? 'No date'
+                      : mediaDate(_date!, today: widget.today),
+                ),
+              ),
+              if (_date != null)
+                IconButton(
+                  key: const ValueKey('media-note-edit-clear-date'),
+                  tooltip: 'No date',
+                  onPressed: () => setState(() => _date = null),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('media-note-delete'),
+          onPressed: () => Navigator.pop(context, const _NoteEdit.delete()),
+          child: const Text('Delete'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('media-note-edit-save'),
+          onPressed: text.isEmpty
+              ? null
+              : () => Navigator.pop(context, _NoteEdit(text, _date)),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
 }
 
 class _GoalDialog extends StatefulWidget {
