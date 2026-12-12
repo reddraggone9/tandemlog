@@ -616,7 +616,7 @@ List<String> _rowsText(
   for (final r in rows)
     '  ${entryLine(state, r.entry, person: person, run: r.playthrough)}'
         '${r.playthrough.slots.isEmpty ? '' : ' · ${[for (final s in state.slots)
-                if (r.playthrough.slots.contains(s.id)) s.name].join(', ')}'}',
+                if (r.playthrough.slots.contains(s.id)) state.view(person).slotLabel(s, entry: r.entry)].join(', ')}'}',
 ];
 
 Map<String, Object?> _progressRowJson(
@@ -707,6 +707,7 @@ List<AgentCommand> _readCommands() => [
               {
                 'slot': s.slot.id,
                 'name': s.slot.name,
+                'series': view.slotSeries(s.slot)?.name,
                 'candidate': s.candidate == null
                     ? null
                     : entryJson(
@@ -726,8 +727,9 @@ List<AgentCommand> _readCommands() => [
             ..._rowsText(state, g.rows, person),
           ],
           for (final s in view.openSlots)
-            '${s.slot.name} · open · next: ${s.candidate?.title ?? 'none'}'
-                '${s.run == null ? '' : ' (${s.run!.list.name})'}',
+            '${view.slotLabel(s.slot)} · open · next: '
+                '${s.candidate?.title ?? 'none'}'
+                '${s.run == null || view.slotSeries(s.slot) != null ? '' : ' (${s.run!.list.name})'}',
         ].join('\n'),
       );
     },
