@@ -666,14 +666,21 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--delete] [--if-rev]`: manual layer; `--use-auto` removes a manual value
   (`ids.<key>`, `watched.<person>` for one key).
 - `media start <entry> [--for] [--who …] [--watcher …] [--with] [--goal]
-  [--date] [--platform] [--slot …] [--ongoing] [--if-rev]` (a planned
-  playthrough becomes the started one); `media finish <entry> [--for]
+  [--date] [--platform] [--slot …] [--ongoing] [--if-rev]`: one run per
+  company can be going at once (a solo and a together run of one game,
+  design/media.md §3 "Runs at the same time"); a start with a company that
+  is already running reuses it; with no `--who`/`--watcher`/`--with` the
+  planned playthrough starts (unless its company is running), else a solo
+  run; `media finish <entry> [--for]
   [--date] [--level] [--verdict] [--hours] [--platform] [--playthrough]`
   (with none active, records a dated finished one); `media drop <entry>
   [--for] [--date] [--playthrough]`; `media plan <entry> [--for] [--who …]
   [--watcher …] [--with] [--goal] [--slot …]` (the next playthrough: a
-  replay); `media goal <entry> <goal> [--for]` (an Ongoing game gets a finish
-  line); `media played <entry> [--date]` (manual last played). Dates take
+  replay); `media goal <entry> <goal> [--for] [--playthrough]` (an Ongoing
+  game gets a finish line). Finish, drop and goal refuse without
+  `--playthrough` while the person has several runs going (`media show`
+  lists them under `runsInProgress`; `media inprogress` has a row per
+  run); `media played <entry> [--date]` (manual last played). Dates take
   YYYY, YYYY-MM or YYYY-MM-DD.
 - `media playthrough edit <entry> <id|new> [--state] [--who …] [--watcher …]
   [--with] [--goal] [--started] [--finished] [--level] [--verdict] [--hours]

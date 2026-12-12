@@ -341,6 +341,76 @@ void main() {
     expect((await active())['minutes'], isNull);
   });
 
+  test('two runs of one game: start per company, finish names one', () async {
+    await people();
+    final farm = await add('Valley Farm', ['--for', 'Kim']);
+    final together = await json([
+      'media',
+      'start',
+      farm,
+      '--for',
+      'Kim',
+      '--who',
+      'Kim',
+      '--who',
+      'Dana',
+    ]);
+    expect(together['actions'], hasLength(1), reason: '$together');
+    final solo = await json(['media', 'start', farm, '--for', 'Kim']);
+    expect(solo['actions'], hasLength(1), reason: '$solo');
+    // The same company again reuses the running one.
+    final again = await json([
+      'media',
+      'start',
+      farm,
+      '--for',
+      'Dana',
+      '--who',
+      'Kim',
+      '--who',
+      'Dana',
+    ]);
+    expect(again['actions'] ?? const [], isEmpty, reason: '$again');
+
+    final groups =
+        (await json(['media', 'inprogress', '--for', 'Kim']))['groups'] as List;
+    expect(
+      [
+        for (final g in groups.cast<Map<String, dynamic>>())
+          '${g['company']}: ${[for (final r in g['rows'] as List) r['title']].join()}',
+      ],
+      ['solo: Valley Farm', 'together: Valley Farm'],
+    );
+    final show = await json(['media', 'show', farm, '--for', 'Kim']);
+    final runs = (show['runsInProgress'] as List).cast<Map<String, dynamic>>();
+    expect([for (final r in runs) r['company']], ['solo', 'together']);
+
+    // Finish without saying which run is refused; --playthrough picks one.
+    final refused = await json(['media', 'finish', farm, '--for', 'Kim']);
+    expect(refused['exit'], isNot(0), reason: '$refused');
+    expect('$refused', contains('2 runs in progress'));
+    final done = await json([
+      'media',
+      'finish',
+      farm,
+      '--for',
+      'Kim',
+      '--playthrough',
+      runs.last['playthrough'] as String,
+    ]);
+    expect(done['actions'], hasLength(1), reason: '$done');
+    final after = await json(['media', 'show', farm, '--for', 'Kim']);
+    expect(after['runsInProgress'], isNull);
+    expect(
+      [
+        for (final p
+            in (after['playthroughs'] as List).cast<Map<String, dynamic>>())
+          '${p['state']} ${(p['who'] as List).length}',
+      ]..sort(),
+      ['finished 2', 'inProgress 1'],
+    );
+  });
+
   test('settings: value read from a file, never echoed or listed', () async {
     const secret = 'invented-secret-4f1c9a';
     final file = File('${root.path}/value')..writeAsStringSync('$secret\n');

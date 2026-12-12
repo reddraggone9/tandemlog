@@ -150,6 +150,42 @@ void main() {
     expect(find.byKey(const ValueKey('media-queue-switch')), findsNothing);
   });
 
+  testWidgets('a game with a solo and a together run shows in both groups', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    final glass = f.ids['Glass Harbor']!;
+    f.ops.apply(
+      (s) => startChanges(s, glass, person: kim, started: '2026-12-09'),
+    );
+    final opened = <String>[];
+    await _pump(tester, f, opened: opened);
+    final texts = _texts(tester);
+    final rows = [
+      for (final (i, t) in texts.indexed)
+        if (t == 'Glass Harbor') i,
+    ];
+    expect(rows, hasLength(2));
+    // One under Solo, one under Together.
+    expect(texts.indexOf('Solo') < rows.first, isTrue);
+    expect(rows.first < texts.indexOf('Dana watching'), isTrue);
+    expect(texts.indexOf('Together') < rows.last, isTrue);
+    // The rows tell the runs apart by their start.
+    expect(texts[rows.first + 1], startsWith('since Dec 9 · '));
+    expect(texts[rows.last + 1], startsWith('since Nov 1 · '));
+    // Each row opens the entry page.
+    final together = f.state.entries[glass]!.activesOf(kim).last;
+    await tester.tap(find.byKey(ValueKey('media-row-$glass-${together.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('media-row-$glass')));
+    await tester.pumpAndSettle();
+    expect(opened, [glass, glass]);
+
+    // Dana sees only the together run.
+    await _pump(tester, f, person: dana);
+    expect(find.text('Glass Harbor'), findsOneWidget);
+  });
+
   testWidgets('the second person sees their side', (tester) async {
     await _pump(tester, MediaUiFixture().build(), person: dana);
     final texts = _texts(tester);

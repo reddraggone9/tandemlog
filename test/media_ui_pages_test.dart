@@ -769,6 +769,92 @@ void main() {
       expect(find.text('Playing now'), findsNothing);
     });
 
+    testWidgets('two runs at once: Start asks who; each run has its own '
+        'actions and finishes on its own', (tester) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: lib.second,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('media-entry-start-another')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('media-entry-start')));
+      await tester.pumpAndSettle();
+      expect(
+        [
+          for (final t in tester.widgetList<Text>(
+            find.descendant(
+              of: find.byKey(const ValueKey('media-start-company')),
+              matching: find.byType(Text),
+            ),
+          ))
+            t.data,
+        ],
+        [
+          'Start Starfall Saga II',
+          'Solo',
+          'Dana watching',
+          'Together with Dana',
+          'Watching Dana',
+        ],
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('media-start-together-$dana')),
+      );
+      await tester.pumpAndSettle();
+      var e = lib.state.entries[lib.second]!;
+      expect(e.activeOf(kim)!.who, [kim, dana]..sort());
+      expect(find.text('Together with Dana'), findsOneWidget);
+
+      // Start another run: the together one is no longer offered.
+      await tester.tap(find.byKey(const ValueKey('media-entry-start-another')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('media-start-together-$dana')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('media-start-solo')));
+      await tester.pumpAndSettle();
+      e = lib.state.entries[lib.second]!;
+      final runs = e.activesOf(kim);
+      expect(runs, hasLength(2));
+      // Each run's heading says which run it is, Solo included.
+      expect(find.text('Playing now'), findsNothing);
+      expect(find.text('Solo'), findsOneWidget);
+      expect(find.text('Together with Dana'), findsOneWidget);
+      // Both companies run: nothing left to start for Kim alone… except the
+      // watched ones, so Start another run stays.
+      expect(
+        find.byKey(const ValueKey('media-entry-start-another')),
+        findsOneWidget,
+      );
+      await captureUx(tester, 'entry-two-runs');
+
+      // Finish the together run (the second section) only.
+      final together = runs.firstWhere((p) => p.who.length == 2);
+      await tester.tap(
+        find.byKey(ValueKey('media-entry-finish-${together.id}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-verdict-Loved it')));
+      await tester.pumpAndSettle();
+      e = lib.state.entries[lib.second]!;
+      expect(e.activesOf(kim).single.who, [kim]);
+      final finished = e.playthroughs.singleWhere((p) => p.id == together.id);
+      expect((finished.state, finished.verdict), ('finished', 'Loved it'));
+      // One run again: the plain heading, Solo needs no With row.
+      expect(find.text('Playing now'), findsOneWidget);
+      expect(find.text('Solo'), findsNothing);
+      expect(find.text('Earlier playthroughs'), findsOneWidget);
+    });
+
     testWidgets('tapping a note edits its text and date, or deletes it', (
       tester,
     ) async {

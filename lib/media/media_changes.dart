@@ -224,9 +224,15 @@ String _defaultLevel(MediaEntry e, String? goal) => switch (goal ?? e.target) {
   },
 };
 
-/// Start (or resume as Ongoing) [person]'s playthrough of [entry]. A planned
-/// playthrough of theirs becomes the started one; otherwise a new one is
-/// written with [who] (default: just [person]), [watchers] and [withText].
+/// Start (or resume as Ongoing) [person]'s run of [entry] with the company
+/// [who] (default: just [person]), [watchers] and [withText]. A person can
+/// have one active run per company at once (design/media.md §3 "Runs at the
+/// same time"): an active run with the same company is reused (no duplicate),
+/// a run with other company is left alone. With no company given, the
+/// person's planned playthrough starts (whatever its company) unless a run
+/// with that company is already going; otherwise a solo run starts or is
+/// reused. With a company given, the planned one starts only when its company
+/// matches.
 List<MediaChange> startChanges(
   MediaState state,
   String entry, {
@@ -243,15 +249,34 @@ List<MediaChange> startChanges(
 }) {
   final e = requireEntry(state, entry);
   final target = ongoing ? 'ongoing' : 'inProgress';
-  final active = e.activeOf(person);
+  final given = who != null || watchers.isNotEmpty || withText != null;
+  final key = mediaCompanyKey(
+    person: person,
+    who: sortedPeople(who ?? [person]),
+    watchers: sortedPeople(watchers),
+    withText: withText,
+  );
+  if (key == null) {
+    throw const MediaInputFailure(
+      'The person must play or watch the playthrough.',
+    );
+  }
+  final planned = e.plannedOf(person);
+  final plannedKey = planned?.companyKey(person);
+  final useKey =
+      planned != null &&
+          (!given || plannedKey == key) &&
+          e.activeWith(person, plannedKey!) == null
+      ? plannedKey
+      : key;
+  final active = e.activeWith(person, useKey);
   if (active != null) {
     if (active.state == target) return const [];
     return [
       playthroughChange(state, entry, {'id': active.id, 'state': target}),
     ];
   }
-  final planned = e.plannedOf(person);
-  if (planned != null) {
+  if (planned != null && useKey == plannedKey) {
     return [
       playthroughChange(state, entry, {
         'id': planned.id,
@@ -282,6 +307,20 @@ List<MediaChange> startChanges(
   ];
 }
 
+/// [person]'s one active run of [e]; with several going at once (a solo and
+/// a together run) the caller must name one.
+MediaPlaythrough? _onlyActive(MediaEntry e, String person) {
+  final all = e.activesOf(person);
+  if (all.length > 1) {
+    throw MediaInputFailure(
+      '${e.title} has ${all.length} runs in progress '
+      '(${[for (final p in all) '${p.id.substring(0, p.id.length < 8 ? p.id.length : 8)} ${mediaCompany(p, person)!.name}'].join(', ')}); '
+      'name one with --playthrough.',
+    );
+  }
+  return all.firstOrNull;
+}
+
 /// Finish [person]'s active playthrough (or [playthroughId]); with none
 /// active a dated finished playthrough is recorded ("beat it in 2015").
 List<MediaChange> finishChanges(
@@ -297,7 +336,7 @@ List<MediaChange> finishChanges(
 }) {
   final e = requireEntry(state, entry);
   final p = playthroughId == null
-      ? e.activeOf(person)
+      ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) {
     return [
@@ -344,7 +383,7 @@ List<MediaChange> dropChanges(
 }) {
   final e = requireEntry(state, entry);
   final p = playthroughId == null
-      ? e.activeOf(person)
+      ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) throw const MediaInputFailure('Nothing to drop.');
   final out = [
@@ -424,9 +463,12 @@ MediaChange setGoalChange(
   String entry, {
   required String person,
   required String goal,
+  String? playthroughId,
 }) {
   final e = requireEntry(state, entry);
-  final p = e.activeOf(person);
+  final p = playthroughId == null
+      ? _onlyActive(e, person)
+      : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) throw const MediaInputFailure('Nothing in progress.');
   return playthroughChange(state, entry, {
     'id': p.id,

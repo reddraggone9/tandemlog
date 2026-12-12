@@ -160,12 +160,30 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   watchers), Watched (P plays, household people watch: "Dana watching"),
   Watching (P watches someone else's: "Watching Kim"), Together (two or more
   household players, or `with` set).
-- **In progress** for P: P's active playthrough of each entry (the most
-  recently started one; each entry once), grouped by company (solo, watched,
-  watching, together; empty groups hidden), most recent activity first
-  (last played, or the start of the active playthrough for play no source
-  has reported yet; notes never count, so adding or importing one doesn't
-  move a game). An **Ongoing** playthrough (no finish
+- **Runs at the same time** (requested 2026-12-09 and 2026-12-12: a co-op
+  game played together, and a solo run of it started later; the agreed
+  model: "a solo run later is a second playthrough, even at the same time").
+  P can have one active playthrough per **company key** of an entry at once:
+  the company plus the other people in it (`solo`, `watched|<ids>`,
+  `watching|<ids>`, `together|<ids>|<with text>`). So Kim can play a game
+  solo and together with Dana at the same time, each run with its own
+  start, goal, slots, hours, finish and verdict. Start with a company that
+  already has an active run reuses it (no duplicate, from either person's
+  side); with no company given (an open slot's Start, the entry page's
+  Next playthrough, CLI without `--who`/`--watcher`/`--with`) P's planned
+  playthrough starts unless its company is already running, else a solo
+  run. Finish, Drop and Set a goal act on one run: the app passes it; the
+  CLI refuses to guess when several are going (`--playthrough`). Two active
+  playthroughs with the same key (two devices started it offline) show as
+  one, the most recently started. What sources report (last played, hours,
+  objectives) is per game, so both runs show the same values; a run's own
+  hours are the ones recorded on it (Finish, `playthrough edit --hours`).
+- **In progress** for P: each of P's active runs (above), grouped by company
+  (solo, watched, watching, together; empty groups hidden), so a game with a
+  solo and a together run shows in both groups; most recent activity first
+  (last played, or the start of that run for play no source has reported
+  yet; notes never count, so adding or importing one doesn't move a
+  game). An **Ongoing** playthrough (no finish
   line) is here while its displayed `objectives.open` is above 0, and in the
   **Ongoing** view otherwise. "Set a goal" makes it inProgress with a goal.
 - **Queues.** Each person has a Solo queue; the household shares **one
@@ -178,10 +196,14 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   workspace); later writes go to the existing queue, so a person added later
   does not split it. Rows (entries or runs) are ordered by `position`; new
   rows go to the top; a move writes one row when a gap exists, else
-  renumbers. A Solo row is hidden (not removed) while its entry has an
-  active playthrough of that person, and while it is finished by them with
-  no replay planned. A Together row is hidden while any of the queue's
-  people has an active playthrough of the entry (whatever its company), and
+  renumbers. A Solo row is hidden (not removed) while that person plays the
+  entry solo or watched (a Together run, or watching someone else play it,
+  leaves the row there, so the solo run can start beside the together one),
+  and while it is finished by them with no replay planned. A Together row
+  is hidden while any of the queue's people has an active playthrough of
+  the entry (whatever its company: "a Together row hides while either of
+  you is playing that game"; the together run can still start beside a solo
+  one from the entry page), and
   while it is done together by all of them (the Runs rule below)
   with no replay planned by any of them; so a solo finish brings it back
   (they still mean to play it together). Drop makes a row reappear where it
@@ -209,8 +231,10 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   done together (two or more household people, or people from outside; a
   solo finish is not done together), so one finish by all of them counts
   for all. **Next** is the first member that is released, played now by
-  none of the run's people and not done (or done with a replay planned by
-  one of them).
+  none of the run's people as its queue counts it (the queue's hiding rule
+  above: any run for a Together run; a solo or watched run for a Solo run,
+  so a game being played together can still be a Solo run's Next) and not
+  done (or done with a replay planned by one of them).
 - **Add-ons.** Offered once released, when rated 10+ times or released
   within a year; a decided add-on always stays. "Undecided" = offered with no
   decision. Including one writes its own entry (catalogue-derived ID) with
@@ -335,7 +359,10 @@ then hers): the games the household's first person plays (Solo,
 then "<name> watching" on their screen; "Watching <name>" on another's), then
 Together, then the games the other people play; empty groups hidden. Within a
 group the most recent activity first (last played or start; never a note). Each
-game once. An Ongoing game with open objectives (> 0) appears here in its
+run once: a game with a solo and a together run is a row in Solo and a row in
+Together (§3 "Runs at the same time"); both open its entry page, and their
+line 2 starts with the run's own `since <start>` (the rest is per game and
+would read as a duplicate). An Ongoing game with open objectives (> 0) appears here in its
 group. After the groups, one dimmed row per **empty** slot:
 `<slot> · Open · next: <title>` (just `Open` with no candidate); a filled slot
 has no line of its own, its name is a tag on its game. Rows: see Entry row.
@@ -546,7 +573,31 @@ where do its facts come from?*
   `Played` / `Watched`. Each automatic value has `<source> ·
   automatic` under it. Actions: Finish, Drop, Note (its dialog also has
   Played today); Ongoing: Set a goal, Note; nothing active: Start.
-- **Next playthrough** (a planned one): who and goal; Start, Remove.
+  **Several runs going** (§3 "Runs at the same time"): one section per
+  run, most recently started first, divided by a rule; each heading names
+  the run's company (`Solo`, `Together with Dana`, `Kim plays · Dana
+  watches`; `· Ongoing` added for an Ongoing run) instead of Playing now,
+  with no With row, so each Finish sits under the run it finishes (UX
+  review 2026-12-12: two identical `Playing now` headings left only line 2
+  to tell them apart). Each has its own Finish/Drop/Note/Set a goal; the
+  source-fed rows (per game, not per run) appear once after them under
+  `Played` / `Watched`. **+ Start another run** (text button on its own
+  line after the runs, also with one run going) while some company isn't
+  running yet.
+- **Start** (and Start another run) asks who it's with when the household
+  has anyone else: a simple dialog `Start <title>` listing Solo, then per
+  other person `<name> watching`, `Together with <name>`, `Watching <name>`
+  (the In progress group names), leaving out companies already running;
+  one tap starts. With nobody else in the household it starts Solo
+  directly. UX brief (2026-12-12): question *who am I playing this with?*,
+  asked at the one moment it's decided (before this every app Start made a
+  Solo run, so a Together backlog game started from the app landed in
+  Solo). Left out: outside people (`with` text) and mixed companies of three
+  or more (CLI), a default pick (a wrong default files the run in the wrong
+  group silently). Reuses the verdict dialog pattern. Next action: the new
+  run's section on the same page (Undo in the snackbar host).
+- **Next playthrough** (a planned one, shown while its company isn't
+  running): who and goal; Start (starts that plan), Remove.
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
   undecided. No caption.
