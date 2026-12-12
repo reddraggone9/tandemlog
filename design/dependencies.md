@@ -3,6 +3,41 @@
 First taken at app source `fa4b166a5fb2ea43fe44cd2c8117cc91993f3921` (`2026.10.2-rc.1+43`). The dependency, build-tool, Actions and resolved-graph tables match `pubspec.lock`, the Gradle files and workflows at 2026.11.1; the dated sections record each reviewed change since. Update a table in the same change that moves a pin.
 
 
+## markdown 7.4.0 — 2026-12-12
+
+New direct dependency for Media notes shown as formatted text
+([media.md §11 "Notes as Markdown"](media.md)). Exact pin `7.4.0`; it adds
+one package to the lock (its only dependency, `args` ^2.0.0, is already
+resolved at 2.7.0 as a transitive). Pure Dart: no build hook, no native
+payload, no platform plugin.
+
+- Provenance: pub archive SHA-256
+  `da4d5fb01371422ff394014df98687f37f6c1378ee7bbee858050bd3edb222f5`
+  (published 2026-12-10, verified publisher `tools.dart.dev`, the Dart
+  team; repository `dart-lang/tools`, `pkgs/markdown`). The archive equals
+  tag `markdown-v7.4.0` (commit `38a3e384cbe0cba43c98755359d35f13f2639d38`)
+  `pkgs/markdown` file for file except the unpublished `.gitignore`. Lock
+  entry hash equals the reviewed archive.
+- Source review: `lib/` imports only `dart:convert`, `dart:collection` and
+  `dart:math`; no `dart:io`, FFI, isolates, process, file or network use
+  (the `bin/` CLI is not imported by the app). The app uses the parser
+  only (`Document.parseLines`); `HtmlRenderer` is not used. Inline HTML
+  syntax is not enabled, so raw HTML reaches the app as text.
+- 7.3.1 → 7.4.0 (32 `lib` files, ~1,500 changed lines): parsing fixes and
+  hardening relevant to user-written notes: quadratic/exponential
+  backtracking (long words, link reference runs, heading and table
+  patterns), a `RangeError` in `LinkParser` on a trailing backslash or
+  unclosed `<` at end of input, a non-advancing `BlockParser` assertion,
+  recursion removed from HTML-block and nested inline parsing, autolinks no
+  longer accept `<`, existing percent escapes kept in bare-URL links. Taken
+  over 7.3.1 for those fixes; the app still falls back to plain text if
+  parsing ever throws.
+- Alternatives and reasons: media.md §11 "Notes as Markdown".
+- Checks: `test/media_note_markdown_test.dart` (labels, link launch through
+  a fake opener, unsafe schemes, raw HTML/images, layout, constructs in the
+  imported notes), media tests and analyze. Hosted CI and native acceptance
+  ride the next release candidate.
+
 ## Forked Flutter CalendarDatePicker — 2026-10-27
 
 Lee approved forking one Flutter framework file for the date-picker redesign
@@ -102,7 +137,8 @@ Audited PR8/PR9 are merged: download-artifact8.0.2, upload-artifact7.0.2, url_la
 | file_selector | `^1.0.4` | 1.1.0 | Desktop folder selection |
 | crypto | `^3.0.8` | 3.0.8 | Canonical SHA-256 event chains and cache/settings identifiers |
 | uuid | `^4.5.1` | 4.6.0 | Task/event/device identities |
-| url_launcher | `^6.3.3` | 6.3.3 | Open task workspace in OS folder manager |
+| url_launcher | `^6.3.3` | 6.3.3 | Open task workspace in OS folder manager; Media link-outs and note links |
+| markdown | `7.4.0` | 7.4.0 | Parse Media notes (CommonMark + GitHub task lists/tables/autolinks); rendering is app code |
 | timezone | `0.11.2` | 0.11.2 | IANA zone interpretation for schedule/availability; bundled database 2026e |
 
 ## Direct development dependencies
@@ -319,6 +355,7 @@ All hosted entries below are `https://pub.dev` package archives with their commi
 | record_use | 1.1.1 | transitive | `1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2` |
 | sky_engine | 0.0.0 | transitive | `Flutter SDK 3.47.5` |
 | source_span | 1.10.2 | transitive | `56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab` |
+| markdown | 7.4.0 | direct main | `da4d5fb01371422ff394014df98687f37f6c1378ee7bbee858050bd3edb222f5` |
 | sqlite3 | 3.9.1 | direct main | `8765980411f9b6733534efe9d014fad0750fa649590598772c04692deb34886b` |
 | stack_trace | 1.12.2 | transitive | `277654b3034d17ac6f9f1cb5595db011b1d5d41e8806866db28e0abaa101c490` |
 | stream_channel | 2.1.4 | transitive | `969e04c80b8bcdf826f8f16579c7b14d780458bd97f56d107d3950fdbeef059d` |

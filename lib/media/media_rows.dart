@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../presentation/list_row_surface.dart';
 import 'media_catalog_access.dart';
 import 'media_state.dart';
+import 'ui/media_note_markdown.dart';
 
 // Row text of the Media views (design/media.md §8 "Entry row"). Pure
 // functions so tests check the exact wording.
@@ -43,7 +44,8 @@ String mediaHours(int minutes) {
   return '$whole${half ? '½' : ''} h';
 }
 
-/// First line of the latest note (dated newest first, else the last one).
+/// First line of the latest note (dated newest first, else the last one),
+/// as plain text (Markdown link labels, no list markers).
 String? mediaLatestNote(MediaEntry e) {
   if (e.notes.isEmpty) return null;
   var best = e.notes.last;
@@ -51,8 +53,7 @@ String? mediaLatestNote(MediaEntry e) {
     final d = n.date, b = best.date;
     if (d != null && (b == null || compareMediaDates(d, b) > 0)) best = n;
   }
-  final line = best.text.trim().split('\n').first.trim();
-  return line.isEmpty ? null : line;
+  return mediaNotePlainLine(best.text);
 }
 
 String? _goal(String? goal) =>
