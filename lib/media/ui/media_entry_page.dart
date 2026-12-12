@@ -1309,6 +1309,7 @@ String? _typeLabel(String? type) => switch (type) {
 /// source.
 class _Line extends StatelessWidget {
   const _Line({
+    super.key,
     required this.label,
     required this.value,
     this.source,
