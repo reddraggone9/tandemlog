@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsRole;
 
 import '../presentation/failure_message.dart';
 import '../presentation/section_content.dart';
@@ -285,105 +286,28 @@ class MediaPageState extends State<MediaPage> {
 
   String get _viewLabel => switch (view) {
     MediaView.inProgress => 'In progress',
-    MediaView.backlog => 'Backlog · $queue',
+    MediaView.backlog => '$queue backlog',
     MediaView.finished => 'Finished',
     MediaView.ongoing => 'Ongoing',
   };
 
-  Widget _queueSwitch() {
-    final theme = Theme.of(context), colors = theme.colorScheme;
-    Widget part(String q, String label) {
-      final selected = queue == q;
-      return Semantics(
-        button: true,
-        selected: selected,
-        label: '$q queue',
-        excludeSemantics: true,
-        child: InkWell(
-          key: ValueKey('media-queue-$q'),
-          onTap: () => setState(() {
-            queue = q;
-            filters.remove(MediaFilter.saved);
-          }),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 36),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            color: selected ? colors.secondaryContainer : null,
-            child: Text(
-              label,
-              style: theme.textTheme.labelLarge!.copyWith(
-                color: selected
-                    ? colors.onSecondaryContainer
-                    : colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      key: const ValueKey('media-queue-switch'),
-      decoration: BoxDecoration(
-        border: Border.all(color: colors.outline),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          part('Solo', 'Solo'),
-          Container(width: 1, height: 36, color: colors.outline),
-          part('Together', 'Together'),
-        ],
-      ),
-    );
-  }
-
-  double _queueSwitchWidth() {
-    final style = Theme.of(context).textTheme.labelLarge!;
-    double w(String t) {
-      final p = TextPainter(
-        text: TextSpan(text: t, style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      return p.width + 20;
-    }
-
-    return w('Solo') + w('Together') + 3;
-  }
-
+  /// A Filter menu item marked the way its group works: a radio mark for
+  /// the one-of groups (view, kind), a checkbox for the filters that stack.
   PopupMenuItem<Object> _menuItem(
     Object value,
     String label, {
-    bool checked = false,
+    required bool checked,
+    required bool radio,
     String? trailing,
     Key? key,
-  }) {
-    final theme = Theme.of(context);
-    final child = Row(
-      children: [
-        Expanded(child: Text(label)),
-        if (trailing != null) ...[
-          const SizedBox(width: 16),
-          Text(
-            trailing,
-            style: theme.textTheme.bodySmall!.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ],
-    );
-    return CheckedPopupMenuItem<Object>(
-      key: key,
-      value: value,
-      checked: checked,
-      child: child,
-    );
-  }
+  }) => _MarkedMenuItem<Object>(
+    key: key,
+    value: value,
+    checked: checked,
+    radio: radio,
+    trailing: trailing,
+    child: Text(label),
+  );
 
   List<PopupMenuEntry<Object>> _filterItems() {
     final person = widget.person;
@@ -397,25 +321,30 @@ class MediaPageState extends State<MediaPage> {
         'In progress',
         key: const ValueKey('media-view-inProgress'),
         checked: view == MediaView.inProgress,
+        radio: true,
       ),
-      _menuItem(
-        MediaView.backlog,
-        'Backlog',
-        key: const ValueKey('media-view-backlog'),
-        checked: view == MediaView.backlog,
-        trailing: 'Solo $solo · Tog. $together',
-      ),
+      for (final q in const ['Solo', 'Together'])
+        _menuItem(
+          _QueueChoice(q),
+          '$q backlog',
+          key: ValueKey('media-view-backlog-${q.toLowerCase()}'),
+          checked: view == MediaView.backlog && queue == q,
+          radio: true,
+          trailing: '${q == 'Solo' ? solo : together}',
+        ),
       _menuItem(
         MediaView.finished,
         'Finished',
         key: const ValueKey('media-view-finished'),
         checked: view == MediaView.finished,
+        radio: true,
       ),
       _menuItem(
         MediaView.ongoing,
         'Ongoing',
         key: const ValueKey('media-view-ongoing'),
         checked: view == MediaView.ongoing,
+        radio: true,
         trailing: '${_ongoingOf(v).length}',
       ),
       const PopupMenuDivider(),
@@ -423,12 +352,14 @@ class MediaPageState extends State<MediaPage> {
         true,
         'Games',
         checked: games,
+        radio: true,
         key: const ValueKey('media-kind-games'),
       ),
       _menuItem(
         false,
         'Shows & movies',
         checked: !games,
+        radio: true,
         key: const ValueKey('media-kind-shows'),
       ),
       const PopupMenuDivider(),
@@ -443,6 +374,7 @@ class MediaPageState extends State<MediaPage> {
               MediaFilter.chooseMatch => 'Choose match',
             },
             checked: filters.contains(f),
+            radio: false,
             trailing: '${_filterCount(v, f)}',
             key: ValueKey('media-filter-${f.name}'),
           ),
@@ -465,6 +397,12 @@ class MediaPageState extends State<MediaPage> {
         case MediaView v:
           view = v;
           if (v != MediaView.backlog) filters.remove(MediaFilter.saved);
+        case _QueueChoice(:final queue):
+          if (view != MediaView.backlog || this.queue != queue) {
+            filters.remove(MediaFilter.saved);
+          }
+          view = MediaView.backlog;
+          this.queue = queue;
         case bool g:
           games = g;
         case MediaFilter f:
@@ -480,10 +418,6 @@ class MediaPageState extends State<MediaPage> {
     sectionName: 'Media',
     sectionIcon: Icons.video_library_outlined,
     sectionMenu: widget.sectionMenu,
-    sectionExtra: view == MediaView.backlog && widget.person != null
-        ? _queueSwitch()
-        : null,
-    sectionExtraWidth: view == MediaView.backlog ? _queueSwitchWidth() : 0,
     filter: (compact) => toolbarMenuAction<Object>(
       context: context,
       compact: compact,
@@ -1287,7 +1221,7 @@ class MediaPageState extends State<MediaPage> {
           isDense: true,
           border: const OutlineInputBorder(),
           prefixIcon: Icon(adding ? Icons.add : Icons.search),
-          hintText: adding ? 'Add to $_targetQueue' : 'Search media',
+          hintText: adding ? 'Add to $_targetQueue' : _viewLabel,
           hintMaxLines: 1,
           suffixIcon: adding || _search.text.isNotEmpty
               ? IconButton(
@@ -1494,4 +1428,76 @@ class _MediaStoreBuilderState extends State<MediaStoreBuilder> {
   @override
   Widget build(BuildContext context) =>
       widget.builder(context, widget.store.state);
+}
+
+/// The Filter menu's choice of a Backlog queue (the view and its queue).
+class _QueueChoice {
+  const _QueueChoice(this.queue);
+  final String queue;
+}
+
+/// A menu item with a mark that says how its group works: a radio mark for
+/// a one-of group, a checkbox for a filter that stacks with others. Unchosen
+/// items show the empty mark, and assistive tech hears a radio item or a
+/// checkbox item, checked or not.
+class _MarkedMenuItem<T> extends PopupMenuItem<T> {
+  const _MarkedMenuItem({
+    super.key,
+    required super.value,
+    required this.checked,
+    required this.radio,
+    this.trailing,
+    required super.child,
+  });
+  final bool checked, radio;
+  final String? trailing;
+
+  @override
+  PopupMenuItemState<T, _MarkedMenuItem<T>> createState() =>
+      _MarkedMenuItemState<T>();
+}
+
+class _MarkedMenuItemState<T>
+    extends PopupMenuItemState<T, _MarkedMenuItem<T>> {
+  @override
+  Widget buildSemantics({required Widget child}) => Semantics(
+    role: widget.radio
+        ? SemanticsRole.menuItemRadio
+        : SemanticsRole.menuItemCheckbox,
+    enabled: widget.enabled,
+    checked: widget.checked,
+    inMutuallyExclusiveGroup: widget.radio ? true : null,
+    button: true,
+    child: child,
+  );
+
+  @override
+  Widget buildChild() {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    final mark = widget.radio
+        ? (widget.checked
+              ? Icons.radio_button_checked
+              : Icons.radio_button_unchecked)
+        : (widget.checked ? Icons.check_box : Icons.check_box_outline_blank);
+    return Row(
+      children: [
+        Icon(
+          mark,
+          size: 22,
+          color: widget.checked ? colors.primary : colors.onSurfaceVariant,
+        ),
+        const SizedBox(width: 16),
+        Expanded(child: widget.child!),
+        if (widget.trailing != null) ...[
+          const SizedBox(width: 16),
+          Text(
+            widget.trailing!,
+            style: theme.textTheme.bodySmall!.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

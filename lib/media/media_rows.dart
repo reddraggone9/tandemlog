@@ -214,6 +214,7 @@ class MediaRow extends StatelessWidget {
     final muted = theme.textTheme.bodyMedium!.copyWith(
       color: colors.onSurfaceVariant,
     );
+    final enlarged = MediaQuery.textScalerOf(context).scale(14) > 20;
     final body = Padding(
       padding: EdgeInsets.fromLTRB(16 + indent, 8, 8, 8),
       child: Row(
@@ -244,7 +245,9 @@ class MediaRow extends StatelessWidget {
                 if (line2 != null)
                   Text(
                     line2!,
-                    maxLines: 1,
+                    // Enlarged text wraps to a second line so its tail (the
+                    // played date, hours) still shows.
+                    maxLines: enlarged ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: muted,
                   ),

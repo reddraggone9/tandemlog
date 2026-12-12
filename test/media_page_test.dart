@@ -1,3 +1,7 @@
+import 'dart:ui' show CheckedState, SemanticsRole;
+
+import 'package:flutter/rendering.dart' show SemanticsData;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_catalog_access.dart';
@@ -146,7 +150,7 @@ void main() {
     // The empty Series slot suggests the run's Next.
     expect(find.text('Series: Orbit Saga · Open'), findsOneWidget);
     expect(find.text('next: Orbit Saga 3'), findsOneWidget);
-    // No queue switch outside Backlog.
+    // The bar holds no queue switch: Solo/Together is in the Filter menu.
     expect(find.byKey(const ValueKey('media-queue-switch')), findsNothing);
   });
 
@@ -280,7 +284,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('media-filter')));
     await tester.pumpAndSettle();
     final menu = _texts(tester);
-    expect(menu, containsAllInOrder(['Backlog', 'Solo 7 · Tog. 3']));
+    expect(
+      menu,
+      containsAllInOrder(['Solo backlog', '7', 'Together backlog', '3']),
+    );
     expect(menu, containsAllInOrder(['Ongoing', '2']));
     await tester.tap(find.byKey(const ValueKey('media-view-ongoing')));
     await tester.pumpAndSettle();
@@ -306,7 +313,7 @@ void main() {
   ) async {
     final f = MediaUiFixture().build();
     await _pump(tester, f);
-    await _choose(tester, 'media-view-backlog');
+    await _choose(tester, 'media-view-backlog-solo');
     await tester.longPress(find.text('Paper Moon Rising'));
     await tester.pumpAndSettle();
     expect(find.text('Remove from Solo'), findsOneWidget);
@@ -339,13 +346,66 @@ void main() {
     );
   });
 
-  testWidgets('Backlog: switch, runs, saved filter, move, other queue', (
+  testWidgets('filter menu: radio marks for one-of groups, boxes for filters', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, MediaUiFixture().build());
+    await _choose(tester, 'media-filter-notOwned');
+    await tester.tap(find.byKey(const ValueKey('media-filter')));
+    await tester.pumpAndSettle();
+    IconData mark(String key) => tester
+        .widget<Icon>(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(Icon),
+          ),
+        )
+        .icon!;
+    // One-of groups (view, kind): a filled radio for the choice, empty for
+    // the rest; filters stack: a ticked box per filter that is on.
+    expect(mark('media-view-inProgress'), Icons.radio_button_checked);
+    expect(mark('media-view-backlog-solo'), Icons.radio_button_unchecked);
+    expect(mark('media-view-backlog-together'), Icons.radio_button_unchecked);
+    expect(mark('media-kind-games'), Icons.radio_button_checked);
+    expect(mark('media-kind-shows'), Icons.radio_button_unchecked);
+    expect(mark('media-filter-notOwned'), Icons.check_box);
+    expect(mark('media-filter-unreleased'), Icons.check_box_outline_blank);
+
+    SemanticsData data(String key) =>
+        tester.getSemantics(find.byKey(ValueKey(key))).getSemanticsData();
+    final view = data('media-view-inProgress');
+    expect(view.role, SemanticsRole.menuItemRadio);
+    expect(view.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
+    expect(view.flagsCollection.isChecked, CheckedState.isTrue);
+    final queue = data('media-view-backlog-together');
+    expect(queue.role, SemanticsRole.menuItemRadio);
+    expect(queue.flagsCollection.isChecked, CheckedState.isFalse);
+    final filter = data('media-filter-notOwned');
+    expect(filter.role, SemanticsRole.menuItemCheckbox);
+    expect(filter.flagsCollection.isInMutuallyExclusiveGroup, isFalse);
+    expect(filter.flagsCollection.isChecked, CheckedState.isTrue);
+    expect(
+      data('media-filter-unreleased').flagsCollection.isChecked,
+      CheckedState.isFalse,
+    );
+
+    // Choosing a queue opens Backlog on it; the field names the view.
+    await tester.tap(find.byKey(const ValueKey('media-view-backlog-together')));
+    await tester.pumpAndSettle();
+    final page = tester.state<MediaPageState>(find.byType(MediaPage));
+    expect((page.view, page.queue), (MediaView.backlog, 'Together'));
+    expect(find.text('Together backlog'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('Backlog: queues, runs, saved filter, move, other queue', (
     tester,
   ) async {
     final f = MediaUiFixture().build();
     final page = await _pump(tester, f);
-    await _choose(tester, 'media-view-backlog');
-    expect(find.byKey(const ValueKey('media-queue-switch')), findsOneWidget);
+    await _choose(tester, 'media-view-backlog-solo');
+    expect(page.queue, 'Solo');
     final texts = _texts(tester);
     expect(
       texts,
@@ -399,9 +459,8 @@ void main() {
       'Starfall Tactics',
     ]);
 
-    // Together queue through the switch.
-    await tester.tap(find.byKey(const ValueKey('media-queue-Together')));
-    await tester.pumpAndSettle();
+    // Together queue through the Filter menu.
+    await _choose(tester, 'media-view-backlog-together');
     expect(page.queue, 'Together');
     expect(find.text('Twin Lanterns'), findsOneWidget);
     expect(find.text('0 of 5 · next: Orbit Saga'), findsOneWidget);
@@ -508,9 +567,7 @@ void main() {
     expect(together(dana), together(kim));
     expect(together(dana), isNotEmpty);
     final page = await _pump(tester, f, person: dana);
-    await _choose(tester, 'media-view-backlog');
-    await tester.tap(find.byKey(const ValueKey('media-queue-Together')));
-    await tester.pumpAndSettle();
+    await _choose(tester, 'media-view-backlog-together');
     expect(page.queue, 'Together');
     // Kim's rows, in the shared order, on Dana's device.
     final texts = _texts(tester);
