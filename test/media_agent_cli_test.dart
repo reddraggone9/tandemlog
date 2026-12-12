@@ -572,6 +572,43 @@ void main() {
     },
   );
 
+  test('slot edit: rename, suggest from Series, delete', () async {
+    await people();
+    var r = await json([
+      'media',
+      'slot',
+      'add',
+      'Handheld',
+      '--for',
+      'Kim',
+      '--key',
+      'handheld',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    Future<List> open() async =>
+        (await json(['media', 'inprogress', '--for', 'Kim']))['openSlots']
+            as List;
+    expect([for (final s in await open()) s['name']], ['Handheld']);
+    r = await json([
+      'media',
+      'slot',
+      'edit',
+      'Handheld',
+      '--name',
+      'Portable',
+      '--candidates',
+      'series',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    expect([for (final s in await open()) s['name']], ['Portable']);
+    // Nothing differs: no action.
+    r = await json(['media', 'slot', 'edit', 'Portable', '--name', 'Portable']);
+    expect(r['actions'], isEmpty, reason: '$r');
+    r = await json(['media', 'slot', 'edit', 'Portable', '--delete']);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    expect(await open(), isEmpty);
+  });
+
   test('Undo of a whole action; stale rev writes nothing', () async {
     await people();
     final id = await add('Lantern Road', ['--for', 'Kim']);

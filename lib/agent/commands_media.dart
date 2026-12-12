@@ -2145,11 +2145,7 @@ List<AgentCommand> _queueCommands() => [
         call,
         (state) => [
           runChange(r.id, values: values, members: members),
-          if (call.flag('delete') &&
-              state.queueOfRun(r)?.positionOf(r.id) != null)
-            queueChange(state.queueOfRun(r)!.people, r.queue, [
-              {'target': r.id, 'kind': 'run', 'removed': true},
-            ]),
+          if (call.flag('delete')) ...runDeleteChanges(state, r).skip(1),
         ],
       );
       return mediaWriteResult(call, before, 'Run of ${r.list.name} changed.', [
@@ -2209,6 +2205,62 @@ List<AgentCommand> _queueCommands() => [
       );
       return mediaWriteResult(call, before, 'Slot $name added.', [id]);
     },
+  ),
+  AgentCommand(
+    'media slot edit',
+    'Rename a slot, change how an empty one suggests or its order, or delete it.',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'slot',
+        'string',
+        'Slot ID, prefix or name.',
+        required: true,
+        positional: true,
+      ),
+      const AgentArg('name', 'string', 'New name.'),
+      const AgentArg('position', 'integer', 'Order.'),
+      const AgentArg(
+        'candidates',
+        'string',
+        'How an empty slot suggests: tags or series.',
+        choices: mediaSlotCandidates,
+      ),
+      const AgentArg(
+        'delete',
+        'boolean',
+        'Delete the slot (playthroughs that carried it keep their other slots).',
+      ),
+    ],
+    (call) async {
+      final slot = resolveSlot(call, call.require('slot'));
+      final name = call.string('name')?.trim();
+      final values = <String, Object?>{
+        if (name != null && name != slot.name) 'name': name,
+        if (call.integer('position') case final p? when p != slot.position)
+          'position': p,
+        if (call.string('candidates') case final c? when c != slot.candidates)
+          'candidates': c,
+        if (call.flag('delete')) 'deleted': true,
+      };
+      if (name != null && name.isEmpty) {
+        throw _invalid('name', 'A slot needs a name.');
+      }
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => values.isEmpty ? const [] : [slotChange(slot.id, values)],
+      );
+      return mediaWriteResult(
+        call,
+        before,
+        call.flag('delete')
+            ? 'Slot ${slot.name} deleted.'
+            : 'Slot ${slot.name} changed.',
+        [slot.id],
+      );
+    },
+    destructive: true,
   ),
 ];
 

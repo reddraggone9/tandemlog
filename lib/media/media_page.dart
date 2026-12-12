@@ -12,6 +12,7 @@ import 'media_changes.dart';
 import 'media_rows.dart';
 import 'media_state.dart';
 import 'media_store.dart';
+import 'ui/media_edit_dialogs.dart';
 
 /// Writes one action built from the freshly admitted state; [label] names it
 /// for Undo (`Start Starfall Saga`).
@@ -79,9 +80,10 @@ class MediaPage extends StatefulWidget {
   /// initials and Add offers own matches and "as typed" only).
   final MediaCatalogAccess? catalog;
 
-  /// Opens an entry's page. Null until the entry page exists: the page then
-  /// offers the entry's actions in a dialog.
-  final void Function(String entry)? onOpenEntry;
+  /// Opens an entry's page (scrolled to [playthrough] when a row of one of
+  /// several runs was tapped). Null until the entry page exists: the page
+  /// then offers the entry's actions in a dialog.
+  final void Function(String entry, {String? playthrough})? onOpenEntry;
 
   /// Opens a list's page, on [run] when the tap came from a run row.
   final void Function(String list, {String? run})? onOpenList;
@@ -384,12 +386,21 @@ class MediaPageState extends State<MediaPage> {
           key: ValueKey('media-all-lists'),
           child: Text('All lists…'),
         ),
+      const PopupMenuItem<Object>(
+        value: 'slots',
+        key: ValueKey('media-slots'),
+        child: Text('Slots…'),
+      ),
     ];
   }
 
   void _onFilter(Object choice) {
     if (choice == 'lists') {
       widget.onOpenLists?.call();
+      return;
+    }
+    if (choice == 'slots') {
+      unawaited(_slotsDialog());
       return;
     }
     setState(() {
@@ -695,10 +706,10 @@ class MediaPageState extends State<MediaPage> {
 
   // ------------------------------------------------------------- actions
 
-  void _open(MediaEntry e) {
+  void _open(MediaEntry e, {String? playthrough}) {
     final open = widget.onOpenEntry;
     if (open != null) {
-      open(e.id);
+      open(e.id, playthrough: playthrough);
     } else {
       unawaited(_entryActions(e));
     }
@@ -842,6 +853,7 @@ class MediaPageState extends State<MediaPage> {
               ('bottom', Icons.vertical_align_bottom, 'Move to bottom'),
               ('after', Icons.low_priority, 'Move after…'),
               ('other', Icons.swap_horiz, 'Move to $other'),
+              if (r.run != null) ('run', Icons.tune, 'Edit run'),
               ('remove', Icons.delete_outline, 'Remove from $q'),
             ])
               ListTile(
@@ -882,6 +894,8 @@ class MediaPageState extends State<MediaPage> {
             household: widget.people.keys,
           ),
         );
+      case 'run':
+        await _editRun(r.run!);
       case 'remove':
         await _apply(
           'Remove ${_rowTitle(r)} from $q',
@@ -899,6 +913,123 @@ class MediaPageState extends State<MediaPage> {
           (s) => [?queueSavedChange(s, person, r.row.target, !r.row.saved)],
         );
     }
+  }
+
+  /// A run's goal and which games it takes, or Delete (row and run go).
+  Future<void> _editRun(MediaRun run) async {
+    final r = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (c) => MediaRunDialog(
+        title: '${run.list.name} · ${run.queue}',
+        goal: run.goal,
+        scope: run.scope,
+      ),
+    );
+    if (r == null || r.isEmpty) return;
+    await _apply(
+      r['deleted'] == true
+          ? 'Remove ${run.list.name} from ${run.queue}'
+          : 'Edit ${run.list.name} run',
+      (s) => r['deleted'] == true
+          ? runDeleteChanges(s, run)
+          : [runChange(run.id, values: r)],
+    );
+  }
+
+  /// The person's slots: tap one to rename, change or delete it; New slot.
+  Future<void> _slotsDialog() async {
+    final person = widget.person;
+    if (person == null) return;
+    final slots = [
+      for (final s in widget.state.slots)
+        if (s.person == person) s,
+    ];
+    final choice = await showDialog<Object>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const ValueKey('media-slots-dialog'),
+        title: const Text('Slots'),
+        contentPadding: const EdgeInsets.only(top: 12),
+        content: SizedBox(
+          width: 420,
+          child: slots.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24),
+                  child: Text('No slots yet'),
+                )
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final s in slots)
+                      ListTile(
+                        key: ValueKey('media-slots-${s.id}'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                        ),
+                        title: Text(s.name),
+                        onTap: () => Navigator.pop(c, s),
+                      ),
+                  ],
+                ),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('media-slots-new'),
+            onPressed: () => Navigator.pop(c, 'new'),
+            child: const Text('New slot'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case MediaSlot s:
+        await _editSlot(s);
+      case 'new':
+        await _editSlot(null);
+    }
+  }
+
+  /// A new slot (null) or an existing one: name, what it suggests, Delete.
+  Future<void> _editSlot(MediaSlot? slot) async {
+    final person = widget.person;
+    if (person == null) return;
+    final r = await showDialog<MediaSlotValues>(
+      context: context,
+      builder: (c) =>
+          MediaSlotDialog(name: slot?.name, candidates: slot?.candidates),
+    );
+    if (r == null) return;
+    if (slot == null) {
+      final id = newMediaId();
+      await _apply(
+        'New slot ${r.name}',
+        (s) => [
+          slotChange(id, {
+            'name': r.name,
+            'person': person,
+            'position': nextSlotPosition(s, person),
+            'candidates': r.candidates,
+          }),
+        ],
+      );
+      return;
+    }
+    final values = r.deleted
+        ? {'deleted': true}
+        : {
+            if (r.name != slot.name) 'name': r.name,
+            if (r.candidates != slot.candidates) 'candidates': r.candidates,
+          };
+    if (values.isEmpty) return;
+    await _apply(
+      r.deleted ? 'Delete slot ${slot.name}' : 'Edit slot ${slot.name}',
+      (s) => [slotChange(slot.id, values)],
+    );
   }
 
   Future<String?> _pickAfter(MediaBacklogRow moving) {
@@ -966,7 +1097,10 @@ class MediaPageState extends State<MediaPage> {
       since: r.entry.activesOf(person).length > 1,
     ),
     line3: mediaLatestNote(r.entry),
-    onTap: widget.busy ? null : () => _open(r.entry),
+    // Opens the entry at this row's run (a game can have several going).
+    onTap: widget.busy
+        ? null
+        : () => _open(r.entry, playthrough: r.playthrough.id),
     onLongPress: widget.busy ? null : () => _progressMenu(r.entry),
   );
 
@@ -1024,6 +1158,7 @@ class MediaPageState extends State<MediaPage> {
                     child: const Text('Start'),
                   ),
             onTap: c == null || widget.busy ? null : () => _open(c),
+            onLongPress: widget.busy ? null : () => _editSlot(s.slot),
           ),
         );
       }

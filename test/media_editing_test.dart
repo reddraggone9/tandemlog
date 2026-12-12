@@ -210,7 +210,8 @@ void main() {
       );
       await _tap(tester, 'media-pt-save');
       expect(_e(lib, lib.third).plannedOf(kim)!.goal, '100%');
-      expect(find.text('100%'), findsOneWidget);
+      // The goal, and the Details label of the (empty) 100% time.
+      expect(find.text('100%'), findsNWidgets(2));
     });
   });
 

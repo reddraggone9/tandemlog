@@ -432,9 +432,14 @@ class MediaEntryEditDialog extends StatefulWidget {
     super.key,
     required this.entry,
     required this.today,
+    this.remakeOf,
   });
   final MediaEntry entry;
   final String today;
+
+  /// The game this one remakes (its title, or null when it isn't in the
+  /// library), when the catalogue says it is a remake: offers "Counts for".
+  final String? remakeOf;
   @override
   State<MediaEntryEditDialog> createState() => _MediaEntryEditDialogState();
 }
@@ -445,6 +450,7 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
   late final _partOf = TextEditingController(text: e.partOf ?? '');
   late final _released = TextEditingController(text: e.released ?? '');
   late String _type = e.type;
+  late bool _countsFor = e.countsFor;
 
   @override
   void dispose() {
@@ -479,6 +485,10 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
       } else {
         manual['released'] = released;
       }
+    }
+    // Off removes the person's choice (as `media edit --no-counts-for`).
+    if (_countsFor != e.countsFor) {
+      _countsFor ? manual['countsFor'] = true : useAuto.add('countsFor');
     }
     return {'values': values, 'manual': manual, 'useAuto': useAuto};
   }
@@ -525,6 +535,16 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
             controller: _partOf,
             decoration: const InputDecoration(labelText: 'Part of'),
           ),
+          if (e.remakeOf != null)
+            SwitchListTile(
+              key: const ValueKey('media-entry-edit-counts-for'),
+              contentPadding: EdgeInsets.zero,
+              value: _countsFor,
+              title: Text(
+                'Finishing it counts for ${widget.remakeOf ?? 'the original'}',
+              ),
+              onChanged: (v) => setState(() => _countsFor = v),
+            ),
         ],
       ),
     ),
@@ -785,54 +805,122 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
   }
 }
 
-/// A name and kind for a new or renamed list. Pops `(name, kind)` or null.
+/// What [MediaListDialog] pops: the list's name, kind, notes and owners
+/// (sorted; two or more make it a shared list).
+typedef MediaListValues = ({
+  String name,
+  String kind,
+  String notes,
+  List<String> owners,
+});
+
+/// A new or edited list: name, kind, notes, who shares it. Pops
+/// [MediaListValues] or null.
 class MediaListDialog extends StatefulWidget {
-  const MediaListDialog({super.key, this.name, this.kind});
+  const MediaListDialog({
+    super.key,
+    this.name,
+    this.kind,
+    this.notes = '',
+    this.owners = const [],
+    this.people = const {},
+  });
 
   /// Null for a new list.
   final String? name, kind;
+  final String notes;
+  final List<String> owners;
+
+  /// Household people by ID: chips for who shares the list (none when the
+  /// household is one person).
+  final Map<String, String> people;
   @override
   State<MediaListDialog> createState() => _MediaListDialogState();
 }
 
 class _MediaListDialogState extends State<MediaListDialog> {
   late final _name = TextEditingController(text: widget.name ?? '');
+  late final _notes = TextEditingController(text: widget.notes);
   late String _kind = widget.kind ?? 'Other';
+  late final Set<String> _owners = {...widget.owners};
 
   @override
   void dispose() {
     _name.dispose();
+    _notes.dispose();
     super.dispose();
   }
+
+  bool get _valid =>
+      _name.text.trim().isNotEmpty &&
+      _name.text.trim().length <= maximumMediaText &&
+      _notes.text.length <= maximumMediaNote;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const ValueKey('media-list-dialog'),
     title: Text(widget.name ?? 'New list'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        TextField(
-          key: const ValueKey('media-list-name'),
-          controller: _name,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Name'),
-          onChanged: (_) => setState(() {}),
-        ),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          key: const ValueKey('media-list-kind'),
-          initialValue: _kind,
-          decoration: const InputDecoration(labelText: 'Kind'),
-          items: [
-            for (final k in mediaListKinds)
-              DropdownMenuItem(value: k, child: Text(k)),
-          ],
-          onChanged: (v) => setState(() => _kind = v ?? _kind),
-        ),
-      ],
+    scrollable: true,
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          TextField(
+            key: const ValueKey('media-list-name'),
+            controller: _name,
+            autofocus: widget.name == null,
+            decoration: const InputDecoration(labelText: 'Name'),
+            onChanged: (_) => setState(() {}),
+          ),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            key: const ValueKey('media-list-kind'),
+            initialValue: _kind,
+            decoration: const InputDecoration(labelText: 'Kind'),
+            items: [
+              for (final k in mediaListKinds)
+                DropdownMenuItem(value: k, child: Text(k)),
+            ],
+            onChanged: (v) => setState(() => _kind = v ?? _kind),
+          ),
+          if (widget.people.length > 1)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Shared by',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final x in widget.people.entries)
+                      FilterChip(
+                        key: ValueKey('media-list-owner-${x.key}'),
+                        label: Text(x.value),
+                        selected: _owners.contains(x.key),
+                        onSelected: (on) => setState(
+                          () => on ? _owners.add(x.key) : _owners.remove(x.key),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          TextField(
+            key: const ValueKey('media-list-notes'),
+            controller: _notes,
+            minLines: 2,
+            maxLines: 8,
+            keyboardType: TextInputType.multiline,
+            decoration: const InputDecoration(labelText: 'Notes'),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
     ),
     actions: [
       TextButton(
@@ -841,9 +929,218 @@ class _MediaListDialogState extends State<MediaListDialog> {
       ),
       FilledButton(
         key: const ValueKey('media-list-save'),
-        onPressed: _name.text.trim().isEmpty
+        onPressed: _valid
+            ? () => Navigator.pop(context, (
+                name: _name.text.trim(),
+                kind: _kind,
+                notes: _notes.text.trim(),
+                owners: [..._owners]..sort(),
+              ))
+            : null,
+        child: Text(widget.name == null ? 'Create' : 'Save'),
+      ),
+    ],
+  );
+}
+
+/// A run's own settings: its goal and which of the list's games it takes
+/// (all, or only the ones chosen); Delete ends the run (its queue row goes
+/// too). Pops `{goal?, scope?}` with what changed, `{deleted: true}`, or
+/// null on Cancel.
+class MediaRunDialog extends StatefulWidget {
+  const MediaRunDialog({
+    super.key,
+    required this.title,
+    required this.goal,
+    required this.scope,
+  });
+  final String title;
+  final String? goal;
+  final String scope;
+  @override
+  State<MediaRunDialog> createState() => _MediaRunDialogState();
+}
+
+class _MediaRunDialogState extends State<MediaRunDialog> {
+  late final _goal = TextEditingController(text: widget.goal ?? '');
+  late String _scope = widget.scope;
+
+  @override
+  void dispose() {
+    _goal.dispose();
+    super.dispose();
+  }
+
+  Map<String, Object?> _changes() {
+    final goal = _goal.text.trim().isEmpty ? null : _goal.text.trim();
+    return {
+      if (goal != widget.goal) 'goal': goal,
+      if (_scope != widget.scope) 'scope': _scope,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const ValueKey('media-run-dialog'),
+    title: Text(widget.title),
+    scrollable: true,
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          TextField(
+            key: const ValueKey('media-run-goal'),
+            controller: _goal,
+            decoration: const InputDecoration(labelText: 'Goal'),
+            onChanged: (_) => setState(() {}),
+          ),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            key: const ValueKey('media-run-scope'),
+            initialValue: _scope,
+            decoration: const InputDecoration(labelText: 'Games'),
+            items: [
+              for (final s in mediaRunScopes)
+                DropdownMenuItem(
+                  value: s,
+                  child: _one(
+                    s == 'all' ? 'Every game in the list' : 'Only games I pick',
+                  ),
+                ),
+            ],
+            onChanged: (v) => setState(() => _scope = v ?? _scope),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        key: const ValueKey('media-run-delete'),
+        onPressed: () => Navigator.pop(context, {'deleted': true}),
+        child: const Text('Delete'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-run-save'),
+        onPressed: _goal.text.trim().length > maximumMediaText
             ? null
-            : () => Navigator.pop(context, (_name.text.trim(), _kind)),
+            : () => Navigator.pop(context, _changes()),
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+/// What [MediaSlotDialog] pops: the slot's name and how an empty one
+/// suggests, or `deleted`.
+typedef MediaSlotValues = ({String name, String candidates, bool deleted});
+
+/// A new or existing slot: name and what an open one suggests (the Next of
+/// the first Series run, or games planned for the slot); Delete for an
+/// existing one. Pops [MediaSlotValues] or null.
+class MediaSlotDialog extends StatefulWidget {
+  const MediaSlotDialog({super.key, this.name, this.candidates});
+
+  /// Null for a new slot.
+  final String? name, candidates;
+  @override
+  State<MediaSlotDialog> createState() => _MediaSlotDialogState();
+}
+
+class _MediaSlotDialogState extends State<MediaSlotDialog> {
+  late final _name = TextEditingController(text: widget.name ?? '');
+  late String _candidates = widget.candidates ?? 'tags';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _name.text.trim().isNotEmpty &&
+      _name.text.trim().length <= maximumMediaText;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const ValueKey('media-slot-dialog'),
+    title: Text(widget.name ?? 'New slot'),
+    scrollable: true,
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          TextField(
+            key: const ValueKey('media-slot-name'),
+            controller: _name,
+            autofocus: widget.name == null,
+            decoration: const InputDecoration(labelText: 'Name'),
+            onChanged: (_) => setState(() {
+              // A new slot named Series follows the Series runs, as the
+              // CLI's `media slot add` does.
+              if (widget.name == null) {
+                _candidates = _name.text.trim().toLowerCase() == 'series'
+                    ? 'series'
+                    : 'tags';
+              }
+            }),
+          ),
+          DropdownButtonFormField<String>(
+            // Rebuilt when the name picks the default.
+            key: ValueKey('media-slot-candidates-$_candidates'),
+            isExpanded: true,
+            initialValue: _candidates,
+            decoration: const InputDecoration(labelText: 'When empty, suggest'),
+            items: [
+              for (final c in mediaSlotCandidates)
+                DropdownMenuItem(
+                  key: ValueKey('media-slot-candidates-item-$c'),
+                  value: c,
+                  child: _one(
+                    c == 'series'
+                        ? 'Next game of the top Series run'
+                        : 'A game planned for this slot',
+                  ),
+                ),
+            ],
+            onChanged: (v) => setState(() => _candidates = v ?? _candidates),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      if (widget.name != null)
+        TextButton(
+          key: const ValueKey('media-slot-delete'),
+          onPressed: () => Navigator.pop(context, (
+            name: widget.name!,
+            candidates: _candidates,
+            deleted: true,
+          )),
+          child: const Text('Delete'),
+        ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-slot-save'),
+        onPressed: _valid
+            ? () => Navigator.pop(context, (
+                name: _name.text.trim(),
+                candidates: _candidates,
+                deleted: false,
+              ))
+            : null,
         child: Text(widget.name == null ? 'Create' : 'Save'),
       ),
     ],

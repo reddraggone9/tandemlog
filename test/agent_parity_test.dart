@@ -72,6 +72,7 @@ const covered = {
     'media list edit',
     'media list member',
     'media slot add',
+    'media slot edit',
     'media source set',
     'media auto',
     'media setting set',

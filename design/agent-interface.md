@@ -710,7 +710,8 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--delete]` (deleting removes its runs), `media list member <list> <entry>
   [--remove] [--excluded true|false] [--after <entry> | --top]`.
 - `media slot add <name> [--for] [--position] [--candidates tags|series]
-  [--key]` (`--key` derives the ID, so a retry is a no-op).
+  [--key]` (`--key` derives the ID, so a retry is a no-op); `media slot edit
+  <slot> [--name] [--position] [--candidates tags|series] [--delete]`.
 - `media source set <key> [--name] [--description] [--schedule] [--notes]
   [--last-run ISO] [--last-change ISO] [--status]`: an outside source
   registers and updates its own record (shown verbatim on the entry page);

@@ -16,6 +16,7 @@ class MediaListsChooser extends StatefulWidget {
     required this.person,
     required this.onOpenList,
     this.onApply,
+    this.people = const {},
   });
   final MediaState state;
   final String person;
@@ -23,6 +24,9 @@ class MediaListsChooser extends StatefulWidget {
 
   /// Writes (New list); without it the chooser only opens lists.
   final MediaWrite? onApply;
+
+  /// Household people by ID (who can share a new list).
+  final Map<String, String> people;
 
   @override
   State<MediaListsChooser> createState() => _MediaListsChooserState();
@@ -38,15 +42,23 @@ class _MediaListsChooserState extends State<MediaListsChooser> {
   }
 
   Future<void> _newList() async {
-    final r = await showDialog<(String, String)>(
+    final r = await showDialog<MediaListValues>(
       context: context,
-      builder: (c) => const MediaListDialog(),
+      builder: (c) => MediaListDialog(people: widget.people),
     );
     if (r == null) return;
     final id = newMediaId();
     await widget.onApply!(
-      'New list ${r.$1}',
-      (s) => [createListChange(id: id, name: r.$1, kind: r.$2)],
+      'New list ${r.name}',
+      (s) => [
+        createListChange(
+          id: id,
+          name: r.name,
+          kind: r.kind,
+          notes: r.notes,
+          owners: r.owners,
+        ),
+      ],
     );
     if (mounted) widget.onOpenList(id);
   }
