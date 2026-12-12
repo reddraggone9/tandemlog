@@ -644,9 +644,9 @@ is stored can change in one place.
 
 ## 12. Editing in the app (request, 2026-12-12)
 
-Goal (Lee): "check and see what other things it would make sense to be
-user-editable in the app but aren't ... notes seems like such an obvious
-miss". He uses the app directly, not only through Vex (2026-12-09). Rule:
+Goal (request, 2026-12-12): check what else should be editable in the app
+but isn't (notes, add-only until then, were the obvious miss); the app is
+used directly, not only through the agent (2026-12-09). Rule:
 whatever the format and the agent CLI let a person change about their own
 media, the app lets them change too, through the same change builders
 (`media_changes.dart`, one action and one Undo each). Left to Vex: bulk
@@ -677,8 +677,8 @@ nothing. No new screens, no explanatory text.
   Save sets the manual value, Use automatic (or emptying it) removes it.
   Last played still shows the latest of every source and the person's date
   (§3), so a person's date only moves it later. Episode counts and watched
-  episodes are not offered: they come from their sources (Lee 12-10, no
-  manual watch entry).
+  episodes are not offered: they come from their sources (decided
+  2026-12-10: no manual watch entry).
 - **Queues from the entry**: ⋮ Add to Solo / Add to Together puts it at the
   top; for a game already done there (Solo: finished by the person;
   Together: done together by the queue's people) that row would stay
@@ -706,7 +706,7 @@ nothing. No new screens, no explanatory text.
 | Notes | yes (12-12 branch) | |
 | Entry title, type, released, part of, delete | yes (12-12) | |
 | Manual values over sources (hours, last played, HLTB, MC, names, released) | yes (12-12) | |
-| Watched episodes per person | no, by design | Lee 12-10 |
+| Watched episodes per person | no, by design | decided 12-10 |
 | Version pick, Choose match, Wrong game? | yes | |
 | "Counts for" (a remake counts for its original) | CLI | not yet |
 | Add-on decisions | yes | undecided again: CLI only |
