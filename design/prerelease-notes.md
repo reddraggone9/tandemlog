@@ -1,38 +1,48 @@
-# 2026.12.1-rc.2
+# 2026.12.1-rc.3
 
-- Media opens on a new In progress view: games you play alone, games you watch someone else play and games you play together, each in its own group.
-- The Slots view is now part of In progress: each empty slot shows its next game there, with a Start button.
-- The Lists view is gone; Filter > All lists opens every list with your progress and next game.
-- New Ongoing view for games without a finish line that you keep up with.
-- New Backlog view shows your Solo queue or the Together queue, picked with a Solo | Together switch at the top.
-- The Together queue is shared: it shows the same games in the same order for both of you, and either of you can reorder it.
-- A game you are playing leaves the backlog while you play it.
-- Dropping a game puts it back in the backlog where it was.
-- Drag a backlog row to reorder it.
-- Long-press a backlog row to move it to the top, to the bottom, after another game or to the other queue.
-- Mark Solo backlog games Saved for watching; they show an eye mark.
-- A whole series or list can sit in a backlog as one row, with its goal, progress and next game.
-- Together progress on a list counts only games you finished together.
-- New Finished view lists finished games under year headings with the finish date, completion level and verdict.
-- Dropped games are grouped at the end of Finished.
-- The Filter menu switches between views.
-- The Filter menu switches between Games and Shows & movies.
-- New filters: Not owned, Unreleased, Saved for watching and Choose match.
-- Add looks in your own media first, then searches IGDB for games or TMDB for shows and movies.
-- Add results show the cover, year, type and platforms.
-- Media rows and the entry page show cover art from the catalogue.
-- New entry page shows your current playthrough with its objectives, hours and last played.
-- The entry page has Finish, Drop and Note, or Start when nothing is in progress.
-- The entry page also lists notes, lists, owned copies, earlier playthroughs and add-ons.
-- Entry details link to How Long to Beat and Metacritic.
-- Entry details show a Metacritic score instead of an OpenCritic score.
-- Choose match links an entry to the right catalogue game when several are found.
-- Wrong game? on an entry searches the catalogue again.
-- New list page shows a list in order with your progress, Next and excluded games.
-- A shared list shows each person's progress.
-- Settings has IGDB and TMDB catalogue keys.
-- The Parked status is gone.
-- Agent `tandemlog-cli media` commands follow the new queues, playthrough states and catalogue lookup.
-- Media saved by 2026.12.1-rc.1 can't be opened by this build; start Media again from a fresh copy.
+- In progress orders games by when you last played them or started the run; adding a note no longer moves a game up.
+- A game can have more than one run at once, such as a solo run and a run together with someone; each run gets its own row in In progress.
+- A game you play together stays in your Solo backlog, so you can also start it solo.
+- Start asks who you are playing with.
+- Runs are named the same way everywhere: Solo, I play, Dana watches, Dana plays, I watch, or Together with Dana.
+- Tapping a row in In progress opens the entry at that run.
+- Tap a note to edit its text, change or clear its date, or delete it.
+- Notes show Markdown: headings, lists, task lists, links and code.
+- Links in notes open in your browser.
+- An image in a note shows as a link.
+- Edit a playthrough from the pencil on its heading: state, who plays or watches, platform, goal, dates, level, verdict, hours and slot.
+- Edit an entry's title, type, release date and the game it belongs to, or delete the entry, from Edit in its ⋮ menu.
+- The entry's ⋮ menu adds the entry to your Solo or Together backlog, or removes it.
+- The entry's ⋮ menu adds the entry to a list.
+- The entry's ⋮ menu records an owned copy.
+- Tap an owned copy to edit or delete it.
+- Tap a value such as Last played, Hours or Critic score to set your own; Use automatic goes back to the catalogue's or source's value.
+- A Last played you set yourself has no effect if a source or playthrough already shows a later date.
+- Values that nothing has filled in show in one Not set row, so you can still set them.
+- When neither a source nor you have set Last played, the entry page shows the latest playthrough's date.
+- Plan a replay of a finished game from its entry page.
+- Adding a finished game to a backlog plans its replay, so its row shows.
+- Edit a remake to make finishing it count for the original.
+- An add-on you included or skipped can go back to Not decided.
+- Edit a list's name, kind, notes and who shares it from its ⋮ menu.
+- Delete a list from its ⋮ menu.
+- New list in the lists chooser and in Add to list.
+- A list page can put its list in your Solo or Together backlog as a run.
+- Edit a run's goal, or choose whether it covers all the list's games or only ones you pick.
+- Delete a run without deleting its list.
+- Long-press a game on a list page or on an entry's Lists row to leave it out of a run, stop counting it in the list, or remove it.
+- The end of a list page separates games left out of a run from games not counted in the list.
+- An entry's Lists row shows the same count as the list page.
+- Filter > Slots… creates, renames, reorders and deletes slots and sets what each one suggests when it's empty.
+- A Series slot shows the series it follows, such as Series: Orbit Saga.
+- Long-press a backlog row to remove it from the backlog.
+- The top bar fits on one row: Solo backlog and Together backlog moved into the Filter menu with the other views.
+- The Filter menu shows views as round buttons and filters as check boxes.
+- A row's second line wraps at large text instead of being cut off.
+- Media dialogs show Delete at the left in red, apart from Cancel and Save.
+- Agent `tandemlog-cli media slot edit` renames, reorders and deletes slots.
+- Agent `tandemlog-cli media goal` takes `--playthrough`, and finish, drop and goal ask for it when a game has several runs.
+- Agent `tandemlog-cli media playthrough edit --hours unknown` clears the hours.
+- Media saved by 2026.12.1-rc.2 opens in this build without starting over.
 
-![Media In progress view with Solo, Dana watching and Together groups and an open slot suggesting the next game of a series, beside the Backlog's Solo queue with the Solo | Together switch, a saved-for-watching eye mark and a series row with its progress](media/media-20261211/media-in-progress-and-backlog.png)
+![Media In progress view: Glass Harbor sits in both the Solo and Together groups, each row with its own "since" date, and a group named "I play, Dana watches"; beside it, the Filter menu with round buttons for the views and for Games or Shows & movies, check boxes for the filters, and All lists… and Slots…](media/media-20261212/media-two-runs-and-filter-menu.png)
