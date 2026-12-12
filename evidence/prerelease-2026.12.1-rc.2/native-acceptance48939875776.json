@@ -1,0 +1,156 @@
+{
+  "cases": {
+    "from-rc130": {
+      "case": "from-rc130",
+      "candidate": {
+        "source": "0f7093fe182cc0b1f9b0b2ccdf5decb10d42a59d",
+        "candidate_run": "48939875776",
+        "version": "2026.12.1-rc.2",
+        "build": 131,
+        "apk_sha256": "955f6b59b304648a7a1b59d62c6d1d22b7f339a303f40a31e8890d4b24c73565",
+        "flatpak_sha256": "202006ee727987add5dc21f9ed45fb31a6e83b3e0b720732321c7447b829ec19"
+      },
+      "started": "2026-12-12T00:37:40-0600",
+      "baseline": {
+        "android": [
+          130,
+          "2026.12.1-rc.1"
+        ],
+        "gtk": "2026.12.1-rc.1"
+      },
+      "identity": {
+        "userId": "10168",
+        "firstInstallTime": "2026-09-30 17:04:11"
+      },
+      "installUnchangedCanonical": {
+        "android": 3,
+        "gtk": 3
+      },
+      "android": [
+        "launch",
+        "cold-reopen1",
+        "cold-reopen2"
+      ],
+      "gtk": [
+        {
+          "coldReopen": 1,
+          "window": "2097157",
+          "normalExitStatus": 0
+        },
+        {
+          "coldReopen": 2,
+          "window": "2097156",
+          "normalExitStatus": 0
+        }
+      ],
+      "afterUsePrefixPreserved": {
+        "android": 3,
+        "gtk": 3
+      },
+      "sqliteIntegrity": [
+        "android-profile/files/local.sqlite",
+        "gtk/local.sqlite"
+      ],
+      "result": "PASS",
+      "finished": "2026-12-12T00:38:36-0600"
+    },
+    "from-stable129": {
+      "case": "from-stable129",
+      "candidate": {
+        "source": "0f7093fe182cc0b1f9b0b2ccdf5decb10d42a59d",
+        "candidate_run": "48939875776",
+        "version": "2026.12.1-rc.2",
+        "build": 131,
+        "apk_sha256": "955f6b59b304648a7a1b59d62c6d1d22b7f339a303f40a31e8890d4b24c73565",
+        "flatpak_sha256": "202006ee727987add5dc21f9ed45fb31a6e83b3e0b720732321c7447b829ec19"
+      },
+      "started": "2026-12-12T00:38:39-0600",
+      "labSetup": {
+        "android": "pm install -r -d exact public 129 APK; RC130 from-stable129/before canonical+profile restored",
+        "gtk": "exact public 129 Flatpak reinstalled; RC130 from-stable129/before/gtk restored"
+      },
+      "baseline": {
+        "android": [
+          129,
+          "2026.12.0"
+        ],
+        "gtk": "2026.12.0"
+      },
+      "identity": {
+        "userId": "10168",
+        "firstInstallTime": "2026-09-30 17:04:11"
+      },
+      "installUnchangedCanonical": {
+        "android": 3,
+        "gtk": 3
+      },
+      "android": [
+        "launch",
+        "cold-reopen1",
+        "cold-reopen2"
+      ],
+      "gtk": [
+        {
+          "coldReopen": 1,
+          "window": "2097156",
+          "normalExitStatus": 0
+        },
+        {
+          "coldReopen": 2,
+          "window": "2097156",
+          "normalExitStatus": 0
+        }
+      ],
+      "afterUsePrefixPreserved": {
+        "android": 3,
+        "gtk": 3
+      },
+      "sqliteIntegrity": [
+        "android-profile/files/local.sqlite",
+        "gtk/local.sqlite"
+      ],
+      "result": "PASS",
+      "finished": "2026-12-12T00:39:37-0600"
+    }
+  },
+  "mediaCli": {
+    "initSeconds": 0.47,
+    "verifySeconds": 0.55,
+    "togetherSameForBoth": true,
+    "finishedPersonA": 276,
+    "finishedPersonB": 4,
+    "lists": 152,
+    "listsReadEach": 152,
+    "result": "PASS",
+    "copyDeleted": true,
+    "trialUnchanged": true,
+    "backlogs": {
+      "backlogSoloPersonA": {
+        "rows": 509,
+        "total": 509,
+        "sameOrderAsImportReadback": true
+      },
+      "backlogTogetherPersonA": {
+        "rows": 50,
+        "total": 50,
+        "sameOrderAsImportReadback": true
+      },
+      "backlogSoloPersonB": {
+        "rows": 0,
+        "total": 0,
+        "sameOrderAsImportReadback": true
+      },
+      "backlogTogetherPersonB": {
+        "rows": 50,
+        "total": 50,
+        "sameOrderAsImportReadback": true
+      }
+    },
+    "verify": {
+      "passed": true,
+      "logs": 3,
+      "records": 460
+    },
+    "note": "Exact Flatpak tandemlog-cli on a private copy of the real-data Media trial (counts only; data and readbacks stay local and were deleted)."
+  }
+}
