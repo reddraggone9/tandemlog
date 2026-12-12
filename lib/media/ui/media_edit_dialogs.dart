@@ -1,0 +1,893 @@
+import 'package:flutter/material.dart';
+
+import '../media_record.dart';
+import '../media_state.dart';
+
+// Editors for what a person can change on an entry's page (design/media.md
+// §12 "Editing in the app"): a playthrough, the entry's own fields, an owned
+// copy, one value of the manual layer. Each returns only what changed; the
+// page turns that into one action (one Undo).
+
+/// A date of any precision the format allows (`2015`, `2015-06`,
+/// `2015-06-21`), typed or picked; empty is "no date".
+class MediaDateField extends StatelessWidget {
+  const MediaDateField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.today,
+    this.partial = true,
+    this.onChanged,
+  });
+  final TextEditingController controller;
+  final String label, today;
+
+  /// Year or month alone allowed (playthrough dates, Released).
+  final bool partial;
+  final VoidCallback? onChanged;
+
+  /// Null when valid (or empty); else the error beside the field.
+  static String? error(String text, {bool partial = true}) {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    final ok = partial ? isMediaPartialDate(t) : isMediaCivilDate(t);
+    return ok ? null : (partial ? 'YYYY, YYYY-MM or YYYY-MM-DD' : 'YYYY-MM-DD');
+  }
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.parse(today);
+    final t = controller.text.trim();
+    final initial = isMediaCivilDate(t) ? DateTime.parse(t) : now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(1970),
+      lastDate: DateTime(now.year + 5, 12, 31),
+    );
+    if (picked == null) return;
+    controller.text = mediaCivilDate(picked);
+    onChanged?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    keyboardType: TextInputType.datetime,
+    onChanged: (_) => onChanged?.call(),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: 'YYYY-MM-DD',
+      errorText: error(controller.text, partial: partial),
+      suffixIcon: IconButton(
+        tooltip: 'Pick a date',
+        icon: const Icon(Icons.event, size: 20),
+        onPressed: () => _pick(context),
+      ),
+    ),
+  );
+}
+
+/// One line of a picker, ellipsized at narrow widths (ux-principles 16).
+Widget _one(String text) =>
+    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
+
+/// `2026-12-12`.
+String mediaCivilDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
+
+/// Hours as typed (`12`, `12.5`, `12,5`) to whole minutes; null when empty
+/// or not a number.
+int? mediaParseHours(String text) {
+  final t = text.trim().replaceAll(',', '.');
+  if (t.isEmpty) return null;
+  final h = double.tryParse(t);
+  if (h == null || h < 0 || h > 100000) return null;
+  return (h * 60).round();
+}
+
+/// Minutes as an editable hours value: `12`, `12.5`, `0.25`.
+String mediaHoursText(int? minutes) {
+  if (minutes == null) return '';
+  final h = minutes / 60;
+  if (h == h.roundToDouble()) return h.round().toString();
+  return h.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+}
+
+/// The plain label of a playthrough state.
+String mediaStateLabel(String state) => switch (state) {
+  'planned' => 'Next',
+  'inProgress' => 'In progress',
+  'ongoing' => 'Ongoing',
+  'finished' => 'Finished',
+  'dropped' => 'Dropped',
+  _ => state,
+};
+
+/// One of the viewing person's slots as a picker shows it (its label names
+/// the series a Series slot follows).
+typedef MediaSlotChoice = ({String id, String label});
+
+/// Edits one playthrough: state, who plays and watches, outside company,
+/// dates, platform, goal, level, verdict, hours, slots; or deletes it.
+/// Pops the changed fields with `id` (or `{id, deleted: true}`), null on
+/// Cancel.
+class MediaPlaythroughDialog extends StatefulWidget {
+  const MediaPlaythroughDialog({
+    super.key,
+    required this.title,
+    required this.playthrough,
+    required this.people,
+    required this.slots,
+    required this.today,
+  });
+  final String title;
+  final MediaPlaythrough playthrough;
+
+  /// Household people by ID.
+  final Map<String, String> people;
+  final List<MediaSlotChoice> slots;
+  final String today;
+
+  @override
+  State<MediaPlaythroughDialog> createState() => _MediaPlaythroughDialogState();
+}
+
+class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
+  MediaPlaythrough get p => widget.playthrough;
+  late String _state = p.state;
+  late final Set<String> _who = {...p.who};
+  late final Set<String> _watchers = {...p.watchers};
+  late final Set<String> _slots = {...p.slots};
+  late String _level = p.level;
+  late String? _verdict = p.verdict;
+  late final _with = TextEditingController(text: p.withText ?? '');
+  late final _goal = TextEditingController(text: p.goal ?? '');
+  late final _platform = TextEditingController(text: p.platform ?? '');
+  late final _started = TextEditingController(text: p.started ?? '');
+  late final _finished = TextEditingController(text: p.finished ?? '');
+  late final _hours = TextEditingController(text: mediaHoursText(p.minutes));
+
+  @override
+  void dispose() {
+    for (final c in [_with, _goal, _platform, _started, _finished, _hours]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  bool get _ended => _state == 'finished' || _state == 'dropped';
+
+  String? get _hoursError =>
+      _hours.text.trim().isNotEmpty && mediaParseHours(_hours.text) == null
+      ? 'A number of hours'
+      : null;
+
+  bool get _valid =>
+      _who.isNotEmpty &&
+      _hoursError == null &&
+      MediaDateField.error(_started.text) == null &&
+      (!_ended || MediaDateField.error(_finished.text) == null);
+
+  String? _text(TextEditingController c) =>
+      c.text.trim().isEmpty ? null : c.text.trim();
+
+  Map<String, Object?> _changes() {
+    List<String> sorted(Set<String> s) => [...s]..sort();
+    bool same(List<String> a, Iterable<String> b) {
+      final bs = [...b]..sort();
+      return a.length == bs.length &&
+          [for (var i = 0; i < a.length; i++) a[i] == bs[i]].every((x) => x);
+    }
+
+    final finished = _ended ? _text(_finished) : null;
+    final next = <String, Object?>{
+      'state': _state,
+      'who': sorted(_who),
+      'watchers': sorted(_watchers),
+      'with': _text(_with),
+      'goal': _text(_goal),
+      'platform': _text(_platform),
+      'started': _text(_started),
+      'finished': finished,
+      'level': _level,
+      'verdict': _ended ? _verdict : p.verdict,
+      'minutes': mediaParseHours(_hours.text),
+      'slots': sorted(_slots),
+    };
+    final before = <String, Object?>{
+      'state': p.state,
+      'who': p.who,
+      'watchers': p.watchers,
+      'with': p.withText,
+      'goal': p.goal,
+      'platform': p.platform,
+      'started': p.started,
+      'finished': p.finished,
+      'level': p.level,
+      'verdict': p.verdict,
+      'minutes': p.minutes,
+      'slots': p.slots,
+    };
+    return {
+      'id': p.id,
+      for (final x in next.entries)
+        if (x.value is List
+            ? !same(x.value as List<String>, before[x.key] as Iterable<String>)
+            : x.value != before[x.key])
+          x.key: x.value,
+    };
+  }
+
+  Widget _people(String label, Set<String> chosen, Set<String> other) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.labelLarge),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final x in widget.people.entries)
+                  FilterChip(
+                    key: ValueKey('media-pt-${label.toLowerCase()}-${x.key}'),
+                    label: Text(x.value),
+                    selected: chosen.contains(x.key),
+                    onSelected: (on) => setState(() {
+                      if (on) {
+                        chosen.add(x.key);
+                        other.remove(x.key);
+                      } else {
+                        chosen.remove(x.key);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    void changed() => setState(() {});
+    return AlertDialog(
+      key: const ValueKey('media-playthrough-dialog'),
+      title: Text(widget.title),
+      scrollable: true,
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              key: const ValueKey('media-pt-state'),
+              initialValue: _state,
+              decoration: const InputDecoration(labelText: 'State'),
+              items: [
+                for (final s in mediaStates)
+                  DropdownMenuItem(value: s, child: _one(mediaStateLabel(s))),
+              ],
+              onChanged: (v) => setState(() => _state = v ?? _state),
+            ),
+            _people('Plays', _who, _watchers),
+            _people('Watches', _watchers, _who),
+            TextField(
+              key: const ValueKey('media-pt-with'),
+              controller: _with,
+              decoration: const InputDecoration(labelText: 'With'),
+            ),
+            TextField(
+              key: const ValueKey('media-pt-platform'),
+              controller: _platform,
+              decoration: const InputDecoration(labelText: 'Platform'),
+            ),
+            TextField(
+              key: const ValueKey('media-pt-goal'),
+              controller: _goal,
+              decoration: const InputDecoration(
+                labelText: 'Goal',
+                hintText: 'Credits, 100% or your own',
+              ),
+            ),
+            MediaDateField(
+              key: const ValueKey('media-pt-started'),
+              controller: _started,
+              label: 'Started',
+              today: widget.today,
+              onChanged: changed,
+            ),
+            if (_ended) ...[
+              MediaDateField(
+                key: const ValueKey('media-pt-finished'),
+                controller: _finished,
+                label: _state == 'dropped' ? 'Dropped' : 'Finished',
+                today: widget.today,
+                onChanged: changed,
+              ),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                key: const ValueKey('media-pt-level'),
+                initialValue: _level,
+                decoration: const InputDecoration(labelText: 'Level'),
+                items: [
+                  for (final l in mediaLevels)
+                    DropdownMenuItem(
+                      value: l,
+                      child: _one(l == 'unknown' ? 'Unknown' : l),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _level = v ?? _level),
+              ),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                key: const ValueKey('media-pt-verdict'),
+                initialValue: _verdict ?? '',
+                decoration: const InputDecoration(labelText: 'Verdict'),
+                items: [
+                  DropdownMenuItem(value: '', child: _one('No verdict')),
+                  for (final v in mediaVerdicts)
+                    DropdownMenuItem(value: v, child: _one(v)),
+                ],
+                onChanged: (v) =>
+                    setState(() => _verdict = (v ?? '').isEmpty ? null : v),
+              ),
+            ],
+            TextField(
+              key: const ValueKey('media-pt-hours'),
+              controller: _hours,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => changed(),
+              decoration: InputDecoration(
+                labelText: 'Hours',
+                errorText: _hoursError,
+              ),
+            ),
+            if (widget.slots.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Slot', style: Theme.of(context).textTheme.labelLarge),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final s in widget.slots)
+                          FilterChip(
+                            key: ValueKey('media-pt-slot-${s.id}'),
+                            label: Text(s.label),
+                            selected: _slots.contains(s.id),
+                            onSelected: (on) => setState(
+                              () => on ? _slots.add(s.id) : _slots.remove(s.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('media-pt-delete'),
+          onPressed: () =>
+              Navigator.pop(context, {'id': p.id, 'deleted': true}),
+          child: const Text('Delete'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('media-pt-save'),
+          onPressed: _valid ? () => Navigator.pop(context, _changes()) : null,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The entry's own fields and its release date (a person's value over the
+/// catalogue's). Pops `{values, manual, useAuto}` with only what changed, or
+/// `{delete: true}`; null on Cancel.
+class MediaEntryEditDialog extends StatefulWidget {
+  const MediaEntryEditDialog({
+    super.key,
+    required this.entry,
+    required this.today,
+  });
+  final MediaEntry entry;
+  final String today;
+  @override
+  State<MediaEntryEditDialog> createState() => _MediaEntryEditDialogState();
+}
+
+class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
+  MediaEntry get e => widget.entry;
+  late final _title = TextEditingController(text: e.title);
+  late final _partOf = TextEditingController(text: e.partOf ?? '');
+  late final _released = TextEditingController(text: e.released ?? '');
+  late String _type = e.type;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _partOf.dispose();
+    _released.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _title.text.trim().isNotEmpty &&
+      _title.text.trim().length <= maximumMediaTitle &&
+      MediaDateField.error(_released.text) == null;
+
+  Map<String, Object?> _result() {
+    final title = _title.text.trim();
+    final partOf = _partOf.text.trim().isEmpty ? null : _partOf.text.trim();
+    final released = _released.text.trim().isEmpty
+        ? null
+        : _released.text.trim();
+    final values = <String, Object?>{
+      if (title != e.title) 'title': title,
+      if (_type != e.type) 'type': _type,
+      if (partOf != e.partOf) 'partOf': partOf,
+    };
+    final manual = <String, Object?>{};
+    final useAuto = <String>[];
+    if (released != e.released) {
+      // Emptying a date the catalogue gave goes back to the catalogue's.
+      if (released == null && e.isManual('released')) {
+        useAuto.add('released');
+      } else {
+        manual['released'] = released;
+      }
+    }
+    return {'values': values, 'manual': manual, 'useAuto': useAuto};
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const ValueKey('media-entry-edit-dialog'),
+    title: Text(e.title),
+    scrollable: true,
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('media-entry-edit-title'),
+            controller: _title,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Title'),
+            onChanged: (_) => setState(() {}),
+          ),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            key: const ValueKey('media-entry-edit-type'),
+            initialValue: _type,
+            decoration: const InputDecoration(labelText: 'Type'),
+            items: [
+              for (final t in mediaTypes)
+                DropdownMenuItem(value: t, child: Text(t)),
+            ],
+            onChanged: (v) => setState(() => _type = v ?? _type),
+          ),
+          MediaDateField(
+            key: const ValueKey('media-entry-edit-released'),
+            controller: _released,
+            label: 'Released',
+            today: widget.today,
+            onChanged: () => setState(() {}),
+          ),
+          TextField(
+            key: const ValueKey('media-entry-edit-part-of'),
+            controller: _partOf,
+            decoration: const InputDecoration(labelText: 'Part of'),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        key: const ValueKey('media-entry-delete'),
+        onPressed: () => Navigator.pop(context, {'delete': true}),
+        child: const Text('Delete'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-entry-edit-save'),
+        onPressed: _valid ? () => Navigator.pop(context, _result()) : null,
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+/// An owned copy: platform, physical/digital, store. Pops the changed fields
+/// with `id` (all fields for a new copy), `{id, deleted: true}`, or null.
+class MediaOwnedDialog extends StatefulWidget {
+  const MediaOwnedDialog({
+    super.key,
+    required this.title,
+    required this.id,
+    this.owned,
+  });
+  final String title, id;
+
+  /// Null for a new copy.
+  final MediaOwned? owned;
+  @override
+  State<MediaOwnedDialog> createState() => _MediaOwnedDialogState();
+}
+
+class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
+  late final _platform = TextEditingController(
+    text: widget.owned?.platform ?? '',
+  );
+  late final _via = TextEditingController(text: widget.owned?.via ?? '');
+  late String _format = widget.owned?.format ?? 'digital';
+
+  @override
+  void dispose() {
+    _platform.dispose();
+    _via.dispose();
+    super.dispose();
+  }
+
+  Map<String, Object?> _result() {
+    final o = widget.owned;
+    final platform = _platform.text.trim();
+    final via = _via.text.trim().isEmpty ? null : _via.text.trim();
+    return {
+      'id': widget.id,
+      if (o == null || platform != o.platform) 'platform': platform,
+      if (o == null || _format != o.format) 'format': _format,
+      if (o == null || via != o.via) 'via': via,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const ValueKey('media-owned-dialog'),
+    title: Text(widget.title),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('media-owned-platform'),
+          controller: _platform,
+          autofocus: widget.owned == null,
+          decoration: const InputDecoration(labelText: 'Platform'),
+          onChanged: (_) => setState(() {}),
+        ),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          key: const ValueKey('media-owned-format'),
+          initialValue: _format,
+          decoration: const InputDecoration(labelText: 'Format'),
+          items: [
+            for (final f in mediaOwnedFormats)
+              DropdownMenuItem(
+                value: f,
+                child: Text(f[0].toUpperCase() + f.substring(1)),
+              ),
+          ],
+          onChanged: (v) => setState(() => _format = v ?? _format),
+        ),
+        TextField(
+          key: const ValueKey('media-owned-via'),
+          controller: _via,
+          decoration: const InputDecoration(labelText: 'Store'),
+        ),
+      ],
+    ),
+    actions: [
+      if (widget.owned != null)
+        TextButton(
+          key: const ValueKey('media-owned-delete'),
+          onPressed: () =>
+              Navigator.pop(context, {'id': widget.id, 'deleted': true}),
+          child: const Text('Delete'),
+        ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-owned-save'),
+        onPressed: _platform.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, _result()),
+        child: Text(widget.owned == null ? 'Add' : 'Save'),
+      ),
+    ],
+  );
+}
+
+/// How a manual-layer value is typed.
+enum MediaFieldKind { date, partialDate, hours, score, names }
+
+/// The result of [MediaFieldDialog]: a value (null: empty), or "Use
+/// automatic".
+class MediaFieldEdit {
+  const MediaFieldEdit(this.value) : useAuto = false;
+  const MediaFieldEdit.useAuto() : value = null, useAuto = true;
+  final Object? value;
+  final bool useAuto;
+}
+
+/// One value of the entry's manual layer (Last played, Hours, Main story,
+/// Critic score, Developer…): a person's value over what sources report.
+/// "Use automatic" removes it again.
+class MediaFieldDialog extends StatefulWidget {
+  const MediaFieldDialog({
+    super.key,
+    required this.label,
+    required this.kind,
+    required this.initial,
+    required this.today,
+    this.canUseAuto = false,
+  });
+  final String label;
+  final MediaFieldKind kind;
+  final Object? initial;
+  final String today;
+
+  /// The person's value is set and a source has one to go back to.
+  final bool canUseAuto;
+  @override
+  State<MediaFieldDialog> createState() => _MediaFieldDialogState();
+}
+
+class _MediaFieldDialogState extends State<MediaFieldDialog> {
+  late final _text = TextEditingController(
+    text: switch (widget.initial) {
+      null => '',
+      final int m when widget.kind == MediaFieldKind.hours => mediaHoursText(m),
+      final List l => l.join(', '),
+      final v => '$v',
+    },
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  String get _t => _text.text.trim();
+
+  String? get _error {
+    if (_t.isEmpty) return null;
+    return switch (widget.kind) {
+      MediaFieldKind.date => MediaDateField.error(_t, partial: false),
+      MediaFieldKind.partialDate => MediaDateField.error(_t),
+      MediaFieldKind.hours =>
+        mediaParseHours(_t) == null ? 'A number of hours' : null,
+      MediaFieldKind.score => switch (int.tryParse(_t)) {
+        final n? when n >= 0 && n <= 100 => null,
+        _ => '0 to 100',
+      },
+      MediaFieldKind.names => null,
+    };
+  }
+
+  Object? get _value {
+    if (_t.isEmpty) return null;
+    return switch (widget.kind) {
+      MediaFieldKind.date || MediaFieldKind.partialDate => _t,
+      MediaFieldKind.hours => mediaParseHours(_t),
+      MediaFieldKind.score => int.parse(_t),
+      MediaFieldKind.names => [
+        for (final n in _t.split(','))
+          if (n.trim().isNotEmpty) n.trim(),
+      ],
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final date =
+        widget.kind == MediaFieldKind.date ||
+        widget.kind == MediaFieldKind.partialDate;
+    return AlertDialog(
+      key: const ValueKey('media-field-dialog'),
+      title: Text(widget.label),
+      content: date
+          ? MediaDateField(
+              key: const ValueKey('media-field-value'),
+              controller: _text,
+              label: widget.label,
+              today: widget.today,
+              partial: widget.kind == MediaFieldKind.partialDate,
+              onChanged: () => setState(() {}),
+            )
+          : TextField(
+              key: const ValueKey('media-field-value'),
+              controller: _text,
+              autofocus: true,
+              keyboardType: widget.kind == MediaFieldKind.names
+                  ? TextInputType.text
+                  : const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: widget.label,
+                errorText: _error,
+              ),
+            ),
+      actions: [
+        if (widget.canUseAuto)
+          TextButton(
+            key: const ValueKey('media-field-use-auto'),
+            onPressed: () =>
+                Navigator.pop(context, const MediaFieldEdit.useAuto()),
+            child: const Text('Use automatic'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('media-field-save'),
+          onPressed: _error == null
+              ? () => Navigator.pop(context, MediaFieldEdit(_value))
+              : null,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+/// A name and kind for a new or renamed list. Pops `(name, kind)` or null.
+class MediaListDialog extends StatefulWidget {
+  const MediaListDialog({super.key, this.name, this.kind});
+
+  /// Null for a new list.
+  final String? name, kind;
+  @override
+  State<MediaListDialog> createState() => _MediaListDialogState();
+}
+
+class _MediaListDialogState extends State<MediaListDialog> {
+  late final _name = TextEditingController(text: widget.name ?? '');
+  late String _kind = widget.kind ?? 'Other';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const ValueKey('media-list-dialog'),
+    title: Text(widget.name ?? 'New list'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('media-list-name'),
+          controller: _name,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Name'),
+          onChanged: (_) => setState(() {}),
+        ),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          key: const ValueKey('media-list-kind'),
+          initialValue: _kind,
+          decoration: const InputDecoration(labelText: 'Kind'),
+          items: [
+            for (final k in mediaListKinds)
+              DropdownMenuItem(value: k, child: Text(k)),
+          ],
+          onChanged: (v) => setState(() => _kind = v ?? _kind),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('media-list-save'),
+        onPressed: _name.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, (_name.text.trim(), _kind)),
+        child: Text(widget.name == null ? 'Create' : 'Save'),
+      ),
+    ],
+  );
+}
+
+/// Picks one of [items] (`(id, label)`) with a search field; pops the id.
+class MediaPickDialog extends StatefulWidget {
+  const MediaPickDialog({super.key, required this.title, required this.items});
+  final String title;
+  final List<(String, String)> items;
+  @override
+  State<MediaPickDialog> createState() => _MediaPickDialogState();
+}
+
+class _MediaPickDialogState extends State<MediaPickDialog> {
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.text.trim().toLowerCase();
+    final shown = [
+      for (final i in widget.items)
+        if (q.isEmpty || i.$2.toLowerCase().contains(q)) i,
+    ];
+    return AlertDialog(
+      key: const ValueKey('media-pick-dialog'),
+      title: Text(widget.title),
+      contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+      content: SizedBox(
+        width: 420,
+        height: MediaQuery.sizeOf(context).height * 0.6,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: TextField(
+                key: const ValueKey('media-pick-search'),
+                controller: _query,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            Expanded(
+              child: shown.isEmpty
+                  ? const Center(child: Text('No match'))
+                  : ListView(
+                      children: [
+                        for (final (id, label) in shown)
+                          ListTile(
+                            key: ValueKey('media-pick-$id'),
+                            title: Text(label),
+                            onTap: () => Navigator.pop(context, id),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}

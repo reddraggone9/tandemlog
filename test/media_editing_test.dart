@@ -1,0 +1,443 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
+import 'package:tandemlog/media/ui/media_list_page.dart';
+import 'package:tandemlog/media/ui/media_lists_chooser.dart';
+
+import 'media_ui_pages_test.dart' show Library, people, pump;
+import 'support/media_ops.dart';
+
+// Editing in the app (design/media.md §12): what the data model and the
+// agent CLI can change, a person can change from the entry, list and
+// lists pages. Invented household (Kim, Dana) and titles.
+
+Future<void> _entry(
+  WidgetTester tester,
+  Library lib,
+  String id, {
+  VoidCallback? onBack,
+}) => pump(
+  tester,
+  lib,
+  (s, w) => MediaEntryPage(
+    state: s,
+    entryId: id,
+    person: kim,
+    people: people,
+    onApply: w,
+    onOpenList: (_, {runId}) {},
+    onBack: onBack,
+  ),
+  height: 2400,
+);
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _menu(WidgetTester tester, String value) async {
+  await _tap(tester, 'media-entry-menu');
+  await _tap(tester, 'media-entry-menu-$value');
+}
+
+Future<void> _choose(WidgetTester tester, String key, String item) async {
+  await _tap(tester, key);
+  await tester.tap(find.text(item).last);
+  await tester.pumpAndSettle();
+}
+
+MediaEntry _e(Library lib, String id) => lib.state.entries[id]!;
+
+void main() {
+  group('Playthroughs', () {
+    testWidgets('an earlier finish: date, level, verdict, hours', (
+      tester,
+    ) async {
+      final lib = Library();
+      final earlier = _e(
+        lib,
+        lib.fifth,
+      ).playthroughs.firstWhere((p) => p.state == 'finished');
+      await _entry(tester, lib, lib.fifth);
+      await _tap(tester, 'media-entry-earlier-${earlier.id}');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pt-finished')),
+        '2024-03',
+      );
+      await _choose(tester, 'media-pt-level', '100%');
+      await _choose(tester, 'media-pt-verdict', 'Loved it');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pt-hours')),
+        '46.5',
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'media-pt-save');
+      final p = _e(
+        lib,
+        lib.fifth,
+      ).playthroughs.firstWhere((p) => p.id == earlier.id);
+      expect(
+        (p.finished, p.level, p.verdict, p.minutes),
+        ('2024-03', '100%', 'Loved it', 2790),
+      );
+      expect(find.text('100% · Loved it · 46½ h'), findsOneWidget);
+      // A wrong date shows its error beside the field and blocks Save.
+      await _tap(tester, 'media-entry-earlier-${earlier.id}');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pt-finished')),
+        '2024-13',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('YYYY, YYYY-MM or YYYY-MM-DD'), findsOneWidget);
+      final save = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('media-pt-save')),
+      );
+      expect(save.onPressed, isNull);
+      // Cancel writes nothing.
+      final before = lib.ops.all.length;
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(lib.ops.all.length, before);
+    });
+
+    testWidgets('the active one: platform, company, slot, goal', (
+      tester,
+    ) async {
+      final lib = Library();
+      lib.ops.apply(
+        (s) => [
+          slotChange(uid(990), {
+            'name': 'Series',
+            'person': kim,
+            'position': 0,
+            'candidates': 'series',
+          }),
+        ],
+      );
+      final active = _e(lib, lib.fifth).activeOf(kim)!;
+      await _entry(tester, lib, lib.fifth);
+      await _tap(tester, 'media-entry-edit-${active.id}');
+      // The slot picker names the series the slot would follow.
+      expect(find.text('Series: Starfall'), findsOneWidget);
+      await _tap(tester, 'media-pt-slot-${uid(990)}');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pt-platform')),
+        'Lumen Station',
+      );
+      await tester.enterText(find.byKey(const ValueKey('media-pt-goal')), '');
+      // Dana from watching to playing: Together.
+      await _tap(tester, 'media-pt-plays-$dana');
+      await _tap(tester, 'media-pt-save');
+      final p = _e(lib, lib.fifth).activeOf(kim)!;
+      expect(p.id, active.id);
+      expect(p.platform, 'Lumen Station');
+      expect(p.goal, isNull);
+      expect(p.who, [kim, dana]..sort());
+      expect(p.watchers, isEmpty);
+      expect(p.slots, {uid(990)});
+      expect(find.text('Together with Dana'), findsOneWidget);
+      expect(find.text('Series: Starfall'), findsOneWidget);
+    });
+
+    testWidgets('undo a finish, then delete the playthrough', (tester) async {
+      final lib = Library();
+      final p = _e(lib, lib.first).playthroughs.single;
+      await _entry(tester, lib, lib.first);
+      await _tap(tester, 'media-entry-earlier-${p.id}');
+      await _choose(tester, 'media-pt-state', 'In progress');
+      // An active playthrough has no end: those fields go.
+      expect(find.byKey(const ValueKey('media-pt-finished')), findsNothing);
+      await _tap(tester, 'media-pt-save');
+      var now = _e(lib, lib.first).activeOf(kim)!;
+      expect((now.id, now.finished), (p.id, null));
+      expect(find.text('Playing now'), findsOneWidget);
+      expect(find.text('Earlier playthroughs'), findsNothing);
+      await _tap(tester, 'media-entry-edit-${p.id}');
+      await _tap(tester, 'media-pt-delete');
+      expect(_e(lib, lib.first).playthroughs, isEmpty);
+      expect(find.text('Playing now'), findsNothing);
+      expect(find.byKey(const ValueKey('media-entry-start')), findsOneWidget);
+    });
+
+    testWidgets('the next playthrough is edited the same way', (tester) async {
+      final lib = Library();
+      final planned = _e(lib, lib.third).plannedOf(kim)!;
+      await _entry(tester, lib, lib.third);
+      await _tap(tester, 'media-entry-edit-${planned.id}');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pt-goal')),
+        '100%',
+      );
+      await _tap(tester, 'media-pt-save');
+      expect(_e(lib, lib.third).plannedOf(kim)!.goal, '100%');
+      expect(find.text('100%'), findsOneWidget);
+    });
+  });
+
+  group('Entry', () {
+    testWidgets('edit title, type, release date; emptying goes back', (
+      tester,
+    ) async {
+      final lib = Library();
+      await _entry(tester, lib, lib.fifth);
+      await _menu(tester, 'edit');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-entry-edit-title')),
+        'Starfall: Ember Crown (2023)',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('media-entry-edit-released')),
+        '2023',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('media-entry-edit-part-of')),
+        'Starfall',
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'media-entry-edit-save');
+      var e = _e(lib, lib.fifth);
+      expect(e.title, 'Starfall: Ember Crown (2023)');
+      expect((e.released, e.manual['released']), ('2023', '2023'));
+      expect(e.partOf, 'Starfall');
+      expect(
+        find.byKey(const ValueKey('media-use-auto-released')),
+        findsOneWidget,
+      );
+      // Emptying the person's date goes back to the catalogue's.
+      await _menu(tester, 'edit');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-entry-edit-released')),
+        '',
+      );
+      await _choose(tester, 'media-entry-edit-type', 'Book');
+      await _tap(tester, 'media-entry-edit-save');
+      e = _e(lib, lib.fifth);
+      expect(e.isManual('released'), isFalse);
+      expect(e.released, '2023-06-22');
+      expect(e.type, 'Book');
+    });
+
+    testWidgets('delete goes back; one Undo restores', (tester) async {
+      final lib = Library();
+      var back = 0;
+      await _entry(tester, lib, lib.second, onBack: () => back++);
+      await _menu(tester, 'edit');
+      await _tap(tester, 'media-entry-delete');
+      expect(_e(lib, lib.second).deleted, isTrue);
+      expect(back, 1);
+    });
+
+    testWidgets('a person\'s value over a source: hours, main story', (
+      tester,
+    ) async {
+      final lib = Library();
+      await _entry(tester, lib, lib.fifth);
+      expect(find.text('16 h'), findsOneWidget);
+      await _tap(tester, 'media-entry-field-playMinutes');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-field-value')),
+        '20',
+      );
+      await _tap(tester, 'media-field-save');
+      expect(_e(lib, lib.fifth).playMinutes, 1200);
+      expect(find.text('20 h'), findsOneWidget);
+      // Use automatic goes back to the source's.
+      await _tap(tester, 'media-entry-field-playMinutes');
+      await _tap(tester, 'media-field-use-auto');
+      expect(_e(lib, lib.fifth).isManual('playMinutes'), isFalse);
+      expect(find.text('16 h'), findsOneWidget);
+      await _tap(tester, 'media-entry-field-hltbMainMinutes');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-field-value')),
+        '30',
+      );
+      await _tap(tester, 'media-field-save');
+      expect(_e(lib, lib.fifth).hltbMainMinutes, 1800);
+      await _tap(tester, 'media-entry-field-developers');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-field-value')),
+        'Brightmoth Works, Tidewater',
+      );
+      await _tap(tester, 'media-field-save');
+      expect(_e(lib, lib.fifth).list('developers'), [
+        'Brightmoth Works',
+        'Tidewater',
+      ]);
+    });
+
+    testWidgets('owned copies: add, edit, delete', (tester) async {
+      final lib = Library();
+      await _entry(tester, lib, lib.fifth);
+      await _tap(tester, 'media-entry-owned-${uid(902)}');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-owned-via')),
+        'Shop',
+      );
+      await _tap(tester, 'media-owned-save');
+      expect(_e(lib, lib.fifth).owned.single.via, 'Shop');
+      expect(find.text('PC · digital · Shop'), findsOneWidget);
+      await _menu(tester, 'owned');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-owned-platform')),
+        'Lumen Station',
+      );
+      await _choose(tester, 'media-owned-format', 'Physical');
+      await _tap(tester, 'media-owned-save');
+      expect(find.text('Lumen Station · physical'), findsOneWidget);
+      await _tap(tester, 'media-entry-owned-${uid(902)}');
+      await _tap(tester, 'media-owned-delete');
+      expect(
+        [for (final o in _e(lib, lib.fifth).owned) o.platform],
+        ['Lumen Station'],
+      );
+    });
+  });
+
+  group('Queues and lists', () {
+    testWidgets(
+      'add to and remove from a queue; a done game plans its replay',
+      (tester) async {
+        final lib = Library();
+        // Starfall Saga is finished by Kim with nothing planned.
+        await _entry(tester, lib, lib.first);
+        await _menu(tester, 'add-Solo');
+        expect(lib.state.queue(kim, 'Solo')!.positionOf(lib.first), isNotNull);
+        expect(_e(lib, lib.first).plannedOf(kim), isNotNull);
+        expect([
+          for (final r in lib.state.view(kim).backlog('Solo')) r.entry?.id,
+        ], contains(lib.first));
+        expect(find.text('Next playthrough'), findsOneWidget);
+        // A Together row of a game not done together needs no plan.
+        final second = Library();
+        final t = queueEntryChanges(
+          second.state,
+          kim,
+          'Together',
+          second.second,
+          household: people.keys,
+        );
+        expect([for (final c in t) c.family], ['queue.edit']);
+        // Remove from Solo.
+        await _menu(tester, 'remove-Solo');
+        expect(lib.state.queue(kim, 'Solo')!.positionOf(lib.first), isNull);
+      },
+    );
+
+    testWidgets('add to a list or a new one; exclude, include, remove', (
+      tester,
+    ) async {
+      final lib = Library();
+      await _entry(tester, lib, lib.forever);
+      expect(find.text('Lists'), findsNothing);
+      await _menu(tester, 'list');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pick-search')),
+        'star',
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'media-pick-${lib.series}');
+      expect(lib.state.listsOf[lib.forever]!.single.id, lib.series);
+      await _menu(tester, 'list');
+      await _tap(tester, 'media-pick-new');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-list-name')),
+        'Comfort games',
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'media-list-save');
+      final comfort = lib.state.lists.firstWhere(
+        (l) => l.name == 'Comfort games',
+      );
+      expect(comfort.kind, 'Other');
+      expect(comfort.members.single.entry.id, lib.forever);
+      // Long-press a list: exclude, include again, remove.
+      final row = find.byKey(ValueKey('media-entry-list-${comfort.id}'));
+      await tester.longPress(row);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'media-entry-list-exclude');
+      expect(lib.state.list(comfort.id)!.excluded.single.entry.id, lib.forever);
+      await tester.longPress(row);
+      await tester.pumpAndSettle();
+      expect(find.text('Include again'), findsOneWidget);
+      await _tap(tester, 'media-entry-list-exclude');
+      expect(lib.state.list(comfort.id)!.members.single.entry.id, lib.forever);
+      await tester.longPress(row);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'media-entry-list-remove');
+      expect(lib.state.list(comfort.id)!.members, isEmpty);
+      expect(row, findsNothing);
+    });
+
+    testWidgets('list page: rename, put in a queue, delete', (tester) async {
+      final lib = Library();
+      var back = 0;
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaListPage(
+          state: s,
+          listId: lib.series,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenEntry: (_, {section}) {},
+          onBack: () => back++,
+        ),
+      );
+      await _tap(tester, 'media-list-menu');
+      await _tap(tester, 'media-list-menu-rename');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-list-name')),
+        'Starfall saga',
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'media-list-save');
+      expect(lib.state.list(lib.series)!.name, 'Starfall saga');
+      expect(find.text('Starfall saga'), findsOneWidget);
+      await _tap(tester, 'media-list-menu');
+      await _tap(tester, 'media-list-menu-run-Solo');
+      final run = lib.state.runsOf(lib.series).single;
+      expect(run.queue, 'Solo');
+      expect(run.people, [kim]);
+      expect(lib.state.queue(kim, 'Solo')!.rows.first.target, run.id);
+      // In Solo now: the menu offers only Together.
+      await _tap(tester, 'media-list-menu');
+      expect(
+        find.byKey(const ValueKey('media-list-menu-run-Solo')),
+        findsNothing,
+      );
+      await _tap(tester, 'media-list-menu-delete');
+      expect(lib.state.list(lib.series), isNull);
+      expect(lib.state.run(run.id), isNull);
+      expect(back, 1);
+    });
+
+    testWidgets('lists page: New list creates it and opens it', (tester) async {
+      final lib = Library();
+      final opened = <String>[];
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaListsChooser(
+          state: s,
+          person: kim,
+          onOpenList: opened.add,
+          onApply: w,
+        ),
+      );
+      await _tap(tester, 'media-lists-new');
+      await tester.enterText(
+        find.byKey(const ValueKey('media-list-name')),
+        'Lighthouse games',
+      );
+      await _choose(tester, 'media-list-kind', 'Series');
+      await _tap(tester, 'media-list-save');
+      final l = lib.state.lists.firstWhere((l) => l.name == 'Lighthouse games');
+      expect(l.kind, 'Series');
+      expect(opened, [l.id]);
+    });
+  });
+}

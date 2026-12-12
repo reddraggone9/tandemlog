@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../media_changes.dart';
+import '../media_record.dart';
 import '../media_state.dart';
+import 'media_edit_dialogs.dart';
 import 'media_ui_common.dart';
 
 /// One catalogue candidate for "Wrong game?" (from the host's catalogue
@@ -152,15 +154,19 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         titleSpacing: 0,
         title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (widget.searchCatalog != null)
-            PopupMenuButton<String>(
-              key: const ValueKey('media-entry-menu'),
-              tooltip: 'More',
-              onSelected: (_) => _wrongGame(e),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'relink', child: Text('Wrong game?')),
-              ],
-            ),
+          PopupMenuButton<String>(
+            key: const ValueKey('media-entry-menu'),
+            tooltip: 'More',
+            onSelected: (v) => _menu(e, v),
+            itemBuilder: (_) => [
+              for (final (value, label) in _menuItems(e))
+                PopupMenuItem(
+                  key: ValueKey('media-entry-menu-$value'),
+                  value: value,
+                  child: Text(label),
+                ),
+            ],
+          ),
         ],
       ),
       body: ListView(
@@ -199,6 +205,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                     ),
                   ),
                   onTap: () => widget.onOpenList(l.id),
+                  onLongPress: () => _listMenu(e, l),
                 );
               }(),
           ],
@@ -206,6 +213,8 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             _heading('Owned'),
             for (final o in e.owned)
               ListTile(
+                key: ValueKey('media-entry-owned-${o.id}'),
+                onTap: () => _editOwned(e, o),
                 title: Text(
                   [
                     o.platform,
@@ -388,15 +397,19 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         ),
       if (e.lastPlayed != null)
         _Line(
+          key: const ValueKey('media-entry-field-lastPlayed'),
           label: 'Last played',
           value: mediaDate(e.lastPlayed!, today: today),
           source: _sourceLine(e, 'lastPlayed'),
+          onTap: () => _editField(e, 'Last played', 'lastPlayed'),
         ),
       if (e.playMinutes != null)
         _Line(
+          key: const ValueKey('media-entry-field-playMinutes'),
           label: 'Hours',
           value: mediaHours(e.playMinutes!),
           source: _sourceLine(e, 'playMinutes'),
+          onTap: () => _editField(e, 'Hours', 'playMinutes'),
         ),
       if (shows)
         for (final p in [me, ...widget.people.keys.where((k) => k != me)])
@@ -554,9 +567,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         _heading(
           ongoing ? '$withText · Ongoing' : withText,
           key: ValueKey('media-entry-run$suffix'),
+          trailing: _editButton(e, p),
         )
       else ...[
-        _heading(ongoing ? 'Ongoing' : 'Playing now'),
+        _heading(
+          ongoing ? 'Ongoing' : 'Playing now',
+          trailing: _editButton(e, p),
+        ),
         if (withText != 'Solo') _Line(label: 'With', value: withText),
       ],
       if (p.started != null || p.platform != null)
@@ -608,7 +625,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   }
 
   List<Widget> _next(MediaEntry e, MediaPlaythrough p) => [
-    _heading('Next playthrough'),
+    _heading('Next playthrough', trailing: _editButton(e, p)),
     _Line(label: 'With', value: _withText(p)),
 
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
@@ -694,8 +711,10 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       if (company != null && company != MediaCompany.solo) _withText(p),
     ];
     return _Line(
+      key: ValueKey('media-entry-earlier-${p.id}'),
       label: p.finished == null ? '' : mediaDate(p.finished!, today: today),
       value: parts.isEmpty ? 'Finished' : parts.join(' · '),
+      onTap: () => _editPlaythrough(e, p),
     );
   }
 
@@ -726,9 +745,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           );
     Widget line(String label, String field, String value, {Widget? trailing}) =>
         _Line(
+          key: ValueKey('media-entry-field-$field'),
           label: label,
           value: value,
           source: _sourceLine(e, field),
+          onTap: _fieldKind(field) == null
+              ? null
+              : () => _editField(e, label, field),
           trailing:
               trailing ??
               (e.isManual(field) && e.autoBySource[field] != null
@@ -781,6 +804,288 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         line('Episodes', 'episodes', '${e.episodes}'),
     ];
     return rows.isEmpty ? const [] : [_heading('Details'), ...rows];
+  }
+
+  // ------------------------------------------------------------ editing
+
+  Iterable<String> get _household => widget.people.keys;
+
+  bool _inQueue(MediaEntry e, String queue) =>
+      s.queue(me, queue)?.positionOf(e.id) != null;
+
+  /// The ⋮ menu: Edit, the queues, Add to list…, Add owned copy, Wrong game?
+  List<(String, String)> _menuItems(MediaEntry e) => [
+    ('edit', 'Edit'),
+    for (final q in mediaQueues)
+      _inQueue(e, q)
+          ? ('remove-$q', 'Remove from $q')
+          : ('add-$q', 'Add to $q'),
+    ('list', 'Add to list…'),
+    ('owned', 'Add owned copy'),
+    if (widget.searchCatalog != null) ('relink', 'Wrong game?'),
+  ];
+
+  Future<void> _menu(MediaEntry e, String value) async {
+    switch (value) {
+      case 'edit':
+        await _editEntry(e);
+      case 'list':
+        await _addToList(e);
+      case 'owned':
+        await _editOwned(e, null);
+      case 'relink':
+        await _wrongGame(e);
+      case final v when v.startsWith('add-'):
+        final q = v.substring(4);
+        await _apply(
+          'Add ${e.title} to $q',
+          (st) => queueEntryChanges(st, me, q, e.id, household: _household),
+        );
+      case final v when v.startsWith('remove-'):
+        final q = v.substring(7);
+        await _apply(
+          'Remove ${e.title} from $q',
+          (st) => [queueRemoveChange(st, me, q, e.id)],
+        );
+    }
+  }
+
+  Future<void> _editEntry(MediaEntry e) async {
+    final r = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (c) => MediaEntryEditDialog(entry: e, today: today),
+    );
+    if (r == null) return;
+    if (r['delete'] == true) {
+      await _apply(
+        'Delete ${e.title}',
+        (st) => [
+          ?editEntryChange(st, e.id, values: {'deleted': true}),
+        ],
+      );
+      if (mounted) _back();
+      return;
+    }
+    final values = r['values'] as Map<String, Object?>;
+    final manual = r['manual'] as Map<String, Object?>;
+    final useAuto = r['useAuto'] as List<String>;
+    if (values.isEmpty && manual.isEmpty && useAuto.isEmpty) return;
+    await _apply(
+      'Edit ${e.title}',
+      (st) => [
+        ?editEntryChange(
+          st,
+          e.id,
+          values: values,
+          manual: manual,
+          useAuto: useAuto,
+        ),
+      ],
+    );
+  }
+
+  Widget _editButton(MediaEntry e, MediaPlaythrough p) => IconButton(
+    key: ValueKey('media-entry-edit-${p.id}'),
+    tooltip: 'Edit',
+    icon: const Icon(Icons.edit_outlined, size: 20),
+    onPressed: () => _editPlaythrough(e, p),
+  );
+
+  /// The viewing person's slots, as pickers show them for [e].
+  List<MediaSlotChoice> _slotChoices(MediaEntry e) {
+    final view = s.view(me);
+    return [
+      for (final sl in s.slots)
+        if (sl.person == me) (id: sl.id, label: view.slotLabel(sl, entry: e)),
+    ];
+  }
+
+  Future<void> _editPlaythrough(MediaEntry e, MediaPlaythrough p) async {
+    final r = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (c) => MediaPlaythroughDialog(
+        title: e.title,
+        playthrough: p,
+        people: widget.people,
+        slots: _slotChoices(e),
+        today: today,
+      ),
+    );
+    if (r == null || r.length < 2) return;
+    await _apply(
+      r['deleted'] == true
+          ? 'Delete playthrough of ${e.title}'
+          : 'Edit playthrough of ${e.title}',
+      (st) => [playthroughChange(st, e.id, r)],
+    );
+  }
+
+  Future<void> _editOwned(MediaEntry e, MediaOwned? o) async {
+    final r = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (c) =>
+          MediaOwnedDialog(title: e.title, id: o?.id ?? newMediaId(), owned: o),
+    );
+    if (r == null || r.length < 2) return;
+    await _apply(
+      r['deleted'] == true
+          ? 'Delete owned copy of ${e.title}'
+          : o == null
+          ? 'Owned copy of ${e.title}'
+          : 'Edit owned copy of ${e.title}',
+      (st) => [ownedChange(st, e.id, r)],
+    );
+  }
+
+  /// How a manual value of [field] is typed; null when the page doesn't
+  /// offer one (episode counts come from their source).
+  MediaFieldKind? _fieldKind(String field) => switch (field) {
+    'lastPlayed' => MediaFieldKind.date,
+    'released' => MediaFieldKind.partialDate,
+    'playMinutes' ||
+    'hltbMainMinutes' ||
+    'hltb100Minutes' => MediaFieldKind.hours,
+    'metacritic' => MediaFieldKind.score,
+    'developers' ||
+    'publishers' ||
+    'genres' ||
+    'platforms' => MediaFieldKind.names,
+    _ => null,
+  };
+
+  /// A person's value of [field] over what sources report; "Use automatic"
+  /// goes back to theirs.
+  Future<void> _editField(MediaEntry e, String label, String field) async {
+    final kind = _fieldKind(field);
+    if (kind == null) return;
+    final manual = e.isManual(field);
+    final r = await showDialog<MediaFieldEdit>(
+      context: context,
+      builder: (c) => MediaFieldDialog(
+        label: label,
+        kind: kind,
+        initial: manual ? e.manual[field] : _shown(e, field),
+        today: today,
+        canUseAuto: manual && e.autoBySource[field] != null,
+      ),
+    );
+    if (r == null) return;
+    // Emptying the field removes the person's value (there is no "none").
+    final useAuto = r.useAuto || r.value == null;
+    if (useAuto && !manual) return;
+    await _apply(
+      useAuto ? 'Use automatic $label' : '$label of ${e.title}',
+      (st) => [
+        ?(useAuto
+            ? editEntryChange(st, e.id, useAuto: [field])
+            : editEntryChange(st, e.id, manual: {field: r.value})),
+      ],
+    );
+  }
+
+  Object? _shown(MediaEntry e, String field) => switch (field) {
+    'lastPlayed' => e.lastPlayed,
+    'released' => e.released,
+    'playMinutes' => e.playMinutes,
+    'hltbMainMinutes' => e.hltbMainMinutes,
+    'hltb100Minutes' => e.hltb100Minutes,
+    'metacritic' => e.metacritic,
+    _ => e.list(field),
+  };
+
+  Future<void> _addToList(MediaEntry e) async {
+    final have = {for (final l in s.listsOf[e.id] ?? const <MediaList>[]) l.id};
+    final id = await showDialog<String>(
+      context: context,
+      builder: (c) => MediaPickDialog(
+        title: 'Add to list',
+        items: [
+          ('new', 'New list…'),
+          for (final l in s.lists)
+            if (!have.contains(l.id)) (l.id, l.name),
+        ],
+      ),
+    );
+    if (id == null || !mounted) return;
+    if (id == 'new') {
+      final r = await showDialog<(String, String)>(
+        context: context,
+        builder: (c) => const MediaListDialog(),
+      );
+      if (r == null) return;
+      final list = newMediaId();
+      await _apply(
+        'New list ${r.$1}',
+        (st) => [
+          createListChange(id: list, name: r.$1, kind: r.$2),
+          listChange(
+            list,
+            members: [
+              {'entry': e.id, 'in': true},
+            ],
+          ),
+        ],
+      );
+      return;
+    }
+    final name = s.list(id)?.name ?? 'list';
+    await _apply(
+      'Add ${e.title} to $name',
+      (st) => [
+        listChange(
+          id,
+          members: [
+            {'entry': e.id, 'in': true},
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Long-press a list on the page: exclude (stays listed at the end and
+  /// doesn't count), include again, or remove.
+  Future<void> _listMenu(MediaEntry e, MediaList l) async {
+    final excluded = l.excluded.any((m) => m.entry.id == e.id);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('media-entry-list-exclude'),
+              leading: Icon(
+                excluded ? Icons.playlist_add_check : Icons.playlist_remove,
+              ),
+              title: Text(excluded ? 'Include again' : 'Exclude'),
+              onTap: () => Navigator.pop(c, 'exclude'),
+            ),
+            ListTile(
+              key: const ValueKey('media-entry-list-remove'),
+              leading: const Icon(Icons.delete_outline),
+              title: Text('Remove from ${l.name}'),
+              onTap: () => Navigator.pop(c, 'remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+    await _apply(
+      choice == 'remove'
+          ? 'Remove ${e.title} from ${l.name}'
+          : '${excluded ? 'Include' : 'Exclude'} ${e.title} in ${l.name}',
+      (st) => [
+        listChange(
+          l.id,
+          members: [
+            choice == 'remove'
+                ? {'entry': e.id, 'in': false}
+                : {'entry': e.id, 'excluded': !excluded},
+          ],
+        ),
+      ],
+    );
   }
 
   // ----------------------------------------------------------- dialogs

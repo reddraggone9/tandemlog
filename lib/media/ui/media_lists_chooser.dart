@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../media_changes.dart';
 import '../media_state.dart';
+import 'media_edit_dialogs.dart';
+import 'media_ui_common.dart';
 
 /// Filter → All lists… (design/media.md §8): every list by name, line 2 its
 /// kind and the person's progress and Next. Tap opens the list's page.
@@ -12,10 +15,14 @@ class MediaListsChooser extends StatefulWidget {
     required this.state,
     required this.person,
     required this.onOpenList,
+    this.onApply,
   });
   final MediaState state;
   final String person;
   final void Function(String listId) onOpenList;
+
+  /// Writes (New list); without it the chooser only opens lists.
+  final MediaWrite? onApply;
 
   @override
   State<MediaListsChooser> createState() => _MediaListsChooserState();
@@ -30,6 +37,20 @@ class _MediaListsChooserState extends State<MediaListsChooser> {
     super.dispose();
   }
 
+  Future<void> _newList() async {
+    final r = await showDialog<(String, String)>(
+      context: context,
+      builder: (c) => const MediaListDialog(),
+    );
+    if (r == null) return;
+    final id = newMediaId();
+    await widget.onApply!(
+      'New list ${r.$1}',
+      (s) => [createListChange(id: id, name: r.$1, kind: r.$2)],
+    );
+    if (mounted) widget.onOpenList(id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _query.text.trim().toLowerCase();
@@ -39,7 +60,18 @@ class _MediaListsChooserState extends State<MediaListsChooser> {
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
-      appBar: AppBar(title: const Text('Lists')),
+      appBar: AppBar(
+        title: const Text('Lists'),
+        actions: [
+          if (widget.onApply != null)
+            IconButton(
+              key: const ValueKey('media-lists-new'),
+              tooltip: 'New list',
+              icon: const Icon(Icons.add),
+              onPressed: _newList,
+            ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
