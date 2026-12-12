@@ -52,5 +52,5 @@ contradicting it. Rules dated 9-30–10-24 come from Lee's earlier decisions wit
 36. Release notes: user-visible changes only, one change per bullet (10-27).
 
 37. Suggestions live in the field they change: dimmed until accepted, with an in-field apply button; no separate offer line (Lee 11-13).
-38. The app bar stays one row at phone width (down to 360 dp) and at 200% text; above a list sit the app bar and at most one full-width control, normally search (Lee 12-10, 12-12). Method: a mode that doesn't fit the bar goes in its menu, and the search hint names the current view (Vex 12-12).
-39. A menu shows which groups are one-of and which stack (Lee 12-12). Method: radio marks (filled and empty) for a one-of choice, checkboxes for filters that stack; assistive tech hears radio or checkbox items, checked or not (Vex 12-12).
+38. The app bar stays one row at phone width (down to 360 dp) and at 200% text; above a list sit the app bar and at most one full-width control, normally search (12-10, 12-12). Current method, revisable: a mode that doesn't fit the bar goes in its menu, and the search hint names the current view (12-12).
+39. A menu shows which groups are one-of and which stack (12-12). Current method, revisable: radio marks (filled and empty) for a one-of choice, checkboxes for filters that stack; assistive tech hears radio or checkbox items, checked or not (12-12).
