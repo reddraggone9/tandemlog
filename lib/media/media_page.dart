@@ -1207,7 +1207,7 @@ class MediaPageState extends State<MediaPage> {
           isDense: true,
           border: const OutlineInputBorder(),
           prefixIcon: Icon(adding ? Icons.add : Icons.search),
-          hintText: adding ? 'Add to $_targetQueue' : 'Search $_viewLabel',
+          hintText: adding ? 'Add to $_targetQueue' : _viewLabel,
           hintMaxLines: 1,
           suffixIcon: adding || _search.text.isNotEmpty
               ? IconButton(

@@ -340,9 +340,9 @@ states only.
 **Toolbar.** Media ▾ · Add · Undo · Filter ▾ · person, one row at every
 phone width and text size (ux-principles 38). Above the rows there is the app
 bar and the Search field, nothing else: no full-width toggles, chip rows,
-banners or footers. The Search field's hint names the view (`Search Solo
-backlog`, `Search In progress`), so the view shows without a control of its
-own. The Backlog queue is chosen in the Filter menu, not in the bar (Lee
+banners or footers. The Search field's hint is the view's name (`Solo
+backlog`, `In progress`; the magnifier says it searches), so the view shows
+without a control of its own and still fits at 200% text on 360 dp. The Backlog queue is chosen in the Filter menu, not in the bar (Lee
 12-12, on a 384 dp phone the bar's Solo | Together switch pushed the actions
 to a second row: "I'm not sure we can cram that control in there?").
 

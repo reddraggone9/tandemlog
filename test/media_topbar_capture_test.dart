@@ -43,6 +43,7 @@ Future<void> _pump(
                 person: kim,
                 people: const {kim: 'Kim', dana: 'Dana'},
                 userName: 'Kim',
+                identityMenu: (child) => child ?? const SizedBox.shrink(),
                 sectionMenu: (compact) => SectionMenu(
                   section: AppSection.media,
                   compact: compact,
@@ -99,6 +100,7 @@ Future<void> _backlog(WidgetTester tester, {bool together = false}) async {
 /// The bar is one row: every bar control's centre within the first row.
 void _expectOneRow(WidgetTester tester) {
   final header = tester.getRect(find.byKey(const ValueKey('task-header')));
+  expect(find.text('K'), findsOneWidget, reason: 'the person avatar shows');
   for (final key in ['media-add', 'undo-media-action', 'media-filter']) {
     final r = tester.getRect(find.byKey(ValueKey(key)));
     expect(r.top, lessThan(header.top + 8), reason: '$key on the first row');
@@ -130,11 +132,26 @@ void main() {
           _expectOneRow(tester);
           await _menu(tester);
           await captureUx(tester, 'filter-menu-$tag');
+          // Marks keep their size; text grows around them.
+          expect(
+            tester.getSize(
+              find
+                  .descendant(
+                    of: find.byKey(const ValueKey('media-view-inProgress')),
+                    matching: find.byType(Icon),
+                  )
+                  .first,
+            ),
+            const Size(22, 22),
+          );
           await tester.tapAt(const Offset(4, 830));
           await tester.pumpAndSettle();
           await _backlog(tester, together: true);
           await captureUx(tester, 'backlog-together-$tag');
           _expectOneRow(tester);
+          await _choose(tester, 'media-filter-notOwned');
+          await captureUx(tester, 'backlog-together-notowned-$tag');
+          await _choose(tester, 'media-filter-notOwned');
           await _choose(tester, 'media-view-inProgress');
           await captureUx(tester, 'in-progress-$tag');
           _expectOneRow(tester);

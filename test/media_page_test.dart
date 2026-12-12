@@ -285,7 +285,7 @@ void main() {
     await tester.pumpAndSettle();
     final page = tester.state<MediaPageState>(find.byType(MediaPage));
     expect((page.view, page.queue), (MediaView.backlog, 'Together'));
-    expect(find.text('Search Together backlog'), findsOneWidget);
+    expect(find.text('Together backlog'), findsOneWidget);
     handle.dispose();
   });
 
