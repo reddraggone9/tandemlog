@@ -6,18 +6,21 @@
 - Start asks who you are playing with.
 - Runs are named the same way everywhere: Solo, I play, Dana watches, Dana plays, I watch, or Together with Dana.
 - Tapping a row in In progress opens the entry at that run.
-- Tap a note to edit its text, change or clear its date, or delete it.
+- Tap a note to edit its text or change or clear its date.
+- Delete a note from its editor.
 - Notes show Markdown: headings, lists, task lists, links and code.
 - Links in notes open in your browser.
 - An image in a note shows as a link.
 - Edit a playthrough from the pencil on its heading: state, who plays or watches, platform, goal, dates, level, verdict, hours and slot.
-- Edit an entry's title, type, release date and the game it belongs to, or delete the entry, from Edit in its ⋮ menu.
+- Tap an earlier playthrough to edit it.
+- Edit an entry's title, type, release date and the game it belongs to from Edit in its ⋮ menu.
+- Delete an entry from Edit in its ⋮ menu.
 - The entry's ⋮ menu adds the entry to your Solo or Together backlog, or removes it.
 - The entry's ⋮ menu adds the entry to a list.
 - The entry's ⋮ menu records an owned copy.
-- Tap an owned copy to edit or delete it.
+- Tap an owned copy to edit it or delete it.
 - Tap a value such as Last played, Hours or Critic score to set your own; Use automatic goes back to the catalogue's or source's value.
-- A Last played you set yourself has no effect if a source or playthrough already shows a later date.
+- A Last played you set yourself has no effect if a source already shows a later date.
 - Values that nothing has filled in show in one Not set row, so you can still set them.
 - When neither a source nor you have set Last played, the entry page shows the latest playthrough's date.
 - Plan a replay of a finished game from its entry page.
@@ -26,11 +29,13 @@
 - An add-on you included or skipped can go back to Not decided.
 - Edit a list's name, kind, notes and who shares it from its ⋮ menu.
 - Delete a list from its ⋮ menu.
+- A list's notes show above its games.
 - New list in the lists chooser and in Add to list.
 - A list page can put its list in your Solo or Together backlog as a run.
 - Edit a run's goal, or choose whether it covers all the list's games or only ones you pick.
 - Delete a run without deleting its list.
-- Long-press a game on a list page or on an entry's Lists row to leave it out of a run, stop counting it in the list, or remove it.
+- Long-press a game on an entry's Lists row to leave it out of a run, stop counting it in the list, or remove it from the list.
+- Long-press a game in the end groups of a list page to include it in the run or count it in the list again, or to remove it from the list.
 - The end of a list page separates games left out of a run from games not counted in the list.
 - An entry's Lists row shows the same count as the list page.
 - Filter > Slots… creates, renames, reorders and deletes slots and sets what each one suggests when it's empty.
@@ -41,8 +46,8 @@
 - A row's second line wraps at large text instead of being cut off.
 - Media dialogs show Delete at the left in red, apart from Cancel and Save.
 - Agent `tandemlog-cli media slot edit` renames, reorders and deletes slots.
-- Agent `tandemlog-cli media goal` takes `--playthrough`, and finish, drop and goal ask for it when a game has several runs.
+- Agent `tandemlog-cli media goal` takes `--playthrough`.
+- Agent `tandemlog-cli media finish`, `drop` and `goal` ask for `--playthrough` when a game has several runs.
 - Agent `tandemlog-cli media playthrough edit --hours unknown` clears the hours.
-- Media saved by 2026.12.1-rc.2 opens in this build without starting over.
 
 ![Media In progress view: Glass Harbor sits in both the Solo and Together groups, each row with its own "since" date, and a group named "I play, Dana watches"; beside it, the Filter menu with round buttons for the views and for Games or Shows & movies, check boxes for the filters, and All lists… and Slots…](media/media-20261212/media-two-runs-and-filter-menu.png)
