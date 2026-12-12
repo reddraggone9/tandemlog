@@ -1091,15 +1091,8 @@ class MediaPageState extends State<MediaPage> {
 
   // ---------------------------------------------------------------- rows
 
-  String _groupTitle(MediaProgressGroup g) {
-    final others = g.others.map(_name).join(', ');
-    return switch (g.company) {
-      MediaCompany.solo => 'Solo',
-      MediaCompany.together => 'Together',
-      MediaCompany.watched => '$others watching',
-      MediaCompany.watching => 'Watching $others',
-    };
-  }
+  String _groupTitle(MediaProgressGroup g) =>
+      mediaCompanyLabel(g.company, [...g.others.map(_name)]);
 
   List<String> _slotNames(MediaEntry e, MediaPlaythrough p, String person) {
     final view = widget.state.view(person);
