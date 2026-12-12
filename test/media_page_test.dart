@@ -144,8 +144,8 @@ void main() {
     final texts = _texts(tester);
     int at(String t) => texts.indexOf(t);
     expect(at('Solo'), greaterThanOrEqualTo(0));
-    expect(at('Solo') < at('Dana watching'), isTrue);
-    expect(at('Dana watching') < at('Together'), isTrue);
+    expect(at('Solo') < at('I play, Dana watches'), isTrue);
+    expect(at('I play, Dana watches') < at('Together'), isTrue);
     // Most recent activity first within a group.
     expect(at('Lantern Road') < at('Harvest Hollow'), isTrue);
     expect(at('Glass Harbor') < at('Block Frontier'), isTrue);
@@ -178,7 +178,7 @@ void main() {
     expect(rows, hasLength(2));
     // One under Solo, one under Together.
     expect(texts.indexOf('Solo') < rows.first, isTrue);
-    expect(rows.first < texts.indexOf('Dana watching'), isTrue);
+    expect(rows.first < texts.indexOf('I play, Dana watches'), isTrue);
     expect(texts.indexOf('Together') < rows.last, isTrue);
     // The rows tell the runs apart by their start.
     expect(texts[rows.first + 1], startsWith('since Dec 9 · '));
@@ -273,8 +273,12 @@ void main() {
   testWidgets('the second person sees their side', (tester) async {
     await _pump(tester, MediaUiFixture().build(), person: dana);
     final texts = _texts(tester);
-    // Household order: Kim's games (Watching Kim), Together, then Dana's.
-    expect(texts.indexOf('Watching Kim'), lessThan(texts.indexOf('Together')));
+    // Household order: Kim's games (Kim plays, I watch), Together, then
+    // Dana's.
+    expect(
+      texts.indexOf('Kim plays, I watch'),
+      lessThan(texts.indexOf('Together')),
+    );
     expect(texts.indexOf('Together'), lessThan(texts.indexOf('Solo')));
     // With no household known the viewer counts as first.
     final v = MediaUiFixture().build().state.view(dana);
@@ -348,10 +352,9 @@ void main() {
       'Living room',
     );
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('media-slot-candidates-tags')));
-    await tester.pumpAndSettle();
+    // One-of radios (a dropdown cut the choice at 200%).
     await tester.tap(
-      find.byKey(const ValueKey('media-slot-candidates-item-series')).last,
+      find.byKey(const ValueKey('media-slot-candidates-item-series')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('media-slot-save')));

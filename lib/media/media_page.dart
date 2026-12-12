@@ -972,7 +972,7 @@ class MediaPageState extends State<MediaPage> {
       builder: (c) => StatefulBuilder(
         builder: (c, setDialog) => AlertDialog(
           key: const ValueKey('media-slots-dialog'),
-          title: const Text('Slots'),
+          title: const MediaDialogTitle('Slots'),
           contentPadding: const EdgeInsets.only(top: 12),
           content: SizedBox(
             width: 420,
@@ -1023,14 +1023,13 @@ class MediaPageState extends State<MediaPage> {
                   ),
           ),
           actions: [
-            TextButton(
-              key: const ValueKey('media-slots-new'),
-              onPressed: () => Navigator.pop(c, 'new'),
-              child: const Text('New slot'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('Close'),
+            MediaDialogActions(
+              start: mediaButton(
+                'New slot',
+                () => Navigator.pop(c, 'new'),
+                key: const ValueKey('media-slots-new'),
+              ),
+              end: [mediaButton('Close', () => Navigator.pop(c))],
             ),
           ],
         ),

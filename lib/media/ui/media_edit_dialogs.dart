@@ -316,6 +316,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
               decoration: const InputDecoration(
                 labelText: 'Also with',
                 helperText: 'People outside the household',
+                helperMaxLines: 2,
               ),
             ),
             TextField(
@@ -548,6 +549,7 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
             decoration: const InputDecoration(
               labelText: 'Part of',
               helperText: 'The game this is DLC or an add-on of',
+              helperMaxLines: 2,
             ),
           ),
           if (e.remakeOf != null)

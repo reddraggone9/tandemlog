@@ -399,6 +399,10 @@ class MediaChoiceField<T> extends StatelessWidget {
                 key: keyPrefix == null ? null : ValueKey('$keyPrefix-$v'),
                 value: v,
                 contentPadding: EdgeInsets.zero,
+                // The mark grows with large text (to 160%), as the menus'.
+                radioScaleFactor: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(1),
                 title: Text(title),
                 subtitle: sub == null ? null : Text(sub),
               ),

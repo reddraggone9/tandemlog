@@ -132,7 +132,8 @@ void main() {
           _expectOneRow(tester);
           await _menu(tester);
           await captureUx(tester, 'filter-menu-$tag');
-          // Marks keep their size; text grows around them.
+          // Marks grow with the text up to 160%, so they stay as visible
+          // as the labels.
           expect(
             tester.getSize(
               find
@@ -142,7 +143,7 @@ void main() {
                   )
                   .first,
             ),
-            const Size(22, 22),
+            Size.square(22 * scale.clamp(1.0, 1.6)),
           );
           await tester.tapAt(const Offset(4, 830));
           await tester.pumpAndSettle();

@@ -130,12 +130,19 @@ MediaUiFixture _twoRuns() {
 
 // ------------------------------------------------------- entry and lists
 
-/// The library with a Markdown note on Ember Crown and Kim's Solo run of
-/// the Starfall list (Saga II left out of it).
+/// The library with a Markdown note on Ember Crown, Kim's Solo run of
+/// the Starfall list (Saga II left out of it) and a slot of Kim's (the
+/// playthrough editor shows Slot when the person has one).
 Library _library() {
   final lib = Library();
   lib.ops.apply(
     (s) => [
+      slotChange(uid(970), {
+        'name': 'Handheld',
+        'person': kim,
+        'position': 0,
+        'candidates': 'tags',
+      }),
       noteChange(s, lib.fifth, {
         'id': uid(960),
         'date': '2026-12-01',
@@ -353,6 +360,13 @@ void main() {
         await _entry(tester, look, lib, lib.fifth);
         await _tap(tester, 'media-entry-edit-${p.id}');
         await _shot(tester, look, '14-playthrough-editor');
+        await tester.scrollUntilVisible(
+          find.byKey(ValueKey('media-pt-slot-${uid(970)}')),
+          100,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await _shot(tester, look, '14b-playthrough-editor-end');
       });
 
       testWidgets('entry: Markdown notes and the note editor', (tester) async {
@@ -362,8 +376,16 @@ void main() {
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -120));
         await tester.pumpAndSettle();
         await _shot(tester, look, '15-notes-markdown');
-        await tester.tap(find.text('Forge route'));
+        // Tap the note's plain text (not a link): the editor opens.
+        final plain = find.text(
+          'Do these before the harbor gate:',
+          findRichText: true,
+        );
+        await tester.ensureVisible(plain);
         await tester.pumpAndSettle();
+        await tester.tap(plain);
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsOneWidget);
         await _shot(tester, look, '16-note-editor');
       });
 
@@ -444,7 +466,7 @@ void main() {
         final lib = _library();
         await _list(tester, look, lib, runId: uid(950));
         await _shot(tester, look, '29-list-page-run-notes');
-        await _scrollTo(tester, find.text('Excluded'));
+        await _scrollTo(tester, find.text('Left out of Solo run'));
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
         await tester.pumpAndSettle();
         await _shot(tester, look, '30-list-page-excluded');

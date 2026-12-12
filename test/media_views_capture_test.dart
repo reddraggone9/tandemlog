@@ -98,10 +98,10 @@ void main() {
 
   testWidgets('In progress, Kim and Dana', (tester) async {
     await _pump(tester);
-    expect(find.text('Dana watching'), findsOneWidget);
+    expect(find.text('I play, Dana watches'), findsOneWidget);
     await _shot(tester, '01-in-progress-kim');
     await _pump(tester, person: dana);
-    expect(find.text('Watching Kim'), findsOneWidget);
+    expect(find.text('Kim plays, I watch'), findsOneWidget);
     await _shot(tester, '02-in-progress-dana');
   });
 

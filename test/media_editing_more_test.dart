@@ -107,7 +107,10 @@ void main() {
     await _tap(tester, 'media-entry-menu');
     await _tap(tester, 'media-entry-menu-edit');
     expect(
-      find.text('Finishing it counts for Starfall: Echo Bell'),
+      // The original's year tells it from the remake of the same name.
+      find.textContaining(
+        RegExp(r'^Finishing it counts for Starfall: Echo Bell \(\d{4}\)$'),
+      ),
       findsOneWidget,
     );
     await _tap(tester, 'media-entry-edit-counts-for');
@@ -152,6 +155,9 @@ void main() {
     // An entry nothing matched: no automatic values at all.
     final bare = lib.ops.add('Lantern Moth', source: 'igdb');
     await _entry(tester, lib, bare);
+    // One "Not set" line names them all (no "—" line per value).
+    expect(find.byKey(const ValueKey('media-entry-not-set')), findsOneWidget);
+    expect(find.text('—'), findsNothing);
     for (final f in [
       'lastPlayed',
       'playMinutes',
@@ -273,16 +279,28 @@ void main() {
     expect(r().members.any((m) => m.entry.id == lib.second), isFalse);
     expect(r().chosen[lib.second], isFalse);
 
-    // On the list page it sits under Excluded; long-press takes it back.
+    // The run editor says the list's games aren't all in it.
     await _list(tester, lib, runId: run);
+    await _tap(tester, 'media-list-menu');
+    await _tap(tester, 'media-list-menu-edit-run');
+    expect(find.text('Games added later join · 1 left out'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // On the list page it sits under "Left out of Solo run" (apart from
+    // games the list doesn't count); long-press offers only what changes
+    // something: take it back in, or remove it from the list.
     await tester.scrollUntilVisible(
       find.text('Starfall Saga II'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    expect(find.text('Left out of Solo run'), findsOneWidget);
     await tester.longPress(find.text('Starfall Saga II'));
     await tester.pumpAndSettle();
     expect(find.text('Include in Solo run'), findsOneWidget);
+    expect(find.text('Remove from Starfall'), findsOneWidget);
+    expect(find.text("Don't count in Starfall"), findsNothing);
     await _tap(tester, 'media-member-run');
     expect(r().members.any((m) => m.entry.id == lib.second), isTrue);
 
@@ -294,9 +312,7 @@ void main() {
     );
     await _tap(tester, 'media-list-menu');
     await _tap(tester, 'media-list-menu-edit-run');
-    await _tap(tester, 'media-run-scope');
-    await tester.tap(find.text('Only games I pick').last);
-    await tester.pumpAndSettle();
+    await _tap(tester, 'media-run-scope-chosen');
     await _tap(tester, 'media-run-save');
     expect(r().scope, 'chosen');
     expect([for (final m in r().members) m.entry.id], [lib.second]);
@@ -304,6 +320,7 @@ void main() {
     // Delete: the run and its Solo row go, one action.
     await _tap(tester, 'media-list-menu');
     await _tap(tester, 'media-list-menu-edit-run');
+    expect(find.text('Delete run'), findsOneWidget);
     await _tap(tester, 'media-run-delete');
     expect(lib.state.run(run), isNull);
     expect(lib.state.queue(kim, 'Solo')?.positionOf(run), isNull);
@@ -375,4 +392,60 @@ void main() {
     expect(body.left, 16);
     expect(body.width, lessThanOrEqualTo(mediaNoteMaxWidth));
   });
+
+  testWidgets('Last played comes from a playthrough when nothing else has it', (
+    tester,
+  ) async {
+    final lib = Library();
+    final bare = lib.ops.add('Lantern Moth', source: 'igdb');
+    lib.ops.apply(
+      (s) => [...startChanges(s, bare, person: kim, started: '2025-04-01')],
+    );
+    lib.ops.apply(
+      (s) => finishChanges(s, bare, person: kim, date: '2025-05-02'),
+    );
+    await _entry(tester, lib, bare);
+    expect(find.text('from playthroughs'), findsOneWidget);
+    // Not offered again under Not set.
+    expect(
+      find.byKey(const ValueKey('media-entry-field-lastPlayed')),
+      findsOneWidget,
+    );
+  });
+
+  for (final scale in [0.9, 2.0]) {
+    testWidgets(
+      'dialog buttons: Delete at the left, apart from Cancel ($scale)',
+      (tester) async {
+        final lib = Library();
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _entry(tester, lib, lib.remake);
+        await _tap(tester, 'media-entry-menu');
+        await _tap(tester, 'media-entry-menu-edit');
+        final delete = tester.getRect(
+          find.byKey(const ValueKey('media-entry-delete')),
+        );
+        final cancel = tester.getRect(find.text('Cancel'));
+        // The dialog's surface (the widget's own box includes its inset).
+        final dialog = tester.getRect(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('media-entry-edit-dialog')),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        // Delete hugs the dialog's left edge; Cancel sits at the right half
+        // or, at large text, a row below.
+        expect(delete.left - dialog.left, lessThan(40));
+        if (scale < 1.5) {
+          expect(cancel.left, greaterThan(dialog.center.dx - 40));
+        } else {
+          // Too wide for one row: Delete gets its own row, above.
+          expect(delete.bottom, lessThanOrEqualTo(cancel.top));
+        }
+      },
+    );
+  }
 }

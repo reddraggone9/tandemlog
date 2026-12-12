@@ -113,7 +113,7 @@ class _MediaListsChooserState extends State<MediaListsChooser> {
                     separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, i) {
                       final l = lists[i];
-                      final p = widget.state.listProgress(l, widget.person);
+                      final p = widget.state.progressFor(l, widget.person);
                       final line = [
                         if (l.kind.isNotEmpty) l.kind,
                         if (p.total > 0) '${p.done} of ${p.total}',
