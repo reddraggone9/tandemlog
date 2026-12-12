@@ -498,8 +498,9 @@ void main() {
       // Hidden by filter in the menu.
       await tester.tap(find.byKey(const ValueKey('media-list-menu')));
       await tester.pumpAndSettle();
-      expect(find.text('Hidden by filter (1)'), findsOneWidget);
-      await tester.tap(find.text('Hidden by filter (1)'));
+      // An action, worded as one (rc.3 review F27).
+      expect(find.text('Show 1 hidden by filter'), findsOneWidget);
+      await tester.tap(find.text('Show 1 hidden by filter'));
       await tester.pumpAndSettle();
       expect(find.text('Starfall Picross'), findsOneWidget);
     });

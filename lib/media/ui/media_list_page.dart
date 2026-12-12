@@ -331,7 +331,7 @@ class _MediaListPageState extends State<MediaListPage> {
                 for (final q in mediaQueues)
                   if (!runs.any((r) => r.queue == q)) ('run-$q', 'Add to $q'),
                 if (list.hidden.isNotEmpty)
-                  ('hidden', 'Hidden by filter (${list.hidden.length})'),
+                  ('hidden', 'Show ${list.hidden.length} hidden by filter'),
                 ('delete', 'Delete list'),
               ])
                 PopupMenuItem(
