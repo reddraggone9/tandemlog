@@ -51,11 +51,18 @@ bool _looksLikeUrl(String s) =>
     s.startsWith('www.') ||
     s.startsWith('mailto:');
 
-/// A bare URL's shown text: no scheme, at most 48 characters.
+/// A bare URL's shown text: the site name, with `/…` when it points at a
+/// page below it (`myanimelist.net/…`); a mail address as written.
 String _urlLabel(String url) {
-  var s = url.replaceFirst(RegExp(r'^(https?://|mailto:)'), '');
-  if (s.endsWith('/')) s = s.substring(0, s.length - 1);
-  return s.length <= 48 ? s : '${s.substring(0, 47)}…';
+  if (url.startsWith('mailto:')) return url.substring(7);
+  final uri = Uri.tryParse(url.startsWith('www.') ? 'https://$url' : url);
+  if (uri == null || uri.host.isEmpty) return url;
+  final host = uri.host.startsWith('www.') ? uri.host.substring(4) : uri.host;
+  final deeper =
+      (uri.path.isNotEmpty && uri.path != '/') ||
+      uri.hasQuery ||
+      uri.hasFragment;
+  return deeper ? '$host/…' : host;
 }
 
 /// Plain text of an inline run: link labels, image alt text, no markers.
@@ -298,11 +305,16 @@ class _NoteBuilder {
             color: theme.colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(4),
           ),
-          child: Text(
-            _plain(kids).replaceFirst(RegExp(r'\n$'), ''),
-            style: base.copyWith(
-              fontFamily: 'monospace',
-              fontSize: (base.fontSize ?? 16) * 0.875,
+          // Long lines scroll sideways: a wrapped config line reads as two.
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Text(
+              _plain(kids).replaceFirst(RegExp(r'\n$'), ''),
+              softWrap: false,
+              style: base.copyWith(
+                fontFamily: 'monospace',
+                fontSize: (base.fontSize ?? 16) * 0.875,
+              ),
             ),
           ),
         );
@@ -336,7 +348,13 @@ class _NoteBuilder {
       for (final n in list.children ?? const <md.Node>[])
         if (n is md.Element && n.tag == 'li') n,
     ];
-    final markerWidth = ordered ? _em * 1.8 : _em * 1.2;
+    // One marker column for bullets and numbers, so both lists' text
+    // starts at the same place.
+    final markerWidth = _em * 1.5;
+    // Items of several lines get a clearer gap between them.
+    final multiLine = items.any(
+      (li) => _plain(li.children ?? const []).trim().contains('\n'),
+    );
     final rows = <Widget>[];
     for (final li in items) {
       var kids = li.children ?? const <md.Node>[];
@@ -380,41 +398,73 @@ class _NoteBuilder {
           ),
         );
       }
+      final only = _onlyLink(kids);
+      final row = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: markerWidth,
+            child: Align(
+              alignment: ordered ? Alignment.topRight : Alignment.topCenter,
+              child: marker,
+            ),
+          ),
+          SizedBox(width: _em * 0.3),
+          // Loose width, so a short item's text ends where it ends and
+          // a tap right of it reaches the note (the editor).
+          Expanded(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: blocks(kids, depth: depth + 1),
+            ),
+          ),
+        ],
+      );
       rows.add(
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: markerWidth,
-              child: Align(
-                alignment: ordered ? Alignment.topRight : Alignment.topCenter,
-                child: marker,
+        only == null
+            ? row
+            : InkWell(
+                key: ValueKey('media-note-link-line-${rows.length}'),
+                onTap: () => state.widget.onOpenLink?.call(only),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: Align(alignment: Alignment.centerLeft, child: row),
+                ),
               ),
-            ),
-            SizedBox(width: _em * 0.3),
-            // Loose width, so a short item's text ends where it ends and
-            // a tap right of it reaches the note (the editor).
-            Expanded(
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: blocks(kids, depth: depth + 1),
-              ),
-            ),
-          ],
-        ),
       );
     }
+    final gap = multiLine ? _em * 0.5 : _em * 0.15;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 0; i < rows.length; i++)
           Padding(
-            padding: EdgeInsets.only(top: i == 0 ? 0 : _em * 0.15),
+            padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
             child: rows[i],
           ),
       ],
     );
+  }
+
+  /// The URI when an item's content is a single openable link and nothing
+  /// else (`- [Guide](https://…)`), so the whole line can open it.
+  Uri? _onlyLink(List<md.Node> kids) {
+    if (state.widget.onOpenLink == null) return null;
+    var nodes = kids;
+    if (nodes.length == 1 &&
+        nodes.single is md.Element &&
+        (nodes.single as md.Element).tag == 'p') {
+      nodes = (nodes.single as md.Element).children ?? const [];
+    }
+    final rest = [
+      for (final n in nodes)
+        if (!(n is md.Text && n.text.trim().isEmpty)) n,
+    ];
+    if (rest.length != 1) return null;
+    final a = rest.single;
+    if (a is! md.Element || a.tag != 'a') return null;
+    return mediaNoteLinkUri(a.attributes['href']);
   }
 
   Widget _table(md.Element table) {

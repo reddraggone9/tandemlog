@@ -84,12 +84,15 @@ Future<MediaOps> pumpEntryWithNote(
   double height = 900,
   double width = 412,
   Brightness brightness = Brightness.dark,
+  List<String> moreUndated = const [],
 }) async {
   final ops = MediaOps();
   final id = ops.add(title, auto: {'released': '2025-10-22'}, source: 'igdb');
   ops.apply(
     (s) => [
       noteChange(s, id, {'id': uid(701), 'date': date, 'text': note}),
+      for (final (i, t) in moreUndated.indexed)
+        noteChange(s, id, {'id': uid(710 + i), 'date': null, 'text': t}),
     ],
   );
   tester.view.physicalSize = Size(width, height);
@@ -179,16 +182,27 @@ void main() {
     ]);
     expect(edits, isEmpty);
 
-    // The date line, a bullet, and the empty space right of a short label
-    // all open the editor.
-    await tester.tap(find.text('Jan 9'));
-    await tester.tap(find.byKey(const ValueKey('media-note-bullet-0')).first);
+    // An item that is only a link opens it from the whole line (right of
+    // the label, the bullet), at least 40 px tall; the date edits the note.
     final romance = tester.getRect(find.text('Romance'));
     final tile = tester.getRect(find.byKey(const ValueKey('note')));
     await tester.tapAt(Offset(tile.right - 24, romance.center.dy));
+    await tester.tap(find.byKey(const ValueKey('media-note-bullet-0')).first);
     await tester.pump();
-    expect(edits, ['edit', 'edit', 'edit']);
-    expect(links, hasLength(1));
+    expect(links.skip(1).map((u) => u.path), [
+      '/r/guides/comments/2def/romance_variables_conditions/',
+      '/r/guides/comments/1abc/unraveling_the_hidden_mentor_counter/',
+    ]);
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('media-note-link-line-1')))
+          .height,
+      greaterThanOrEqualTo(40),
+    );
+    await tester.tap(find.text('Jan 9'));
+    await tester.pump();
+    expect(edits, ['edit']);
+    expect(links, hasLength(3));
   });
 
   testWidgets('a word beside a link opens the editor, the link opens', (
@@ -349,10 +363,7 @@ void main() {
     expect(find.text('[Shadow Quality]\nResolution = 4096'), findsOneWidget);
     // Bare URLs link with a short label.
     expect(
-      find.text(
-        'See myanimelist.example.test/anime/31629/Some_Long_… and '
-        'wiki.example.test',
-      ),
+      find.text('See myanimelist.example.test/… and wiki.example.test'),
       findsOneWidget,
     );
     await captureUx(tester, 'note-markdown-constructs');
@@ -374,6 +385,10 @@ void main() {
         'Co-op: mod. sm64coopdx <https://sm64coopdx.example.test>',
       ),
       'Co-op: mod. sm64coopdx sm64coopdx.example.test',
+    );
+    expect(
+      mediaNotePlainLine('Guide https://www.guides.example.test/a?b=1'),
+      'Guide guides.example.test/…',
     );
     expect(mediaNotePlainLine('  \n\n'), isNull);
     expect(mediaNotePlainLine('**Bold** start'), 'Bold start');
@@ -419,6 +434,36 @@ void main() {
     expect(entry.notes.single.text, endsWith('(https://more.example.test)'));
     expect(find.text('More', skipOffstage: false), findsOneWidget);
     expect(links, hasLength(1));
+  });
+
+  testWidgets('undated notes are divided from each other', (tester) async {
+    await pumpEntryWithNote(
+      tester,
+      'Starfall Crystal',
+      '## To Do\n- Hidden items\n- Ride the ferry',
+      date: null,
+      moreUndated: ['- [Item sheet](https://sheet.example.test/x)'],
+      links: [],
+    );
+    final a = tester.getRect(find.text('To Do'));
+    final b = tester.getRect(find.text('Item sheet'));
+    final dividers = find.descendant(
+      of: find.byKey(const ValueKey('media-entry-body')),
+      matching: find.byType(Divider),
+    );
+    expect(dividers, findsOneWidget);
+    final d = tester.getRect(dividers);
+    expect(
+      (d.top > a.bottom && d.bottom < b.top) ||
+          (d.top > b.bottom && d.bottom < a.top),
+      isTrue,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Notes'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await captureUx(tester, 'entry-two-undated-notes');
   });
 
   for (final (name, scale, width, brightness) in [

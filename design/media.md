@@ -628,12 +628,17 @@ of guide links showed as raw text, every URL wrapping over ~30 lines, in the
 right half of the row beside a half-width date column). Question: *what did
 I write down for this game, and can I get to the guide I linked?*
 - Each note: date (small, muted) on its own line, then the formatted text
-  across the row. Links show their label (link colour, underlined); a bare
-  URL shows without `https://`, cut to 48 characters with `…`. Lists with
-  bullets drawn per level (dot, ring, square), numbered lists renumbered
-  (`1.` `1.` `1.` → 1, 2, 3), task boxes (read-only), headings, fenced
-  code (monospace on a tinted block), quotes, emphasis, strikethrough,
-  inline code; tables as one line per row, cells joined by ` · `. A single
+  across the row; a thin divider between notes. Links show their label
+  (link colour, underlined); a bare URL shows as its site name
+  (`myanimelist.net/…` when it points below the site). A list item that is
+  only a link opens it from the whole line, at least 40 px tall (a guide
+  list is a column of targets). Lists with bullets drawn per level (dot,
+  ring, square) and numbers in the same column, renumbered (`1.` `1.` `1.`
+  → 1, 2, 3), a wider gap between items when any item has several lines,
+  task boxes (read-only), headings, fenced code (monospace on a tinted
+  block; long lines scroll sideways rather than wrap, so a config line
+  stays one line), quotes, emphasis, strikethrough, inline code; tables as
+  one line per row, cells joined by ` · `. A single
   line break stays a line break (as in Obsidian, where the imported backlog
   notes came from); a blank line starts a new paragraph.
 - Safety: only http, https and mailto links open (through the host's
@@ -661,6 +666,11 @@ I write down for this game, and can I get to the guide I linked?*
   escaped parentheses in link targets and backslash line breaks, which a
   small parser gets wrong). Rendering parses once per note text and theme;
   no idle or background work.
+- UX review 2026-12-12 (widget captures, not native): fixed: link lines
+  too small to hit (whole line, 40 px), wrapped code lines, notes running
+  together (divider), multi-line list items blurring, long bare-URL labels,
+  numbers indented past bullets. Open judgment calls: cap line length in wide
+  windows; heading size inside a note; no visible edit hint.
 
 **Settings: catalogue keys.** Question: *is the catalogue connected, and
 how do I change or remove a key?* Two rows, `IGDB key` and `TMDB key`,

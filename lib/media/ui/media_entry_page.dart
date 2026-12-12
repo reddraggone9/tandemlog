@@ -177,7 +177,8 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           if (offered.isNotEmpty) ..._addons(e, offered),
           if (notes.isNotEmpty) ...[
             _heading('Notes'),
-            for (final n in notes)
+            for (final (i, n) in notes.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
               MediaNoteTile(
                 key: ValueKey('media-entry-note-${n.id}'),
                 date: n.date == null ? null : mediaDate(n.date!, today: today),
@@ -185,6 +186,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                 onTap: () => _editNote(e, n),
                 onOpenLink: widget.onOpenLink,
               ),
+            ],
           ],
           if (lists.isNotEmpty) ...[
             _heading('Lists'),
