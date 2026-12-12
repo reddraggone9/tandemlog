@@ -144,7 +144,7 @@ void main() {
     expect(find.text('Pocket Garden'), findsNothing);
     expect(find.text('Upgrade the backpack, then the barn'), findsOneWidget);
     // The empty Series slot suggests the run's Next.
-    expect(find.text('Series · Open'), findsOneWidget);
+    expect(find.text('Series: Orbit Saga · Open'), findsOneWidget);
     expect(find.text('next: Orbit Saga 3'), findsOneWidget);
     // No queue switch outside Backlog.
     expect(find.byKey(const ValueKey('media-queue-switch')), findsNothing);
@@ -184,6 +184,78 @@ void main() {
     // Dana sees only the together run.
     await _pump(tester, f, person: dana);
     expect(find.text('Glass Harbor'), findsOneWidget);
+  });
+
+  testWidgets('a Series slot names the series it follows', (tester) async {
+    final f = MediaUiFixture().build();
+    final seriesSlot = uid(0x701);
+    // A second series the person follows, and a game in no series.
+    final comet = f.ops.add('Comet Tales');
+    final loose = f.ops.add('Loose Thread');
+    f.ops.apply(
+      (s) => [
+        createListChange(id: uid(0x820), name: 'Comet', kind: 'Series'),
+        listChange(
+          uid(0x820),
+          members: [
+            {'entry': comet, 'in': true},
+          ],
+        ),
+      ],
+    );
+    await _pump(tester, f);
+    // The open line names the series of its suggestion.
+    expect(find.text('Series: Orbit Saga · Open'), findsOneWidget);
+    // Start from the open line: the row's tag names the series.
+    await tester.tap(find.byKey(ValueKey('media-slot-start-$seriesSlot')));
+    await tester.pumpAndSettle();
+    expect(find.text('Series: Orbit Saga · Open'), findsNothing);
+    // A second game in the same slot, from another series (two Series
+    // games in progress at once).
+    f.ops.apply(
+      (s) => startChanges(
+        s,
+        comet,
+        person: kim,
+        started: '2026-12-01',
+        slots: [seriesSlot],
+      ),
+    );
+    await _pump(tester, f);
+    final orbit3 = f.ids['Orbit Saga 3']!;
+    String line2(String id) => [
+      for (final t in tester.widgetList<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey('media-row-$id')),
+          matching: find.byType(Text),
+        ),
+      ))
+        t.data ?? '',
+    ].join('\n');
+    expect(line2(orbit3), contains('Series: Orbit Saga'));
+    expect(line2(comet), contains('Series: Comet'));
+    // A game in no Series list keeps the plain slot name; so does a
+    // tags slot.
+    final v = f.state.view(kim);
+    final slot = f.state.slots.firstWhere((s) => s.id == seriesSlot);
+    final handheld = f.state.slots.firstWhere((s) => s.id == f.slot);
+    expect(v.slotLabel(slot, entry: f.state.entries[loose]), 'Series');
+    expect(v.slotLabel(handheld, entry: f.state.entries[orbit3]), 'Handheld');
+    // In two Series lists, the one with a run in the Solo queue wins.
+    f.ops.apply(
+      (s) => [
+        listChange(
+          uid(0x820),
+          members: [
+            {'entry': orbit3, 'in': true},
+          ],
+        ),
+      ],
+    );
+    expect(
+      f.state.view(kim).slotLabel(slot, entry: f.state.entries[orbit3]),
+      'Series: Orbit Saga',
+    );
   });
 
   testWidgets('the second person sees their side', (tester) async {

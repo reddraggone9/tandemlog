@@ -546,7 +546,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final ongoing = p.state == 'ongoing';
     final slots = [
       for (final sl in s.slots)
-        if (p.slots.contains(sl.id)) sl.name,
+        if (p.slots.contains(sl.id)) s.view(me).slotLabel(sl, entry: e),
     ];
     final withText = _withText(p);
     return [

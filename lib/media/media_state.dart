@@ -1313,6 +1313,43 @@ class MediaPersonView {
     return List<MediaOpenSlot>.unmodifiable(out);
   }();
 
+  /// The Series list a `series` slot follows (design/media.md §3 "Slots"):
+  /// with no [entry], the list its open line's suggestion comes from; for a
+  /// game that carries (or would carry) the slot, that game's Series list,
+  /// the one with a run in this person's Solo queue first (queue order),
+  /// else its first. Null for a `tags` slot or a game in no Series list.
+  MediaList? slotSeries(MediaSlot slot, {MediaEntry? entry}) {
+    if (slot.candidates != 'series') return null;
+    if (entry == null) {
+      return openSlots
+          .where((o) => o.slot.id == slot.id)
+          .firstOrNull
+          ?.run
+          ?.list;
+    }
+    final series = [
+      for (final l in state.listsOf[entry.id] ?? const <MediaList>[])
+        if (l.kind == 'Series' &&
+            !l.excluded.any((m) => m.entry.id == entry.id))
+          l,
+    ];
+    if (series.isEmpty) return null;
+    for (final row in state.queue(person, 'Solo')?.rows ?? const []) {
+      if (row.kind != 'run') continue;
+      final list = state.run(row.target)?.list;
+      if (list != null && series.any((l) => l.id == list.id)) return list;
+    }
+    return series.first;
+  }
+
+  /// A slot's name as rows, the entry page and pickers show it: a `series`
+  /// slot names the series it follows (`Series: Zelda`), so two games in
+  /// one Series slot tell apart.
+  String slotLabel(MediaSlot slot, {MediaEntry? entry}) {
+    final series = slotSeries(slot, entry: entry);
+    return series == null ? slot.name : '${slot.name}: ${series.name}';
+  }
+
   /// Whether row [row] of [queue] is hidden: its entry is being played
   /// (hidden, not removed; [MediaEntry.playingFor]: Together while any of
   /// the queue's people plays it in any company, Solo while this person

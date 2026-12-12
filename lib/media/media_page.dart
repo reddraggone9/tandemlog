@@ -994,10 +994,14 @@ class MediaPageState extends State<MediaPage> {
     };
   }
 
-  List<String> _slotNames(MediaPlaythrough p, String person) => [
-    for (final s in widget.state.slots)
-      if (s.person == person && p.slots.contains(s.id)) s.name,
-  ];
+  List<String> _slotNames(MediaEntry e, MediaPlaythrough p, String person) {
+    final view = widget.state.view(person);
+    return [
+      for (final s in widget.state.slots)
+        if (s.person == person && p.slots.contains(s.id))
+          view.slotLabel(s, entry: e),
+    ];
+  }
 
   Widget _progressRow(MediaProgressRow r, String person) => MediaRow(
     // A game with two runs going (solo and together) has two rows; the
@@ -1014,7 +1018,7 @@ class MediaPageState extends State<MediaPage> {
       r.entry,
       r.playthrough,
       today: widget.state.today,
-      slotNames: _slotNames(r.playthrough, person),
+      slotNames: _slotNames(r.entry, r.playthrough, person),
       since: r.entry.activesOf(person).length > 1,
     ),
     line3: mediaLatestNote(r.entry),
@@ -1052,7 +1056,7 @@ class MediaPageState extends State<MediaPage> {
         out.add(
           MediaRow(
             key: ValueKey('media-slot-${s.slot.id}'),
-            title: '${s.slot.name} · Open',
+            title: '${v.slotLabel(s.slot)} · Open',
             line2: c == null ? null : 'next: ${c.title}',
             cover: c?.cover,
             catalog: widget.catalog,
