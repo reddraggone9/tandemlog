@@ -488,7 +488,7 @@ String? _date(
 
 int? _minutesArg(AgentCall call) {
   final v = call.string('hours');
-  if (v == null) return null;
+  if (v == null || v == 'unknown') return null;
   final h = double.tryParse(v);
   if (h == null || h < 0) throw _invalid('hours', '--hours must be a number.');
   return (h * 60).round();
@@ -1698,7 +1698,7 @@ List<AgentCommand> _playCommands() => [
         choices: mediaLevels,
       ),
       const AgentArg('verdict', 'string', 'Verdict.', choices: mediaVerdicts),
-      const AgentArg('hours', 'string', 'Hours played.'),
+      const AgentArg('hours', 'string', 'Hours played (or unknown).'),
       const AgentArg('platform', 'string', 'Platform.'),
       _slotArg,
       const AgentArg('no-slots', 'boolean', 'Clear the slot tags.'),
@@ -1750,7 +1750,10 @@ List<AgentCommand> _playCommands() => [
           'finished': _date(call, 'finished', partial: true),
         if (call.string('level') != null) 'level': call.string('level'),
         if (call.string('verdict') != null) 'verdict': call.string('verdict'),
-        'minutes': ?minutes,
+        if (call.string('hours') == 'unknown')
+          'minutes': null
+        else
+          'minutes': ?minutes,
         if (call.string('platform') != null)
           'platform': call.string('platform'),
         if (slots.isNotEmpty) 'slots': [...slots.toSet()]..sort(),

@@ -76,6 +76,52 @@ void main() {
     ]);
   });
 
+  test('In progress order: last played or start, never a note date', () {
+    final ops = MediaOps();
+    final played = ops.add('Copper Isles');
+    final started = ops.add('Lantern Road');
+    final noted = ops.add('Glass Harbor');
+    ops.apply(
+      (s) => startChanges(s, played, person: kim, started: '2026-01-05'),
+    );
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          played,
+          source: 'example',
+          auto: {'lastPlayed': '2026-12-08'},
+        ),
+      ],
+    );
+    ops.apply(
+      (s) => startChanges(s, started, person: kim, started: '2026-12-01'),
+    );
+    ops.apply(
+      (s) => startChanges(s, noted, person: kim, started: '2026-03-01'),
+    );
+    // A note (added today, or imported with any date) doesn't move a game.
+    ops.apply(
+      (s) => [
+        noteChange(s, noted, {
+          'id': newMediaId(),
+          'date': '2026-12-10',
+          'text': 'Thinking about the ending.',
+          'playthrough': null,
+        }),
+      ],
+    );
+    final rows = ops.state.view(kim).inProgress.single.rows;
+    expect(
+      [for (final r in rows) '${r.entry.title} ${r.activity}'],
+      [
+        'Copper Isles 2026-12-08',
+        'Lantern Road 2026-12-01',
+        'Glass Harbor 2026-03-01',
+      ],
+    );
+  });
+
   test('an Ongoing game is In progress while objectives are open', () {
     final ops = MediaOps();
     final g = ops.add('Endless Meadow');

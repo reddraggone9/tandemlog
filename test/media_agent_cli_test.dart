@@ -310,6 +310,37 @@ void main() {
     },
   );
 
+  test('playthrough edit: --hours sets hours, unknown clears them', () async {
+    await people();
+    final road = await add('Lantern Road', ['--for', 'Kim']);
+    await json(['media', 'start', road, '--for', 'Kim']);
+    Future<Map<String, dynamic>> active() async {
+      final show = await json(['media', 'show', road, '--for', 'Kim']);
+      return (show['playthroughs'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere((p) => p['state'] == 'inProgress');
+    }
+
+    final pt = (await active())['id'] as String;
+    Future<void> hours(String value) async {
+      final r = await json([
+        'media',
+        'playthrough',
+        'edit',
+        road,
+        pt,
+        '--hours',
+        value,
+      ]);
+      expect(r['actions'], hasLength(1), reason: '$r');
+    }
+
+    await hours('12.5');
+    expect((await active())['minutes'], 750);
+    await hours('unknown');
+    expect((await active())['minutes'], isNull);
+  });
+
   test('settings: value read from a file, never echoed or listed', () async {
     const secret = 'invented-secret-4f1c9a';
     final file = File('${root.path}/value')..writeAsStringSync('$secret\n');

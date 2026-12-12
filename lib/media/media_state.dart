@@ -406,15 +406,11 @@ class MediaEntry {
           episodes! > 0 &&
           (watched[person] ?? 0) >= episodes!);
 
-  /// Latest activity of [person] on this entry: last played, the start of
-  /// their active playthrough, or the newest dated note.
+  /// Latest activity of [person] on this entry: last played, or the start of
+  /// their active playthrough (for play the sources haven't reported yet).
+  /// Notes never count: adding or importing a note doesn't move a game.
   String? activity(String person) {
-    final candidates = <String>[
-      ?lastPlayed,
-      ?activeOf(person)?.started,
-      for (final n in notes)
-        if (n.date != null) n.date!,
-    ];
+    final candidates = <String>[?lastPlayed, ?activeOf(person)?.started];
     if (candidates.isEmpty) return null;
     return candidates.reduce((a, b) => compareMediaDates(a, b) >= 0 ? a : b);
   }
@@ -1065,7 +1061,7 @@ class MediaProgressRow {
   final MediaEntry entry;
   final MediaPlaythrough playthrough;
 
-  /// Latest activity (last played, start or note date), if any.
+  /// Latest activity (last played or start), if any.
   final String? activity;
 }
 

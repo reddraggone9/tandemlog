@@ -769,6 +769,56 @@ void main() {
       expect(find.text('Playing now'), findsNothing);
     });
 
+    testWidgets('tapping a note edits its text and date, or deletes it', (
+      tester,
+    ) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: lib.fifth,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+        height: 2000,
+      );
+      final row = find.byKey(ValueKey('media-entry-note-${uid(901)}'));
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-note-edit-text')),
+        'Past the harbor gate.',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('media-note-edit-clear-date')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No date'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-note-edit-save')));
+      await tester.pumpAndSettle();
+      var note = lib.state.entries[lib.fifth]!.notes.single;
+      expect((note.text, note.date), ('Past the harbor gate.', null));
+      expect(find.text('Past the harbor gate.'), findsOneWidget);
+      // Cancel writes nothing.
+      final before = lib.ops.all.length;
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(lib.ops.all.length, before);
+      // Delete removes it.
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-note-delete')));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[lib.fifth]!.notes, isEmpty);
+      expect(find.text('Notes'), findsNothing);
+    });
+
     testWidgets('ongoing: source rows, Set a goal, no explanatory text', (
       tester,
     ) async {

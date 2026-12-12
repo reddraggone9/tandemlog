@@ -677,7 +677,8 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   YYYY, YYYY-MM or YYYY-MM-DD.
 - `media playthrough edit <entry> <id|new> [--state] [--who …] [--watcher …]
   [--with] [--goal] [--started] [--finished] [--level] [--verdict] [--hours]
-  [--platform] [--slot … | --no-slots] [--delete]`.
+  [--platform] [--slot … | --no-slots] [--delete]`; `--hours unknown` clears
+  the hours, as `unknown` clears a date.
 - `media note add <entry> --text [--date] [--playthrough]`, `media note edit
   <entry> <note> [--text] [--date] [--delete]`, `media owned <entry> [--id]
   [--platform] [--format] [--via] [--delete]`.

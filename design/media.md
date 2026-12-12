@@ -163,7 +163,9 @@ regenerated). The r1 fixtures stay as refusal fixtures.
 - **In progress** for P: P's active playthrough of each entry (the most
   recently started one; each entry once), grouped by company (solo, watched,
   watching, together; empty groups hidden), most recent activity first
-  (last played, start, newest note). An **Ongoing** playthrough (no finish
+  (last played, or the start of the active playthrough for play no source
+  has reported yet; notes never count, so adding or importing one doesn't
+  move a game). An **Ongoing** playthrough (no finish
   line) is here while its displayed `objectives.open` is above 0, and in the
   **Ongoing** view otherwise. "Set a goal" makes it inProgress with a goal.
 - **Queues.** Each person has a Solo queue; the household shares **one
@@ -332,7 +334,7 @@ with whom?* Groups by company for the viewing person, in household order
 then hers): the games the household's first person plays (Solo,
 then "<name> watching" on their screen; "Watching <name>" on another's), then
 Together, then the games the other people play; empty groups hidden. Within a
-group the most recent activity first (last played, start, dated note). Each
+group the most recent activity first (last played or start; never a note). Each
 game once. An Ongoing game with open objectives (> 0) appears here in its
 group. After the groups, one dimmed row per **empty** slot:
 `<slot> · Open · next: <title>` (just `Open` with no candidate); a filled slot
@@ -548,7 +550,8 @@ where do its facts come from?*
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
   undecided. No caption.
-- **Notes** newest first (date · text).
+- **Notes** newest first (date · text). Tapping one opens it: edit the text,
+  change or clear the date, or Delete (one Undo).
 - **Lists**: each list with `N of M`; tap opens it.
 - **Owned**: platform · format · store.
 - **Earlier playthroughs**: finished/dropped, newest first: date · level
