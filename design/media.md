@@ -359,7 +359,8 @@ one chosen (radio marks): In progress · Solo backlog `N` · Together backlog
 marks). Then filters with their counts, each a checkbox that narrows the
 current view and stacks with the others: Not owned, Unreleased, Saved for
 watching (Backlog only), Choose match (a 0 shows too: it says there is
-nothing to do); then All lists… (opens the lists chooser). Radio items are
+nothing to do); then All lists… (opens the lists chooser) and Slots… (the
+person's slots, §12). Radio items are
 menu radio items to assistive tech, filters menu checkboxes (ux-principles
 39). Left out: sort options (each view has one order), who/status filters
 (views are per person and per state).
@@ -548,10 +549,14 @@ explain. Code: `lib/media/ui/`.
 
 **List page** (a Series, Developer or Other list; also a run's list).
 Question: *what's in this list, in order, where am I and what's next?*
-- Own app bar: back, list name, `3 of 31`, search, ⋮ (Rename (name and
-  kind) · Add to Solo / Add to Together (the list as a run, a row at the top
-  of that queue; only for a queue it isn't in) · Hidden by filter (N), only
-  when N > 0 · Delete list (its runs go too; one Undo)). When the viewing person has two runs of the list
+- Own app bar: back, list name, `3 of 31`, search, ⋮ (Edit list (name,
+  kind, who shares it, notes) · Edit <queue> run (while a run is shown: its
+  goal, which games, Delete) · Add to Solo / Add to Together (the list as a
+  run, a row at the top of that queue; only for a queue it isn't in) ·
+  Hidden by filter (N), only when N > 0 · Delete list (its runs go too; one
+  Undo)).
+- The list's notes, when it has any, above the games, formatted like an
+  entry's notes; tapping them opens Edit list. When the viewing person has two runs of the list
   (Solo and Together), the title's second line names the run and its count
   (`Together · 0 of 8 ▾`) and opens a Solo / Together menu; the page shows
   that run's members, count and Next.
@@ -565,11 +570,13 @@ Question: *what's in this list, in order, where am I and what's next?*
   buttons on the line.
 - Included add-ons follow their game, indented, with their own mark.
 - `Excluded` heading and its members at the end; members a run leaves out
-  are excluded for that run.
+  are excluded for that run. A row there long-presses to Include in
+  <queue> run / Include again / Remove (rows above it long-press to drag,
+  so leaving a game out of a run is on its entry page's Lists row).
 - **Shared list** (two or more owners): instead of one mark, each owner's
   progress on the right: initial badge with ✓, or `24/33` episodes for a
   show. No source header, no per-row source lines.
-- Left out: the list's kind, notes, sources, any caption. A shared list of
+- Left out: the list's kind, sources, any caption. A shared list of
   shows and films keeps each item's type on line 2 (`Movie · 2025`).
 - Excluded rows keep list order, carry no mark and are not dimmed.
 - Empty states: `No members yet`; search with no match: `No match`.
@@ -593,11 +600,15 @@ where do its facts come from?*
   `Played` / `Watched`. The heading's ✎ opens the playthrough editor (§12);
   tapping Last played or Hours sets a person's value. Each automatic value has `<source> ·
   automatic` under it. Actions: Finish, Drop, Note (its dialog also has
-  Played today); Ongoing: Set a goal, Note; nothing active: Start.
+  Played today); Ongoing: Set a goal, Note; nothing active: Start, and
+  **Plan a replay** on a game the person has done (asks the company like
+  Start; the plan shows as Next playthrough).
+  Opened from an In progress, Ongoing or slot row, the page scrolls to that
+  row's run when the game has several going.
   **Several runs going** (§3 "Runs at the same time"): one section per
   run, most recently started first, divided by a rule; each heading names
-  the run's company (`Solo`, `Together with Dana`, `Kim plays · Dana
-  watches`; `· Ongoing` added for an Ongoing run) instead of Playing now,
+  the run's company (`Solo`, `Together with Dana`, `Dana watching`;
+  `· Ongoing` added for an Ongoing run) instead of Playing now,
   with no With row, so each Finish sits under the run it finishes (UX
   review 2026-12-12: two identical `Playing now` headings left only line 2
   to tell them apart). Each has its own Finish/Drop/Note/Set a goal; the
@@ -621,21 +632,26 @@ where do its facts come from?*
   running): who and goal; Start (starts that plan), Remove; ✎ edits it.
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
-  undecided. No caption.
+  undecided; a decided one long-presses to Not decided. No caption.
 - **Notes** newest first: the date as a small line above (none when
   undated), then the text across the full width, formatted as Markdown
   ("Notes as Markdown" below). Tapping a link opens it in the browser;
   tapping anywhere else opens the note: edit the text (raw Markdown), change
   or clear the date, or Delete (one Undo).
-- **Lists**: each list with `N of M`; tap opens it; long-press: Exclude /
-  Include again, Remove from <list>.
+- **Lists**: each list with `N of M`; tap opens it; long-press: Leave out
+  of / Include in <queue> run (each of the person's runs of that list),
+  Exclude / Include again, Remove from <list>.
 - **Owned**: platform · format · store; tap edits or deletes the copy.
 - **Earlier playthroughs**: finished/dropped, newest first: date · level
   · verdict · hours · company; tap opens the playthrough editor.
 - **Details**: Main story / 100% (HLTB ↗), Critic score (MC ↗), Released,
   Developer, Publisher, Genres, Platforms, Version; each automatic value
   `<source> · automatic`; tapping a value sets a person's own (it wins over
-  every source); a person's override shows **Use automatic**.
+  every source); a person's override shows **Use automatic**. A value no
+  source has (an unmatched entry, a game the critics skipped) is still a
+  line, `—`, tappable the same way (games: Last played, Hours, Main story,
+  100%, Critic score, Released, Developer, Publisher, Genres, Platforms;
+  shows and films: Critic score, Released, Genres).
 - **Synced from**: one card per outside source feeding this entry, its
   record verbatim (name, last run / last change, description, schedule,
   notes, status). Tandemlog writes none of that text.
@@ -752,32 +768,50 @@ nothing. No new screens, no explanatory text.
   long-press a list: Exclude / Include again / Remove from <list>.
 - **Owned copies**: ⋮ Add owned copy; tap a copy to edit or delete it
   (Platform, Format physical/digital/unknown, Store).
-- **Lists**: New list (lists chooser +), Rename / kind, Add to a queue as a
-  run, Delete list (list page ⋮).
+- **Lists**: New list (lists chooser +, Add to list… → New list…), Edit
+  list: name, kind, notes, **Shared by** (a chip per household person; two
+  or more make it a shared list), Add to a queue as a run, Delete list
+  (list page ⋮).
+- **Runs**: Edit run (list page ⋮ while the run is shown, Backlog run row
+  long-press): Goal, Games (Every game in the list / Only games I pick),
+  Delete (the run and its row). A game in or out of a run: the entry page's
+  Lists row long-press, or an Excluded row on the list page.
+- **Plan a replay** (entry page, a done game with nothing planned): the
+  company asked like Start; `media plan` does the same.
+- **Counts for** (⋮ Edit, only on a game the catalogue says is a remake):
+  "Finishing it counts for <original>"; off removes the choice.
+- **Add-on back to not decided**: long-press a decided add-on.
+- **Slots** (Filter → Slots…, or long-press an open slot's row): New slot,
+  then name and "When empty, suggest" (Next game of the top Series run / A
+  game planned for this slot; a new slot named Series picks the first, as
+  `media slot add` does); Delete. `media slot edit` is the CLI's.
+- **Values no source has**: the Details line shows `—` and is tapped like
+  any other (no special case for values a source already gave).
 - Left out (deliberately): editing a source record or an automatic value
   directly, the catalogue's matches/versions/add-on offers (they have their
   own pickers), setting values.
 
-**Inventory (2026-12-12).** What a person can change and where; "CLI" =
-`tandemlog-cli` only so far.
+**Inventory (2026-12-12).** What a person can change and where. Every
+row the format or CLI lets a person change about their own media is in the
+app now; the "no" rows are by design.
 
 | Thing | App | Notes |
 |---|---|---|
 | Playthrough: start, finish (verdict), drop, set a goal | yes | |
 | Playthrough: every field, state, delete | yes (12-12) | editor |
-| Planned (next) playthrough: create | queue add of a done game; CLI `media plan` | a plain "Plan" button: not yet |
-| Notes | yes (12-12 branch) | |
+| Planned (next) playthrough: create | yes (rc.3) | Plan a replay; queue add of a done game |
+| Notes | yes (12-12) | Markdown |
 | Entry title, type, released, part of, delete | yes (12-12) | |
-| Manual values over sources (hours, last played, HLTB, MC, names, released) | yes (12-12) | |
+| Manual values over sources | yes (12-12) | empty values too (rc.3) |
 | Watched episodes per person | no, by design | decided 12-10 |
 | Version pick, Choose match, Wrong game? | yes | |
-| "Counts for" (a remake counts for its original) | CLI | not yet |
-| Add-on decisions | yes | undecided again: CLI only |
+| "Counts for" (a remake counts for its original) | yes (rc.3) | Edit, remakes only |
+| Add-on decisions, back to not decided | yes (undecided: rc.3) | |
 | Owned copies | yes (12-12) | |
-| Queue rows: add, move, other queue, saved, remove | yes (remove/add 12-12) | |
-| Lists: create, rename, kind, delete, members add/exclude/remove, order | yes (12-12) | owners (shared list), notes: CLI |
-| Runs: create (list into a queue), remove (row) | yes (12-12) | goal, scope, per-member include: CLI |
-| Slots: assign to a playthrough | yes (12-12) | create, rename, delete, kind: CLI |
+| Queue rows: add, move, other queue, saved, remove | yes (12-12) | |
+| Lists: create, rename, kind, notes, owners, delete, members, order | yes (notes, owners: rc.3) | |
+| Runs: create, goal, scope, per-member include, delete | yes (goal, scope, members: rc.3) | |
+| Slots: assign, create, rename, kind, delete | yes (create…delete: rc.3) | CLI `media slot edit` added |
 | Source records, automatic values | no, by design | outside sources write them |
 | Catalogue keys | yes | |
 | Import | no, by design | agent, planned commit |
