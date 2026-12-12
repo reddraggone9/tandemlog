@@ -242,35 +242,34 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
     };
   }
 
-  Widget _people(String label, Set<String> chosen, Set<String> other) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _people(String label, Set<String> chosen, Set<String> other) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.labelLarge),
+        Wrap(
+          spacing: 8,
           children: [
-            Text(label, style: Theme.of(context).textTheme.labelLarge),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final x in widget.people.entries)
-                  FilterChip(
-                    key: ValueKey('media-pt-${label.toLowerCase()}-${x.key}'),
-                    label: Text(x.value),
-                    selected: chosen.contains(x.key),
-                    onSelected: (on) => setState(() {
-                      if (on) {
-                        chosen.add(x.key);
-                        other.remove(x.key);
-                      } else {
-                        chosen.remove(x.key);
-                      }
-                    }),
-                  ),
-              ],
-            ),
+            for (final x in widget.people.entries)
+              FilterChip(
+                key: ValueKey('media-pt-${label.toLowerCase()}-${x.key}'),
+                label: Text(x.value),
+                selected: chosen.contains(x.key),
+                onSelected: (on) => setState(() {
+                  if (on) {
+                    chosen.add(x.key);
+                    other.remove(x.key);
+                  } else {
+                    chosen.remove(x.key);
+                  }
+                }),
+              ),
           ],
         ),
-      );
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -284,6 +283,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
             DropdownButtonFormField<String>(
               isExpanded: true,
@@ -377,8 +377,8 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
               ),
             ),
             if (widget.slots.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -493,6 +493,7 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
         children: [
           TextField(
             key: const ValueKey('media-entry-edit-title'),
@@ -596,6 +597,7 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
       children: [
         TextField(
           key: const ValueKey('media-owned-platform'),
@@ -810,6 +812,7 @@ class _MediaListDialogState extends State<MediaListDialog> {
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
       children: [
         TextField(
           key: const ValueKey('media-list-name'),

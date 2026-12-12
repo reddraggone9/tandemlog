@@ -6,8 +6,10 @@ import 'package:tandemlog/media/ui/media_entry_page.dart';
 import 'package:tandemlog/media/ui/media_list_page.dart';
 import 'package:tandemlog/media/ui/media_lists_chooser.dart';
 
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
 import 'media_ui_pages_test.dart' show Library, people, pump;
 import 'support/media_ops.dart';
+import 'support/ux_capture.dart';
 
 // Editing in the app (design/media.md §12): what the data model and the
 // agent CLI can change, a person can change from the entry, list and
@@ -52,6 +54,11 @@ Future<void> _choose(WidgetTester tester, String key, String item) async {
 MediaEntry _e(Library lib, String id) => lib.state.entries[id]!;
 
 void main() {
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
+
   group('Playthroughs', () {
     testWidgets('an earlier finish: date, level, verdict, hours', (
       tester,
@@ -74,6 +81,7 @@ void main() {
         '46.5',
       );
       await tester.pumpAndSettle();
+      await captureUx(tester, 'edit-playthrough-earlier');
       await _tap(tester, 'media-pt-save');
       final p = _e(
         lib,
@@ -122,6 +130,7 @@ void main() {
       await _tap(tester, 'media-entry-edit-${active.id}');
       // The slot picker names the series the slot would follow.
       expect(find.text('Series: Starfall'), findsOneWidget);
+      await captureUx(tester, 'edit-playthrough-active');
       await _tap(tester, 'media-pt-slot-${uid(990)}');
       await tester.enterText(
         find.byKey(const ValueKey('media-pt-platform')),
@@ -131,6 +140,7 @@ void main() {
       // Dana from watching to playing: Together.
       await _tap(tester, 'media-pt-plays-$dana');
       await _tap(tester, 'media-pt-save');
+      await captureUx(tester, 'entry-after-edit');
       final p = _e(lib, lib.fifth).activeOf(kim)!;
       expect(p.id, active.id);
       expect(p.platform, 'Lumen Station');
@@ -177,6 +187,7 @@ void main() {
         find.text('Already in progress with this company'),
         findsOneWidget,
       );
+      await captureUx(tester, 'edit-playthrough-clash');
       FilledButton save() => tester.widget<FilledButton>(
         find.byKey(const ValueKey('media-pt-save')),
       );
@@ -210,6 +221,7 @@ void main() {
       final lib = Library();
       await _entry(tester, lib, lib.fifth);
       await _menu(tester, 'edit');
+      await captureUx(tester, 'edit-entry');
       await tester.enterText(
         find.byKey(const ValueKey('media-entry-edit-title')),
         'Starfall: Ember Crown (2023)',
@@ -263,6 +275,7 @@ void main() {
       await _entry(tester, lib, lib.fifth);
       expect(find.text('16 h'), findsOneWidget);
       await _tap(tester, 'media-entry-field-playMinutes');
+      await captureUx(tester, 'edit-field-hours');
       await tester.enterText(
         find.byKey(const ValueKey('media-field-value')),
         '20',
@@ -311,6 +324,7 @@ void main() {
         'Lumen Station',
       );
       await _choose(tester, 'media-owned-format', 'Physical');
+      await captureUx(tester, 'edit-owned-new');
       await _tap(tester, 'media-owned-save');
       expect(find.text('Lumen Station · physical'), findsOneWidget);
       await _tap(tester, 'media-entry-owned-${uid(902)}');
@@ -383,6 +397,7 @@ void main() {
       final row = find.byKey(ValueKey('media-entry-list-${comfort.id}'));
       await tester.longPress(row);
       await tester.pumpAndSettle();
+      await captureUx(tester, 'entry-list-menu');
       await _tap(tester, 'media-entry-list-exclude');
       expect(lib.state.list(comfort.id)!.excluded.single.entry.id, lib.forever);
       await tester.longPress(row);
@@ -414,6 +429,7 @@ void main() {
         ),
       );
       await _tap(tester, 'media-list-menu');
+      await captureUx(tester, 'list-menu');
       await _tap(tester, 'media-list-menu-rename');
       await tester.enterText(
         find.byKey(const ValueKey('media-list-name')),
