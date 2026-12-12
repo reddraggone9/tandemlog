@@ -659,6 +659,20 @@ List<MediaChange> createRunChanges(
   ];
 }
 
+/// Ending a run: the run and its queue row go, as one action (the CLI's
+/// `media run edit --delete`, the app's run Delete and the Backlog row's
+/// Remove).
+List<MediaChange> runDeleteChanges(MediaState state, MediaRun run) {
+  final queue = state.queueOfRun(run);
+  return [
+    runChange(run.id, values: {'deleted': true}),
+    if (queue?.positionOf(run.id) != null)
+      queueChange(queue!.people, run.queue, [
+        {'target': run.id, 'kind': 'run', 'removed': true},
+      ]),
+  ];
+}
+
 /// The run values naming whose queue a run is in: `person` for Solo, the
 /// shared queue's `people` for Together ([queuePeople]).
 Map<String, Object?> runOwnerValues(

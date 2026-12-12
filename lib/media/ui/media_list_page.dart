@@ -4,6 +4,7 @@ import '../media_changes.dart';
 import '../media_record.dart';
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
+import 'media_note_markdown.dart';
 import 'media_ui_common.dart';
 
 /// A list's own page (design/media.md §11 "List page"): members in order
@@ -24,10 +25,14 @@ class MediaListPage extends StatefulWidget {
     required this.onOpenEntry,
     this.runId,
     this.coverImage,
+    this.onOpenLink,
     this.onBack,
   });
   final MediaState state;
   final String listId;
+
+  /// Opens a link in the list's notes outside the app.
+  final void Function(Uri)? onOpenLink;
 
   /// The run to show first (from a backlog row); else the list's first run
   /// of [person], else the whole list.
@@ -148,6 +153,7 @@ class _MediaListPageState extends State<MediaListPage> {
       people: widget.people,
       coverImage: widget.coverImage,
       onOpenEntry: widget.onOpenEntry,
+      onLongPress: (e) => _memberMenu(list, run, e),
     );
 
     Widget blockWidget(_Block b) => Column(
@@ -164,13 +170,39 @@ class _MediaListPageState extends State<MediaListPage> {
         for (final m in shownExcluded) _MemberRow(ctx, m, excluded: true),
       ],
     ];
+    // The list's notes (Markdown, as an entry's), above the games; tap edits.
+    final notes = list.notes.trim().isEmpty
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MediaNoteTile(
+                key: const ValueKey('media-list-notes'),
+                text: list.notes,
+                onTap: () => _editList(list),
+                onOpenLink: widget.onOpenLink,
+              ),
+              const Divider(height: 1),
+            ],
+          );
     final empty = blocks.isEmpty && excluded.isEmpty
         ? 'No members yet'
         : (shown.isEmpty && shownExcluded.isEmpty ? 'No match' : null);
 
     final Widget body;
     if (empty != null) {
-      body = Center(child: Text(empty));
+      body = notes == null
+          ? Center(child: Text(empty))
+          : ListView(
+              children: [
+                notes,
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(child: Text(empty)),
+                ),
+              ],
+            );
     } else if (q.isNotEmpty) {
       body = ListView(
         key: const ValueKey('media-list-rows'),
@@ -179,6 +211,7 @@ class _MediaListPageState extends State<MediaListPage> {
     } else {
       body = ReorderableListView.builder(
         key: const ValueKey('media-list-rows'),
+        header: notes,
         buildDefaultDragHandles: false,
         itemCount: shown.length,
         footer: footer.isEmpty
@@ -288,10 +321,11 @@ class _MediaListPageState extends State<MediaListPage> {
           PopupMenuButton<String>(
             key: const ValueKey('media-list-menu'),
             tooltip: 'More',
-            onSelected: (v) => _menu(list, runs, v),
+            onSelected: (v) => _menu(list, run, v),
             itemBuilder: (_) => [
               for (final (value, label) in [
-                ('rename', 'Rename'),
+                ('rename', 'Edit list'),
+                if (run != null) ('edit-run', 'Edit ${run.queue} run'),
                 for (final q in mediaQueues)
                   if (!runs.any((r) => r.queue == q)) ('run-$q', 'Add to $q'),
                 if (list.hidden.isNotEmpty)
@@ -331,28 +365,153 @@ class _MediaListPageState extends State<MediaListPage> {
     );
   }
 
-  Future<void> _menu(MediaList list, List<MediaRun> runs, String v) async {
+  /// Name, kind, notes and who shares the list (one action).
+  Future<void> _editList(MediaList list) async {
+    final r = await showDialog<MediaListValues>(
+      context: context,
+      builder: (c) => MediaListDialog(
+        name: list.name,
+        kind: list.kind,
+        notes: list.notes,
+        owners: list.owners,
+        people: widget.people,
+      ),
+    );
+    if (r == null) return;
+    final values = {
+      if (r.name != list.name) 'name': r.name,
+      if (r.kind != list.kind) 'kind': r.kind,
+      if (r.notes != list.notes) 'notes': r.notes,
+      if (r.owners.join(',') != ([...list.owners]..sort()).join(','))
+        'owners': r.owners,
+    };
+    if (values.isEmpty) return;
+    await widget.onApply(
+      'Edit ${list.name}',
+      (s) => [listChange(list.id, values: values)],
+    );
+  }
+
+  /// The run's goal and which games it takes, or Delete (its row goes too).
+  Future<void> _editRun(MediaList list, MediaRun run) async {
+    final r = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (c) => MediaRunDialog(
+        title: '${list.name} · ${run.queue}',
+        goal: run.goal,
+        scope: run.scope,
+      ),
+    );
+    if (r == null || r.isEmpty) return;
+    if (r['deleted'] == true) {
+      await widget.onApply(
+        'Remove ${list.name} from ${run.queue}',
+        (s) => runDeleteChanges(s, run),
+      );
+      if (mounted) setState(() => _runId = null);
+      return;
+    }
+    await widget.onApply(
+      'Edit ${list.name} run',
+      (s) => [runChange(run.id, values: r)],
+    );
+  }
+
+  /// Long-press a game: leave it out of the run shown or take it back in,
+  /// exclude it from the list or include it again, or remove it.
+  Future<void> _memberMenu(MediaList list, MediaRun? run, MediaEntry e) async {
+    final inList = list.members.any((m) => m.entry.id == e.id);
+    final listExcluded = list.excluded.any((m) => m.entry.id == e.id);
+    final inRun = run?.members.any((m) => m.entry.id == e.id) ?? false;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (run != null && inList)
+              ListTile(
+                key: const ValueKey('media-member-run'),
+                leading: Icon(
+                  inRun
+                      ? Icons.remove_circle_outline
+                      : Icons.add_circle_outline,
+                ),
+                title: Text(
+                  inRun
+                      ? 'Leave out of ${run.queue} run'
+                      : 'Include in ${run.queue} run',
+                ),
+                onTap: () => Navigator.pop(c, 'run'),
+              ),
+            ListTile(
+              key: const ValueKey('media-member-exclude'),
+              leading: Icon(
+                listExcluded ? Icons.playlist_add_check : Icons.playlist_remove,
+              ),
+              title: Text(listExcluded ? 'Include again' : 'Exclude'),
+              onTap: () => Navigator.pop(c, 'exclude'),
+            ),
+            ListTile(
+              key: const ValueKey('media-member-remove'),
+              leading: const Icon(Icons.delete_outline),
+              title: Text('Remove from ${list.name}'),
+              onTap: () => Navigator.pop(c, 'remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    switch (choice) {
+      case 'run':
+        await widget.onApply(
+          inRun
+              ? 'Leave ${e.title} out of ${run!.queue} run'
+              : 'Include ${e.title} in ${run!.queue} run',
+          (s) => [
+            runChange(
+              run.id,
+              members: [
+                {'entry': e.id, 'in': !inRun},
+              ],
+            ),
+          ],
+        );
+      case 'exclude':
+        await widget.onApply(
+          '${listExcluded ? 'Include' : 'Exclude'} ${e.title} in ${list.name}',
+          (s) => [
+            listChange(
+              list.id,
+              members: [
+                {'entry': e.id, 'excluded': !listExcluded},
+              ],
+            ),
+          ],
+        );
+      case 'remove':
+        await widget.onApply(
+          'Remove ${e.title} from ${list.name}',
+          (s) => [
+            listChange(
+              list.id,
+              members: [
+                {'entry': e.id, 'in': false},
+              ],
+            ),
+          ],
+        );
+    }
+  }
+
+  Future<void> _menu(MediaList list, MediaRun? run, String v) async {
     switch (v) {
       case 'hidden':
         _showHidden(list);
       case 'rename':
-        final r = await showDialog<(String, String)>(
-          context: context,
-          builder: (c) => MediaListDialog(name: list.name, kind: list.kind),
-        );
-        if (r == null || (r.$1 == list.name && r.$2 == list.kind)) return;
-        await widget.onApply(
-          'Rename ${list.name}',
-          (s) => [
-            listChange(
-              list.id,
-              values: {
-                if (r.$1 != list.name) 'name': r.$1,
-                if (r.$2 != list.kind) 'kind': r.$2,
-              },
-            ),
-          ],
-        );
+        await _editList(list);
+      case 'edit-run':
+        await _editRun(list, run!);
       case 'delete':
         await widget.onApply(
           'Delete ${list.name}',
@@ -418,6 +577,7 @@ class _RowContext {
     required this.people,
     required this.coverImage,
     required this.onOpenEntry,
+    required this.onLongPress,
   });
   final MediaState state;
   final String person;
@@ -426,6 +586,7 @@ class _RowContext {
   final Map<String, String> people;
   final MediaCoverImage? coverImage;
   final MediaOpenEntry onOpenEntry;
+  final void Function(MediaEntry) onLongPress;
 }
 
 class _Heading extends StatelessWidget {
@@ -570,6 +731,9 @@ class _MemberRow extends StatelessWidget {
     final row = InkWell(
       key: ValueKey('media-member-row-${e.id}'),
       onTap: () => ctx.onOpenEntry(e.id),
+      // Rows in order reorder by long-press drag; a row in Excluded (not
+      // draggable) long-presses to its menu, to take it back in.
+      onLongPress: excluded ? () => ctx.onLongPress(e) : null,
       child: Padding(
         padding: EdgeInsets.fromLTRB(indent ? 40 : 16, 8, 16, 8),
         child: Row(

@@ -48,6 +48,7 @@ class MediaEntryPage extends StatefulWidget {
     required this.onApply,
     required this.onOpenList,
     this.section,
+    this.playthroughId,
     this.coverImage,
     this.searchCatalog,
     this.onOpenLink,
@@ -66,6 +67,10 @@ class MediaEntryPage extends StatefulWidget {
 
   /// Scroll to this part on open (the list's add-ons link).
   final MediaEntrySection? section;
+
+  /// Scroll to this running playthrough on open (an In progress, Ongoing or
+  /// slot row of a game with several runs going).
+  final String? playthroughId;
   final MediaCoverImage? coverImage;
 
   /// "Wrong game?" is offered only with a search.
@@ -82,12 +87,21 @@ class MediaEntryPage extends StatefulWidget {
 class _MediaEntryPageState extends State<MediaEntryPage> {
   final _addonsKey = GlobalKey();
 
+  /// Each running playthrough's section after the first, by ID.
+  final _runKeys = <String, GlobalKey>{};
+
   @override
   void initState() {
     super.initState();
-    if (widget.section == MediaEntrySection.addons) {
+    final target = widget.section == MediaEntrySection.addons
+        ? _addonsKey
+        : widget.playthroughId == null
+        ? null
+        : _runKeys.putIfAbsent(widget.playthroughId!, GlobalKey.new);
+    if (target != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final c = _addonsKey.currentContext;
+        // The first run sits under the header already: no key, no scroll.
+        final c = target.currentContext;
         if (c != null && c.mounted) {
           Scrollable.ensureVisible(c, duration: Duration.zero);
         }
@@ -371,10 +385,8 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     if (!p.who.contains(me)) {
       return 'Watching ${p.who.map(_name).join(', ')}';
     }
-    if (watchers.isNotEmpty) {
-      return '${_name(me)} plays · ${watchers.join(', ')} '
-          '${watchers.length == 1 ? 'watches' : 'watch'}';
-    }
+    // The same words as the Start chooser and In progress: "Dana watching".
+    if (watchers.isNotEmpty) return '${watchers.join(', ')} watching';
     return 'Solo';
   }
 
@@ -430,10 +442,14 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     ];
   }
 
-  /// The runs [me] could start that aren't going: Solo, then for each other
-  /// household person "X watching", "Together with X", "Watching X".
-  List<_Company> _companies(MediaEntry e) {
-    final going = {for (final p in e.activesOf(me)) p.companyKey(me)};
+  /// The runs [me] could start that aren't going (every one with
+  /// [evenGoing]): Solo, then for each other household person "X watching",
+  /// "Together with X", "Watching X".
+  List<_Company> _companies(MediaEntry e, {bool evenGoing = false}) {
+    final going = {
+      if (!evenGoing)
+        for (final p in e.activesOf(me)) p.companyKey(me),
+    };
     final others = [
       for (final id in widget.people.keys)
         if (id != me) id,
@@ -455,28 +471,47 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     ];
   }
 
+  /// Who a run is with, asked when the household has anyone else.
+  Future<_Company?> _chooseCompany(String title, List<_Company> choices) async {
+    if (choices.isEmpty) return null;
+    if (choices.length == 1) return choices.single;
+    return showDialog<_Company>(
+      context: context,
+      builder: (d) => SimpleDialog(
+        key: const ValueKey('media-start-company'),
+        title: Text(title),
+        children: [
+          for (final c in choices)
+            SimpleDialogOption(
+              key: ValueKey('media-start-${c.key(me)}'),
+              onPressed: () => Navigator.pop(d, c),
+              child: Text(c.label),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Plan a replay of a game [me] has done: a Next playthrough, with the
+  /// company asked like Start (as `media plan`).
+  Future<void> _planReplay(MediaEntry e) async {
+    final c = await _chooseCompany(
+      'Plan a replay of ${e.title}',
+      _companies(e, evenGoing: true),
+    );
+    if (c == null || !mounted) return;
+    await _apply(
+      'Plan a replay of ${e.title}',
+      (st) => [
+        planChange(st, e.id, person: me, who: c.who, watchers: c.watchers),
+      ],
+    );
+  }
+
   /// Start a run, asking who it's with when the household has anyone else
   /// (a game can have a solo and a together run at once).
   Future<void> _start(MediaEntry e) async {
-    final choices = _companies(e);
-    if (choices.isEmpty) return;
-    final c = choices.length == 1
-        ? choices.single
-        : await showDialog<_Company>(
-            context: context,
-            builder: (d) => SimpleDialog(
-              key: const ValueKey('media-start-company'),
-              title: Text('Start ${e.title}'),
-              children: [
-                for (final c in choices)
-                  SimpleDialogOption(
-                    key: ValueKey('media-start-${c.key(me)}'),
-                    onPressed: () => Navigator.pop(d, c),
-                    child: Text(c.label),
-                  ),
-              ],
-            ),
-          );
+    final c = await _chooseCompany('Start ${e.title}', _companies(e));
     if (c == null || !mounted) return;
     await _apply(
       'Start ${e.title}',
@@ -506,6 +541,12 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               key: const ValueKey('media-entry-start'),
               onPressed: () => _start(e),
               child: const Text('Start'),
+            ),
+          if (planned == null && s.doneFor(e, me))
+            OutlinedButton(
+              key: const ValueKey('media-entry-plan-replay'),
+              onPressed: () => _planReplay(e),
+              child: const Text('Plan a replay'),
             ),
           OutlinedButton(
             key: const ValueKey('media-entry-note'),
@@ -568,10 +609,15 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final withText = _withText(p);
     return [
       if (several)
-        _heading(
-          ongoing ? '$withText · Ongoing' : withText,
-          key: ValueKey('media-entry-run$suffix'),
-          trailing: _editButton(e, p),
+        KeyedSubtree(
+          key: suffix.isEmpty
+              ? null
+              : _runKeys.putIfAbsent(p.id, GlobalKey.new),
+          child: _heading(
+            ongoing ? '$withText · Ongoing' : withText,
+            key: ValueKey('media-entry-run$suffix'),
+            trailing: _editButton(e, p),
+          ),
         )
       else ...[
         _heading(
@@ -678,29 +724,55 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               ),
       ),
       for (final a in offered)
-        SwitchListTile(
-          key: ValueKey('media-addon-${a.id}'),
-          value: e.addonDecisions[a.id] == 'included',
-          title: Text(a.name),
-          subtitle: Text(
-            [
-              if (a.released != null)
-                mediaReleased(a.released, today)
-                    ? a.released!.substring(0, 4)
-                    : mediaDate(a.released!),
-              _typeLabel(a.gameType) ?? 'DLC',
-              if (!e.addonDecisions.containsKey(a.id)) 'not decided',
-            ].join(' · '),
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-          onChanged: (on) => _apply(
-            '${on ? 'Include' : 'Leave off'} ${a.name}',
-            (st) => addonDecisionChanges(st, e.id, {
-              a.id: on ? 'included' : 'skipped',
-            }),
+        GestureDetector(
+          // A decision can go back to "not decided" (as `media addon
+          // --decide <add-on>=undecided`).
+          onLongPress: e.addonDecisions.containsKey(a.id)
+              ? () => _addonMenu(e, a)
+              : null,
+          child: SwitchListTile(
+            key: ValueKey('media-addon-${a.id}'),
+            value: e.addonDecisions[a.id] == 'included',
+            title: Text(a.name),
+            subtitle: Text(
+              [
+                if (a.released != null)
+                  mediaReleased(a.released, today)
+                      ? a.released!.substring(0, 4)
+                      : mediaDate(a.released!),
+                _typeLabel(a.gameType) ?? 'DLC',
+                if (!e.addonDecisions.containsKey(a.id)) 'not decided',
+              ].join(' · '),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            onChanged: (on) => _apply(
+              '${on ? 'Include' : 'Leave off'} ${a.name}',
+              (st) => addonDecisionChanges(st, e.id, {
+                a.id: on ? 'included' : 'skipped',
+              }),
+            ),
           ),
         ),
     ];
+  }
+
+  Future<void> _addonMenu(MediaEntry e, MediaCatalogItem a) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListTile(
+          key: const ValueKey('media-addon-undecide'),
+          leading: const Icon(Icons.help_outline),
+          title: const Text('Not decided'),
+          onTap: () => Navigator.pop(c, 'undecide'),
+        ),
+      ),
+    );
+    if (choice != 'undecide') return;
+    await _apply(
+      'Not decided: ${a.name}',
+      (st) => addonDecisionChanges(st, e.id, {a.id: null}),
+    );
   }
 
   // ----------------------------------------------------------- earlier
@@ -806,9 +878,38 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         ),
       if (e.episodes != null && e.type != 'Game')
         line('Episodes', 'episodes', '${e.episodes}'),
+      // A value no source has (an unmatched entry, a game the critics
+      // skipped) can be set too: the same line, empty.
+      for (final (label, field) in _settable(e))
+        if (_shown(e, field) case null || [])
+          _Line(
+            key: ValueKey('media-entry-field-$field'),
+            label: label,
+            value: '—',
+            onTap: () => _editField(e, label, field),
+          ),
     ];
     return rows.isEmpty ? const [] : [_heading('Details'), ...rows];
   }
+
+  /// The values a person can set on [e] (games: all of them; shows and
+  /// movies: the ones that apply), label first.
+  List<(String, String)> _settable(MediaEntry e) => [
+    if (e.type == 'Game') ...[
+      ('Last played', 'lastPlayed'),
+      ('Hours', 'playMinutes'),
+      ('Main story', 'hltbMainMinutes'),
+      ('100%', 'hltb100Minutes'),
+    ],
+    ('Critic score', 'metacritic'),
+    ('Released', 'released'),
+    if (e.type == 'Game') ...[
+      ('Developer', 'developers'),
+      ('Publisher', 'publishers'),
+    ],
+    ('Genres', 'genres'),
+    if (e.type == 'Game') ('Platforms', 'platforms'),
+  ];
 
   // ------------------------------------------------------------ editing
 
@@ -857,7 +958,11 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   Future<void> _editEntry(MediaEntry e) async {
     final r = await showDialog<Map<String, Object?>>(
       context: context,
-      builder: (c) => MediaEntryEditDialog(entry: e, today: today),
+      builder: (c) => MediaEntryEditDialog(
+        entry: e,
+        today: today,
+        remakeOf: e.remakeOf == null ? null : s.remakeTarget(e)?.title,
+      ),
     );
     if (r == null) return;
     if (r['delete'] == true) {
@@ -1041,16 +1146,22 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     );
     if (id == null || !mounted) return;
     if (id == 'new') {
-      final r = await showDialog<(String, String)>(
+      final r = await showDialog<MediaListValues>(
         context: context,
-        builder: (c) => const MediaListDialog(),
+        builder: (c) => MediaListDialog(people: widget.people),
       );
       if (r == null) return;
       final list = newMediaId();
       await _apply(
-        'New list ${r.$1}',
+        'New list ${r.name}',
         (st) => [
-          createListChange(id: list, name: r.$1, kind: r.$2),
+          createListChange(
+            id: list,
+            name: r.name,
+            kind: r.kind,
+            notes: r.notes,
+            owners: r.owners,
+          ),
           listChange(
             list,
             members: [
@@ -1079,12 +1190,35 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   /// doesn't count), include again, or remove.
   Future<void> _listMenu(MediaEntry e, MediaList l) async {
     final excluded = l.excluded.any((m) => m.entry.id == e.id);
+    // [me]'s runs of the list: a game can be left out of one (or taken
+    // back in), as `media run edit --exclude/--include`.
+    final runs = [
+      if (!excluded)
+        for (final r in s.runsOf(l.id))
+          if (r.people.contains(me)) r,
+    ]..sort((a, b) => a.queue.compareTo(b.queue));
+    bool inRun(MediaRun r) => r.members.any((m) => m.entry.id == e.id);
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            for (final r in runs)
+              ListTile(
+                key: ValueKey('media-entry-list-run-${r.queue}'),
+                leading: Icon(
+                  inRun(r)
+                      ? Icons.remove_circle_outline
+                      : Icons.add_circle_outline,
+                ),
+                title: Text(
+                  inRun(r)
+                      ? 'Leave out of ${r.queue} run'
+                      : 'Include in ${r.queue} run',
+                ),
+                onTap: () => Navigator.pop(c, 'run:${r.id}'),
+              ),
             ListTile(
               key: const ValueKey('media-entry-list-exclude'),
               leading: Icon(
@@ -1104,6 +1238,24 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       ),
     );
     if (choice == null) return;
+    if (choice.startsWith('run:')) {
+      final r = runs.firstWhere((r) => r.id == choice.substring(4));
+      final going = inRun(r);
+      await _apply(
+        going
+            ? 'Leave ${e.title} out of ${r.queue} run'
+            : 'Include ${e.title} in ${r.queue} run',
+        (st) => [
+          runChange(
+            r.id,
+            members: [
+              {'entry': e.id, 'in': !going},
+            ],
+          ),
+        ],
+      );
+      return;
+    }
     await _apply(
       choice == 'remove'
           ? 'Remove ${e.title} from ${l.name}'

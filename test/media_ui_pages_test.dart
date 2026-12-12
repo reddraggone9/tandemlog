@@ -678,7 +678,7 @@ void main() {
         );
         await captureUx(tester, 'entry-game');
         expect(find.text('Playing now'), findsOneWidget);
-        expect(find.text('Kim plays · Dana watches'), findsOneWidget);
+        expect(find.text('Dana watching'), findsOneWidget);
         expect(find.text('Credits'), findsOneWidget);
         expect(find.text('Play log · automatic'), findsNWidgets(2));
         expect(find.text('Add-ons · 1 not decided'), findsOneWidget);

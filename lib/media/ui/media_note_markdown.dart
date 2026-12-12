@@ -118,6 +118,10 @@ String? mediaNotePlainLine(String text) {
 /// One note on the entry page: its date as a small line above (when it has
 /// one), then the formatted text across the full width. Tapping a link opens
 /// it; tapping anywhere else calls [onTap] (the note editor).
+/// The widest a note's text runs (logical pixels), about 75 characters of
+/// body text.
+const mediaNoteMaxWidth = 640.0;
+
 class MediaNoteTile extends StatelessWidget {
   const MediaNoteTile({
     super.key,
@@ -138,22 +142,30 @@ class MediaNoteTile extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (date != null && date!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Text(
-                  date!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+        // Full width on a phone; on a wide window lines stop at a readable
+        // length (about 75 characters) instead of running across it.
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: mediaNoteMaxWidth),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (date != null && date!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      date!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            MediaNoteText(text, onOpenLink: onOpenLink),
-          ],
+                MediaNoteText(text, onOpenLink: onOpenLink),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -282,16 +294,14 @@ class _NoteBuilder {
     final kids = e.children ?? const <md.Node>[];
     switch (e.tag) {
       case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
-        final t = theme.textTheme;
-        final style = switch (e.tag) {
-          'h1' => t.titleLarge,
-          'h2' => t.titleMedium,
-          _ => t.titleSmall,
-        };
+        // Every level at the size of the page's own section headings
+        // (titleSmall), never larger: a note's heading heads part of the
+        // note, not the page. Bold and in the text colour, so it doesn't
+        // read as one of the page's sections.
         return _paragraph(
           kids,
-          (style ?? base).copyWith(
-            fontWeight: FontWeight.w600,
+          (theme.textTheme.titleSmall ?? base).copyWith(
+            fontWeight: FontWeight.w700,
             color: base.color ?? theme.colorScheme.onSurface,
           ),
         );

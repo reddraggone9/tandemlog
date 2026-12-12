@@ -585,7 +585,8 @@ where do its facts come from?*
 - **Choose match** (only while the catalogue found several): candidates
   with year and type; tap links one.
 - **Your playthrough** (heading = its state: Playing now / Ongoing):
-  With (`Kim plays · Dana watches`, `Together with Dana`, outside people),
+  With (`Dana watching`, `Watching Dana`, `Together with Dana`, outside
+  people: the same words as the Start chooser and In progress headings),
   Since (start · platform), Goal, Slot, then the source-fed rows: objectives
   (`N objectives open` under the source's label; `None open` at 0), Last played, Hours,
   Watched (shows, per person); with nothing active these rows sit under
@@ -690,8 +691,11 @@ I write down for this game, and can I get to the guide I linked?*
 - UX review 2026-12-12 (widget captures, not native): fixed: link lines
   too small to hit (whole line, 40 px), wrapped code lines, notes running
   together (divider), multi-line list items blurring, long bare-URL labels,
-  numbers indented past bullets. Open judgment calls: cap line length in wide
-  windows; heading size inside a note; no visible edit hint.
+  numbers indented past bullets. Settled 2026-12-12: a note's lines stop at
+  640 px (about 75 characters) in a wide window (full width on a phone);
+  every heading level inside a note is the size of the page's own section
+  headings (bold, text colour), never larger; no edit hint (tapping a note
+  is already what people expect to edit it).
 
 **Settings: catalogue keys.** Question: *is the catalogue connected, and
 how do I change or remove a key?* Two rows, `IGDB key` and `TMDB key`,

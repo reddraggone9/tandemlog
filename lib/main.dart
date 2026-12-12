@@ -1101,7 +1101,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         busy: busy,
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         catalog: _catalogFor(origin),
-        onOpenEntry: (id) => _openMediaEntry(origin, id, people),
+        onOpenEntry: (id, {playthrough}) =>
+            _openMediaEntry(origin, id, people, playthroughId: playthrough),
         onOpenList: (id, {run}) =>
             _openMediaList(origin, id, people, runId: run),
         onOpenLists: () => _openMediaLists(origin, people),
@@ -1183,6 +1184,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     String entryId,
     Map<String, String> people, {
     MediaEntrySection? section,
+    String? playthroughId,
   }) {
     if (!_mediaPersonReady(origin)) return;
     final person = user!;
@@ -1194,6 +1196,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         person: person,
         people: people,
         section: section,
+        playthroughId: playthroughId,
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         onOpenList: (id, {runId}) =>
             _openMediaList(origin, id, people, runId: runId),
@@ -1225,6 +1228,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         onOpenEntry: (id, {section}) =>
             _openMediaEntry(origin, id, people, section: section),
         coverImage: _mediaCovers(origin),
+        onOpenLink: (uri) =>
+            launchUrl(uri, mode: LaunchMode.externalApplication),
       ),
     );
   }
@@ -1239,6 +1244,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         person: person,
         onOpenList: (id) => _openMediaList(origin, id, people),
         onApply: (label, plan) => _mediaApply(origin, label, plan),
+        people: people,
       ),
     );
   }

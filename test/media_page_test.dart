@@ -9,6 +9,7 @@ import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_page.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_rows.dart';
+import 'package:tandemlog/media/media_state.dart';
 
 import 'support/media_ops.dart';
 import 'support/media_ui_fixture.dart';
@@ -38,7 +39,12 @@ class _HostState extends State<_Host> {
         people: const {kim: 'Kim', dana: 'Dana'},
         userName: widget.person == kim ? 'Kim' : 'Dana',
         catalog: widget.catalog,
-        onOpenEntry: widget.opened?.add,
+        // Records `entry` or `entry@playthrough` (a row of one run).
+        onOpenEntry: widget.opened == null
+            ? null
+            : (id, {playthrough}) => widget.opened!.add(
+                playthrough == null ? id : '$id@$playthrough',
+              ),
         onApply: (label, plan) async {
           labels.add(label);
           widget.fixture.ops.apply(plan);
@@ -183,7 +189,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('media-row-$glass')));
     await tester.pumpAndSettle();
-    expect(opened, [glass, glass]);
+    // Each opens at its own run (the page scrolls there).
+    final solo = f.state.entries[glass]!.activesOf(kim).first;
+    expect(opened, ['$glass@${together.id}', '$glass@${solo.id}']);
 
     // Dana sees only the together run.
     await _pump(tester, f, person: dana);
@@ -306,6 +314,82 @@ void main() {
     expect(find.text('Oct 13 · 100% · Loved it'), findsOneWidget);
     expect(find.text('Dropped (1)'), findsOneWidget);
     expect(find.text('Long Winter'), findsNothing, reason: 'collapsed');
+  });
+
+  testWidgets('Slots: create, rename, change, delete from the Filter menu', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    await _pump(tester, f);
+    List<MediaSlot> slots() => [
+      for (final s in f.state.slots)
+        if (s.person == kim) s,
+    ];
+    expect([for (final s in slots()) s.name], ['Handheld', 'Series']);
+    await _choose(tester, 'media-slots');
+    expect(find.byKey(const ValueKey('media-slots-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-slots-new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('media-slot-name')),
+      'Couch',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('media-slot-save')));
+    await tester.pumpAndSettle();
+    final couch = slots().singleWhere((s) => s.name == 'Couch');
+    expect((couch.candidates, couch.position), ('tags', 2));
+    // Rename and follow the Series runs instead.
+    await _choose(tester, 'media-slots');
+    await tester.tap(find.byKey(ValueKey('media-slots-${couch.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('media-slot-name')),
+      'Living room',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('media-slot-candidates-tags')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('media-slot-candidates-item-series')).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-slot-save')));
+    await tester.pumpAndSettle();
+    final renamed = slots().singleWhere((s) => s.id == couch.id);
+    expect((renamed.name, renamed.candidates), ('Living room', 'series'));
+    // An open slot's row long-presses to the same editor: Delete.
+    await tester.longPress(find.byKey(ValueKey('media-slot-${couch.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-slot-delete')));
+    await tester.pumpAndSettle();
+    expect(slots().any((s) => s.id == couch.id), isFalse);
+    expect(find.byKey(ValueKey('media-slot-${couch.id}')), findsNothing);
+  });
+
+  testWidgets('Backlog: a run row long-presses to Edit run (goal)', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    await _pump(tester, f);
+    await _choose(tester, 'media-view-backlog-solo');
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey('media-run-${f.soloRun}')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.longPress(find.byKey(ValueKey('media-run-${f.soloRun}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-menu-run')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('media-run-goal')),
+      'every ending',
+    );
+    await tester.tap(find.byKey(const ValueKey('media-run-save')));
+    await tester.pumpAndSettle();
+    expect(f.state.run(f.soloRun)!.goal, 'every ending');
+    expect(find.textContaining('every ending · '), findsOneWidget);
   });
 
   testWidgets('Backlog: Remove from the queue (an entry, a run)', (
@@ -547,7 +631,11 @@ void main() {
     await _pump(tester, f, opened: opened);
     await tester.tap(find.text('Glass Harbor'));
     await tester.pumpAndSettle();
-    expect(opened, [f.ids['Glass Harbor']]);
+    // An In progress row opens at its run.
+    expect(opened, [
+      '${f.ids['Glass Harbor']}@'
+          '${f.state.entries[f.ids['Glass Harbor']]!.activeOf(kim)!.id}',
+    ]);
     // Long-press: Played today.
     await tester.longPress(find.text('Harvest Hollow'));
     await tester.pumpAndSettle();
