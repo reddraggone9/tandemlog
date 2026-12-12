@@ -44,7 +44,7 @@ class _MediaListsChooserState extends State<MediaListsChooser> {
   Future<void> _newList() async {
     final r = await showDialog<MediaListValues>(
       context: context,
-      builder: (c) => MediaListDialog(people: widget.people),
+      builder: (c) => MediaListDialog(people: widget.people, me: widget.person),
     );
     if (r == null) return;
     final id = newMediaId();

@@ -13,6 +13,7 @@ import 'media_rows.dart';
 import 'media_state.dart';
 import 'media_store.dart';
 import 'ui/media_edit_dialogs.dart';
+import 'ui/media_ui_common.dart';
 
 /// Writes one action built from the freshly admitted state; [label] names it
 /// for Undo (`Start Starfall Saga`).
@@ -850,21 +851,36 @@ class MediaPageState extends State<MediaPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final (key, icon, label) in [
-                ('top', Icons.vertical_align_top, 'Move to top'),
-                ('bottom', Icons.vertical_align_bottom, 'Move to bottom'),
-                ('after', Icons.low_priority, 'Move after…'),
-                ('other', Icons.swap_horiz, 'Move to $other'),
-                if (r.run != null) ('run', Icons.tune, 'Edit run'),
-                ('remove', Icons.delete_outline, 'Remove from $q'),
+              // The sheet covers the row: say which one it acts on.
+              MediaSheetTitle(
+                r.run == null ? _rowTitle(r) : '${_rowTitle(r)} · $q run',
+              ),
+              for (final (key, icon, label, sub) in [
+                ('top', Icons.vertical_align_top, 'Move to top', null),
+                ('bottom', Icons.vertical_align_bottom, 'Move to bottom', null),
+                ('after', Icons.low_priority, 'Move after…', null),
+                ('other', Icons.swap_horiz, 'Move to $other', null),
+                if (r.run != null) ('run', Icons.tune, 'Edit run', null),
+                // A run lives in one queue: its row going ends the run, and
+                // the list stays.
+                r.run == null
+                    ? ('remove', Icons.delete_outline, 'Remove from $q', null)
+                    : (
+                        'remove',
+                        Icons.delete_outline,
+                        'Delete run',
+                        '${r.run!.list.name} stays',
+                      ),
               ])
                 ListTile(
                   key: ValueKey('media-menu-$key'),
                   leading: Icon(icon),
                   title: Text(label),
+                  subtitle: sub == null ? null : Text(sub),
                   onTap: () => Navigator.of(context).pop(key),
                 ),
-              if (q == 'Solo')
+              // Saved for watching is a game's; a run row has none.
+              if (q == 'Solo' && r.run == null)
                 CheckboxListTile(
                   key: const ValueKey('media-menu-saved'),
                   secondary: const Icon(Icons.visibility_outlined),
@@ -901,7 +917,9 @@ class MediaPageState extends State<MediaPage> {
         await _editRun(r.run!);
       case 'remove':
         await _apply(
-          'Remove ${_rowTitle(r)} from $q',
+          r.run == null
+              ? 'Remove ${_rowTitle(r)} from $q'
+              : 'Delete ${_rowTitle(r)} run (list kept)',
           (s) => [
             queueRemoveChange(s, person, q, r.row.target),
             // A run lives in one queue: removing its row ends the run.
@@ -926,12 +944,13 @@ class MediaPageState extends State<MediaPage> {
         title: '${run.list.name} · ${run.queue}',
         goal: run.goal,
         scope: run.scope,
+        leftOut: mediaRunLeftOut(run),
       ),
     );
     if (r == null || r.isEmpty) return;
     await _apply(
       r['deleted'] == true
-          ? 'Remove ${run.list.name} from ${run.queue}'
+          ? 'Delete ${run.list.name} run (list kept)'
           : 'Edit ${run.list.name} run',
       (s) => r['deleted'] == true
           ? runDeleteChanges(s, run)
@@ -1643,7 +1662,11 @@ class _MarkedMenuItemState<T>
       children: [
         Icon(
           mark,
-          size: 22,
+          // Grows with large text (to 160%) so the one-of vs stacking marks
+          // stay as visible as the labels beside them.
+          size: MediaQuery.textScalerOf(
+            context,
+          ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(22),
           color: widget.checked ? colors.primary : colors.onSurfaceVariant,
         ),
         const SizedBox(width: 16),

@@ -110,19 +110,14 @@ class _MediaListPageState extends State<MediaListPage> {
         : state.runProgress(run);
     final members = run?.members ?? list.members;
     final inRun = {for (final m in members) m.entry.id};
-    final excluded = [
+    // Two different things, two groups: games the run shown leaves out
+    // (still counted in the list), and games the list doesn't count.
+    final leftOut = [
       if (run != null)
         for (final m in list.members)
           if (!inRun.contains(m.entry.id) && !m.addon) m,
-      ...list.excluded,
     ];
-    if (run != null) {
-      final order = {
-        for (final (i, m) in [...list.members, ...list.excluded].indexed)
-          m.entry.id: i,
-      };
-      excluded.sort((a, b) => order[a.entry.id]!.compareTo(order[b.entry.id]!));
-    }
+    final excluded = [...leftOut, ...list.excluded];
     final blocks = <_Block>[];
     for (final m in members) {
       if (m.addon && blocks.isNotEmpty) {
@@ -139,12 +134,15 @@ class _MediaListPageState extends State<MediaListPage> {
             for (final b in blocks)
               if (matches(b.member) || b.addons.any(matches)) b,
           ];
-    final shownExcluded = q.isEmpty
-        ? excluded
+    List<MediaMember> filter(List<MediaMember> ms) => q.isEmpty
+        ? ms
         : [
-            for (final m in excluded)
+            for (final m in ms)
               if (matches(m)) m,
           ];
+    final shownLeftOut = filter(leftOut);
+    final shownNotCounted = filter(list.excluded);
+    final shownExcluded = [...shownLeftOut, ...shownNotCounted];
     final ctx = _RowContext(
       state: state,
       person: widget.person,
@@ -165,9 +163,13 @@ class _MediaListPageState extends State<MediaListPage> {
     );
 
     final footer = <Widget>[
-      if (shownExcluded.isNotEmpty) ...[
-        _Heading('Excluded'),
-        for (final m in shownExcluded) _MemberRow(ctx, m, excluded: true),
+      if (shownLeftOut.isNotEmpty) ...[
+        _Heading('Left out of ${run!.queue} run'),
+        for (final m in shownLeftOut) _MemberRow(ctx, m, excluded: true),
+      ],
+      if (shownNotCounted.isNotEmpty) ...[
+        _Heading('Not counted in ${list.name}'),
+        for (final m in shownNotCounted) _MemberRow(ctx, m, excluded: true),
       ],
     ];
     // The list's notes (Markdown, as an entry's), above the games; tap edits.
@@ -400,12 +402,13 @@ class _MediaListPageState extends State<MediaListPage> {
         title: '${list.name} · ${run.queue}',
         goal: run.goal,
         scope: run.scope,
+        leftOut: mediaRunLeftOut(run),
       ),
     );
     if (r == null || r.isEmpty) return;
     if (r['deleted'] == true) {
       await widget.onApply(
-        'Remove ${list.name} from ${run.queue}',
+        'Delete ${list.name} run (list kept)',
         (s) => runDeleteChanges(s, run),
       );
       if (mounted) setState(() => _runId = null);
@@ -417,48 +420,65 @@ class _MediaListPageState extends State<MediaListPage> {
     );
   }
 
-  /// Long-press a game: leave it out of the run shown or take it back in,
-  /// exclude it from the list or include it again, or remove it.
+  /// Long-press a game: only the actions that change something (rule 24).
+  /// A game left out of the run shown: include it again. A game the list
+  /// doesn't count: count it again. A counted game: leave it out of the run
+  /// shown or stop counting it in the list. Always: remove from the list.
   Future<void> _memberMenu(MediaList list, MediaRun? run, MediaEntry e) async {
     final inList = list.members.any((m) => m.entry.id == e.id);
     final listExcluded = list.excluded.any((m) => m.entry.id == e.id);
     final inRun = run?.members.any((m) => m.entry.id == e.id) ?? false;
+    final leftOut = run != null && inList && !inRun;
     final choice = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (run != null && inList)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MediaSheetTitle(e.title),
+              if (run != null && inList)
+                ListTile(
+                  key: const ValueKey('media-member-run'),
+                  leading: Icon(
+                    inRun
+                        ? Icons.remove_circle_outline
+                        : Icons.add_circle_outline,
+                  ),
+                  title: Text(
+                    inRun
+                        ? 'Leave out of ${run.queue} run'
+                        : 'Include in ${run.queue} run',
+                  ),
+                  onTap: () => Navigator.pop(c, 'run'),
+                ),
+              if (!leftOut)
+                ListTile(
+                  key: const ValueKey('media-member-exclude'),
+                  leading: Icon(
+                    listExcluded
+                        ? Icons.playlist_add_check
+                        : Icons.playlist_remove,
+                  ),
+                  title: Text(
+                    listExcluded
+                        ? 'Count in ${list.name} again'
+                        : "Don't count in ${list.name}",
+                  ),
+                  subtitle: listExcluded
+                      ? null
+                      : const Text('Stays listed; no run includes it'),
+                  onTap: () => Navigator.pop(c, 'exclude'),
+                ),
               ListTile(
-                key: const ValueKey('media-member-run'),
-                leading: Icon(
-                  inRun
-                      ? Icons.remove_circle_outline
-                      : Icons.add_circle_outline,
-                ),
-                title: Text(
-                  inRun
-                      ? 'Leave out of ${run.queue} run'
-                      : 'Include in ${run.queue} run',
-                ),
-                onTap: () => Navigator.pop(c, 'run'),
+                key: const ValueKey('media-member-remove'),
+                leading: const Icon(Icons.delete_outline),
+                title: Text('Remove from ${list.name}'),
+                onTap: () => Navigator.pop(c, 'remove'),
               ),
-            ListTile(
-              key: const ValueKey('media-member-exclude'),
-              leading: Icon(
-                listExcluded ? Icons.playlist_add_check : Icons.playlist_remove,
-              ),
-              title: Text(listExcluded ? 'Include again' : 'Exclude'),
-              onTap: () => Navigator.pop(c, 'exclude'),
-            ),
-            ListTile(
-              key: const ValueKey('media-member-remove'),
-              leading: const Icon(Icons.delete_outline),
-              title: Text('Remove from ${list.name}'),
-              onTap: () => Navigator.pop(c, 'remove'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -479,7 +499,9 @@ class _MediaListPageState extends State<MediaListPage> {
         );
       case 'exclude':
         await widget.onApply(
-          '${listExcluded ? 'Include' : 'Exclude'} ${e.title} in ${list.name}',
+          listExcluded
+              ? 'Count ${e.title} in ${list.name} again'
+              : 'Stop counting ${e.title} in ${list.name}',
           (s) => [
             listChange(
               list.id,

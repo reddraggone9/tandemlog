@@ -424,6 +424,16 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           value: mediaDate(e.lastPlayed!, today: today),
           source: _sourceLine(e, 'lastPlayed'),
           onTap: () => _editField(e, 'Last played', 'lastPlayed'),
+        )
+      else if (_playedOn(e) case final d?)
+        // No source or person has a date: the latest playthrough's end
+        // (or start) says when it was last played. Tap sets a date.
+        _Line(
+          key: const ValueKey('media-entry-field-lastPlayed'),
+          label: 'Last played',
+          value: mediaDate(d, today: today),
+          source: 'from playthroughs',
+          onTap: () => _editField(e, 'Last played', 'lastPlayed'),
         ),
       if (e.playMinutes != null)
         _Line(
@@ -446,6 +456,17 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                   : _sourceLine(e, 'watched'),
             ),
     ];
+  }
+
+  /// The latest date any playthrough of [e] ended (or started, for one
+  /// still going), or null.
+  String? _playedOn(MediaEntry e) {
+    String? best;
+    for (final p in e.playthroughs) {
+      final d = p.finished ?? p.started;
+      if (d != null && (best == null || d.compareTo(best) > 0)) best = d;
+    }
+    return best;
   }
 
   /// The runs [me] could start that aren't going (every one with
@@ -494,16 +515,27 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     if (choices.length == 1) return choices.single;
     return showDialog<_Company>(
       context: context,
-      builder: (d) => SimpleDialog(
+      builder: (d) => AlertDialog(
         key: const ValueKey('media-start-company'),
-        title: Text(title),
-        children: [
-          for (final c in choices)
-            SimpleDialogOption(
-              key: ValueKey('media-start-${c.key(me)}'),
-              onPressed: () => Navigator.pop(d, c),
-              child: Text(c.label),
-            ),
+        title: MediaDialogTitle(title),
+        scrollable: true,
+        contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final c in choices)
+              ListTile(
+                key: ValueKey('media-start-${c.key(me)}'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text(c.label),
+                onTap: () => Navigator.pop(d, c),
+              ),
+          ],
+        ),
+        actions: [
+          MediaDialogActions(
+            end: [mediaButton('Cancel', () => Navigator.pop(d))],
+          ),
         ],
       ),
     );
@@ -641,7 +673,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           ongoing ? 'Ongoing' : 'Playing now',
           trailing: _editButton(e, p),
         ),
-        if (withText != 'Solo') _Line(label: 'With', value: withText),
+        if (withText != 'Solo') _Line(label: 'Company', value: withText),
       ],
       if (p.started != null || p.platform != null)
         _Line(
@@ -693,7 +725,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
 
   List<Widget> _next(MediaEntry e, MediaPlaythrough p) => [
     _heading('Next playthrough', trailing: _editButton(e, p)),
-    _Line(label: 'With', value: _withText(p)),
+    _Line(label: 'Company', value: _withText(p)),
 
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
     _Actions([
@@ -777,11 +809,17 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => SafeArea(
-        child: ListTile(
-          key: const ValueKey('media-addon-undecide'),
-          leading: const Icon(Icons.help_outline),
-          title: const Text('Not decided'),
-          onTap: () => Navigator.pop(c, 'undecide'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MediaSheetTitle(a.name),
+            ListTile(
+              key: const ValueKey('media-addon-undecide'),
+              leading: const Icon(Icons.undo),
+              title: const Text('Mark not decided'),
+              onTap: () => Navigator.pop(c, 'undecide'),
+            ),
+          ],
         ),
       ),
     );
@@ -896,17 +934,26 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       if (e.episodes != null && e.type != 'Game')
         line('Episodes', 'episodes', '${e.episodes}'),
       // A value no source has (an unmatched entry, a game the critics
-      // skipped) can be set too: the same line, empty.
-      for (final (label, field) in _settable(e))
-        if (_shown(e, field) case null || [])
-          _Line(
-            key: ValueKey('media-entry-field-$field'),
-            label: label,
-            value: '—',
-            onTap: () => _editField(e, label, field),
-          ),
+      // skipped) can be set too: one "Not set" line names them all, each
+      // name a button that opens its editor.
+      if ([
+            for (final (label, field) in _settable(e))
+              if (_unset(e, field)) (label, field),
+          ]
+          case final unset when unset.isNotEmpty)
+        _NotSet(
+          key: const ValueKey('media-entry-not-set'),
+          fields: unset,
+          onTap: (label, field) => _editField(e, label, field),
+        ),
     ];
     return rows.isEmpty ? const [] : [_heading('Details'), ...rows];
+  }
+
+  bool _unset(MediaEntry e, String field) {
+    final v = _shown(e, field);
+    if (v != null && !(v is List && v.isEmpty)) return false;
+    return !(field == 'lastPlayed' && _playedOn(e) != null);
   }
 
   /// The values a person can set on [e] (games: all of them; shows and
@@ -978,7 +1025,16 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       builder: (c) => MediaEntryEditDialog(
         entry: e,
         today: today,
-        remakeOf: e.remakeOf == null ? null : s.remakeTarget(e)?.title,
+        remakeOf: e.remakeOf == null
+            ? null
+            : switch (s.remakeTarget(e)) {
+                null => null,
+                final t => switch (t.released) {
+                  final r? when r.length >= 4 =>
+                    '${t.title} (${r.substring(0, 4)})',
+                  _ => t.title,
+                },
+              },
       ),
     );
     if (r == null) return;
@@ -1031,6 +1087,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       context: context,
       builder: (c) => MediaPlaythroughDialog(
         title: e.title,
+        subtitle: _withText(p),
         playthrough: p,
         people: widget.people,
         slots: _slotChoices(e),
@@ -1117,6 +1174,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final r = await showDialog<MediaFieldEdit>(
       context: context,
       builder: (c) => MediaFieldDialog(
+        title: e.title,
         label: label,
         kind: kind,
         initial: manual ? e.manual[field] : _shown(e, field),
@@ -1165,7 +1223,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     if (id == 'new') {
       final r = await showDialog<MediaListValues>(
         context: context,
-        builder: (c) => MediaListDialog(people: widget.people),
+        builder: (c) => MediaListDialog(people: widget.people, me: me),
       );
       if (r == null) return;
       final list = newMediaId();
@@ -1203,12 +1261,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     );
   }
 
-  /// Long-press a list on the page: exclude (stays listed at the end and
-  /// doesn't count), include again, or remove.
+  /// Long-press a list on the page: only actions that change something
+  /// (rule 24), each naming what it acts on: leave the game out of one of
+  /// [me]'s runs or include it again (`media run edit --exclude/--include`),
+  /// stop counting it in the list (it stays listed) or count it again, or
+  /// remove it from the list.
   Future<void> _listMenu(MediaEntry e, MediaList l) async {
     final excluded = l.excluded.any((m) => m.entry.id == e.id);
-    // [me]'s runs of the list: a game can be left out of one (or taken
-    // back in), as `media run edit --exclude/--include`.
     final runs = [
       if (!excluded)
         for (final r in s.runsOf(l.id))
@@ -1217,40 +1276,51 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     bool inRun(MediaRun r) => r.members.any((m) => m.entry.id == e.id);
     final choice = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final r in runs)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MediaSheetTitle('${e.title} in ${l.name}'),
+              for (final r in runs)
+                ListTile(
+                  key: ValueKey('media-entry-list-run-${r.queue}'),
+                  leading: Icon(
+                    inRun(r)
+                        ? Icons.remove_circle_outline
+                        : Icons.add_circle_outline,
+                  ),
+                  title: Text(
+                    inRun(r)
+                        ? 'Leave out of ${r.queue} run'
+                        : 'Include in ${r.queue} run',
+                  ),
+                  onTap: () => Navigator.pop(c, 'run:${r.id}'),
+                ),
               ListTile(
-                key: ValueKey('media-entry-list-run-${r.queue}'),
+                key: const ValueKey('media-entry-list-exclude'),
                 leading: Icon(
-                  inRun(r)
-                      ? Icons.remove_circle_outline
-                      : Icons.add_circle_outline,
+                  excluded ? Icons.playlist_add_check : Icons.playlist_remove,
                 ),
                 title: Text(
-                  inRun(r)
-                      ? 'Leave out of ${r.queue} run'
-                      : 'Include in ${r.queue} run',
+                  excluded
+                      ? 'Count in ${l.name} again'
+                      : "Don't count in ${l.name}",
                 ),
-                onTap: () => Navigator.pop(c, 'run:${r.id}'),
+                subtitle: excluded
+                    ? null
+                    : const Text('Stays listed; no run includes it'),
+                onTap: () => Navigator.pop(c, 'exclude'),
               ),
-            ListTile(
-              key: const ValueKey('media-entry-list-exclude'),
-              leading: Icon(
-                excluded ? Icons.playlist_add_check : Icons.playlist_remove,
+              ListTile(
+                key: const ValueKey('media-entry-list-remove'),
+                leading: const Icon(Icons.delete_outline),
+                title: Text('Remove from ${l.name}'),
+                onTap: () => Navigator.pop(c, 'remove'),
               ),
-              title: Text(excluded ? 'Include again' : 'Exclude'),
-              onTap: () => Navigator.pop(c, 'exclude'),
-            ),
-            ListTile(
-              key: const ValueKey('media-entry-list-remove'),
-              leading: const Icon(Icons.delete_outline),
-              title: Text('Remove from ${l.name}'),
-              onTap: () => Navigator.pop(c, 'remove'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1276,7 +1346,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     await _apply(
       choice == 'remove'
           ? 'Remove ${e.title} from ${l.name}'
-          : '${excluded ? 'Include' : 'Exclude'} ${e.title} in ${l.name}',
+          : excluded
+          ? 'Count ${e.title} in ${l.name} again'
+          : 'Stop counting ${e.title} in ${l.name}',
       (st) => [
         listChange(
           l.id,
@@ -1504,10 +1576,13 @@ class _Line extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 112,
+              // Grows with large text (to 160%) so "Developer" isn't cut.
+              width: MediaQuery.textScalerOf(
+                context,
+              ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(112),
               child: Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -1528,6 +1603,57 @@ class _Line extends StatelessWidget {
             ?trailing,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The values nobody has set, on one line: "Not set" and each name as a
+/// small button opening its editor (instead of a "—" line per value).
+class _NotSet extends StatelessWidget {
+  const _NotSet({super.key, required this.fields, required this.onTap});
+  final List<(String, String)> fields;
+  final void Function(String label, String field) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: MediaQuery.textScalerOf(
+              context,
+            ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(112),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Not set',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Wrap(
+              children: [
+                for (final (label, field) in fields)
+                  TextButton(
+                    key: ValueKey('media-entry-field-$field'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: () => onTap(label, field),
+                    child: Text(label),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -325,37 +325,120 @@ class MediaDialogActions extends StatelessWidget {
       children: [for (final b in end) _button(context, b)],
     );
     if (start == null) return ends;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final need = [
-          start!,
-          ...end,
-        ].fold<double>(gap * end.length, (w, b) => w + _width(context, b));
-        if (need <= box.maxWidth) {
-          return Row(
-            children: [
-              _button(context, start!),
-              const Spacer(),
-              for (final (i, b) in end.indexed) ...[
-                if (i > 0) const SizedBox(width: gap),
-                _button(context, b),
-              ],
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _button(context, start!),
-            ),
-            const SizedBox(height: gap),
-            Align(alignment: AlignmentDirectional.centerEnd, child: ends),
+    // AlertDialog sizes itself by intrinsic width, so no LayoutBuilder here:
+    // the room is the screen less the dialog's inset (40 each side) and its
+    // actions padding (24 each side), at most a 560 dp dialog.
+    final screen = MediaQuery.sizeOf(context).width;
+    final room = (screen < 640 ? screen - 80 : 560) - 48;
+    final need = [
+      start!,
+      ...end,
+    ].fold<double>(gap * end.length, (w, b) => w + _width(context, b));
+    if (need <= room) {
+      return Row(
+        children: [
+          _button(context, start!),
+          const Spacer(),
+          for (final (i, b) in end.indexed) ...[
+            if (i > 0) const SizedBox(width: gap),
+            _button(context, b),
           ],
-        );
-      },
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _button(context, start!),
+        ),
+        const SizedBox(height: gap),
+        Align(alignment: AlignmentDirectional.centerEnd, child: ends),
+      ],
     );
   }
+}
+
+/// A pair (or more) of one-of choices as radio rows that wrap at any text
+/// size: a dropdown cut its selected value at 200% (F25).
+class MediaChoiceField<T> extends StatelessWidget {
+  const MediaChoiceField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.choices,
+    required this.onChanged,
+    this.keyPrefix,
+  });
+  final String label;
+  final T value;
+
+  /// (value, title, subtitle or null).
+  final List<(T, String, String?)> choices;
+  final ValueChanged<T> onChanged;
+  final String? keyPrefix;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.labelLarge),
+      RadioGroup<T>(
+        groupValue: value,
+        onChanged: (v) {
+          if (v != null) onChanged(v);
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (v, title, sub) in choices)
+              RadioListTile<T>(
+                key: keyPrefix == null ? null : ValueKey('$keyPrefix-$v'),
+                value: v,
+                contentPadding: EdgeInsets.zero,
+                title: Text(title),
+                subtitle: sub == null ? null : Text(sub),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// A bottom sheet's first line: what the sheet acts on (the row it covers),
+/// in small text, so a person can still see which run or game they pressed.
+class MediaSheetTitle extends StatelessWidget {
+  const MediaSheetTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How many of the list's own games (add-ons aside) [run] leaves out.
+int mediaRunLeftOut(MediaRun run) {
+  final inRun = {for (final m in run.members) m.entry.id};
+  return run.list.members
+      .where((m) => !m.addon && !inRun.contains(m.entry.id))
+      .length;
 }
