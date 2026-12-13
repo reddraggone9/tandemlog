@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/agent/commands_write.dart' show scheduleArgs;
 import 'package:tandemlog/agent/registry.dart';
+import 'package:tandemlog/domain/schedule.dart';
+import 'package:tandemlog/food/inventory.dart';
 
 /// Every store write the app's UI calls has an agent command (design
 /// agent-interface.md section 8). A new UI write without a mapping fails here.
@@ -130,5 +133,32 @@ void main() {
         reason: '${e.key}: missing ${e.value.toSet().difference(names)}',
       );
     }
+  });
+
+  /// Field-level parity: every field a person sets in the app's editors has
+  /// an argument on the commands that cover that editor.
+  test('every field the app\'s editors set has an agent argument', () {
+    Set<String> argsOf(String command) => {
+      for (final a in registry.singleWhere((c) => c.name == command).args)
+        a.name,
+    };
+    // Task editor and bulk editor: every TaskSchedule field.
+    expect({for (final (_, key) in scheduleArgs) key}, TaskSchedule.keys);
+    final schedule = {for (final (arg, _) in scheduleArgs) arg.name};
+    for (final command in ['tasks edit', 'tasks bulk-edit']) {
+      expect(
+        argsOf(command).containsAll(schedule),
+        isTrue,
+        reason: '$command lacks ${schedule.difference(argsOf(command))}',
+      );
+    }
+    expect(argsOf('tasks edit'), containsAll(['title', 'notes', 'for', 'tag']));
+    expect(argsOf('tasks bulk-edit'), containsAll(['for', 'tag', 'untag']));
+    // Food row editor: container and product fields; product page fields.
+    final food = const FoodDetails(name: '').toJson().keys.toSet()
+      ..remove('estimated'); // no longer user-facing (inventory.dart)
+    expect(argsOf('food edit').containsAll(food), isTrue);
+    expect(argsOf('products set'), containsAll(['link', 'min', 'keeps-for']));
+    expect(argsOf('checklist edit'), containsAll(['title', 'notes']));
   });
 }
