@@ -55,11 +55,7 @@ CatalogSnapshot catalogSnapshotOf(MediaState state) {
         auto: mine,
         tmdbLink: e.ids['tmdb'],
         tmdbAuto: tmdb,
-        personal:
-            e.playthroughs.isNotEmpty ||
-            e.notes.isNotEmpty ||
-            e.owned.isNotEmpty ||
-            e.manual.isNotEmpty,
+        personal: e.personal,
       ),
     );
   }

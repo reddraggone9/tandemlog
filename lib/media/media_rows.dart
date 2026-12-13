@@ -107,11 +107,30 @@ String? mediaProgressLine(
 String? mediaBacklogLine(MediaEntry e, {required String person}) {
   final released = e.released;
   final planned = e.plannedOf(person);
-  final platform = planned?.platform?.trim();
+  final platform = planned?.platformLabel?.trim();
   final parts = [
     if (released != null) released.substring(0, 4),
     ?_goal(planned?.goal),
     if (platform != null && platform.isNotEmpty) 'on $platform',
+    ..._facts(e),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
+/// Line 2 of an Owned, not planned row: year · played · hours · HLTB · MC
+/// (the Backlog row's order; only values that exist). No platform: on most
+/// rows it would say `PC` (design/media.md §8).
+String? mediaOwnedLine(
+  MediaEntry e, {
+  required String person,
+  required String today,
+}) {
+  final released = e.released;
+  final parts = [
+    if (released != null) released.substring(0, 4),
+    if (e.lastPlayedOf(person) case final played?)
+      'played ${mediaShortDate(played.date, today)}',
+    if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
     ..._facts(e),
   ];
   return parts.isEmpty ? null : parts.join(' · ');

@@ -9,6 +9,7 @@ import '../presentation/task_toolbar.dart';
 import '../presentation/toolbar_action.dart';
 import 'media_catalog_access.dart';
 import 'media_changes.dart';
+import 'media_record.dart' show mediaQueues;
 import 'media_rows.dart';
 import 'media_state.dart';
 import 'media_store.dart';
@@ -24,7 +25,7 @@ typedef MediaApply =
     );
 
 /// The views of the Media section (design/media.md §8).
-enum MediaView { inProgress, backlog, finished, ongoing }
+enum MediaView { inProgress, backlog, finished, ongoing, ownedNotPlanned }
 
 /// Filters of the Filter menu; each narrows the current view.
 enum MediaFilter { notOwned, unreleased, saved, chooseMatch }
@@ -234,8 +235,18 @@ class MediaPageState extends State<MediaPage> {
   }
 
   bool _passes(MediaEntry e, {bool saved = false}) =>
-      filters.every((f) => _entryFilter(e, f, saved: saved)) &&
+      _applied.every((f) => _entryFilter(e, f, saved: saved)) &&
       (_query.isEmpty || _textMatch(e, _query));
+
+  /// Filters this view offers: Owned, not planned has no Not owned or Saved
+  /// for watching (a checked one is kept, neither shown nor applied there).
+  bool _offered(MediaFilter f) => switch (f) {
+    MediaFilter.saved => view == MediaView.backlog,
+    MediaFilter.notOwned => view != MediaView.ownedNotPlanned,
+    _ => true,
+  };
+
+  Iterable<MediaFilter> get _applied => filters.where(_offered);
 
   // ------------------------------------------------------------ view data
 
@@ -256,6 +267,11 @@ class MediaPageState extends State<MediaPage> {
       if (_kind(r.entry)) r,
   ];
 
+  List<MediaEntry> _ownedOf(MediaPersonView v) => [
+    for (final e in v.ownedNotPlanned)
+      if (_kind(e)) e,
+  ];
+
   Iterable<MediaEntry> _viewEntries(MediaPersonView v) sync* {
     switch (view) {
       case MediaView.inProgress:
@@ -268,6 +284,8 @@ class MediaPageState extends State<MediaPage> {
         for (final r in _ongoingOf(v)) {
           yield r.entry;
         }
+      case MediaView.ownedNotPlanned:
+        yield* _ownedOf(v);
       case MediaView.finished:
         for (final r in [...v.finished, ...v.dropped]) {
           if (_kind(r.entry)) yield r.entry;
@@ -292,6 +310,7 @@ class MediaPageState extends State<MediaPage> {
     MediaView.backlog => '$queue backlog',
     MediaView.finished => 'Finished',
     MediaView.ongoing => 'Ongoing',
+    MediaView.ownedNotPlanned => 'Owned, not planned',
   };
 
   /// A Filter menu item marked the way its group works: a radio mark for
@@ -350,6 +369,14 @@ class MediaPageState extends State<MediaPage> {
         radio: true,
         trailing: '${_ongoingOf(v).length}',
       ),
+      _menuItem(
+        MediaView.ownedNotPlanned,
+        'Owned, not planned',
+        key: const ValueKey('media-view-ownedNotPlanned'),
+        checked: view == MediaView.ownedNotPlanned,
+        radio: true,
+        trailing: '${_ownedOf(v).length}',
+      ),
       const PopupMenuDivider(),
       _menuItem(
         true,
@@ -367,7 +394,7 @@ class MediaPageState extends State<MediaPage> {
       ),
       const PopupMenuDivider(),
       for (final f in MediaFilter.values)
-        if (f != MediaFilter.saved || view == MediaView.backlog)
+        if (_offered(f))
           _menuItem(
             f,
             switch (f) {
@@ -651,6 +678,15 @@ class MediaPageState extends State<MediaPage> {
             cover: e.cover,
             catalog: widget.catalog,
             line2: _ownLine(e, person),
+            // A game in no queue of this person (an owned game never
+            // planned) keeps its one-tap Add (design/media.md §8).
+            trailing: _queuedFor(e, person)
+                ? null
+                : OutlinedButton(
+                    key: ValueKey('media-own-add-${e.id}'),
+                    onPressed: widget.busy ? null : () => _addOwn(e),
+                    child: const Text('Add'),
+                  ),
             onTap: () => _open(e),
           ),
       ],
@@ -694,12 +730,25 @@ class MediaPageState extends State<MediaPage> {
     ];
   }
 
+  /// [e] has a row (shown or hidden) in one of [person]'s queues.
+  bool _queuedFor(MediaEntry e, String person) => mediaQueues.any(
+    (q) => widget.state.queue(person, q)?.positionOf(e.id) != null,
+  );
+
+  Future<void> _addOwn(MediaEntry e) async {
+    final q = _targetQueue;
+    await _addToQueue(e, q);
+    _afterAdd(q);
+  }
+
   String? _ownLine(MediaEntry e, String person) {
     final r = e.released;
     final state = e.activeOf(person) != null
         ? 'In progress'
         : widget.state.doneFor(e, person)
         ? 'Finished'
+        : widget.state.view(person).ownedNotPlanned.contains(e)
+        ? 'Owned'
         : null;
     final parts = [?r?.substring(0, 4), ?state];
     return parts.isEmpty ? null : parts.join(' · ');
@@ -1235,6 +1284,89 @@ class MediaPageState extends State<MediaPage> {
     ];
   }
 
+  /// Owned, not planned (design/media.md §8): A–Z; tap opens the entry,
+  /// long-press adds it to a backlog (one action, Undo).
+  Widget _owned(MediaPersonView v, String person) {
+    final today = widget.state.today;
+    final rows = [
+      for (final e in _ownedOf(v))
+        if (_passes(e)) e,
+    ];
+    if (rows.isEmpty) {
+      return ListView(
+        key: const ValueKey('media-rows'),
+        children: [
+          _empty(
+            _applied.isEmpty && _query.isEmpty
+                ? 'Nothing owned without a plan'
+                : 'Nothing matches',
+          ),
+        ],
+      );
+    }
+    return ListView.builder(
+      key: const ValueKey('media-rows'),
+      itemCount: rows.length,
+      itemBuilder: (context, i) {
+        final e = rows[i];
+        return MediaRow(
+          key: ValueKey('media-owned-row-${e.id}'),
+          title: e.title,
+          cover: e.cover,
+          catalog: widget.catalog,
+          dimmed: !mediaReleased(e.released, today),
+          line2: mediaOwnedLine(e, person: person, today: today),
+          onTap: widget.busy ? null : () => _open(e),
+          onLongPress: widget.busy ? null : () => _ownedMenu(e),
+        );
+      },
+    );
+  }
+
+  /// Long-press on an owned, unplanned game: put it on a backlog (the same
+  /// as the entry page's ⋮). The row leaves this view and is at the top of
+  /// that queue.
+  Future<void> _ownedMenu(MediaEntry e) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MediaSheetTitle(e.title),
+              for (final q in mediaQueues)
+                ListTile(
+                  key: ValueKey('media-owned-add-${q.toLowerCase()}'),
+                  leading: const Icon(Icons.playlist_add),
+                  title: Text('Add to $q backlog'),
+                  onTap: () => Navigator.of(context).pop(q),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice != null) await _addToQueue(e, choice);
+  }
+
+  Future<void> _addToQueue(MediaEntry e, String q) {
+    final person = widget.person!;
+    return _apply(
+      'Add ${e.title} to $q backlog',
+      (state) => [
+        queueAddChange(
+          state,
+          person,
+          q,
+          e.id,
+          kind: 'entry',
+          household: widget.people.keys,
+        ),
+      ],
+    );
+  }
+
   List<Widget> _finished(MediaPersonView v) {
     final today = widget.state.today;
     final rows = [
@@ -1431,11 +1563,12 @@ class MediaPageState extends State<MediaPage> {
       );
     }
     if (view == MediaView.backlog) return _backlog(v, person);
+    if (view == MediaView.ownedNotPlanned) return _owned(v, person);
     final children = switch (view) {
       MediaView.inProgress => _inProgress(v, person),
       MediaView.ongoing => _ongoing(v, person),
       MediaView.finished => _finished(v),
-      MediaView.backlog => const <Widget>[],
+      MediaView.backlog || MediaView.ownedNotPlanned => const <Widget>[],
     };
     return ListView(key: const ValueKey('media-rows'), children: children);
   }

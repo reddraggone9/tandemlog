@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../media_record.dart';
 import '../media_state.dart';
+import 'media_platform_picker.dart';
 import 'media_ui_common.dart';
 
 // Editors for what a person can change on an entry's page (design/media.md
@@ -145,8 +146,12 @@ class MediaPlaythroughDialog extends StatefulWidget {
     required this.today,
     this.subtitle,
     this.clash,
+    this.platforms = const MediaPlatformOptions(),
   });
   final String title;
+
+  /// What the Platform chooser offers besides IGDB's list.
+  final MediaPlatformOptions platforms;
 
   /// Which run: its company ("I play, Dana watches"), under the title.
   final String? subtitle;
@@ -175,7 +180,10 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
   late String? _verdict = p.verdict;
   late final _with = TextEditingController(text: p.withText ?? '');
   late final _goal = TextEditingController(text: p.goal ?? '');
-  late final _platform = TextEditingController(text: p.platform ?? '');
+  late MediaPlatformChoice _platform = MediaPlatformChoice(
+    p.platform,
+    p.platformIgdb,
+  );
   late final _platformReason = TextEditingController(
     text: p.platformReason ?? '',
   );
@@ -188,7 +196,6 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
     for (final c in [
       _with,
       _goal,
-      _platform,
       _platformReason,
       _started,
       _finished,
@@ -238,8 +245,11 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       'watchers': sorted(_watchers),
       'with': _text(_with),
       'goal': _text(_goal),
-      'platform': _text(_platform),
-      'platformReason': _text(_platformReason),
+      'platform': _platform.name,
+      // The pair is written together (design/media.md §2).
+      'platformIgdb': _platform.igdb,
+      // No reason without a platform: clearing the platform clears it.
+      'platformReason': _platform.isNone ? null : _text(_platformReason),
       'started': _text(_started),
       'finished': finished,
       'level': _level,
@@ -254,6 +264,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       'with': p.withText,
       'goal': p.goal,
       'platform': p.platform,
+      'platformIgdb': p.platformIgdb,
       'platformReason': p.platformReason,
       'started': p.started,
       'finished': p.finished,
@@ -262,7 +273,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       'minutes': p.minutes,
       'slots': p.slots,
     };
-    return {
+    final out = {
       'id': p.id,
       for (final x in next.entries)
         if (x.value is List
@@ -270,6 +281,13 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
             : x.value != before[x.key])
           x.key: x.value,
     };
+    // Platform and its id go together; a typed one carries no id key.
+    if (out.containsKey('platform') || out.containsKey('platformIgdb')) {
+      out['platform'] = _platform.name;
+      out.remove('platformIgdb');
+      if (_platform.igdb != null) out['platformIgdb'] = _platform.igdb;
+    }
+    return out;
   }
 
   Widget _people(String label, Set<String> chosen, Set<String> other) => Align(
@@ -344,32 +362,33 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                 helperMaxLines: 2,
               ),
             ),
-            TextField(
+            MediaPlatformField(
               key: const ValueKey('media-pt-platform'),
-              controller: _platform,
-              onChanged: (_) => changed(),
-              decoration: InputDecoration(
-                labelText: 'Platform',
-                helperText: _state == 'planned'
-                    ? 'The one you mean to use'
-                    : null,
-              ),
+              value: _platform,
+              title: widget.title,
+              options: widget.platforms,
+              onChanged: (v) => setState(() => _platform = v),
+              helperText: _state == 'planned'
+                  ? 'The one you mean to use'
+                  : null,
             ),
             // Why this platform: the reason for a choice that may change
             // (the PC port lacks the DLC), kept with the run it explains.
-            TextField(
-              key: const ValueKey('media-pt-platform-reason'),
-              controller: _platformReason,
-              minLines: 1,
-              maxLines: 4,
-              inputFormatters: [
-                LengthLimitingTextInputFormatter(maximumMediaPlatformReason),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Why this platform',
-                hintText: 'e.g. the PC port is missing the DLC',
+            // Only beside a platform (no reason without one).
+            if (!_platform.isNone)
+              TextField(
+                key: const ValueKey('media-pt-platform-reason'),
+                controller: _platformReason,
+                minLines: 1,
+                maxLines: 4,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(maximumMediaPlatformReason),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Why this platform',
+                  hintText: 'e.g. the PC port is missing the DLC',
+                ),
               ),
-            ),
             TextField(
               key: const ValueKey('media-pt-goal'),
               controller: _goal,
@@ -641,8 +660,12 @@ class MediaOwnedDialog extends StatefulWidget {
     required this.title,
     required this.id,
     this.owned,
+    this.platforms = const MediaPlatformOptions(),
   });
   final String title, id;
+
+  /// What the Platform chooser offers besides IGDB's list.
+  final MediaPlatformOptions platforms;
 
   /// Null for a new copy.
   final MediaOwned? owned;
@@ -651,26 +674,30 @@ class MediaOwnedDialog extends StatefulWidget {
 }
 
 class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
-  late final _platform = TextEditingController(
-    text: widget.owned?.platform ?? '',
-  );
+  late MediaPlatformChoice _platform = widget.owned == null
+      ? const MediaPlatformChoice.none()
+      : MediaPlatformChoice(widget.owned!.platform, widget.owned!.platformIgdb);
   late final _via = TextEditingController(text: widget.owned?.via ?? '');
   late String _format = widget.owned?.format ?? 'digital';
 
   @override
   void dispose() {
-    _platform.dispose();
     _via.dispose();
     super.dispose();
   }
 
   Map<String, Object?> _result() {
     final o = widget.owned;
-    final platform = _platform.text.trim();
     final via = _via.text.trim().isEmpty ? null : _via.text.trim();
+    final changed =
+        o == null ||
+        _platform != MediaPlatformChoice(o.platform, o.platformIgdb) ||
+        _platform.name != o.platform;
     return {
       'id': widget.id,
-      if (o == null || platform != o.platform) 'platform': platform,
+      // Platform and its id go together (design/media.md §2).
+      if (changed) 'platform': _platform.name,
+      if (changed && _platform.igdb != null) 'platformIgdb': _platform.igdb,
       if (o == null || _format != o.format) 'format': _format,
       if (o == null || via != o.via) 'via': via,
     };
@@ -685,12 +712,12 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        TextField(
+        MediaPlatformField(
           key: const ValueKey('media-owned-platform'),
-          controller: _platform,
-          autofocus: widget.owned == null,
-          decoration: const InputDecoration(labelText: 'Platform'),
-          onChanged: (_) => setState(() {}),
+          value: _platform,
+          title: widget.title,
+          options: widget.platforms,
+          onChanged: (v) => setState(() => _platform = v),
         ),
         DropdownButtonFormField<String>(
           isExpanded: true,
@@ -728,9 +755,7 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
           mediaButton('Cancel', () => Navigator.pop(context)),
           mediaButton(
             widget.owned == null ? 'Add' : 'Save',
-            _platform.text.trim().isEmpty
-                ? null
-                : () => Navigator.pop(context, _result()),
+            _platform.isNone ? null : () => Navigator.pop(context, _result()),
             key: const ValueKey('media-owned-save'),
             filled: true,
           ),

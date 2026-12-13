@@ -7,6 +7,7 @@ import 'package:tandemlog/media/ui/media_entry_page.dart';
 
 import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
 import 'media_ui_pages_test.dart' show Library, people, pump;
+import 'support/media_platform_pick.dart';
 import 'support/media_ops.dart';
 import 'support/ux_capture.dart';
 
@@ -106,10 +107,7 @@ void main() {
     expect(find.text('Platform'), findsNothing);
     await _tap(tester, 'media-entry-edit-${p.id}');
     expect(find.text('The one you mean to use'), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const ValueKey('media-pt-platform')),
-      'Console',
-    );
+    await pickPlatform(tester, 'media-pt-platform', search: 'Console');
     await tester.enterText(
       find.byKey(const ValueKey('media-pt-platform-reason')),
       _why,

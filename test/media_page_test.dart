@@ -645,7 +645,12 @@ void main() {
     expect(find.text('Add to Solo from IGDB'), findsOneWidget);
     expect(find.text('2026 · Remaster · PC · Switch'), findsOneWidget);
     expect(find.text('Add “orbit” as typed'), findsOneWidget);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-result-0')),
+        matching: find.widgetWithText(OutlinedButton, 'Add'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(picked, ['9001']);
     expect(page.adding, isFalse);

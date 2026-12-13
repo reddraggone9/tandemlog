@@ -5,6 +5,7 @@ import '../media_record.dart';
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
 import 'media_note_markdown.dart';
+import 'media_platform_picker.dart';
 import 'media_ui_common.dart';
 
 /// One catalogue candidate for "Wrong game?" (from the host's catalogue
@@ -227,20 +228,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                 );
               }(),
           ],
-          if (e.owned.isNotEmpty) ...[
+          if (e.ownedCopies.isNotEmpty) ...[
             _heading('Owned'),
-            for (final o in e.owned)
-              ListTile(
-                key: ValueKey('media-entry-owned-${o.id}'),
-                onTap: () => _editOwned(e, o),
-                title: Text(
-                  [
-                    o.platform,
-                    if (o.format != 'unknown') o.format,
-                    ?o.via,
-                  ].join(' · '),
-                ),
-              ),
+            for (final o in e.ownedCopies) _ownedRow(e, o),
           ],
           if (earlier.isNotEmpty) ...[
             _heading('Earlier playthroughs'),
@@ -675,7 +665,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           label: 'Since',
           value: [
             if (p.started != null) mediaDate(p.started!, today: today),
-            ?p.platform,
+            ?p.platformLabel,
           ].join(' · '),
         )
       else if (p.platformReason != null) ...[
@@ -735,7 +725,10 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   }) => _Line(
     key: ValueKey('media-entry-platform$suffix'),
     label: 'Platform',
-    value: p.platform ?? '—',
+    // A reason with no platform (data from before rc.5, when that was
+    // possible) says so plainly instead of a dash.
+    value: p.platform ?? 'Not set',
+    mutedValue: p.platform == null,
     source: p.platformReason,
     onTap: () => _editPlaythrough(e, p),
   );
@@ -848,6 +841,45 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     );
   }
 
+  // ------------------------------------------------------------- owned
+
+  /// One copy: `platform · format · store`. A person's copy opens its
+  /// editor; a source's copy says where it comes from (`Steam ·
+  /// automatic`) and opens nothing. A person's copy that stands for a
+  /// source's too shows that store muted (`PC · digital · Steam`).
+  Widget _ownedRow(MediaEntry e, MediaOwned o) {
+    final theme = Theme.of(context);
+    final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    final own = (o.via ?? '').trim().isEmpty ? null : o.via!.trim();
+    final fromSource = own == null ? o.store : null;
+    final head = [
+      o.platformLabel,
+      if (o.format != 'unknown') o.format,
+      ?own,
+    ].join(' · ');
+    return ListTile(
+      key: ValueKey('media-entry-owned-${o.id}'),
+      onTap: o.automatic ? null : () => _editOwned(e, o),
+      title: Text.rich(
+        TextSpan(
+          text: head,
+          children: [
+            if (fromSource != null)
+              TextSpan(text: ' · $fromSource', style: muted),
+          ],
+        ),
+      ),
+      subtitle: o.automatic
+          ? Text(
+              '${mediaSourceName(s, o.source!)} · automatic',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
+          : null,
+    );
+  }
+
   // ----------------------------------------------------------- earlier
 
   Widget _earlierRow(MediaEntry e, MediaPlaythrough p) {
@@ -857,7 +889,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       if (p.state == 'finished' && p.level != 'unknown') p.level,
       ?p.verdict,
       if (p.minutes != null) mediaHours(p.minutes!),
-      ?p.platform,
+      ?p.platformLabel,
       if (company != null && company != MediaCompany.solo) _withText(p),
     ];
     return _Line(
@@ -1112,6 +1144,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         today: today,
         clash: (state, who, watchers, withText) =>
             _clash(e, p.id, state, who, watchers, withText),
+        platforms: MediaPlatformOptions.of(s, e),
       ),
     );
     if (r == null || r.length < 2) return;
@@ -1153,8 +1186,12 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   Future<void> _editOwned(MediaEntry e, MediaOwned? o) async {
     final r = await showDialog<Map<String, Object?>>(
       context: context,
-      builder: (c) =>
-          MediaOwnedDialog(title: e.title, id: o?.id ?? newMediaId(), owned: o),
+      builder: (c) => MediaOwnedDialog(
+        title: e.title,
+        id: o?.id ?? newMediaId(),
+        owned: o,
+        platforms: MediaPlatformOptions.of(s, e),
+      ),
     );
     if (r == null || r.length < 2) return;
     await _apply(
@@ -1594,11 +1631,15 @@ class _Line extends StatelessWidget {
     this.source,
     this.trailing,
     this.onTap,
+    this.mutedValue = false,
   });
   final String label, value;
   final String? source;
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// The value is a placeholder (`Not set`), shown muted.
+  final bool mutedValue;
 
   @override
   Widget build(BuildContext context) {
@@ -1613,29 +1654,47 @@ class _Line extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            SizedBox(
-              // Grows with large text (to 140%; a long label takes two lines) so
-              // "Developer" isn't cut and the value keeps room.
-              width: MediaQuery.textScalerOf(
-                context,
-              ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112),
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              // The label sits on the value's first line (baseline), so a
+              // value with a line under it or one that wraps doesn't leave
+              // the label floating in the middle (rc.4 nit).
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text(value, style: theme.textTheme.bodyLarge),
-                  if (source != null) Text(source!, style: muted),
+                  SizedBox(
+                    // Grows with large text (to 140%; a long label takes two lines) so
+                    // "Developer" isn't cut and the value keeps room.
+                    width: MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112),
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          value,
+                          style: mutedValue
+                              ? theme.textTheme.bodyLarge?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                )
+                              : theme.textTheme.bodyLarge,
+                        ),
+                        if (source != null) Text(source!, style: muted),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

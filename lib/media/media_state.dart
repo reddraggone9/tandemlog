@@ -1,3 +1,4 @@
+import 'media_platforms.dart';
 import 'media_record.dart';
 
 /// The Media projection (design/media.md §3): a pure fold of admitted Media
@@ -39,8 +40,9 @@ class MediaPlaythrough {
     this.platform,
     this.platformReason,
     this.slots,
-    this.order,
-  );
+    this.order, {
+    this.platformIgdb,
+  });
   final String id, state, level;
   final List<String> who, watchers;
   final String? withText, goal, started, finished, verdict, platform;
@@ -48,6 +50,16 @@ class MediaPlaythrough {
   /// Why this platform (a planned one: why it's the intended one, e.g. the
   /// PC port lacks the DLC, kept in case that changes). Optional, rc.4.
   final String? platformReason;
+
+  /// The IGDB platform id of [platform] when it was picked from the list
+  /// (design/media.md §2): honoured only when the same operation wrote the
+  /// winning `platform`, so a typed name never sits beside an old id.
+  final String? platformIgdb;
+
+  /// What rows show for the platform: the short label (`PS3`, `GameCube`)
+  /// for a picked one, else the text as typed.
+  String? get platformLabel =>
+      platform == null ? null : MediaPlatforms.label(platform!, platformIgdb);
   final int? minutes;
   final Set<String> slots;
 
@@ -81,7 +93,9 @@ class MediaPlaythrough {
     'verdict': verdict,
     'minutes': minutes,
     'platform': platform,
-    // Only when set, so entries without one read (and hash for `rev`) as before.
+    // Only when set, so entries without them read (and hash for `rev`) as
+    // before.
+    'platformIgdb': ?platformIgdb,
     'platformReason': ?platformReason,
     'slots': [...slots]..sort(),
   };
@@ -156,15 +170,69 @@ class MediaNote {
   };
 }
 
+/// An owned copy: a person's (`owned.edit`, [source] null) or one a source
+/// reports in the automatic `owned` field ([source] set; design/media.md §3
+/// "Ownership from sources").
 class MediaOwned {
-  const MediaOwned(this.id, this.platform, this.format, this.via);
+  const MediaOwned(
+    this.id,
+    this.platform,
+    this.format,
+    this.via, {
+    this.platformIgdb,
+    this.source,
+    this.person,
+    this.alsoFrom = const [],
+  });
   final String id, platform, format;
   final String? via;
+
+  /// IGDB platform id (picked from the list), honoured as for playthroughs.
+  final String? platformIgdb;
+
+  /// The source key that reports this copy; null for a person's own.
+  final String? source;
+
+  /// Whose account the source copy is (a person ID); null = the household.
+  final String? person;
+
+  /// Source copies this person's copy stands for (the same copy, shown once:
+  /// `PC · digital · Steam`).
+  final List<MediaOwned> alsoFrom;
+
+  bool get automatic => source != null;
+
+  /// Short platform label for rows.
+  String get platformLabel => MediaPlatforms.label(platform, platformIgdb);
+
+  /// Store shown for the copy: its own, else a source's it stands for.
+  String? get store => (via ?? '').trim().isNotEmpty
+      ? via
+      : alsoFrom.map((o) => o.via).nonNulls.firstOrNull;
+
+  /// Same platform: the same IGDB id when both have one, else the same name.
+  bool samePlatform(MediaOwned other) {
+    if (platformIgdb != null && other.platformIgdb != null) {
+      return platformIgdb == other.platformIgdb;
+    }
+    return platform.trim().toLowerCase() == other.platform.trim().toLowerCase();
+  }
+
   Map<String, Object?> toJson() => {
     'id': id,
     'platform': platform,
+    'platformIgdb': ?platformIgdb,
     'format': format,
     'via': via,
+  };
+
+  /// A source copy as the CLI shows it.
+  Map<String, Object?> toAutoJson() => {
+    'platform': platform,
+    'platformIgdb': ?platformIgdb,
+    'format': format,
+    'via': ?via,
+    'person': ?person,
   };
 }
 
@@ -308,6 +376,9 @@ class MediaEntry {
   /// The source key behind a displayed automatic value (null when the shown
   /// value is manual or absent). For sums, the sources that add up.
   List<String> sourcesOf(String name) {
+    if (mediaUnionFields.contains(name)) {
+      return [...?autoBySource[name]?.keys]..sort();
+    }
     if (name == 'playMinutes' && !isManual(name)) {
       return [...?autoBySource[name]?.keys]..sort();
     }
@@ -499,14 +570,91 @@ class MediaEntry {
       !ids.containsKey('tmdb');
 
   /// A person added or touched this entry: a playthrough, note, owned copy
-  /// or manual value (a queue row is checked by the projection).
+  /// a person entered or manual value (a queue row is checked by the
+  /// projection). The one definition (the catalogue's snapshot uses it too):
+  /// copies a source reports don't count, so a game Steam reports doesn't
+  /// unhide old list members or change a run's N of M or Next.
   bool get personal =>
       playthroughs.isNotEmpty ||
       notes.isNotEmpty ||
       owned.isNotEmpty ||
       manual.isNotEmpty;
 
-  bool get owns => owned.isNotEmpty;
+  /// Copies the sources report (the automatic `owned` field, every source:
+  /// a union, never newest-wins), by source key, then as reported.
+  late final List<MediaOwned> autoOwned = () {
+    final bySource = autoBySource['owned'] ?? const {};
+    final out = <MediaOwned>[];
+    for (final source in bySource.keys.toList()..sort()) {
+      final list = bySource[source]!.value;
+      if (list is! List) continue;
+      for (final (i, raw) in list.indexed) {
+        final o = raw as Map;
+        out.add(
+          MediaOwned(
+            '$source#$i',
+            o['platform'] as String,
+            (o['format'] as String?) ?? 'unknown',
+            o['via'] as String?,
+            platformIgdb: o['platformIgdb'] as String?,
+            source: source,
+            person: o['person'] as String?,
+          ),
+        );
+      }
+    }
+    return List<MediaOwned>.unmodifiable(out);
+  }();
+
+  /// Every copy as the entry page shows it: people's copies, then the
+  /// sources' copies a person's copy doesn't already stand for (same
+  /// platform, format the same or unknown, store empty or the same).
+  late final List<MediaOwned> ownedCopies = () {
+    final absorbed = <String, List<MediaOwned>>{};
+    final rest = <MediaOwned>[];
+    for (final a in autoOwned) {
+      final mine = owned.where((o) {
+        if (!o.samePlatform(a)) return false;
+        final formatOk =
+            o.format == a.format ||
+            o.format == 'unknown' ||
+            a.format == 'unknown';
+        final ov = (o.via ?? '').trim().toLowerCase();
+        final av = (a.via ?? '').trim().toLowerCase();
+        return formatOk && (ov.isEmpty || av.isEmpty || ov == av);
+      }).firstOrNull;
+      if (mine == null) {
+        rest.add(a);
+      } else {
+        (absorbed[mine.id] ??= []).add(a);
+      }
+    }
+    return List<MediaOwned>.unmodifiable([
+      for (final o in owned)
+        absorbed[o.id] == null
+            ? o
+            : MediaOwned(
+                o.id,
+                o.platform,
+                o.format,
+                o.via,
+                platformIgdb: o.platformIgdb,
+                alsoFrom: List.unmodifiable(absorbed[o.id]!),
+              ),
+      ...rest,
+    ]);
+  }();
+
+  /// Owned by the household: any copy, a person's or a source's (the Not
+  /// owned filter).
+  bool get owns => owned.isNotEmpty || autoOwned.isNotEmpty;
+
+  /// Owned as far as [person]'s "Owned, not planned" view is concerned:
+  /// people's copies (the household's), or a source's copy of [person]'s
+  /// account or of no one's.
+  bool ownsFor(String person) =>
+      owned.isNotEmpty ||
+      autoOwned.any((o) => o.person == null || o.person == person);
 
   /// Playthroughs involving [person], oldest first.
   List<MediaPlaythrough> playthroughsOf(String person) => [
@@ -584,7 +732,8 @@ class MediaEntry {
     'deleted': deleted,
     'display': {
       for (final f in {...mediaAutoFields, ...mediaManualFields})
-        if (_present(field(f))) f: _sortedKeys(field(f)),
+        if (!mediaUnionFields.contains(f) && _present(field(f)))
+          f: _sortedKeys(field(f)),
     },
     'manual': {
       for (final f in mediaManualFields)
@@ -918,19 +1067,41 @@ void _note(_EntryBuilder e, Object? item) {
   _merge(e.notes, item);
 }
 
-void _play(_EntryBuilder e, Object? item, int order) {
+void _play(_EntryBuilder e, Object? item, int order, String op) {
   final id = (item as Map)['id'] as String;
   e.playOrder.putIfAbsent(id, () => order);
-  _merge(e.playthroughs, item);
+  _merge(e.playthroughs, item, op);
 }
 
-void _merge(Map<String, Map<String, Object?>> into, Object? item) {
+/// Which operation wrote an item's winning `platform` / `platformIgdb`
+/// (kept beside the fields; never read as a field).
+const _platformBy = '\u0000platformBy', _platformIgdbBy = '\u0000igdbBy';
+
+void _merge(
+  Map<String, Map<String, Object?>> into,
+  Object? item, [
+  String? op,
+]) {
   final map = item as Map;
   final id = map['id'] as String;
-  (into[id] ??= {}).addAll({
+  final fields = into[id] ??= {};
+  fields.addAll({
     for (final e in map.entries)
       if (e.key != 'id') e.key as String: e.value,
   });
+  if (op != null) {
+    if (map.containsKey('platform')) fields[_platformBy] = op;
+    if (map.containsKey('platformIgdb')) fields[_platformIgdbBy] = op;
+  }
+}
+
+/// The pair rule (design/media.md §2): `platformIgdb` counts only when the
+/// operation that wrote the winning `platform` also wrote it.
+String? _pairedIgdb(Map<String, Object?> f) {
+  final id = f['platformIgdb'];
+  if (id is! String || f['platform'] is! String) return null;
+  final by = f[_platformBy];
+  return by != null && by == f[_platformIgdbBy] ? id : null;
 }
 
 // --------------------------------------------------------------- state
@@ -1522,6 +1693,47 @@ class MediaPersonView {
     return List.unmodifiable(rows);
   }
 
+  /// Owned, not planned (design/media.md §3 "Owned, not planned"): what
+  /// this person owns that isn't on any of their plans. Entries with an
+  /// owned copy ([MediaEntry.ownsFor]: people's copies, or a source's copy
+  /// of this person's account or no one's) that this person hasn't done or
+  /// dropped, with no running or planned playthrough involving them, no row
+  /// (shown or hidden) in their Solo queue or the Together queue they are
+  /// in, not counted by one of their runs, not an add-on and not a type
+  /// that is never shown. A–Z by title, ignoring a leading "The".
+  late final List<MediaEntry> ownedNotPlanned = () {
+    final planned = <String>{};
+    for (final queue in mediaQueues) {
+      for (final r in state.queue(person, queue)?.rows ?? const []) {
+        if (r.kind == 'entry') {
+          planned.add(r.target);
+        } else {
+          final run = state.run(r.target);
+          if (run != null) planned.addAll(run.members.map((m) => m.entry.id));
+        }
+      }
+    }
+    for (final run in state.runs) {
+      if (run.people.contains(person)) {
+        planned.addAll(run.members.map((m) => m.entry.id));
+      }
+    }
+    final rows = <MediaEntry>[
+      for (final e in state.visible)
+        if (!planned.contains(e.id) &&
+            e.addonOf == null &&
+            !mediaNeverShownTypes.contains(e.gameType) &&
+            e.ownsFor(person) &&
+            // Running, planned or dropped (finished: done, below).
+            !e.playthroughs.any(
+              (p) => p.involves(person) && p.state != 'finished',
+            ) &&
+            !state.doneFor(e, person))
+          e,
+    ];
+    return List<MediaEntry>.unmodifiable(rows..sort(mediaCompareTitles));
+  }();
+
   /// Filter-menu counts (design/media.md §3 "Counts").
   late final Map<String, int> counts = () {
     var notOwned = 0, unreleased = 0, chooseMatch = 0, saved = 0;
@@ -1549,6 +1761,7 @@ class MediaPersonView {
       'solo': backlog('Solo').length,
       'together': backlog('Together').length,
       'ongoing': ongoing.length,
+      'ownedNotPlanned': ownedNotPlanned.length,
       'notOwned': notOwned,
       'unreleased': unreleased,
       'savedForWatching': saved,
@@ -1809,13 +2022,13 @@ class MediaProjection {
         }
         e.addons.addAll(Map<String, String>.from(v['addons'] as Map));
         for (final x in v['owned'] as List) {
-          _merge(e.owned, x);
+          _merge(e.owned, x, op.id);
         }
         for (final x in v['notes'] as List) {
           _note(e, x);
         }
         for (final x in v['playthroughs'] as List) {
-          _play(e, x, order);
+          _play(e, x, order, op.id);
         }
       case 'entry.edit':
         final e = _entry(op.subject);
@@ -1861,11 +2074,12 @@ class MediaProjection {
           _entry(op.subject),
           v['playthrough'],
           _orderOf(op, replaying: replaying),
+          op.id,
         );
       case 'note.edit':
         _note(_entry(op.subject), v['note']);
       case 'owned.edit':
-        _merge(_entry(op.subject).owned, v['owned']);
+        _merge(_entry(op.subject).owned, v['owned'], op.id);
       case 'list.edit':
         final l = _lists[op.subject] ??= _ListBuilder(op.subject);
         final values = v['values'] as Map;
@@ -1991,6 +2205,7 @@ class MediaProjection {
           f['platformReason'] as String?,
           Set.unmodifiable(((f['slots'] as List?) ?? const []).cast<String>()),
           b.playOrder[p.key] ?? 0,
+          platformIgdb: _pairedIgdb(f),
         ),
       );
     }
@@ -2023,6 +2238,7 @@ class MediaProjection {
               o.value['platform'] as String,
               (o.value['format'] as String?) ?? 'unknown',
               o.value['via'] as String?,
+              platformIgdb: _pairedIgdb(o.value),
             ),
       ]..sort((a, b) {
         final c = a.platform.compareTo(b.platform);
@@ -2305,6 +2521,17 @@ Object? _sortedKeys(Object? value) => value is Map
     : value is List
     ? [for (final v in value) _sortedKeys(v)]
     : value;
+
+/// A–Z by title ignoring a leading "The" (Owned, not planned).
+int mediaCompareTitles(MediaEntry a, MediaEntry b) {
+  String key(String t) {
+    final l = t.trim().toLowerCase();
+    return l.startsWith('the ') ? l.substring(4) : l;
+  }
+
+  final c = key(a.title).compareTo(key(b.title));
+  return c != 0 ? c : a.id.compareTo(b.id);
+}
 
 int _byTitle(MediaEntry a, MediaEntry b) {
   final c = a.title.toLowerCase().compareTo(b.title.toLowerCase());

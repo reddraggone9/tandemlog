@@ -263,3 +263,168 @@ Future<AgentResult> _search(CatalogService service, String text) async {
     ].join('\n'),
   );
 }
+
+/// `tandemlog-cli media catalog resolve --igdb <id>…` (design/media.md §3
+/// "Ownership from sources"): for each IGDB game, the game the app counts it
+/// as, by the app's own version rule ([CatalogGame.versionOf]: a remaster,
+/// port or edition counts for its original), its type and whether the app
+/// never shows that type. Read-only; uses the synced IGDB key like
+/// `media fetch`.
+AgentCommand mediaCatalogResolveCommand({CatalogHttp Function()? http}) =>
+    AgentCommand(
+      'media catalog resolve',
+      'For IGDB game ids: the original game the app counts each as (versions '
+          'fold into their original), its game type and whether the app '
+          'never shows it (bundle, pack, mod, update, fork). Writes nothing.',
+      CommandKind.read,
+      const [
+        AgentArg(
+          'igdb',
+          'string',
+          'IGDB game id; repeat (or comma-separate).',
+          required: true,
+          repeated: true,
+        ),
+      ],
+      (call) => _resolve(call, http),
+    );
+
+Future<AgentResult> _resolve(
+  AgentCall call,
+  CatalogHttp Function()? http,
+) async {
+  final store = mediaStore(call);
+  final key = catalogKeyOf(store.state) ?? _envKey(call);
+  if (key == null) {
+    throw const AgentFailure(
+      'validation',
+      'No IGDB key is set (Settings → IGDB key).',
+      details: {'field': 'key', 'error': 'no_key'},
+    );
+  }
+  final ids = <int>[];
+  for (final raw in call.strings('igdb')) {
+    for (final part in raw.split(',')) {
+      final t = part.trim().replaceFirst('igdb:', '');
+      if (t.isEmpty) continue;
+      final id = int.tryParse(t);
+      if (id == null || id < 1) {
+        throw AgentFailure(
+          'validation',
+          '--igdb takes IGDB game ids (digits); got "$t".',
+          details: const {'field': 'igdb', 'error': 'invalid'},
+        );
+      }
+      if (!ids.contains(id)) ids.add(id);
+    }
+  }
+  if (ids.length > 2000) {
+    throw const AgentFailure(
+      'validation',
+      'At most 2,000 ids per call.',
+      details: {'field': 'igdb', 'error': 'too_many'},
+    );
+  }
+  final transport = (http ?? debugMediaFetchHttp)?.call() ?? IoCatalogHttp();
+  final igdb = CatalogService.connect(key, http: transport).igdb;
+  final games = <int, CatalogGame>{};
+  try {
+    Future<void> fetch(Iterable<int> wanted) async {
+      final missing = [
+        for (final id in wanted)
+          if (!games.containsKey(id)) id,
+      ];
+      for (var i = 0; i < missing.length; i += 500) {
+        final chunk = missing.skip(i).take(500).join(',');
+        final rows = await igdb.query(
+          'games',
+          'fields name,game_type,game_status,parent_game,version_parent; '
+              'where id = ($chunk); limit 500;',
+        );
+        for (final r in rows) {
+          final g = CatalogGame.parse(r);
+          if (g != null) games[g.id] = g;
+        }
+      }
+    }
+
+    await fetch(ids);
+    // Follow versions to their original (a remaster of a port: two hops).
+    for (var hop = 0; hop < 3; hop++) {
+      final parents = {
+        for (final g in games.values)
+          if (g.versionOf case final p? when !games.containsKey(p)) p,
+      };
+      if (parents.isEmpty) break;
+      await fetch(parents);
+    }
+  } on CatalogKeyRejected {
+    throw const AgentFailure(
+      'validation',
+      'The catalogue refused the key (Settings → IGDB key → Replace).',
+      details: {'field': 'key', 'error': 'key_rejected'},
+    );
+  } on CatalogOffline {
+    throw const AgentFailure(
+      'unavailable',
+      'IGDB could not be reached; nothing was resolved.',
+    );
+  } on CatalogRequestFailed {
+    throw const AgentFailure(
+      'unavailable',
+      'IGDB refused the request; nothing was resolved.',
+    );
+  } finally {
+    transport.close();
+  }
+  CatalogGame original(CatalogGame g) {
+    var cur = g;
+    for (var i = 0; i < 4; i++) {
+      final p = cur.versionOf;
+      final next = p == null ? null : games[p];
+      if (next == null) break;
+      cur = next;
+    }
+    return cur;
+  }
+
+  final rows = <Map<String, Object?>>[];
+  for (final id in ids) {
+    final g = games[id];
+    if (g == null) {
+      rows.add({'igdb': '$id', 'found': false});
+      continue;
+    }
+    final o = original(g);
+    rows.add({
+      'igdb': '$id',
+      'found': true,
+      'name': g.name,
+      'gameType': g.type.token,
+      'original': '${o.id}',
+      'originalName': o.name,
+      'originalType': o.type.token,
+      'version': o.id != id,
+      'neverShown': g.type.isNeverShown || g.type == CatalogGameType.fork,
+      'addon':
+          g.type == CatalogGameType.dlc || g.type == CatalogGameType.expansion,
+      'key': 'catalog:igdb:${o.id}',
+      'entry': catalogEntryId(o.id),
+    });
+  }
+  return AgentResult(
+    {'rows': rows},
+    [
+      for (final r in rows)
+        r['found'] == true
+            ? [
+                'igdb:${r['igdb']} ${r['name']} (${r['gameType']})',
+                if (r['version'] == true)
+                  '→ igdb:${r['original']} ${r['originalName']}',
+                if (r['neverShown'] == true) 'never shown',
+                if (r['addon'] == true) 'add-on',
+              ].join(' ')
+            : 'igdb:${r['igdb']} not found',
+    ].join('\n'),
+  );
+}

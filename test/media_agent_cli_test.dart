@@ -356,7 +356,7 @@ void main() {
       '--for',
       'Kim',
       '--platform',
-      'Console',
+      'PS3',
       '--platform-reason',
       'The PC port is missing the expansion.',
     ]);
@@ -369,7 +369,9 @@ void main() {
     }
 
     var p = await planned();
-    expect(p['platform'], 'Console');
+    // Picked from IGDB's list: the name and its id (design/media.md §2).
+    expect(p['platform'], 'PlayStation 3');
+    expect(p['platformIgdb'], '9');
     expect(p['platformReason'], 'The PC port is missing the expansion.');
     // Planning again without them keeps both.
     await json(['media', 'plan', road, '--for', 'Kim', '--goal', '100%']);
@@ -406,7 +408,8 @@ void main() {
     final run = (show['playthroughs'] as List)
         .cast<Map<String, dynamic>>()
         .singleWhere((p) => p['state'] == 'inProgress');
-    expect(run['platform'], 'Console');
+    expect(run['platform'], 'PlayStation 3');
+    expect(run['platformIgdb'], '9');
   });
 
   test('two runs of one game: start per company, finish names one', () async {

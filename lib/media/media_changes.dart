@@ -243,12 +243,14 @@ List<MediaChange> startChanges(
   String? goal,
   String? started,
   String? platform,
+  String? platformIgdb,
   List<String> slots = const [],
   bool ongoing = false,
   String? playthroughId,
 }) {
   final e = requireEntry(state, entry);
   final target = ongoing ? 'ongoing' : 'inProgress';
+  final igdb = platform == null ? null : platformIgdb;
   final given = who != null || watchers.isNotEmpty || withText != null;
   final key = mediaCompanyKey(
     person: person,
@@ -284,6 +286,7 @@ List<MediaChange> startChanges(
         'started': ?started,
         'goal': ?goal,
         'platform': ?platform,
+        'platformIgdb': ?igdb,
         if (slots.isNotEmpty) 'slots': [...slots.toSet()]..sort(),
       }),
     ];
@@ -302,6 +305,7 @@ List<MediaChange> startChanges(
       'verdict': null,
       'minutes': null,
       'platform': platform,
+      'platformIgdb': ?igdb,
       'slots': [...slots.toSet()]..sort(),
     }),
   ];
@@ -332,9 +336,11 @@ List<MediaChange> finishChanges(
   String? verdict,
   int? minutes,
   String? platform,
+  String? platformIgdb,
   String? playthroughId,
 }) {
   final e = requireEntry(state, entry);
+  final igdb = platform == null ? null : platformIgdb;
   final p = playthroughId == null
       ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
@@ -353,6 +359,7 @@ List<MediaChange> finishChanges(
         'verdict': verdict,
         'minutes': minutes,
         'platform': platform,
+        'platformIgdb': ?igdb,
         'slots': <String>[],
       }),
     ];
@@ -366,6 +373,7 @@ List<MediaChange> finishChanges(
       'verdict': ?verdict,
       'minutes': ?minutes,
       'platform': ?platform,
+      'platformIgdb': ?igdb,
     }),
   ];
 }
@@ -427,12 +435,27 @@ MediaChange planChange(
   List<String> slots = const [],
   String? playthroughId,
   String? platform,
+  String? platformIgdb,
   String? platformReason,
 }) {
   final e = requireEntry(state, entry);
   final planned = e.plannedOf(person);
-  // Platform and why: given = set (empty clears); not given = kept.
+  // Platform and why: given = set (empty clears); not given = kept. A
+  // platform's IGDB id goes in the same write as its name (the pair is
+  // atomic); clearing the platform clears the reason (no reason without a
+  // platform, design/media.md §2).
   String? clean(String v) => v.trim().isEmpty ? null : v.trim();
+  final name = platform == null ? null : clean(platform);
+  final igdb = name == null ? null : platformIgdb;
+  final clears = platform != null && name == null;
+  final effective = platform != null ? name : planned?.platform;
+  if (effective == null &&
+      platformReason != null &&
+      clean(platformReason) != null) {
+    throw const MediaInputFailure(
+      'Why this platform needs a platform: choose one first.',
+    );
+  }
   if (planned != null) {
     return playthroughChange(state, entry, {
       'id': planned.id,
@@ -441,8 +464,12 @@ MediaChange planChange(
       'with': (withText ?? '').trim().isEmpty ? null : withText!.trim(),
       'goal': goal,
       'slots': [...slots.toSet()]..sort(),
-      if (platform != null) 'platform': clean(platform),
-      if (platformReason != null) 'platformReason': clean(platformReason),
+      if (platform != null) 'platform': name,
+      'platformIgdb': ?igdb,
+      if (clears && planned.platformReason != null)
+        'platformReason': null
+      else if (platformReason != null && !clears)
+        'platformReason': clean(platformReason),
     });
   }
   return playthroughChange(state, entry, {
@@ -457,8 +484,9 @@ MediaChange planChange(
     'level': 'unknown',
     'verdict': null,
     'minutes': null,
-    'platform': platform == null ? null : clean(platform),
-    if (platformReason != null && clean(platformReason) != null)
+    'platform': name,
+    'platformIgdb': ?igdb,
+    if (name != null && platformReason != null && clean(platformReason) != null)
       'platformReason': clean(platformReason),
     'slots': [...slots.toSet()]..sort(),
   });

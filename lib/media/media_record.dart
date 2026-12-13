@@ -127,7 +127,15 @@ const mediaAutoFields = [
   'episodes',
   'watched',
   'matches',
+  'owned',
 ];
+
+/// Automatic-only fields whose sources' values add up instead of the newest
+/// winning (design/media.md §3 "Layers"): `owned` copies a source reports.
+const mediaUnionFields = {'owned'};
+
+/// Most copies one source reports for one entry.
+const maximumMediaAutoOwned = 20;
 
 /// Fields of the manual layer: the automatic ones a person can override, plus
 /// choices only a person makes.
@@ -668,6 +676,8 @@ void validateMediaLayerField(
       );
     case 'lastPlayed':
       _date(value, 'lastPlayed');
+    case 'owned':
+      _autoOwned(value);
     case 'objectives':
       _keys(
         value,
@@ -735,6 +745,7 @@ const _playthroughFields = {
   'verdict',
   'minutes',
   'platform',
+  'platformIgdb',
   'platformReason',
   'slots',
   'deleted',
@@ -744,7 +755,7 @@ const _playthroughFields = {
 /// (rc.4), so records from those builds, which never carry it, stay complete.
 /// An older r2 install refuses a record that carries it with the update
 /// message (closed key set, design/media.md §2).
-const _playthroughOptional = {'deleted', 'platformReason'};
+const _playthroughOptional = {'deleted', 'platformReason', 'platformIgdb'};
 
 void _playthrough(Object? value, {required bool complete}) {
   _keys(
@@ -772,6 +783,8 @@ void _playthrough(Object? value, {required bool complete}) {
           'playthrough.platformReason',
           max: maximumMediaPlatformReason,
         );
+      case 'platformIgdb':
+        _platformPair(p, 'playthrough');
       case 'started' || 'finished':
         _date(e.value, 'playthrough.${e.key}', partial: true);
       case 'level':
@@ -814,7 +827,7 @@ void _note(Object? value, {required bool complete}) {
 }
 
 void _owned(Object? value, {required bool complete}) {
-  const fields = {'id', 'platform', 'format', 'via', 'deleted'};
+  const fields = {'id', 'platform', 'platformIgdb', 'format', 'via', 'deleted'};
   _keys(
     value,
     fields,
@@ -830,8 +843,55 @@ void _owned(Object? value, {required bool complete}) {
   if (o.containsKey('format')) {
     _choice(o['format'], mediaOwnedFormats, 'owned.format');
   }
+  if (o.containsKey('platformIgdb')) _platformPair(o, 'owned');
   if (o.containsKey('via')) _text(o['via'], 'owned.via');
   if (o.containsKey('deleted')) _bool(o['deleted'], 'owned.deleted');
+}
+
+final _igdbPlatformId = RegExp(r'^[1-9][0-9]{0,9}$');
+
+/// `platformIgdb` (IGDB platform id as decimal text) is one half of an
+/// atomic pair with `platform` (design/media.md §2): it is written only in
+/// the same object as a non-empty `platform`, so a reader always has a name
+/// to show. Null is allowed (the platform is text only).
+void _platformPair(Map o, String what) {
+  final id = o['platformIgdb'];
+  if (id == null) return;
+  if (id is! String || !_igdbPlatformId.hasMatch(id)) {
+    _invalid('$what.platformIgdb must be an IGDB platform id (digits).');
+  }
+  final name = o['platform'];
+  if (name is! String || name.trim().isEmpty) {
+    _invalid('$what.platformIgdb needs a platform name beside it.');
+  }
+}
+
+/// The automatic `owned` field: the copies one source reports
+/// (design/media.md §3 "Ownership from sources"), e.g. Steam's
+/// `[{platform: "PC (Microsoft Windows)", platformIgdb: "6", format:
+/// "digital", via: "Steam", person: "…"}]`. `person` (a person ID) is whose account it
+/// is (optional).
+void _autoOwned(Object? value) {
+  if (value is! List || value.isEmpty) {
+    _invalid('owned must be a non-empty list (null removes it).');
+  }
+  if (value.length > maximumMediaAutoOwned) {
+    _invalid('owned has more than $maximumMediaAutoOwned copies.');
+  }
+  for (final item in value) {
+    _keys(
+      item,
+      {'platform', 'platformIgdb', 'format', 'via', 'person'},
+      required: {'platform', 'format'},
+      what: 'owned',
+    );
+    final o = item as Map;
+    _line(o['platform'], 'owned.platform');
+    _platformPair(o, 'owned');
+    _choice(o['format'], mediaOwnedFormats, 'owned.format');
+    if (o['via'] != null) _line(o['via'], 'owned.via');
+    if (o['person'] != null) _id(o['person'], 'owned.person');
+  }
 }
 
 void _uniqueIds(List items, String what) {

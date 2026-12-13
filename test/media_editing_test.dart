@@ -8,6 +8,7 @@ import 'package:tandemlog/media/ui/media_lists_chooser.dart';
 
 import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
 import 'media_ui_pages_test.dart' show Library, people, pump;
+import 'support/media_platform_pick.dart';
 import 'support/media_ops.dart';
 import 'support/ux_capture.dart';
 
@@ -132,10 +133,7 @@ void main() {
       expect(find.text('Series: Starfall'), findsOneWidget);
       await captureUx(tester, 'edit-playthrough-active');
       await _tap(tester, 'media-pt-slot-${uid(990)}');
-      await tester.enterText(
-        find.byKey(const ValueKey('media-pt-platform')),
-        'Lumen Station',
-      );
+      await pickPlatform(tester, 'media-pt-platform', search: 'Lumen Station');
       await tester.enterText(find.byKey(const ValueKey('media-pt-goal')), '');
       // Dana from watching to playing: Together.
       await _tap(tester, 'media-pt-plays-$dana');
@@ -320,9 +318,10 @@ void main() {
       expect(_e(lib, lib.fifth).owned.single.via, 'Shop');
       expect(find.text('PC · digital · Shop'), findsOneWidget);
       await _menu(tester, 'owned');
-      await tester.enterText(
-        find.byKey(const ValueKey('media-owned-platform')),
-        'Lumen Station',
+      await pickPlatform(
+        tester,
+        'media-owned-platform',
+        search: 'Lumen Station',
       );
       await _choose(tester, 'media-owned-format', 'Physical');
       await captureUx(tester, 'edit-owned-new');

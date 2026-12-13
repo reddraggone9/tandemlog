@@ -133,4 +133,39 @@ void main() {
     expect(again['actions'], isEmpty, reason: '$again');
     expect(http.igdbRequests.length, before);
   });
+
+  test('catalog resolve: versions count as their original, never-shown '
+      'types say so', () async {
+    await key();
+    final r = await json([
+      'media',
+      'catalog',
+      'resolve',
+      '--igdb',
+      '151,152',
+      '--igdb',
+      '181',
+      '--igdb',
+      '202',
+      '--igdb',
+      '999999',
+    ]);
+    final rows = {
+      for (final x in (r['rows'] as List).cast<Map<String, dynamic>>())
+        x['igdb']: x,
+    };
+    // A remaster and an edition fold into Starfall; a remake is its own.
+    expect(rows['151']!['original'], '101');
+    expect(rows['151']!['originalName'], 'Starfall');
+    expect(rows['151']!['version'], isTrue);
+    expect(rows['152']!['original'], '101');
+    expect(rows['181']!['original'], '181');
+    expect(rows['181']!['gameType'], 'remake');
+    expect(rows['181']!['neverShown'], isFalse);
+    expect(rows['202']!['neverShown'], isTrue);
+    expect(rows['999999']!['found'], isFalse);
+    expect(rows['151']!['key'], 'catalog:igdb:101');
+    // Nothing written.
+    expect(r.containsKey('actions'), isFalse);
+  });
 }

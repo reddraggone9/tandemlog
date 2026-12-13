@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../media/media_changes.dart';
 import '../media/media_import.dart';
+import '../media/media_platforms.dart';
 import '../media/media_record.dart';
 import '../media/media_state.dart';
 import '../media/media_store.dart';
@@ -225,7 +226,20 @@ Map<String, Object?> entryJson(
     'watched': {
       for (final w in e.watched.entries) _name(names, w.key): w.value,
     },
+    // People's copies; the sources' copies by source (design/media.md §3).
     'owned': [for (final o in e.owned) '${o.platform} (${o.format})'],
+    'ownedAuto': {
+      for (final o in e.autoOwned)
+        o.source!: [
+          for (final a in e.autoOwned)
+            if (a.source == o.source)
+              {
+                ...a.toAutoJson(),
+                if (a.person case final p?) 'person': _name(names, p),
+              },
+        ],
+    },
+    'owns': e.owns,
     'lists': [for (final l in state.listsOf[e.id] ?? const []) l.name],
     'undecidedAddons': [for (final a in e.undecidedAddons(state.today)) a.name],
     'needsMatch': e.needsMatch,
@@ -311,7 +325,7 @@ String entryLine(
     if (e.released != null) e.released!.substring(0, 4),
     if (e.versionPick != null)
       '[${e.versionPick!.label ?? e.versionPick!.name}]',
-    for (final c in e.owned) c.platform,
+    for (final c in e.ownedCopies) c.platformLabel,
     if (o != null && o.open > 0) '${o.label}: ${o.open} objectives open',
     if (e.lastPlayedOf(person, run: run) case final l?) 'played ${l.date}',
     if (e.playMinutes != null) '${_hoursText(e.playMinutes)} h',
@@ -438,6 +452,11 @@ AgentFailure _invalid(String field, String message) => AgentFailure(
 
 /// `--set field=JSON` for layer fields; hours aliases become minutes.
 /// `watched.<person>` takes a person name or ID.
+/// `--set` values for the automatic layer (`media auto`, `media auto
+/// create`).
+Map<String, Object?> layerSetsFor(AgentCall call) =>
+    _layerSets(call, manual: false);
+
 Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
   final out = <String, Object?>{};
   for (final raw in call.strings('set')) {
@@ -482,6 +501,9 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
     if ((field == 'released' || field == 'lastPlayed') && value is num) {
       value = '$value';
     }
+    if (field == 'owned' && !manual && value is List) {
+      value = [for (final o in value) _autoOwnedItem(call, o)];
+    }
     out[field] = value;
   }
   for (final x in out.entries) {
@@ -492,6 +514,40 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
     }
   }
   return out;
+}
+
+/// One copy of `--set owned=[…]`: the platform resolved like `--platform`
+/// when it names exactly one IGDB platform (name + id; a given
+/// `platformIgdb` wins), else kept as text; `person` a name or ID;
+/// `format` defaults to unknown.
+Object? _autoOwnedItem(AgentCall call, Object? raw) {
+  if (raw is! Map) return raw;
+  final o = Map<String, Object?>.from(raw);
+  final given = o['platformIgdb'];
+  if (given is num) o['platformIgdb'] = '${given.toInt()}';
+  final platform = o['platform'];
+  if (o['platformIgdb'] is String) {
+    final p = MediaPlatforms.byKey(o['platformIgdb'] as String);
+    if (p != null && (platform is! String || platform.trim().isEmpty)) {
+      o['platform'] = p.name;
+    }
+  } else if (platform is String && platform.trim().isNotEmpty) {
+    final p = MediaPlatforms.find(platform);
+    if (p != null) {
+      o['platform'] = p.name;
+      o['platformIgdb'] = p.key;
+    }
+  }
+  if (o['platformIgdb'] == null) o.remove('platformIgdb');
+  o['format'] ??= 'unknown';
+  if (o['via'] == null) o.remove('via');
+  final person = o['person'];
+  if (person is String) {
+    o['person'] = resolvePerson(call, person);
+  } else {
+    o.remove('person');
+  }
+  return o;
 }
 
 /// A civil date; [partial] also takes YYYY or YYYY-MM (playthrough dates:
@@ -595,8 +651,70 @@ const _whoArgs = [
 const _platformArg = AgentArg(
   'platform',
   'string',
-  'Platform it is meant to be played on (empty clears).',
+  'Platform: igdb:<id>, or an IGDB platform name, short label, abbreviation '
+      'or alias that matches one platform (`media platforms` lists them); '
+      'empty clears.',
 );
+
+/// A platform IGDB lacks, stored as text (no IGDB id).
+const _platformTextArg = AgentArg(
+  'platform-text',
+  'string',
+  'A platform IGDB lacks, stored as typed (no IGDB id).',
+);
+
+const _platformArgs = [_platformArg, _platformTextArg];
+
+/// `--platform` / `--platform-text` (design/media.md §2): null when neither
+/// is given; name null = clear. `--platform` resolves to exactly one IGDB
+/// platform or is refused with the nearest ones.
+({String? name, String? igdb})? platformArg(AgentCall call) {
+  final picked = call.string('platform');
+  final typed = call.string('platform-text');
+  if (picked != null && typed != null) {
+    throw _invalid('platform', 'Give --platform or --platform-text, not both.');
+  }
+  if (typed != null) {
+    final t = typed.trim();
+    return (name: t.isEmpty ? null : t, igdb: null);
+  }
+  if (picked == null) return null;
+  if (picked.trim().isEmpty) return (name: null, igdb: null);
+  switch (MediaPlatforms.resolve(picked)) {
+    case MediaPlatformFound(:final platform):
+      return (name: platform.name, igdb: platform.key);
+    case MediaPlatformAmbiguous(:final candidates):
+      throw AgentFailure(
+        'validation',
+        '"$picked" matches several platforms: '
+            '${[for (final c in candidates.take(5)) '${c.name} (igdb:${c.id})'].join(', ')}.',
+        details: {
+          'field': 'platform',
+          'error': 'ambiguous',
+          'candidates': [for (final c in candidates.take(5)) _platformJson(c)],
+        },
+      );
+    case MediaPlatformUnknown(:final nearest):
+      throw AgentFailure(
+        'validation',
+        'No IGDB platform is "$picked"'
+            '${nearest.isEmpty ? '' : '; nearest: ${[for (final c in nearest) '${c.name} (igdb:${c.id})'].join(', ')}'}. '
+            'Use --platform-text for one IGDB lacks.',
+        details: {
+          'field': 'platform',
+          'error': 'unknown',
+          'candidates': [for (final c in nearest) _platformJson(c)],
+        },
+      );
+  }
+}
+
+Map<String, Object?> _platformJson(MediaPlatform p) => {
+  'id': 'igdb:${p.id}',
+  'name': p.name,
+  'short': p.short,
+  'abbreviation': ?p.abbreviation,
+};
 
 /// Why that platform (design/media.md §2 playthrough `platformReason`).
 const _platformReasonArg = AgentArg(
@@ -877,6 +995,7 @@ List<AgentCommand> _readCommands() => [
                 '${p.withText == null ? '' : ' with ${p.withText}'}'
                 ' · ${p.started ?? '?'} → ${p.finished ?? '…'}'
                 '${p.goal == null ? '' : ' · goal ${p.goal}'}'
+                '${p.platformLabel == null ? '' : ' · on ${p.platformLabel}'}'
                 '${p.minutes == null ? '' : ' · ${_hoursText(p.minutes)} h'}'
                 '${p.verdict == null ? '' : ' · ${p.verdict}'}',
           for (final a in e.offeredAddons(state.today))
@@ -1440,7 +1559,7 @@ List<AgentCommand> _entryCommands() => [
     CommandKind.write,
     [
       _entryArg,
-      const AgentArg('platform', 'string', 'Platform.'),
+      ..._platformArgs,
       const AgentArg('format', 'string', 'Format.', choices: mediaOwnedFormats),
       const AgentArg(
         'via',
@@ -1462,13 +1581,18 @@ List<AgentCommand> _entryCommands() => [
       final id = existing == null
           ? newMediaId()
           : resolveId(existing, e.owned.map((o) => o.id), 'copy');
-      if (existing == null && call.string('platform') == null) {
-        throw const AgentFailure('validation', 'A new copy needs --platform.');
+      final platform = platformArg(call);
+      if (existing == null && platform?.name == null ||
+          platform != null && platform.name == null) {
+        throw const AgentFailure(
+          'validation',
+          'A copy needs --platform (or --platform-text).',
+        );
       }
       final fields = <String, Object?>{
         'id': id,
-        if (call.string('platform') != null)
-          'platform': call.string('platform'),
+        if (platform != null) 'platform': platform.name,
+        'platformIgdb': ?platform?.igdb,
         if (call.string('format') != null || existing == null)
           'format': call.string('format') ?? 'unknown',
         if (call.string('via') != null || existing == null)
@@ -1508,7 +1632,7 @@ List<AgentCommand> _playCommands() => [
         'string',
         'Start date (default today; YYYY[-MM[-DD]] or unknown).',
       ),
-      const AgentArg('platform', 'string', 'Platform.'),
+      ..._platformArgs,
       _slotArg,
       const AgentArg('ongoing', 'boolean', 'No finish line (Ongoing).'),
       _ifRev,
@@ -1521,6 +1645,7 @@ List<AgentCommand> _playCommands() => [
       final watchers = _persons(call, 'watcher');
       final slots = _slotIds(call);
       final date = _date(call, 'date', todayDefault: true, partial: true);
+      final platform = platformArg(call);
       final before = ownHead(call);
       await _apply(
         call,
@@ -1533,7 +1658,8 @@ List<AgentCommand> _playCommands() => [
           withText: call.string('with'),
           goal: call.string('goal'),
           started: date,
-          platform: call.string('platform'),
+          platform: platform?.name,
+          platformIgdb: platform?.igdb,
           slots: slots,
           ongoing: call.flag('ongoing'),
         ),
@@ -1562,7 +1688,7 @@ List<AgentCommand> _playCommands() => [
       ),
       const AgentArg('verdict', 'string', 'Verdict.', choices: mediaVerdicts),
       const AgentArg('hours', 'string', 'Hours played.'),
-      const AgentArg('platform', 'string', 'Platform.'),
+      ..._platformArgs,
       const AgentArg('playthrough', 'string', 'Playthrough ID or prefix.'),
       _ifRev,
     ],
@@ -1576,6 +1702,7 @@ List<AgentCommand> _playCommands() => [
           : resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
       final date = _date(call, 'date', todayDefault: true, partial: true);
       final minutes = _minutesArg(call);
+      final platform = platformArg(call);
       final before = ownHead(call);
       await _apply(
         call,
@@ -1587,7 +1714,8 @@ List<AgentCommand> _playCommands() => [
           level: call.string('level'),
           verdict: call.string('verdict'),
           minutes: minutes,
-          platform: call.string('platform'),
+          platform: platform?.name,
+          platformIgdb: platform?.igdb,
           playthroughId: playId,
         ),
         guard: guard,
@@ -1644,7 +1772,7 @@ List<AgentCommand> _playCommands() => [
       ..._whoArgs,
       const AgentArg('goal', 'string', 'Goal: Credits, 100% or short text.'),
       _slotArg,
-      _platformArg,
+      ..._platformArgs,
       _platformReasonArg,
       _ifRev,
     ],
@@ -1655,6 +1783,7 @@ List<AgentCommand> _playCommands() => [
       final who = _persons(call, 'who');
       final watchers = _persons(call, 'watcher');
       final slots = _slotIds(call);
+      final platform = platformArg(call);
       final before = ownHead(call);
       await _apply(
         call,
@@ -1668,7 +1797,8 @@ List<AgentCommand> _playCommands() => [
             withText: call.string('with'),
             goal: call.string('goal'),
             slots: slots,
-            platform: call.string('platform'),
+            platform: platform == null ? null : (platform.name ?? ''),
+            platformIgdb: platform?.igdb,
             platformReason: call.string('platform-reason'),
           ),
         ],
@@ -1757,7 +1887,7 @@ List<AgentCommand> _playCommands() => [
       ),
       const AgentArg('verdict', 'string', 'Verdict.', choices: mediaVerdicts),
       const AgentArg('hours', 'string', 'Hours played (or unknown).'),
-      const AgentArg('platform', 'string', 'Platform.'),
+      ..._platformArgs,
       _platformReasonArg,
       _slotArg,
       const AgentArg('no-slots', 'boolean', 'Clear the slot tags.'),
@@ -1778,6 +1908,19 @@ List<AgentCommand> _playCommands() => [
       final watchers = _persons(call, 'watcher');
       final slots = _slotIds(call);
       final goal = call.string('goal');
+      final platform = platformArg(call);
+      final old = e.playthroughs.where((p) => p.id == id).firstOrNull;
+      final reason = call.string('platform-reason')?.trim();
+      // No reason without a platform; clearing the platform clears it.
+      final hasPlatform = platform != null
+          ? platform.name != null
+          : old?.platform != null;
+      if (!hasPlatform && reason != null && reason.isNotEmpty) {
+        throw _invalid(
+          'platform-reason',
+          'Why this platform needs a platform: give --platform too.',
+        );
+      }
       final fields = <String, Object?>{
         'id': id,
         if (isNew) ...{
@@ -1813,10 +1956,12 @@ List<AgentCommand> _playCommands() => [
           'minutes': null
         else
           'minutes': ?minutes,
-        if (call.string('platform') != null)
-          'platform': call.string('platform'),
-        if (call.string('platform-reason') case final r?)
-          'platformReason': r.trim().isEmpty ? null : r.trim(),
+        if (platform != null) 'platform': platform.name,
+        'platformIgdb': ?platform?.igdb,
+        if (reason != null)
+          'platformReason': reason.isEmpty || !hasPlatform ? null : reason
+        else if (!hasPlatform && old?.platformReason != null)
+          'platformReason': null,
         if (slots.isNotEmpty) 'slots': [...slots.toSet()]..sort(),
         if (call.flag('no-slots')) 'slots': <String>[],
         if (call.flag('delete')) 'deleted': true,

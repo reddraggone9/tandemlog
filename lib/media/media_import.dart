@@ -666,13 +666,15 @@ class MediaImportAction {
     }
     final owned = <String, Map<String, Object?>>{};
     for (final o in (e['owned'] as List?) ?? const []) {
-      _only(o, {'platform', 'format', 'via'}, 'owned');
+      _only(o, {'platform', 'platformIgdb', 'format', 'via'}, 'owned');
       final platform = (o as Map)['platform'];
       final format = o['format'] ?? 'unknown';
       final id = childId('media-owned', key, '$platform\n$format');
       owned[id] = {
         'id': id,
         'platform': platform,
+        // Optional (rc.5): the IGDB platform id beside its name.
+        if (o['platformIgdb'] != null) 'platformIgdb': o['platformIgdb'],
         'format': format,
         'via': o['via'],
       };
@@ -694,10 +696,17 @@ class MediaImportAction {
         'minutes',
         'hours',
         'platform',
+        'platformIgdb',
         'platformReason',
         'slots',
       }, 'playthrough');
-      final pk = _key((p as Map)['key'], 'playthrough');
+      if ((p as Map)['platformReason'] != null && p['platform'] == null) {
+        throw MediaInputFailure(
+          'Playthrough ${p['key']} of $key has a platform reason but no '
+          'platform.',
+        );
+      }
+      final pk = _key(p['key'], 'playthrough');
       final id = childId('media-playthrough', key, pk);
       playIds[pk] = id;
       final who = _names(p['who'], 'playthrough.who');
@@ -720,6 +729,8 @@ class MediaImportAction {
         'verdict': p['verdict'],
         'minutes': p['minutes'] ?? _minutes(p['hours'], 'playthrough.hours'),
         'platform': p['platform'],
+        // Optional (rc.5): written only when the plan gives one.
+        if (p['platformIgdb'] != null) 'platformIgdb': p['platformIgdb'],
         // Optional (rc.4): only written when the plan gives one, so plans
         // without it import exactly as before.
         if (p['platformReason'] != null) 'platformReason': p['platformReason'],
