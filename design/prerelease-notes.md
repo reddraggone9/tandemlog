@@ -1,3 +1,8 @@
+# 2026.12.1-rc.6
+
+- Agent `tandemlog-cli tasks edit` takes `--due-min-days` and `--due-max-days`, the task editor's Sort-date bounds.
+- Agent `tandemlog-cli tasks show` and `tasks list` show a task's Sort-date bounds.
+
 # 2026.12.1-rc.5
 
 rc.4 was not published, so its changes are listed here too.
