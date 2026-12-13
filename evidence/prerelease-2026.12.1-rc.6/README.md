@@ -94,4 +94,5 @@ no stable promotion.
   removed after this one verified.
 - **Android phone:** "Tandemlog RC135 test" (`com.reddraggone9.tandemlog.rc135`,
   owner-signed, packaging-only rebuild of 1f7427b2, not the published APK bytes) with
-  the same data copy: install pending, waiting for the phone to be idle.
+  the same data copy (3 files, hashes matched on the phone): installed 2026-12-13
+  16:57 CST beside unchanged stable 129. Live data untouched.
