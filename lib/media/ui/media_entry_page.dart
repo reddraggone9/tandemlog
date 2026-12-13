@@ -1180,6 +1180,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         initial: manual ? e.manual[field] : _shown(e, field),
         today: today,
         canUseAuto: manual && e.autoBySource[field] != null,
+        synced: switch (e.syncedLastPlayed) {
+          final sy? when field == 'lastPlayed' => (
+            date: sy.date,
+            by: sy.sources.map((k) => mediaSourceName(s, k)).join(' + '),
+          ),
+          _ => null,
+        },
       ),
     );
     if (r == null) return;

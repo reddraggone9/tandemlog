@@ -771,6 +771,70 @@ void main() {
       expect(find.text('Playing now'), findsNothing);
     });
 
+    testWidgets('Last played: an earlier date than the sources show is '
+        'refused before saving, a later one shows', (tester) async {
+      final lib = Library();
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: lib.fifth,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+        height: 2000,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('media-entry-field-lastPlayed')),
+      );
+      await tester.pumpAndSettle();
+      // Said up front: what the sources show and that only later counts.
+      expect(
+        find.textContaining('shows Nov 7. Only a later date changes it.'),
+        findsOneWidget,
+      );
+      Future<void> type(String date) async {
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const ValueKey('media-field-value')),
+            matching: find.byType(TextField),
+          ),
+          date,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      bool saveEnabled() {
+        final b = tester.widget<ButtonStyleButton>(
+          find.ancestor(
+            of: find.descendant(
+              of: find.byKey(const ValueKey('media-field-dialog')),
+              matching: find.text('Save'),
+            ),
+            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+          ),
+        );
+        return b.onPressed != null;
+      }
+
+      await type('2026-10-01');
+      expect(
+        find.textContaining("An earlier date wouldn't change Last played."),
+        findsOneWidget,
+      );
+      expect(saveEnabled(), isFalse);
+      await type('2026-11-20');
+      expect(find.textContaining("wouldn't change"), findsNothing);
+      expect(saveEnabled(), isTrue);
+      await tester.tap(find.byKey(const ValueKey('media-field-save')));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[lib.fifth]!.lastPlayed, '2026-11-20');
+      expect(find.text('Nov 20'), findsOneWidget);
+    });
+
     testWidgets('two runs at once: Start asks who; each run has its own '
         'actions and finishes on its own', (tester) async {
       final lib = Library();

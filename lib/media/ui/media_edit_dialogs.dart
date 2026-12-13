@@ -19,9 +19,17 @@ class MediaDateField extends StatelessWidget {
     required this.today,
     this.partial = true,
     this.onChanged,
+    this.helper,
+    this.rangeError,
   });
   final TextEditingController controller;
   final String label, today;
+
+  /// A line under the field (what the date is checked against).
+  final String? helper;
+
+  /// Why a well-formed date can't be saved (shown when the format is fine).
+  final String? rangeError;
 
   /// Year or month alone allowed (playthrough dates, Released).
   final bool partial;
@@ -58,7 +66,10 @@ class MediaDateField extends StatelessWidget {
     decoration: InputDecoration(
       labelText: label,
       hintText: 'YYYY-MM-DD',
-      errorText: error(controller.text, partial: partial),
+      helperText: helper,
+      helperMaxLines: 3,
+      errorMaxLines: 3,
+      errorText: error(controller.text, partial: partial) ?? rangeError,
       suffixIcon: IconButton(
         tooltip: 'Pick a date',
         icon: const Icon(Icons.event, size: 20),
@@ -718,8 +729,14 @@ class MediaFieldDialog extends StatefulWidget {
     required this.today,
     this.title,
     this.canUseAuto = false,
+    this.synced,
   });
   final String label;
+
+  /// Last played only: the latest date sources report (`date`) and who
+  /// reports it (`by`, e.g. "Steam"). A person's date only counts when it is
+  /// later, so an earlier one can't be saved (it would change nothing).
+  final ({String date, String by})? synced;
 
   /// The thing the value belongs to (the entry's title); the field carries
   /// [label]. Without it the dialog is titled [label].
@@ -752,10 +769,24 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
 
   String get _t => _text.text.trim();
 
+  /// A well-formed date before what the sources show: saving it would leave
+  /// Last played as it is.
+  String? get _earlierThanSynced {
+    final s = widget.synced;
+    if (s == null || widget.kind != MediaFieldKind.date) return null;
+    if (MediaDateField.error(_t, partial: false) != null || _t.isEmpty) {
+      return null;
+    }
+    if (_t.compareTo(s.date) >= 0) return null;
+    return '${s.by} shows ${mediaDate(s.date, today: widget.today)}. '
+        'An earlier date wouldn\'t change Last played.';
+  }
+
   String? get _error {
     if (_t.isEmpty) return null;
     return switch (widget.kind) {
-      MediaFieldKind.date => MediaDateField.error(_t, partial: false),
+      MediaFieldKind.date =>
+        MediaDateField.error(_t, partial: false) ?? _earlierThanSynced,
       MediaFieldKind.partialDate => MediaDateField.error(_t),
       MediaFieldKind.hours =>
         mediaParseHours(_t) == null ? 'A number of hours' : null,
@@ -796,6 +827,13 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
               today: widget.today,
               partial: widget.kind == MediaFieldKind.partialDate,
               onChanged: () => setState(() {}),
+              helper: switch (widget.synced) {
+                final s? when widget.kind == MediaFieldKind.date =>
+                  '${s.by} shows ${mediaDate(s.date, today: widget.today)}. '
+                      'Only a later date changes it.',
+                _ => null,
+              },
+              rangeError: _earlierThanSynced,
             )
           : TextField(
               key: const ValueKey('media-field-value'),

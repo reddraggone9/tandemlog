@@ -335,6 +335,29 @@ class MediaEntry {
     _keyed('watched').cast<String, int>(),
   );
 
+  /// The latest Last played the sources report, with the source keys that
+  /// report that date (sorted); null when no source has one. A person's own
+  /// Last played only shows when it is later than this.
+  late final ({String date, List<String> sources})? syncedLastPlayed = () {
+    String? best;
+    final by = <String>[];
+    for (final MapEntry(:key, :value)
+        in (autoBySource['lastPlayed'] ?? const {}).entries) {
+      final d = value.value as String?;
+      if (d == null) continue;
+      final c = best == null ? 1 : d.compareTo(best);
+      if (c > 0) {
+        best = d;
+        by
+          ..clear()
+          ..add(key);
+      } else if (c == 0) {
+        by.add(key);
+      }
+    }
+    return best == null ? null : (date: best, sources: by..sort());
+  }();
+
   late final String? lastPlayed = () {
     String? best = manual['lastPlayed'] as String?;
     for (final v in (autoBySource['lastPlayed'] ?? const {}).values) {
