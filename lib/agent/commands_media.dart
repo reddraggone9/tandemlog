@@ -2103,7 +2103,8 @@ List<AgentCommand> _queueCommands() => [
   ),
   AgentCommand(
     'media queue move',
-    'Move a queue row: --to top|bottom, or --after / --before another row.',
+    'Move a queue row: --to top|bottom, --after / --before another row, or '
+        '--to-queue the other queue (its top; a run moves with it).',
     CommandKind.write,
     [
       const AgentArg(
@@ -2123,6 +2124,13 @@ List<AgentCommand> _queueCommands() => [
       ),
       const AgentArg('after', 'string', 'Directly after this row.'),
       const AgentArg('before', 'string', 'Directly before this row.'),
+      const AgentArg(
+        'to-queue',
+        'string',
+        'Move the row to the top of this queue instead (Solo or Together), '
+            'as the row menu\'s Move to Solo / Move to Together: one action.',
+        choices: mediaQueues,
+      ),
     ],
     (call) async {
       final t = _rowTarget(call, call.require('target'));
@@ -2132,12 +2140,40 @@ List<AgentCommand> _queueCommands() => [
         call.string('to'),
         call.string('after'),
         call.string('before'),
+        call.string('to-queue'),
       ].whereType<String>().length;
       if (given != 1) {
         throw const AgentFailure(
           'validation',
-          'Give exactly one of --to, --after or --before.',
+          'Give exactly one of --to, --after, --before or --to-queue.',
         );
+      }
+      final other = _queueArg(call, name: 'to-queue');
+      if (other != null) {
+        if (other == queue) {
+          throw AgentFailure(
+            'validation',
+            'The row is already in $queue; --to-queue names the other queue.',
+            details: const {'field': 'to-queue', 'error': 'same'},
+          );
+        }
+        final before = ownHead(call);
+        await _apply(
+          call,
+          (state) => moveToQueueChanges(
+            state,
+            person,
+            queue,
+            other,
+            t.id,
+            household: _household(call),
+          ),
+        );
+        return mediaWriteResult(call, before, 'Moved to $other.', [
+          _queueId(call, person, queue),
+          _queueId(call, person, other),
+          if (t.kind == 'run') t.id,
+        ]);
       }
       final MediaQueuePlace place = switch (call.string('to')) {
         'top' => const MediaQueueTop(),
