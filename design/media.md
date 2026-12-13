@@ -156,6 +156,25 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   changes a manual value; "Use automatic" removes the manual one. The entry
   page names the source of each automatic value and shows the source records
   verbatim ("Synced from").
+- **Last played** (what pages, rows, In progress order and the CLI show; the
+  `lastPlayed` field itself stays the layers above) for person P: the latest
+  of the sources' dates, a person's date, and the end (finish or drop) or
+  start of each of P's playthroughs (planned ones have no dates; without a
+  person, every playthrough). A start counts because a run started that day
+  was played that day, which the sources may not have synced yet (asked
+  2026-12-12: "Just last played and the most recent playthrough start date
+  (in case play time hasn't synced yet)"); a finish counts because a game
+  finished on May 10 was played on May 10 even when Steam last saw it May 3
+  (seen 2026-12-12 in a trial copy: Last played showed the source's earlier
+  date). Before 2026-12-12 playthroughs counted only when no source or
+  person had a date. The entry page says where it comes from: `<source> ·
+  automatic`, `playthrough finished`, `playthrough dropped`, `playthrough
+  started`, nothing for a person's own date (like every manual value). On a
+  tie the source is named, then a finish, a drop, a start. The CLI gives
+  `lastPlayedFrom` with the same names. One row of In progress or Ongoing
+  stands for one run: there the starts of P's *other* running runs don't
+  count, so a solo and a together run of one game each keep their own date
+  (each is in its own group).
 - **Company** of a playthrough for viewing person P: Solo (who = [P], no
   watchers), Watched (P plays, household people watch: "I play, Dana
   watches"), Watching (P watches someone else's: "Kim plays, I watch"),
@@ -185,10 +204,10 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   hours are the ones recorded on it (Finish, `playthrough edit --hours`).
 - **In progress** for P: each of P's active runs (above), grouped by company
   (solo, watched, watching, together; empty groups hidden), so a game with a
-  solo and a together run shows in both groups; most recent activity first
-  (last played, or the start of that run for play no source has reported
-  yet; notes never count, so adding or importing one doesn't move a
-  game). An **Ongoing** playthrough (no finish
+  solo and a together run shows in both groups; most recent activity first:
+  the run's Last played (above; it already counts that run's start, for
+  play no source has reported yet, and is the date its row shows); notes
+  never count, so adding or importing one doesn't move a game. An **Ongoing** playthrough (no finish
   line) is here while its displayed `objectives.open` is above 0, and in the
   **Ongoing** view otherwise. "Set a goal" makes it inProgress with a goal.
 - **Queues.** Each person has a Solo queue; the household shares **one
@@ -418,7 +437,7 @@ end. Empty state: `Nothing finished`.
 enlarged text line 2 may wrap once so its end, e.g. `played Dec 5`, still shows). Cover
 thumbnail (40×56; the title's initial while no cover is cached), line 1 the
 title (↻ when a replay is planned). Line 2, only values that exist, in this
-order: `played Jun 13` · `9½ h` · goal (`Goal: …`, not Credits) · objectives
+order: `played Jun 13` (Last played, §3) · `9½ h` · goal (`Goal: …`, not Credits) · objectives
 (`<label>: N objectives open`) · slot tags · `HLTB 28 h · MC 87`. The
 played date leads: In progress is ordered by it, and a phone cuts the line
 at the end, so long slot tags (`Series: The Long Saga Collection`) must not push it
@@ -614,7 +633,8 @@ where do its facts come from?*
   Watched (shows, per person); with nothing active these rows sit under
   `Played` / `Watched`. The heading's ✎ opens the playthrough editor (§12);
   tapping Last played or Hours sets a person's value. Each automatic value has `<source> ·
-  automatic` under it. Actions: Finish, Drop, Note (its dialog also has
+  automatic` under it; Last played says where it comes from (§3 Last
+  played: `playthrough finished` when a finish is later than the sources). Actions: Finish, Drop, Note (its dialog also has
   Played today); Ongoing: Set a goal, Note; nothing active: Start, and
   **Plan a replay** on a game the person has done (asks the company like
   Start; the plan shows as Next playthrough).
@@ -789,12 +809,15 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
 - **A person's value over a source**: tap Last played, Hours, Main story,
   100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
   Save sets the manual value, Use automatic (or emptying it) removes it.
-  Last played still shows the latest of every source and the person's date
-  (§3), so a person's date only moves it later. Its editor says so before
-  saving: under the field `<source> shows Sep 25. Only a later date changes
-  it.`, and an earlier date is an error (`An earlier date wouldn't change
-  Last played.`) with Save off; before 2026-12-12 it saved and the page
-  showed no change. Episode counts and watched
+  Last played still shows the latest of the sources, the person's date and
+  their playthroughs (§3), so a person's date only moves it later. Its
+  editor says so before saving, naming the latest date without the person's
+  own: under the field `<source> shows Sep 25. Only a later date changes
+  it.` (or `A playthrough finished May 10.`, `A playthrough was dropped …`,
+  `A playthrough started …` when that is later), and an earlier date is an
+  error (`… An earlier date wouldn't change Last played.`) with Save off;
+  before 2026-12-12 it saved and the page showed no change. Use automatic
+  is offered whenever a source or playthrough has a date to go back to. Episode counts and watched
   episodes are not offered: they come from their sources (decided
   2026-12-10: no manual watch entry).
 - **Queues from the entry**: ⋮ Add to Solo / Add to Together puts it at the
@@ -840,8 +863,8 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   dashes on unmatched entries and broke "lines that don't apply
   disappear"; every empty value stays settable, with no special case for
   values a source already gave). Last played with no source or person date
-  shows the latest playthrough's end (or start), `from playthroughs`, and
-  isn't listed as not set. The value editor is titled with the entry, the
+  shows the latest playthrough's end (or start), `playthrough finished`
+  etc. (§3), and isn't listed as not set. The value editor is titled with the entry, the
   field carries the value's name (`Critic score`, `/ 100`).
 - Left out (deliberately): editing a source record or an automatic value
   directly, the catalogue's matches/versions/add-on offers (they have their

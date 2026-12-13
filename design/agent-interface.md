@@ -652,8 +652,11 @@ Reads (MCP `readOnlyHint`), all with `--format json`:
 
 Entry rows carry `rev` (8 hex), and for a person `state`, `playthrough`,
 `goal`, `slots`, `replayPlanned`, `activity`; plus released, target,
-version, `hltbMainHours`/`hltb100Hours`, `metacritic`, `lastPlayed`,
-`playHours`, `objectives`, `episodes`, `watched` (by name), owned, lists,
+version, `hltbMainHours`/`hltb100Hours`, `metacritic`, `lastPlayed` (as
+the app shows it: the latest of the sources, a person's date and the
+person's playthroughs' ends and starts, everyone's without `--for`) with
+`lastPlayedFrom` (`source`, `finished`, `dropped`, `started`, `person`) and,
+for a source, `lastPlayedSources`, `playHours`, `objectives`, `episodes`, `watched` (by name), owned, lists,
 `undecidedAddons`, `needsMatch`.
 
 Writes (dry run, one action, result with `actions`, `affected` revs and
