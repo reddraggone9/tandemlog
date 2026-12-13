@@ -226,15 +226,73 @@ AgentResult writeResult(
   );
 }
 
-Map<String, String> _scheduleFields = const {
-  'start': 'startDate',
-  'start-time': 'startTime',
-  'due': 'dueDate',
-  'due-time': 'dueTime',
-  'occurrence': 'scheduledDate',
-  'occurrence-time': 'scheduledTime',
-  'zone': 'timeZone',
-  'repeat': 'recurrence',
+/// Every schedule field a person can set in the app's task editor, as CLI
+/// arguments (argument → `TaskSchedule` key). `tasks edit` declares them all;
+/// a new schedule field added here reaches the agent with it.
+const scheduleArgs = <(AgentArg, String)>[
+  (
+    AgentArg('start', 'string', 'Start date YYYY-MM-DD, or "none".'),
+    'startDate',
+  ),
+  (
+    AgentArg('start-time', 'string', 'Start time HH:MM, or "none".'),
+    'startTime',
+  ),
+  (AgentArg('due', 'string', 'Due date YYYY-MM-DD, or "none".'), 'dueDate'),
+  (AgentArg('due-time', 'string', 'Due time HH:MM, or "none".'), 'dueTime'),
+  (
+    AgentArg('occurrence', 'string', 'This occurrence date, or "none".'),
+    'scheduledDate',
+  ),
+  (
+    AgentArg('occurrence-time', 'string', 'This occurrence time, or "none".'),
+    'scheduledTime',
+  ),
+  (
+    AgentArg('zone', 'string', 'IANA zone for times, or "none" (floating).'),
+    'timeZone',
+  ),
+  (
+    AgentArg(
+      'repeat',
+      'string',
+      'Repeat rule, or "none". $supportedRecurrenceGrammar',
+    ),
+    'recurrence',
+  ),
+  (
+    AgentArg(
+      'due-min-days',
+      'string',
+      'Sort-date bound: minimum days (whole number 0–365000), or "none".',
+    ),
+    'dueMinDays',
+  ),
+  (
+    AgentArg(
+      'due-max-days',
+      'string',
+      'Sort-date bound: maximum days (whole number 0–365000), or "none".',
+    ),
+    'dueMaxDays',
+  ),
+];
+
+/// The schedule fields given on the command line, as `TaskSchedule` JSON
+/// values (null clears); absent arguments are left out.
+Map<String, dynamic> scheduleArgValues(AgentCall call) => {
+  for (final (arg, key) in scheduleArgs)
+    if (call.string(arg.name) case final v?)
+      key: v == 'none'
+          ? null
+          : (key == 'dueMinDays' || key == 'dueMaxDays')
+          ? int.tryParse(v.trim()) ??
+                (throw AgentFailure(
+                  'validation',
+                  'Sort-date bounds must be whole numbers of days, or "none".',
+                  details: {'field': arg.name, 'error': 'invalid'},
+                ))
+          : v,
 };
 
 List<AgentCommand> writeCommands() => [
@@ -444,10 +502,10 @@ List<AgentCommand> writeCommands() => [
   ),
   AgentCommand(
     'tasks edit',
-    'Edit title, notes, schedule, assignee or tags of one task.',
+    'Edit title, notes, schedule (with sort-date bounds), assignee or tags of one task.',
     CommandKind.write,
-    const [
-      AgentArg(
+    [
+      const AgentArg(
         'id',
         'string',
         'Task ID or prefix.',
@@ -455,37 +513,24 @@ List<AgentCommand> writeCommands() => [
         positional: true,
       ),
       _ifRev,
-      AgentArg('title', 'string', 'New title.'),
-      AgentArg('notes', 'string', 'New notes (replaces them).'),
-      AgentArg('start', 'string', 'Start date YYYY-MM-DD, or "none".'),
-      AgentArg('start-time', 'string', 'Start time HH:MM, or "none".'),
-      AgentArg('due', 'string', 'Due date YYYY-MM-DD, or "none".'),
-      AgentArg('due-time', 'string', 'Due time HH:MM, or "none".'),
-      AgentArg('occurrence', 'string', 'This occurrence date, or "none".'),
-      AgentArg('occurrence-time', 'string', 'This occurrence time, or "none".'),
-      AgentArg('zone', 'string', 'IANA zone for times, or "none" (floating).'),
-      AgentArg(
-        'repeat',
-        'string',
-        'Repeat rule, or "none". $supportedRecurrenceGrammar',
-      ),
-      AgentArg('for', 'string', 'New assignee name or ID.'),
-      AgentArg('tag', 'string', 'Add a tag.', repeated: true),
-      AgentArg('untag', 'string', 'Remove a tag.', repeated: true),
+      const AgentArg('title', 'string', 'New title.'),
+      const AgentArg('notes', 'string', 'New notes (replaces them).'),
+      for (final (arg, _) in scheduleArgs) arg,
+      const AgentArg('for', 'string', 'New assignee name or ID.'),
+      const AgentArg('tag', 'string', 'Add a tag.', repeated: true),
+      const AgentArg('untag', 'string', 'Remove a tag.', repeated: true),
     ],
     (call) async {
       final store = call.ws.session.tasks;
       final id = _taskId(call, call.require('id'));
       final guard = taskGuard(call, {id: call.require('if-rev')});
       final row = taskRow(call, id)!;
-      final schedule = Map<String, dynamic>.from(row['schedule'] as Map);
-      var scheduleChanged = false;
-      for (final e in _scheduleFields.entries) {
-        final v = call.string(e.key);
-        if (v == null) continue;
-        schedule[e.value] = v == 'none' ? null : v;
-        scheduleChanged = true;
-      }
+      final given = scheduleArgValues(call);
+      final schedule = {
+        ...Map<String, dynamic>.from(row['schedule'] as Map),
+        ...given,
+      };
+      final scheduleChanged = given.isNotEmpty;
       final fields = <String, dynamic>{};
       if (scheduleChanged) {
         try {

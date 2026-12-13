@@ -162,7 +162,7 @@ Media Undo is listed under the item it reverted), and `verify` (the Settings int
 
 **Coverage: every user-facing action.**
 - Tasks: capture (multi-line), edit (title, notes, Start/Due with optional time
-  and zone, This occurrence, Repeat, tags, assignee), complete, reopen, delete,
+  and zone, This occurrence, Repeat, Sort-date bounds, tags, assignee), complete, reopen, delete,
   move/reorder (same-date rule), bulk edit (schedule/assignee/tag deltas), bulk
   delete, and checklist add/edit/check/uncheck/delete/reorder.
 - Food: add (count; expiry required as in the app, or `--inbox`), add another
@@ -594,6 +594,10 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
   messages (batches, non-object params) get errors and the server keeps going.
   Unexpected failures use kind `internal` (exit 2), outside the section 7 list.
 - `init --person` sets the default assignee; captures otherwise need `--for`.
+- Schedule arguments are declared once (`scheduleArgs`, one per
+  `TaskSchedule` field the task editor sets): Sort-date bounds are
+  `--due-min-days` / `--due-max-days` (whole days 0–365000, or `none`),
+  and the text task line shows them (`Sort-date bounds min 0 max 7 days`).
 - Exit codes: 2 validation/undo_unavailable/other, 3 update_required,
   4 profile_in_use, 5 history_damaged, 6 stale/plan_changed, 7 write_pending
   (also a peer's write arriving mid-command, or a peer's action waiting for a

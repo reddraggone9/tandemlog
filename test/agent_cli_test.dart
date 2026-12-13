@@ -750,6 +750,71 @@ void main() {
     },
   );
 
+  test('tasks edit sets and clears the sort-date bounds', () async {
+    await setUpAgent();
+    await cli(['people', 'add', 'Sam']);
+    final added = await json(['tasks', 'add', 'Water plants', '--for', 'Sam']);
+    final id = (added['affected'] as List).single['id'] as String;
+    Future<Map<String, dynamic>> show() => json(['tasks', 'show', id]);
+    var rev = (await show())['rev'] as String;
+    final edited = await json([
+      'tasks',
+      'edit',
+      id,
+      '--if-rev',
+      rev,
+      '--due-min-days',
+      '0',
+      '--due-max-days',
+      '0',
+    ]);
+    expect(edited['actions'], hasLength(1), reason: '$edited');
+    var schedule = (await show())['schedule'] as Map;
+    expect(schedule['dueMinDays'], 0);
+    expect(schedule['dueMaxDays'], 0);
+    rev = (await show())['rev'] as String;
+    final inverted = await json([
+      'tasks',
+      'edit',
+      id,
+      '--if-rev',
+      rev,
+      '--due-min-days',
+      '3',
+      '--due-max-days',
+      '1',
+    ]);
+    expect(inverted['error']['kind'], 'validation');
+    final words = await json([
+      'tasks',
+      'edit',
+      id,
+      '--if-rev',
+      rev,
+      '--due-max-days',
+      'soon',
+    ]);
+    expect(words['error']['kind'], 'validation');
+    expect(words['error']['details']['field'], 'due-max-days');
+    final cleared = await json([
+      'tasks',
+      'edit',
+      id,
+      '--if-rev',
+      rev,
+      '--due-min-days',
+      'none',
+      '--due-max-days',
+      '7',
+    ]);
+    expect(cleared['actions'], hasLength(1), reason: '$cleared');
+    schedule = (await show())['schedule'] as Map;
+    expect(schedule['dueMinDays'], isNull);
+    expect(schedule['dueMaxDays'], 7);
+    final (_, text) = await cli(['tasks', 'show', id]);
+    expect(text, contains('Sort-date bounds max 7 days'));
+  });
+
   test('checklist add, check and delete with revisions', () async {
     await setUpAgent();
     await cli(['people', 'add', 'Lee']);

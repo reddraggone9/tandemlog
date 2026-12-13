@@ -244,6 +244,12 @@ String taskScheduleText(Map<String, dynamic> schedule, int thisYear) {
   }
   final recurrence = schedule['recurrence'];
   if (recurrence != null) parts.add('↻ ${recurrenceText(recurrence)}');
+  final min = schedule['dueMinDays'], max = schedule['dueMaxDays'];
+  if (min != null || max != null) {
+    parts.add(
+      'Sort-date bounds ${[if (min != null) 'min $min', if (max != null) 'max $max'].join(' ')} days',
+    );
+  }
   return parts.join(' · ');
 }
 
