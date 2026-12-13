@@ -680,6 +680,106 @@ void main() {
     expect(await open(), isEmpty);
   });
 
+  test(
+    'queue move --to-queue moves a row to the other queue as one action',
+    () async {
+      await people();
+      final road = await add('Lantern Road', ['--for', 'Kim']);
+      await add('Copper Isles', ['--for', 'Kim']);
+      List<Object?> titles(Map<String, dynamic> b) => [
+        for (final r in b['rows'] as List)
+          r['run']?['name'] ?? r['entry']['title'],
+      ];
+      Future<Map<String, dynamic>> backlog(String queue) =>
+          json(['media', 'backlog', '--for', 'Kim', '--queue', queue]);
+      expect(titles(await backlog('Solo')), ['Copper Isles', 'Lantern Road']);
+      final both = await json([
+        'media',
+        'queue',
+        'move',
+        road,
+        '--for',
+        'Kim',
+        '--to-queue',
+        'Together',
+        '--to',
+        'top',
+      ]);
+      expect(both['exit'], isNot(0), reason: 'one destination only');
+      final moved = await json([
+        'media',
+        'queue',
+        'move',
+        road,
+        '--for',
+        'Kim',
+        '--to-queue',
+        'Together',
+      ]);
+      expect(moved['actions'], hasLength(1), reason: '$moved');
+      expect(titles(await backlog('Solo')), ['Copper Isles']);
+      expect(titles(await backlog('Together')), ['Lantern Road']);
+      final undone = await json([
+        'media',
+        'undo',
+        (moved['actions'] as List).single as String,
+      ]);
+      expect(undone['actions'], hasLength(1), reason: '$undone');
+      expect(titles(await backlog('Solo')), ['Copper Isles', 'Lantern Road']);
+      expect(titles(await backlog('Together')), isEmpty);
+
+      // A run moves with its owner: Together's run becomes Kim's Solo run.
+      await json([
+        'media',
+        'list',
+        'add',
+        'Lantern series',
+        '--kind',
+        'Series',
+      ]);
+      await json(['media', 'list', 'member', 'Lantern series', road]);
+      await json([
+        'media',
+        'run',
+        'add',
+        'Lantern series',
+        '--queue',
+        'Together',
+        '--for',
+        'Kim',
+        '--key',
+        'lantern-together',
+      ]);
+      final runMoved = await json([
+        'media',
+        'queue',
+        'move',
+        'Lantern series Together',
+        '--queue',
+        'Together',
+        '--for',
+        'Kim',
+        '--to-queue',
+        'Solo',
+      ]);
+      expect(runMoved['actions'], hasLength(1), reason: '$runMoved');
+      final solo = await backlog('Solo');
+      expect(titles(solo).first, 'Lantern series');
+      final run = (solo['rows'] as List).first['run'] as Map;
+      expect(run['queue'], 'Solo');
+      expect(titles(await backlog('Together')), isEmpty);
+      final dana = await json([
+        'media',
+        'backlog',
+        '--for',
+        'Dana',
+        '--queue',
+        'Together',
+      ]);
+      expect(titles(dana), isEmpty);
+    },
+  );
+
   test('Undo of a whole action; stale rev writes nothing', () async {
     await people();
     final id = await add('Lantern Road', ['--for', 'Kim']);

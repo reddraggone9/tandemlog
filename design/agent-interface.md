@@ -742,7 +742,9 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   Together queue's people).
 - `media queue add <entry|run> [--queue] [--for] [--bottom] [--saved]`,
   `media queue move <row> [--queue] [--for] (--to top|bottom | --after <row>
-  | --before <row>)`, `media queue remove <row> [--queue] [--for]`, `media
+  | --before <row> | --to-queue Solo|Together)` (`--to-queue`: the row menu's
+  Move to Solo / Move to Together, to the top of the other queue as one
+  action; a run moves with it and changes owner), `media queue remove <row> [--queue] [--for]`, `media
   queue saved <row> on|off [--for]`. `queue add` of an entry already done
   in that queue (whose row would stay hidden) also plans its replay, as the
   app's Add to Solo / Add to Together do (design/media.md §12).

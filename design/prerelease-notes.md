@@ -4,6 +4,7 @@
 - Agent `tandemlog-cli tasks show` and `tasks list` show a task's Sort-date bounds.
 - Agent `tandemlog-cli tasks bulk-edit` takes `--repeat`, `--zone`, `--occurrence` and `--occurrence-time`, as the bulk editor does.
 - Agent `tandemlog-cli tasks bulk-edit` takes `--due-min-days` and `--due-max-days`.
+- Agent `tandemlog-cli media queue move --to-queue` moves a row to the other queue, as Move to Solo / Move to Together does.
 
 # 2026.12.1-rc.5
 
