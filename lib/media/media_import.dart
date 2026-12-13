@@ -669,14 +669,21 @@ class MediaImportAction {
       _only(o, {'platform', 'platformIgdb', 'format', 'via'}, 'owned');
       final platform = (o as Map)['platform'];
       final format = o['format'] ?? 'unknown';
-      final id = childId('media-owned', key, '$platform\n$format');
+      final via = o['via'];
+      // Two copies on one platform and format from different stores (GOG
+      // and Epic) are two copies; without `via` the id stays as before.
+      final id = childId(
+        'media-owned',
+        key,
+        via == null ? '$platform\n$format' : '$platform\n$format\n$via',
+      );
       owned[id] = {
         'id': id,
         'platform': platform,
         // Optional (rc.5): the IGDB platform id beside its name.
         if (o['platformIgdb'] != null) 'platformIgdb': o['platformIgdb'],
         'format': format,
-        'via': o['via'],
+        'via': via,
       };
     }
     final playIds = <String, String>{};

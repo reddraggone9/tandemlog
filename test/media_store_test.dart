@@ -315,6 +315,26 @@ void main() {
     expect((changes.single.value['manual'] as Map)['target'], 'Credits');
   });
 
+  test('two copies on one platform from two stores stay two copies', () async {
+    final good = jsonDecode(utf8.decode(planBytes())) as Map<String, dynamic>;
+    final entry =
+        ((good['actions'] as List)[0]['entries'] as List)[0]
+            as Map<String, dynamic>;
+    entry['owned'] = [
+      {'platform': 'PC', 'format': 'digital', 'via': 'GOG'},
+      {'platform': 'PC', 'format': 'digital', 'via': 'Epic'},
+      {'platform': 'PC', 'format': 'digital'},
+    ];
+    await importPlan(MediaImportPlan.decode(utf8.encode(jsonEncode(good))));
+    final road = media.state.entries[entryIdForKey('lib:1')]!;
+    expect(road.owned.map((o) => o.via).toSet(), {'GOG', 'Epic', null});
+    // A copy without a store keeps its earlier id.
+    expect(
+      road.owned.map((o) => o.id),
+      contains(childId('media-owned', 'lib:1', 'PC\ndigital')),
+    );
+  });
+
   test('a plan naming an unknown person, entry or field is refused', () async {
     final good = jsonDecode(utf8.decode(planBytes())) as Map<String, dynamic>;
     final bad = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
