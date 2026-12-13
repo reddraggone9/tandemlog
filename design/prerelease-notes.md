@@ -2,6 +2,8 @@
 
 - Agent `tandemlog-cli tasks edit` takes `--due-min-days` and `--due-max-days`, the task editor's Sort-date bounds.
 - Agent `tandemlog-cli tasks show` and `tasks list` show a task's Sort-date bounds.
+- Agent `tandemlog-cli tasks bulk-edit` takes `--repeat`, `--zone`, `--occurrence` and `--occurrence-time`, as the bulk editor does.
+- Agent `tandemlog-cli tasks bulk-edit` takes `--due-min-days` and `--due-max-days`.
 
 # 2026.12.1-rc.5
 

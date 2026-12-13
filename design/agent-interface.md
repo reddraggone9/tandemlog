@@ -163,7 +163,7 @@ Media Undo is listed under the item it reverted), and `verify` (the Settings int
 **Coverage: every user-facing action.**
 - Tasks: capture (multi-line), edit (title, notes, Start/Due with optional time
   and zone, This occurrence, Repeat, Sort-date bounds, tags, assignee), complete, reopen, delete,
-  move/reorder (same-date rule), bulk edit (schedule/assignee/tag deltas), bulk
+  move/reorder (same-date rule), bulk edit (any schedule field, assignee, tag deltas), bulk
   delete, and checklist add/edit/check/uncheck/delete/reorder.
 - Food: add (count; expiry required as in the app, or `--inbox`), add another
   (as the row menu: expiry defaults to today + the product's Keeps for, else
@@ -595,7 +595,9 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
   Unexpected failures use kind `internal` (exit 2), outside the section 7 list.
 - `init --person` sets the default assignee; captures otherwise need `--for`.
 - Schedule arguments are declared once (`scheduleArgs`, one per
-  `TaskSchedule` field the task editor sets): Sort-date bounds are
+  `TaskSchedule` field the task editor sets) and both `tasks edit` and
+  `tasks bulk-edit` take all of them, as the single and bulk editors do
+  (before rc.6 bulk-edit had only Start/Due dates and times). Sort-date bounds are
   `--due-min-days` / `--due-max-days` (whole days 0–365000, or `none`),
   and the text task line shows them (`Sort-date bounds min 0 max 7 days`).
 - Exit codes: 2 validation/undo_unavailable/other, 3 update_required,
@@ -604,7 +606,9 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
   record it depends on to arrive by folder sync: retry the same command),
   8 not_found/ambiguous_id.
 - The registry is checked against the app's store calls by
-  `test/agent_parity_test.dart`.
+  `test/agent_parity_test.dart`, and field by field against the editors:
+  every `TaskSchedule` field on `tasks edit` and `tasks bulk-edit`, the Food
+  row editor's fields on `food edit`, the product fields on `products set`.
 - Count-only writer ceilings were removed (feasibility record); workspaces with
   more than 256 installations need every device on this release or newer.
 

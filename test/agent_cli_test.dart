@@ -815,6 +815,52 @@ void main() {
     expect(text, contains('Sort-date bounds max 7 days'));
   });
 
+  test('bulk edit sets every schedule field the bulk editor has', () async {
+    await setUpAgent();
+    await cli(['people', 'add', 'Sam']);
+    final added = await json(['tasks', 'add', 'A', 'B', '--for', 'Sam']);
+    final ids = [for (final a in added['affected'] as List) a['id'] as String];
+    final args = [
+      'tasks',
+      'bulk-edit',
+      ...ids,
+      for (final a in added['affected'] as List) '--rev=${a['id']}=${a['rev']}',
+      '--due',
+      '2030-05-01',
+      '--repeat',
+      'every week',
+      '--zone',
+      'America/Chicago',
+      '--due-min-days',
+      '0',
+      '--due-max-days',
+      '0',
+    ];
+    final dry = await json([...args, '--dry-run']);
+    expect(dry['planHash'], isNotNull, reason: '$dry');
+    final done = await json([...args, '--expect-plan', dry['planHash']]);
+    expect(done['actions'], hasLength(1), reason: '$done');
+    for (final id in ids) {
+      final schedule = (await json(['tasks', 'show', id]))['schedule'] as Map;
+      expect(schedule['dueDate'], '2030-05-01');
+      expect(schedule['recurrence'], 'every week');
+      expect(schedule['timeZone'], 'America/Chicago');
+      expect(schedule['dueMinDays'], 0);
+      expect(schedule['dueMaxDays'], 0);
+    }
+    final bad = await json([
+      'tasks',
+      'bulk-edit',
+      ...ids,
+      for (final id in ids)
+        '--rev=$id=${(await json(['tasks', 'show', id]))['rev']}',
+      '--due-max-days',
+      'soon',
+      '--dry-run',
+    ]);
+    expect(bad['error']['details']['field'], 'due-max-days');
+  });
+
   test('checklist add, check and delete with revisions', () async {
     await setUpAgent();
     await cli(['people', 'add', 'Lee']);

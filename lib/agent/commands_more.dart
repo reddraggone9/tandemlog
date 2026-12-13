@@ -264,10 +264,11 @@ List<AgentCommand> moreCommands() => [
   ),
   AgentCommand(
     'tasks bulk-edit',
-    'Apply schedule, assignee and tag changes to several tasks as one action.',
+    'Apply schedule (any field of the bulk editor, with sort-date bounds), '
+        'assignee and tag changes to several tasks as one action.',
     CommandKind.write,
-    const [
-      AgentArg(
+    [
+      const AgentArg(
         'id',
         'string',
         'Tasks to edit.',
@@ -276,13 +277,10 @@ List<AgentCommand> moreCommands() => [
         repeated: true,
       ),
       _revs,
-      AgentArg('start', 'string', 'Start date YYYY-MM-DD, or "none".'),
-      AgentArg('due', 'string', 'Due date YYYY-MM-DD, or "none".'),
-      AgentArg('start-time', 'string', 'Start time HH:MM, or "none".'),
-      AgentArg('due-time', 'string', 'Due time HH:MM, or "none".'),
-      AgentArg('for', 'string', 'New assignee.'),
-      AgentArg('tag', 'string', 'Add a tag.', repeated: true),
-      AgentArg('untag', 'string', 'Remove a tag.', repeated: true),
+      for (final (arg, _) in scheduleArgs) arg,
+      const AgentArg('for', 'string', 'New assignee.'),
+      const AgentArg('tag', 'string', 'Add a tag.', repeated: true),
+      const AgentArg('untag', 'string', 'Remove a tag.', repeated: true),
     ],
     (call) async {
       final all = _taskIds(call);
@@ -290,17 +288,19 @@ List<AgentCommand> moreCommands() => [
         for (final i in call.strings('id')) resolveId(i, all, 'task'),
       ];
       final guard = taskGuard(call, _requireRevs(call, ids, all, 'task'));
-      final patch = <String, dynamic>{
-        for (final (arg, key) in const [
-          ('start', 'startDate'),
-          ('due', 'dueDate'),
-          ('start-time', 'startTime'),
-          ('due-time', 'dueTime'),
-        ])
-          if (call.string(arg) != null)
-            key: call.string(arg) == 'none' ? null : call.string(arg),
-      };
+      final patch = scheduleArgValues(call);
       final store = call.ws.session.tasks;
+      if (patch.containsKey('timeZone')) {
+        try {
+          store.timeZonePolicy.assertScheduleAllowed(patch);
+        } on FormatException catch (e) {
+          throw AgentFailure(
+            'validation',
+            e.message,
+            details: {'field': 'zone', 'error': e.message},
+          );
+        }
+      }
       final before = ownHead(call);
       final result = await store.bulkEdit(
         ids,
