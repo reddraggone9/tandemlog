@@ -77,10 +77,12 @@ List<String> _facts(MediaEntry e) => [
 /// date leads because In progress is ordered by it and the line is cut at
 /// the end on a phone; long slot names (`Series: …`) come after it.
 /// [since] puts the run's start first (set when the game has several runs
-/// going, so its rows differ).
+/// going, so its rows differ). The played date is [person]'s Last played
+/// for this run (MediaEntry.lastPlayedOf), the date the row is ordered by.
 String? mediaProgressLine(
   MediaEntry e,
   MediaPlaythrough p, {
+  required String person,
   required String today,
   List<String> slotNames = const [],
   bool since = false,
@@ -89,7 +91,8 @@ String? mediaProgressLine(
     // A game with several runs going: say which run this row is.
     if (since && p.started != null)
       'since ${mediaShortDate(p.started!, today)}',
-    if (e.lastPlayed != null) 'played ${mediaShortDate(e.lastPlayed!, today)}',
+    if (e.lastPlayedOf(person, run: p) case final played?)
+      'played ${mediaShortDate(played.date, today)}',
     if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
     ?_goal(p.goal),
     ?_objectives(e),

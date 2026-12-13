@@ -122,6 +122,85 @@ void main() {
     );
   });
 
+  test('Last played: latest of sources, own date and own playthroughs', () {
+    final ops = MediaOps();
+    final peak = ops.add(
+      'Signal Peak',
+      auto: {'lastPlayed': '2026-05-03'},
+      source: 'example',
+    );
+    ops.apply((s) => startChanges(s, peak, person: kim, started: '2026-04-20'));
+    ops.apply((s) => finishChanges(s, peak, person: kim, date: '2026-05-10'));
+    MediaEntry e() => ops.state.entries[peak]!;
+    String? show(String? who) => switch (e().lastPlayedOf(who)) {
+      null => null,
+      final l => '${l.date} ${l.from.name} ${l.sources.join('+')}'.trim(),
+    };
+    // A finish after the source's date wins and says so.
+    expect(show(kim), '2026-05-10 finished');
+    expect(show(null), '2026-05-10 finished', reason: 'everyone counts');
+    expect(show(dana), '2026-05-03 source example', reason: 'not her run');
+    expect(e().lastPlayed, '2026-05-03', reason: 'the field: layers only');
+    expect(e().activity(kim), '2026-05-10');
+
+    // A person's date counts only when later than everything else.
+    ops.apply(
+      (s) => [
+        editEntryChange(s, peak, manual: {'lastPlayed': '2026-05-08'})!,
+      ],
+    );
+    expect(show(kim), '2026-05-10 finished');
+    ops.apply(
+      (s) => [
+        editEntryChange(s, peak, manual: {'lastPlayed': '2026-05-20'})!,
+      ],
+    );
+    expect(show(kim), '2026-05-20 person');
+    expect(
+      e().lastPlayedFloor(kim)?.date,
+      '2026-05-10',
+      reason: 'what the own date has to beat',
+    );
+
+    // A new run's start is play the sources may not have synced yet.
+    ops.apply((s) => startChanges(s, peak, person: kim, started: '2026-05-25'));
+    expect(show(kim), '2026-05-25 started');
+
+    // A tie names the source; two sources on one day are both named.
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          peak,
+          source: 'other',
+          auto: {'lastPlayed': '2026-05-25'},
+        ),
+      ],
+    );
+    expect(show(kim), '2026-05-25 source other');
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          peak,
+          source: 'example',
+          auto: {'lastPlayed': '2026-05-25'},
+        ),
+      ],
+    );
+    expect(show(kim), '2026-05-25 source example+other');
+
+    // A dropped run ends on its drop date.
+    final ford = ops.add('Copper Ford');
+    ops.apply((s) => startChanges(s, ford, person: kim, started: '2026-02-01'));
+    ops.apply((s) => dropChanges(s, ford, person: kim, date: '2026-03-02'));
+    expect(
+      ops.state.entries[ford]!.lastPlayedOf(kim)?.from,
+      MediaPlayedFrom.dropped,
+    );
+    expect(ops.state.entries[ford]!.lastPlayedOf(kim)?.date, '2026-03-02');
+  });
+
   test('an Ongoing game is In progress while objectives are open', () {
     final ops = MediaOps();
     final g = ops.add('Endless Meadow');

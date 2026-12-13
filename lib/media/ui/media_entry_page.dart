@@ -417,22 +417,22 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               ? 'automatic'
               : _sourceLine(e, 'objectives'),
         ),
-      if (e.lastPlayed != null)
+      // The latest of the sources, the person's date and my playthroughs'
+      // ends and starts; the line under it says which (none for my date).
+      if (e.lastPlayedOf(me) case final played?)
         _Line(
           key: const ValueKey('media-entry-field-lastPlayed'),
           label: 'Last played',
-          value: mediaDate(e.lastPlayed!, today: today),
-          source: _sourceLine(e, 'lastPlayed'),
-          onTap: () => _editField(e, 'Last played', 'lastPlayed'),
-        )
-      else if (_playedOn(e) case final d?)
-        // No source or person has a date: the latest playthrough's end
-        // (or start) says when it was last played. Tap sets a date.
-        _Line(
-          key: const ValueKey('media-entry-field-lastPlayed'),
-          label: 'Last played',
-          value: mediaDate(d, today: today),
-          source: 'from playthroughs',
+          value: mediaDate(played.date, today: today),
+          source: switch (played.from) {
+            MediaPlayedFrom.source =>
+              '${played.sources.map((k) => mediaSourceName(s, k)).join(' + ')}'
+                  ' · automatic',
+            MediaPlayedFrom.finished => 'playthrough finished',
+            MediaPlayedFrom.dropped => 'playthrough dropped',
+            MediaPlayedFrom.started => 'playthrough started',
+            MediaPlayedFrom.person => null,
+          },
           onTap: () => _editField(e, 'Last played', 'lastPlayed'),
         ),
       if (e.playMinutes != null)
@@ -456,17 +456,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                   : _sourceLine(e, 'watched'),
             ),
     ];
-  }
-
-  /// The latest date any playthrough of [e] ended (or started, for one
-  /// still going), or null.
-  String? _playedOn(MediaEntry e) {
-    String? best;
-    for (final p in e.playthroughs) {
-      final d = p.finished ?? p.started;
-      if (d != null && (best == null || d.compareTo(best) > 0)) best = d;
-    }
-    return best;
   }
 
   /// The runs [me] could start that aren't going (every one with
@@ -952,8 +941,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
 
   bool _unset(MediaEntry e, String field) {
     final v = _shown(e, field);
-    if (v != null && !(v is List && v.isEmpty)) return false;
-    return !(field == 'lastPlayed' && _playedOn(e) != null);
+    return v == null || (v is List && v.isEmpty);
   }
 
   /// The values a person can set on [e] (games: all of them; shows and
@@ -1179,11 +1167,24 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         kind: kind,
         initial: manual ? e.manual[field] : _shown(e, field),
         today: today,
-        canUseAuto: manual && e.autoBySource[field] != null,
-        synced: switch (e.syncedLastPlayed) {
-          final sy? when field == 'lastPlayed' => (
-            date: sy.date,
-            by: sy.sources.map((k) => mediaSourceName(s, k)).join(' + '),
+        canUseAuto:
+            manual &&
+            (field == 'lastPlayed'
+                ? e.lastPlayedFloor(me) != null
+                : e.autoBySource[field] != null),
+        floor: switch (e.lastPlayedFloor(me)) {
+          final f? when field == 'lastPlayed' => (
+            date: f.date,
+            what: switch (f.from) {
+              MediaPlayedFrom.source =>
+                '${f.sources.map((k) => mediaSourceName(s, k)).join(' + ')}'
+                    ' shows',
+              MediaPlayedFrom.finished => 'A playthrough finished',
+              MediaPlayedFrom.dropped => 'A playthrough was dropped',
+              MediaPlayedFrom.started => 'A playthrough started',
+              // The floor never includes the person's own date.
+              MediaPlayedFrom.person => 'Your date is',
+            },
           ),
           _ => null,
         },
@@ -1204,7 +1205,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   }
 
   Object? _shown(MediaEntry e, String field) => switch (field) {
-    'lastPlayed' => e.lastPlayed,
+    'lastPlayed' => e.lastPlayedOf(me)?.date,
     'released' => e.released,
     'playMinutes' => e.playMinutes,
     'hltbMainMinutes' => e.hltbMainMinutes,

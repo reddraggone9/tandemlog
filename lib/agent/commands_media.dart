@@ -210,7 +210,13 @@ Map<String, Object?> entryJson(
     'hltbMainHours': _hours(e.hltbMainMinutes),
     'hltb100Hours': _hours(e.hltb100Minutes),
     'metacritic': e.metacritic,
-    'lastPlayed': e.lastPlayed,
+    // As the app shows it (design/media.md §3 Last played): sources, a
+    // person's date and the person's playthroughs (everyone's without one).
+    'lastPlayed': e.lastPlayedOf(person)?.date,
+    'lastPlayedFrom': e.lastPlayedOf(person)?.from.name,
+    if (e.lastPlayedOf(person) case final l?
+        when l.from == MediaPlayedFrom.source)
+      'lastPlayedSources': l.sources,
     'playHours': _hours(e.playMinutes),
     'objectives': objectives == null
         ? null
@@ -307,7 +313,7 @@ String entryLine(
       '[${e.versionPick!.label ?? e.versionPick!.name}]',
     for (final c in e.owned) c.platform,
     if (o != null && o.open > 0) '${o.label}: ${o.open} objectives open',
-    if (e.lastPlayed != null) 'played ${e.lastPlayed}',
+    if (e.lastPlayedOf(person, run: run) case final l?) 'played ${l.date}',
     if (e.playMinutes != null) '${_hoursText(e.playMinutes)} h',
     if (e.hltbMainMinutes != null || e.hltb100Minutes != null)
       'HLTB ${_hoursText(e.hltbMainMinutes)} h / ${_hoursText(e.hltb100Minutes)} h',

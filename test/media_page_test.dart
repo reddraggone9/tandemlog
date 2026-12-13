@@ -109,7 +109,12 @@ void main() {
     );
     final realm = s.entries[f.ids['Realm Eternal']!]!;
     expect(
-      mediaProgressLine(realm, realm.activeOf(kim)!, today: s.today),
+      mediaProgressLine(
+        realm,
+        realm.activeOf(kim)!,
+        person: kim,
+        today: s.today,
+      ),
       'played Dec 7 · 576 h · Planner: 23 objectives open',
       reason: 'the played date leads: In progress is ordered by it',
     );
@@ -118,6 +123,7 @@ void main() {
       mediaProgressLine(
         lantern,
         lantern.activeOf(kim)!,
+        person: kim,
         today: s.today,
         slotNames: ['Handheld'],
       ),
@@ -129,6 +135,7 @@ void main() {
       mediaProgressLine(
         lantern,
         lantern.activeOf(kim)!,
+        person: kim,
         today: s.today,
         slotNames: ['Two-screen handheld', 'Series: The Long Saga Collection'],
       ),

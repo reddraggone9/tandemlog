@@ -729,14 +729,15 @@ class MediaFieldDialog extends StatefulWidget {
     required this.today,
     this.title,
     this.canUseAuto = false,
-    this.synced,
+    this.floor,
   });
   final String label;
 
-  /// Last played only: the latest date sources report (`date`) and who
-  /// reports it (`by`, e.g. "Steam"). A person's date only counts when it is
-  /// later, so an earlier one can't be saved (it would change nothing).
-  final ({String date, String by})? synced;
+  /// Last played only: the latest date without the person's own one
+  /// (`date`) and what says so, as the start of a sentence (`what`: "Steam
+  /// shows", "A playthrough finished"). A person's date only counts when it
+  /// is later, so an earlier one can't be saved (it would change nothing).
+  final ({String date, String what})? floor;
 
   /// The thing the value belongs to (the entry's title); the field carries
   /// [label]. Without it the dialog is titled [label].
@@ -769,16 +770,16 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
 
   String get _t => _text.text.trim();
 
-  /// A well-formed date before what the sources show: saving it would leave
-  /// Last played as it is.
-  String? get _earlierThanSynced {
-    final s = widget.synced;
-    if (s == null || widget.kind != MediaFieldKind.date) return null;
+  /// A well-formed date before [MediaFieldDialog.floor]: saving it would
+  /// leave Last played as it is.
+  String? get _earlierThanFloor {
+    final f = widget.floor;
+    if (f == null || widget.kind != MediaFieldKind.date) return null;
     if (MediaDateField.error(_t, partial: false) != null || _t.isEmpty) {
       return null;
     }
-    if (_t.compareTo(s.date) >= 0) return null;
-    return '${s.by} shows ${mediaDate(s.date, today: widget.today)}. '
+    if (compareMediaDates(_t, f.date) >= 0) return null;
+    return '${f.what} ${mediaDate(f.date, today: widget.today)}. '
         'An earlier date wouldn\'t change Last played.';
   }
 
@@ -786,7 +787,7 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
     if (_t.isEmpty) return null;
     return switch (widget.kind) {
       MediaFieldKind.date =>
-        MediaDateField.error(_t, partial: false) ?? _earlierThanSynced,
+        MediaDateField.error(_t, partial: false) ?? _earlierThanFloor,
       MediaFieldKind.partialDate => MediaDateField.error(_t),
       MediaFieldKind.hours =>
         mediaParseHours(_t) == null ? 'A number of hours' : null,
@@ -827,13 +828,13 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
               today: widget.today,
               partial: widget.kind == MediaFieldKind.partialDate,
               onChanged: () => setState(() {}),
-              helper: switch (widget.synced) {
-                final s? when widget.kind == MediaFieldKind.date =>
-                  '${s.by} shows ${mediaDate(s.date, today: widget.today)}. '
+              helper: switch (widget.floor) {
+                final f? when widget.kind == MediaFieldKind.date =>
+                  '${f.what} ${mediaDate(f.date, today: widget.today)}. '
                       'Only a later date changes it.',
                 _ => null,
               },
-              rangeError: _earlierThanSynced,
+              rangeError: _earlierThanFloor,
             )
           : TextField(
               key: const ValueKey('media-field-value'),

@@ -1135,6 +1135,7 @@ class MediaPageState extends State<MediaPage> {
     line2: mediaProgressLine(
       r.entry,
       r.playthrough,
+      person: person,
       today: widget.state.today,
       slotNames: _slotNames(r.entry, r.playthrough, person),
       since: r.entry.activesOf(person).length > 1,

@@ -211,6 +211,17 @@ String _releaseKey(String date) => switch (date.length) {
 int compareMediaDates(String a, String b) =>
     _releaseKey(a).compareTo(_releaseKey(b));
 
+/// Where a shown Last played comes from, in the order a tie names them.
+enum MediaPlayedFrom { source, finished, dropped, started, person }
+
+/// A shown Last played: the date, where it comes from and, for
+/// [MediaPlayedFrom.source], the source keys reporting it (sorted).
+typedef MediaLastPlayed = ({
+  String date,
+  MediaPlayedFrom from,
+  List<String> sources,
+});
+
 /// Unknown dates count as released; only a known future date holds an entry.
 bool mediaReleased(String? released, String today) {
   if (released == null) return true;
@@ -335,29 +346,79 @@ class MediaEntry {
     _keyed('watched').cast<String, int>(),
   );
 
-  /// The latest Last played the sources report, with the source keys that
-  /// report that date (sorted); null when no source has one. A person's own
-  /// Last played only shows when it is later than this.
-  late final ({String date, List<String> sources})? syncedLastPlayed = () {
-    String? best;
-    final by = <String>[];
-    for (final MapEntry(:key, :value)
-        in (autoBySource['lastPlayed'] ?? const {}).entries) {
-      final d = value.value as String?;
-      if (d == null) continue;
-      final c = best == null ? 1 : d.compareTo(best);
-      if (c > 0) {
-        best = d;
-        by
-          ..clear()
-          ..add(key);
-      } else if (c == 0) {
-        by.add(key);
+  /// Last played as [person] sees it (design/media.md §3 "Last played"):
+  /// the latest of the sources' dates, a person's own date, and the end
+  /// (finish or drop) or start of each of [person]'s playthroughs (every
+  /// playthrough when [person] is null). A start counts: a run started that
+  /// day was played that day, which the sources may not have synced yet.
+  /// With [run] (one row of In progress or Ongoing) the starts of the
+  /// person's other running runs don't count, so a solo and a together run
+  /// of one game each keep their own date. On a tie the source is named,
+  /// then a finish, a drop, a start, the person's own date. Null when
+  /// nothing has a date.
+  MediaLastPlayed? lastPlayedOf(String? person, {MediaPlaythrough? run}) =>
+      _lastPlayed.putIfAbsent((
+        person,
+        run?.id,
+        true,
+      ), () => _latestPlayed(person, run, true));
+  final _lastPlayed = <(String?, String?, bool), MediaLastPlayed?>{};
+
+  /// [lastPlayedOf] without the person's own date: what that date has to be
+  /// later than to change Last played.
+  MediaLastPlayed? lastPlayedFloor(String? person) => _lastPlayed.putIfAbsent((
+    person,
+    null,
+    false,
+  ), () => _latestPlayed(person, null, false));
+
+  MediaLastPlayed? _latestPlayed(
+    String? person,
+    MediaPlaythrough? run,
+    bool withManual,
+  ) {
+    MediaLastPlayed? best;
+    void offer(String? date, MediaPlayedFrom from, [String? source]) {
+      if (date == null) return;
+      final b = best;
+      final c = b == null ? 1 : compareMediaDates(date, b.date);
+      if (c > 0 || (c == 0 && from.index < b!.from.index)) {
+        best = (date: date, from: from, sources: [?source]);
+      } else if (c == 0 && from == b!.from && source != null) {
+        best = (
+          date: date,
+          from: from,
+          sources: [...b.sources, source]..sort(),
+        );
       }
     }
-    return best == null ? null : (date: best, sources: by..sort());
-  }();
 
+    for (final MapEntry(:key, :value)
+        in (autoBySource['lastPlayed'] ?? const {}).entries) {
+      offer(value.value as String?, MediaPlayedFrom.source, key);
+    }
+    for (final p in playthroughs) {
+      if (p.state == 'planned') continue;
+      if (person != null && !p.involves(person)) continue;
+      offer(
+        p.finished,
+        p.state == 'dropped'
+            ? MediaPlayedFrom.dropped
+            : MediaPlayedFrom.finished,
+      );
+      if (run == null || !p.active || p.id == run.id) {
+        offer(p.started, MediaPlayedFrom.started);
+      }
+    }
+    if (withManual) {
+      offer(manual['lastPlayed'] as String?, MediaPlayedFrom.person);
+    }
+    return best;
+  }
+
+  /// The `lastPlayed` field's own value: the latest of the sources' dates and
+  /// a person's date (the layers, §3). Pages, rows, In progress order and the
+  /// CLI show [lastPlayedOf], which also counts playthroughs.
   late final String? lastPlayed = () {
     String? best = manual['lastPlayed'] as String?;
     for (final v in (autoBySource['lastPlayed'] ?? const {}).values) {
@@ -494,18 +555,17 @@ class MediaEntry {
           episodes! > 0 &&
           (watched[person] ?? 0) >= episodes!);
 
-  /// Latest activity of [person] on this entry: last played, or the start of
-  /// their active playthrough (for play the sources haven't reported yet).
-  /// Notes never count: adding or importing a note doesn't move a game.
-  String? activity(String person) => activityOf(activeOf(person));
+  /// Latest activity of [person] on this entry: [activityOf] their newest
+  /// running run. Notes never count: adding or importing a note doesn't move
+  /// a game.
+  String? activity(String person) => activityOf(activeOf(person), person);
 
-  /// Latest activity of run [p]: last played (the sources report per game,
-  /// not per run) or [p]'s start.
-  String? activityOf(MediaPlaythrough? p) {
-    final candidates = <String>[?lastPlayed, ?p?.started];
-    if (candidates.isEmpty) return null;
-    return candidates.reduce((a, b) => compareMediaDates(a, b) >= 0 ? a : b);
-  }
+  /// Latest activity of [person]'s run [p]: their Last played for that run
+  /// ([lastPlayedOf] with `run`): the sources' dates (per game, not per
+  /// run), their own date, their runs' ends and [p]'s start (play no source
+  /// has reported yet).
+  String? activityOf(MediaPlaythrough? p, String person) =>
+      lastPlayedOf(person, run: p)?.date;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -1250,7 +1310,7 @@ class MediaPersonView {
         groups
             .putIfAbsent(key, () => (company, others, <MediaProgressRow>[]))
             .$3
-            .add(MediaProgressRow(e, p, e.activityOf(p)));
+            .add(MediaProgressRow(e, p, e.activityOf(p, person)));
       }
     }
     final keys = groups.keys.toList()..sort();
@@ -1301,7 +1361,7 @@ class MediaPersonView {
       for (final e in state.visible)
         for (final p in e.activesOf(person))
           if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0)
-            MediaProgressRow(e, p, e.activityOf(p)),
+            MediaProgressRow(e, p, e.activityOf(p, person)),
     ];
     return List<MediaProgressRow>.unmodifiable(rows..sort(_byActivity));
   }();

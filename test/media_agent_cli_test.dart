@@ -322,6 +322,11 @@ void main() {
     }
 
     final pt = (await active())['id'] as String;
+    // Last played as the app shows it: no source yet, so the run's start.
+    final shown = await json(['media', 'show', road, '--for', 'Kim']);
+    expect(shown['lastPlayed'], (await active())['started']);
+    expect(shown['lastPlayedFrom'], 'started');
+    expect(shown.containsKey('lastPlayedSources'), isFalse);
     Future<void> hours(String value) async {
       final r = await json([
         'media',

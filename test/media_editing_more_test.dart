@@ -405,12 +405,64 @@ void main() {
       (s) => finishChanges(s, bare, person: kim, date: '2025-05-02'),
     );
     await _entry(tester, lib, bare);
-    expect(find.text('from playthroughs'), findsOneWidget);
+    expect(find.text('playthrough finished'), findsOneWidget);
     // Not offered again under Not set.
     expect(
       find.byKey(const ValueKey('media-entry-field-lastPlayed')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Last played: a finish after the source date wins, says so, '
+      'and the editor asks for a date after the finish', (tester) async {
+    final lib = Library();
+    final relay = lib.ops.add(
+      'Relay Station',
+      auto: {'lastPlayed': '2026-05-03'},
+      source: 'example',
+    );
+    lib.ops.apply(
+      (s) => startChanges(s, relay, person: kim, started: '2026-04-20'),
+    );
+    lib.ops.apply(
+      (s) => finishChanges(s, relay, person: kim, date: '2026-05-10'),
+    );
+    await _entry(tester, lib, relay);
+    final line = find.byKey(const ValueKey('media-entry-field-lastPlayed'));
+    Finder inLine(String text) =>
+        find.descendant(of: line, matching: find.text(text));
+    expect(inLine('May 10'), findsOneWidget);
+    expect(inLine('playthrough finished'), findsOneWidget);
+    expect(inLine('example · automatic'), findsNothing);
+
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'A playthrough finished May 10. Only a later date changes it.',
+      ),
+      findsOneWidget,
+    );
+    final field = find.descendant(
+      of: find.byKey(const ValueKey('media-field-value')),
+      matching: find.byType(TextField),
+    );
+    // After the source's date but before the finish: still no change.
+    await tester.enterText(field, '2026-05-08');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        "A playthrough finished May 10. An earlier date wouldn't change "
+        'Last played.',
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(field, '2026-05-12');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'media-field-save');
+    expect(_e(lib, relay).lastPlayedOf(kim)?.from, MediaPlayedFrom.person);
+    expect(inLine('May 12'), findsOneWidget);
+    expect(inLine('playthrough finished'), findsNothing);
   });
 
   for (final scale in [0.9, 2.0]) {
