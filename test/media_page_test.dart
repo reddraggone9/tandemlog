@@ -110,7 +110,8 @@ void main() {
     final realm = s.entries[f.ids['Realm Eternal']!]!;
     expect(
       mediaProgressLine(realm, realm.activeOf(kim)!, today: s.today),
-      'Planner: 23 objectives open · played Dec 7 · 576 h',
+      'played Dec 7 · 576 h · Planner: 23 objectives open',
+      reason: 'the played date leads: In progress is ordered by it',
     );
     final lantern = s.entries[f.ids['Lantern Road']!]!;
     expect(
@@ -120,7 +121,18 @@ void main() {
         today: s.today,
         slotNames: ['Handheld'],
       ),
-      'Handheld · played Dec 8 · HLTB 15½ h · MC 89',
+      'played Dec 8 · Handheld · HLTB 15½ h · MC 89',
+    );
+    // Long slot names (a Series slot names its list) come after the date,
+    // so a phone-width row cuts them, not when it was played.
+    expect(
+      mediaProgressLine(
+        lantern,
+        lantern.activeOf(kim)!,
+        today: s.today,
+        slotNames: ['Two-screen handheld', 'Series: The Long Saga Collection'],
+      ),
+      startsWith('played Dec 8 · Two-screen handheld · Series: '),
     );
     final run = s.run(f.soloRun)!;
     expect(

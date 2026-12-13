@@ -72,10 +72,12 @@ List<String> _facts(MediaEntry e) => [
   if (e.metacritic != null) 'MC ${e.metacritic}',
 ];
 
-/// Line 2 of an In progress or Ongoing row: slot tags · goal · objectives ·
-/// played · hours · HLTB · MC (only values that exist). [since] puts the
-/// run's start first (set when the game has several runs going, so its rows
-/// differ).
+/// Line 2 of an In progress or Ongoing row: played · hours · goal ·
+/// objectives · slot tags · HLTB · MC (only values that exist). The played
+/// date leads because In progress is ordered by it and the line is cut at
+/// the end on a phone; long slot names (`Series: …`) come after it.
+/// [since] puts the run's start first (set when the game has several runs
+/// going, so its rows differ).
 String? mediaProgressLine(
   MediaEntry e,
   MediaPlaythrough p, {
@@ -87,11 +89,11 @@ String? mediaProgressLine(
     // A game with several runs going: say which run this row is.
     if (since && p.started != null)
       'since ${mediaShortDate(p.started!, today)}',
-    ...slotNames,
-    ?_goal(p.goal),
-    ?_objectives(e),
     if (e.lastPlayed != null) 'played ${mediaShortDate(e.lastPlayed!, today)}',
     if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
+    ?_goal(p.goal),
+    ?_objectives(e),
+    ...slotNames,
     ..._facts(e),
   ];
   return parts.isEmpty ? null : parts.join(' · ');
