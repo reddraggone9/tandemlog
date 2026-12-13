@@ -566,7 +566,9 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
 - Output is capped at 32 KB of UTF-8 in text, JSON and MCP; dropped rows are
   reported (`truncated`, `shown`) and `next` resumes at the first dropped row.
   A dry run's rows are its `effects` (`planHash` still covers all of them;
-  `--format jsonl` lists every one).
+  `--format jsonl` lists every one). `media list`'s rows are its `members`
+  (JSON truncates them, jsonl streams them; `owners`, `excluded` and the
+  rest come on every JSON page).
   A Food row too large on its own (many containers) is returned with its
   container list cut (`membersShown`); `next` resumes inside that row and the
   following page says `containersFrom`. That cursor is bound to the row; if

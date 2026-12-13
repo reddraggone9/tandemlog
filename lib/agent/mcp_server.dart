@@ -147,6 +147,7 @@ class McpServer {
                   nextAfter: result.nextAfter,
                   nextWithinFirst: result.nextWithinFirst,
                   membersField: result.membersField,
+                  rowsField: result.rowsField,
                 ),
               )
               as Map<String, Object?>;

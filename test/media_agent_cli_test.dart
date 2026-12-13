@@ -816,6 +816,54 @@ void main() {
     expect(kim['groups'], isEmpty);
   });
 
+  test('a list over the output cap pages by its members', () async {
+    await people();
+    await json(['media', 'list', 'add', 'Long series', '--kind', 'Other']);
+    final ids = <String>[];
+    for (var i = 0; i < 60; i++) {
+      final id = await add('Long game $i ${'x' * 450}', ['--queue', 'none']);
+      await json(['media', 'list', 'member', 'Long series', id]);
+      ids.add(id);
+    }
+    final seen = <String>[];
+    String? cursor;
+    for (var pages = 0; ; pages++) {
+      expect(pages, lessThan(10), reason: 'the cursor must advance');
+      final (code, out) = await cli([
+        'media',
+        'list',
+        'Long series',
+        '--limit',
+        '100',
+        if (cursor != null) ...['--cursor', cursor],
+        '--format',
+        'json',
+      ]);
+      expect(code, 0, reason: out);
+      expect(utf8.encode(out).length, lessThanOrEqualTo(32 * 1024));
+      final page = jsonDecode(out) as Map;
+      seen.addAll([for (final m in page['members'] as List) m['id']]);
+      cursor = page['next'] as String?;
+      if (cursor == null) break;
+      expect(page['truncated'], true);
+      expect(page['shown'], (page['members'] as List).length);
+    }
+    expect(seen, ids);
+    // jsonl streams the members.
+    final (_, lines) = await cli([
+      'media',
+      'list',
+      'Long series',
+      '--limit',
+      '100',
+      '--format',
+      'jsonl',
+    ]);
+    expect([
+      for (final l in const LineSplitter().convert(lines)) jsonDecode(l)['id'],
+    ], ids);
+  });
+
   test('MCP lists the Media tools with read-only hints on reads', () async {
     final server = McpServer(environment: env, profile: 'default');
     final list = await server.handle(

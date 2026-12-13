@@ -331,10 +331,13 @@ String renderResult(AgentResult result, String format, AgentCommand command) {
         nextAfter: result.nextAfter,
         nextWithinFirst: result.nextWithinFirst,
         membersField: result.membersField,
+        rowsField: result.rowsField,
       );
     case 'jsonl':
       final list = result.data['dryRun'] == true
           ? result.data['effects'] as List?
+          : result.rowsField != null
+          ? result.data[result.rowsField] as List?
           : result.data.values.whereType<List>().firstOrNull;
       if (list == null) {
         return jsonEncode({'v': agentOutputVersion, ...result.data});
@@ -356,6 +359,7 @@ String capJson(
   String? Function(int shown)? nextAfter,
   String Function(int members)? nextWithinFirst,
   String? membersField,
+  String? rowsField,
 }) {
   var encoded = jsonEncode(data);
   int size(String s) => utf8.encode(s).length;
@@ -364,6 +368,8 @@ String capJson(
   // (such as `media import` steps) carries a list before them.
   final key = data['dryRun'] == true && data['effects'] is List
       ? 'effects'
+      : rowsField != null && data[rowsField] is List
+      ? rowsField
       : data.entries.where((e) => e.value is List).firstOrNull?.key;
   if (key == null) return encoded;
   final all = data[key] as List;
