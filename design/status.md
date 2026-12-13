@@ -81,6 +81,13 @@ editing in the app for everything the CLI can change ([media.md](media.md)
 top bar with the views in the Filter menu, In progress order without notes,
 `media slot edit`.
 
+2026.12.1-rc.5 (build 134, branch `vex/media-rc5`; rc.4 unpublished, folded
+in): platforms picked from IGDB's list (`platformIgdb` beside `platform`;
+records that carry it stop rc.1-rc.4 installs with the update message);
+owned copies reported by sources (automatic `owned`, with person); the
+Owned, unplanned view; CLI `media platforms`, `media owned-unplanned`,
+`media auto create`, `media catalog resolve`. Design: media.md section 13.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
 carry it stop rc.2/rc.3 installs with the update message); Plan on any game,
