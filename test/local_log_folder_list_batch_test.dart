@@ -147,10 +147,11 @@ void main() {
         expect(result[i].stamp, '${100 + i}:${1000 + i}:${2000 + i}');
         expect(result[i].size, 100 + i);
         expect(result[i].identity, isNull);
+        expect(result[i].listedRegularFile, isTrue);
       }
       expect(stats.active, 0);
       expect(directory.recursiveArgument, isFalse);
-      expect(directory.followLinksArgument, isTrue);
+      expect(directory.followLinksArgument, isFalse);
     },
   );
 
@@ -290,7 +291,45 @@ void main() {
           );
           expect(row.size, s.size);
           expect(row.identity, isNull);
+          expect(row.listedRegularFile, isTrue);
         }
+      } finally {
+        await root.delete(recursive: true);
+      }
+    },
+  );
+
+  test(
+    'links to files stay listed but are never marked regular; other links are skipped',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'tandemlog-list-links-',
+      );
+      try {
+        final outside = await Directory('${root.path}/outside').create();
+        final shared = await Directory('${root.path}/shared').create();
+        final target = await File(
+          '${outside.path}/target.applog',
+        ).writeAsString('linked bytes');
+        await File('${shared.path}/regular.applog').writeAsString('regular');
+        await Link('${shared.path}/linked.applog').create(target.path);
+        await Link('${shared.path}/directory.applog').create(outside.path);
+        await Link(
+          '${shared.path}/broken.applog',
+        ).create('${outside.path}/missing');
+        final rows = {
+          for (final row in await LocalLogFolder(shared.path).list())
+            row.name: row,
+        };
+        expect(rows.keys, unorderedEquals(['regular.applog', 'linked.applog']));
+        expect(rows['regular.applog']!.listedRegularFile, isTrue);
+        final linked = rows['linked.applog']!, s = await target.stat();
+        expect(linked.listedRegularFile, isFalse);
+        expect(linked.size, s.size);
+        expect(
+          linked.stamp,
+          '${s.size}:${s.modified.microsecondsSinceEpoch}:${s.changed.microsecondsSinceEpoch}',
+        );
       } finally {
         await root.delete(recursive: true);
       }

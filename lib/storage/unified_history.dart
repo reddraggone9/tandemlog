@@ -1146,7 +1146,9 @@ final class UnifiedHistory {
         bytes = Uint8List(0).asUnmodifiableView();
       } else {
         // Even zero-read metadata reuse must reject a symlink/replaced pathname.
-        await _checkRegularFile(name);
+        // This refresh's own no-follow listing already saw a regular file, so
+        // only other entries take a second lookup here; every read rechecks.
+        if (!info.listedRegularFile) await _checkRegularFile(name);
         final size = info.size;
         if (size != null && (size < 0 || size > maximumFileBytes)) {
           throw FormatFailure('App history exceeds safe limits.');
@@ -1184,6 +1186,7 @@ final class UnifiedHistory {
                     info.stamp == oldInfo.stamp)) {
           // Re-read an incomplete tail from the last COMPLETE LF boundary.
           // A provider without actual seek returns null, never skips the prefix.
+          if (info.listedRegularFile) await _checkRegularFile(name);
           final suffix = await (folder as BoundedRangeLogFolder)
               .readFromBounded(name, end, maximumFileBytes - end);
           readFiles++;

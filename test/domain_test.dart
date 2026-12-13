@@ -45,6 +45,60 @@ void main() {
     },
   );
   test(
+    'canonical id check equals the package validator on lowercase shape',
+    () {
+      final shape = RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+      );
+      bool reference(Object? v) =>
+          v is String && shape.hasMatch(v) && Uuid.isValidUUID(fromString: v);
+      const nil = '00000000-0000-0000-0000-000000000000',
+          max = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+      final bases = <String>[
+        nil,
+        max,
+        const Uuid().v1(),
+        const Uuid().v4(),
+        const Uuid().v5(Namespace.url.value, 'fixture'),
+        const Uuid().v6(),
+        const Uuid().v7(),
+        const Uuid().v8(),
+        '12345678-9abc-4def-8123-456789abcdef',
+      ];
+      const alphabet = '0123456789abcdefABCDEFgz-_ .:\n\u00e9';
+      final candidates = <Object?>[null, 1, <String>[], '', ...bases];
+      for (final base in bases) {
+        candidates.addAll([
+          base.toUpperCase(),
+          '$base\n',
+          '\n$base',
+          base.substring(1),
+          '${base}0',
+          base.replaceAll('-', ''),
+        ]);
+        for (var i = 0; i < base.length; i++) {
+          for (final c in alphabet.split('')) {
+            candidates.add(base.replaceRange(i, i + 1, c));
+          }
+        }
+      }
+      for (final version in '0123456789abcdef'.split('')) {
+        for (final variant in '0123456789abcdef'.split('')) {
+          candidates.add(
+            '12345678-9abc-${version}def-${variant}123-456789abcdef',
+          );
+        }
+      }
+      var accepted = 0;
+      for (final v in candidates) {
+        expect(isCanonicalId(v), reference(v), reason: '$v');
+        if (reference(v)) accepted++;
+      }
+      expect(accepted, greaterThan(bases.length));
+    },
+  );
+
+  test(
     'canonical UUID admission matches namespace validation and rejects aliases',
     () {
       final good = const Uuid().v4();

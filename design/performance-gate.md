@@ -835,6 +835,40 @@ Even on a quiet host the label has only about 5% headroom (475.6 ms at `e212575`
 quiet-host qualification also misses it, treat that as a repeatable miss: the remaining
 cost is the shared warm open and close seal, not the command.
 
+### Unchanged refresh with 300 installation histories (2026-12-13)
+
+The rc.6 qualification of `58bc032` confirmed one timing miss: dense-2
+`writer300.refresh.tasks.unchanged` at 10.272 ms, rerun 10.049 ms, against 10 ms. The
+label had sat at 8.5–10.8 ms in every earlier qualification, with six first-pass misses
+that cleared on rerun, so it was a standing cost at its bound, not an rc.6 change.
+Interleaved diagnostic runs (non-qualifying, gate unit caps, one dense-2 fixture,
+`rerun-family writer300-refresh`, n=20 each) put the previous main `029b847` at
+8.60 ms median and `58bc032` at 8.62 ms.
+
+Phase stopwatches in a diagnostic build (55 refreshes, median 8.3 ms) showed where the
+time went. About 5.2 ms was file system round trips: the folder listing with one stat
+per history (2.8 ms), then a second, sequential no-follow type lookup per history before
+reusing its unchanged bytes (2.4 ms). About 1.5 ms was `isCanonicalId`, which ran
+roughly five times per history and each time had the UUID package build and interpret
+a regular expression (AOT regular expressions are interpreted). The rest (about 1.5 ms)
+was the manifest, protected inventory and head comparison; Task and Food projection
+staging and publication took under 0.02 ms.
+
+Fix: the local listing no longer follows links, so it observes each regular file itself
+and marks it (`LogFileInfo.listedRegularFile`). A refresh skips the second lookup only
+for those, and still checks any other entry and every history it reads. A link that
+resolves to a file is listed as before but never marked, so it is still rejected (test: a
+history swapped for a link to identical bytes is rejected on the zero-read path, before
+any read). `isCanonicalId` checks characters directly; a test compares it with the
+package validator over generated and mutated IDs. No budget, format or admission rule
+changed.
+
+Effect, interleaved on the same host and fixture (n=20 each): Tasks 8.86 → 4.57 ms
+median, Food 8.76 → 4.46 ms; the fix was faster in 19 of 20 paired rounds (the exception
+was a single 14.2 ms sample). Both writer300 labels share this path. What remains is listing and stating 300 files (about
+2.8 ms), which an unchanged refresh needs to notice new bytes, and per-history checks
+that are now well under the bound.
+
 ### Qualification scope (Lee 2026-11-12)
 
 New requests use relevant-source v3: only benchmark-compiled Dart code,

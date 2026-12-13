@@ -84,6 +84,39 @@ class PreparationCountingFolder extends CountingFolder {
   }
 }
 
+/// Real local listing (including its no-follow regular-file observation)
+/// with stamps pinned, so unchanged sizes take the zero-read reuse path.
+class PinnedStampFolder extends FaultFolder {
+  PinnedStampFolder(super.location);
+  int historyReads = 0;
+  @override
+  Future<List<LogFileInfo>> list() async => [
+    for (final info in await super.list())
+      LogFileInfo(
+        info.name,
+        'pinned',
+        size: info.size,
+        identity: info.identity,
+        listedRegularFile: info.listedRegularFile,
+      ),
+  ];
+  @override
+  Future<Uint8List> readBounded(String name, int maximumBytes) {
+    if (name.endsWith('.applog')) historyReads++;
+    return super.readBounded(name, maximumBytes);
+  }
+
+  @override
+  Future<Uint8List?> readFromBounded(
+    String name,
+    int offset,
+    int maximumBytes,
+  ) {
+    if (name.endsWith('.applog')) historyReads++;
+    return super.readFromBounded(name, offset, maximumBytes);
+  }
+}
+
 class AfterAppendFolder extends CountingFolder {
   AfterAppendFolder(super.location);
   Future<void> Function()? afterAppend;
@@ -244,6 +277,38 @@ void main() {
     profile = null;
     await root.delete(recursive: true);
   });
+
+  test(
+    'zero-read reuse still rejects a history swapped for a link to identical bytes',
+    () async {
+      await history!.close();
+      history = null;
+      final pinned = PinnedStampFolder(folder.location);
+      folder = pinned;
+      await openAfterClosingProfile();
+      final h = history!;
+      await h.refresh();
+      await h.refresh();
+      pinned.historyReads = 0;
+      await h.refresh();
+      expect(pinned.historyReads, 0, reason: 'Unchanged refresh reads nothing');
+      final name = unifiedLogName(owner), path = '${folder.location}/$name';
+      final copy = await File(path).copy('${root.path}/outside-$name');
+      await File(path).delete();
+      await Link(path).create(copy.path);
+      await expectLater(
+        h.refresh(),
+        throwsA(
+          isA<FormatFailure>().having(
+            (e) => '$e',
+            'message',
+            contains('Linked or missing unified history is unsafe.'),
+          ),
+        ),
+      );
+      expect(pinned.historyReads, 0, reason: 'Rejected before any read');
+    },
+  );
 
   test(
     'fresh input callback uses one observation and preserves reservation order',

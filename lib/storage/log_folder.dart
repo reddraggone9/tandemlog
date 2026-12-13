@@ -21,7 +21,17 @@ class LogFileInfo {
   /// Current observed length, when the provider exposes it. This is an append
   /// hint, not proof that previously admitted bytes remain unchanged.
   final int? size;
-  LogFileInfo(this.name, this.stamp, {this.size, this.identity});
+
+  /// True only when the listing itself saw a regular file without following
+  /// a link (local folders). Other providers and linked entries stay false.
+  final bool listedRegularFile;
+  LogFileInfo(
+    this.name,
+    this.stamp, {
+    this.size,
+    this.identity,
+    this.listedRegularFile = false,
+  });
 }
 
 /// Human-readable transport failure. Retain the original platform cause for
@@ -324,8 +334,9 @@ class LocalLogFolder
         <Future<({LogFileInfo? info, Object? error, StackTrace? stack})>>[];
 
     Future<({LogFileInfo? info, Object? error, StackTrace? stack})> inspect(
-      File entry,
-    ) async {
+      File entry, {
+      required bool regular,
+    }) async {
       try {
         final s = await entry.stat();
         return (
@@ -333,6 +344,7 @@ class LocalLogFolder
             entry.uri.pathSegments.last,
             '${s.size}:${s.modified.microsecondsSinceEpoch}:${s.changed.microsecondsSinceEpoch}',
             size: s.size,
+            listedRegularFile: regular,
           ),
           error: null,
           stack: null,
@@ -358,11 +370,23 @@ class LocalLogFolder
     }
 
     try {
-      await for (final entry in Directory(location).list()) {
+      // Listing without following links: a File entry was a regular file when
+      // listed. A link that resolves to a file is still listed, as before, but
+      // is not marked regular, so history admission checks it again itself.
+      await for (final entry in Directory(location).list(followLinks: false)) {
+        final File file;
+        final bool regular;
         if (entry is File) {
-          pending.add(inspect(entry));
-          if (pending.length == 16) await drain();
+          (file, regular) = (entry, true);
+        } else if (entry is Link &&
+            await FileSystemEntity.type(entry.path) ==
+                FileSystemEntityType.file) {
+          (file, regular) = (File(entry.path), false);
+        } else {
+          continue;
         }
+        pending.add(inspect(file, regular: regular));
+        if (pending.length == 16) await drain();
       }
       await drain();
     } catch (error, stack) {

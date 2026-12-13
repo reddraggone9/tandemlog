@@ -39,16 +39,34 @@ bool isScalarSuccessorInitialization(LogEvent event) =>
     event.type == 'task.completed' ||
     (event.type == 'task.completedWithChecklist' &&
         !event.data.containsKey('inheritance'));
-final _idShape = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-);
 
-/// Same UUID namespace admission as the installed UUID implementation, with
-/// canonical lowercase spelling so identities cannot alias by case.
-bool isCanonicalId(Object? value) =>
-    value is String &&
-    _idShape.hasMatch(value) &&
-    Uuid.isValidUUID(fromString: value);
+/// Same UUID namespace admission as the installed UUID implementation
+/// (`Uuid.isValidUUID`, strict RFC 9562: the nil or max UUID, or version 0-8
+/// with variant 8, 9, a or b), with canonical lowercase hyphenated spelling so
+/// identities cannot alias by case. Checked by character: it runs for every
+/// writer on every history refresh, and AOT regular expressions are
+/// interpreted (tested against the package validator).
+bool isCanonicalId(Object? value) {
+  if (value is! String || value.length != 36) return false;
+  for (var i = 0; i < 36; i++) {
+    final c = value.codeUnitAt(i);
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      if (c != 0x2d) return false;
+    } else if (!(c >= 0x30 && c <= 0x39 || c >= 0x61 && c <= 0x66)) {
+      return false;
+    }
+  }
+  if (value == '00000000-0000-0000-0000-000000000000' ||
+      value == 'ffffffff-ffff-ffff-ffff-ffffffffffff') {
+    return true;
+  }
+  final variant = value.codeUnitAt(19);
+  return value.codeUnitAt(14) <= 0x38 &&
+      (variant == 0x38 ||
+          variant == 0x39 ||
+          variant == 0x61 ||
+          variant == 0x62);
+}
 
 bool _validReference(Object? value, {bool tag = false}) {
   if (value is! String) return false;

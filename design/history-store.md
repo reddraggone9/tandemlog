@@ -51,7 +51,7 @@ The Task projection witness (`app5.task.cache.<key>`) is still sealed at pause/c
 | `size >= end` | Truncation below the sealed offset; a shorter replacement | A same-length or longer replacement |
 | Exact last-record bytes at `[last_start, end)` | Replacement or rewrite that changes the last sealed record; any length change earlier in the file (the record no longer sits at that offset) | A same-length change strictly inside the prefix that leaves the last record byte-identical (bit rot, a hand edit keeping its length). Lee accepted this; Verify Logs and any strict open read every byte |
 | Stored row contents other than the last record | — | Damage to other `raw` or `typed` values inside the store (SQLite page damage, a bug). They are served as stored until Verify Logs rewrites them or a generation bump rebuilds the store |
-| Directory listing (every open) | Sync-conflict copies, unknown or legacy files, a missing expected writer file; symlinks and non-regular files on local folders | — |
+| Directory listing (every open) | Sync-conflict copies, unknown or legacy files, a missing expected writer file; symlinks and non-regular files on local folders (the listing does not follow links, and only an entry it saw as a regular file skips the per-writer no-follow check before reuse) | — |
 | Catch-up and own-file validation | Everything for new bytes: UTF-8, canonical JSON, record hash, chain continuity from the sealed head, sequence/clock order, semantic rules | — |
 | Task witness triggers | Any change to a sealed projection row after the seal, including unsaved text intent | Changes made with triggers disabled or by another program |
 
