@@ -649,7 +649,7 @@ class MediaEntry {
   /// owned filter).
   bool get owns => owned.isNotEmpty || autoOwned.isNotEmpty;
 
-  /// Owned as far as [person]'s "Owned, not planned" view is concerned:
+  /// Owned as far as [person]'s "Owned, unplanned" view is concerned:
   /// people's copies (the household's), or a source's copy of [person]'s
   /// account or of no one's.
   bool ownsFor(String person) =>
@@ -1693,7 +1693,7 @@ class MediaPersonView {
     return List.unmodifiable(rows);
   }
 
-  /// Owned, not planned (design/media.md §3 "Owned, not planned"): what
+  /// Owned, unplanned (design/media.md §3 "Owned, unplanned"): what
   /// this person owns that isn't on any of their plans. Entries with an
   /// owned copy ([MediaEntry.ownsFor]: people's copies, or a source's copy
   /// of this person's account or no one's) that this person hasn't done or
@@ -2522,7 +2522,7 @@ Object? _sortedKeys(Object? value) => value is Map
     ? [for (final v in value) _sortedKeys(v)]
     : value;
 
-/// A–Z by title ignoring a leading "The" (Owned, not planned).
+/// A–Z by title ignoring a leading "The" (Owned, unplanned).
 int mediaCompareTitles(MediaEntry a, MediaEntry b) {
   String key(String t) {
     final l = t.trim().toLowerCase();

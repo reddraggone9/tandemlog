@@ -18,8 +18,8 @@ import 'commands_write.dart' show newActions, ownHead;
 import 'render.dart';
 
 /// Media commands for platforms and ownership (design/media.md §2 "Platform
-/// from a list", §3 "Ownership from sources", "Owned, not planned"): the
-/// IGDB platform list, the Owned, not planned view, and the automatic
+/// from a list", §3 "Ownership from sources", "Owned, unplanned"): the
+/// IGDB platform list, the Owned, unplanned view, and the automatic
 /// creation of an entry for a game a source reports as owned.
 ///
 /// Wired by one line in registry.dart.
@@ -76,8 +76,8 @@ List<AgentCommand> mediaOwnedCommands() => [
     paged: true,
   ),
   AgentCommand(
-    'media owned-not-planned',
-    'Owned, not planned: games and shows one person owns (their copies, the '
+    'media owned-unplanned',
+    'Owned, unplanned: games and shows one person owns (their copies, the '
         'household\'s, or a source\'s copy of their account) that are on none '
         'of their plans (no queue row, run, playthrough), A–Z.',
     CommandKind.read,
@@ -92,7 +92,7 @@ List<AgentCommand> mediaOwnedCommands() => [
         state.view(person).ownedNotPlanned,
         limit: call.integer('limit'),
         cursor: call.string('cursor'),
-        query: 'media owned-not-planned $person',
+        query: 'media owned-unplanned $person',
       );
       return AgentResult.lazy(
         {
@@ -106,7 +106,7 @@ List<AgentCommand> mediaOwnedCommands() => [
         },
         () => capText(
           [for (final e in page.rows) entryLine(state, e, person: person)],
-          header: 'Owned, not planned · ${page.total}',
+          header: 'Owned, unplanned · ${page.total}',
           page: page,
         ),
         nextAfter: page.after,

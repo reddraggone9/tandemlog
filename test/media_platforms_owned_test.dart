@@ -8,8 +8,8 @@ import 'package:tandemlog/media/media_state.dart';
 import 'support/media_ops.dart';
 
 /// rc.5 (design/media.md §2 "Platform from a list", §3 "Ownership from
-/// sources", "Owned, not planned"): platforms picked from IGDB's list as an
-/// atomic name + id pair; copies a source reports; the Owned, not planned
+/// sources", "Owned, unplanned"): platforms picked from IGDB's list as an
+/// atomic name + id pair; copies a source reports; the Owned, unplanned
 /// view. Invented titles only.
 void main() {
   group('platform list', () {
@@ -316,7 +316,7 @@ void main() {
     });
   });
 
-  group('Owned, not planned', () {
+  group('Owned, unplanned', () {
     test('owned games on none of the person\'s plans, A–Z', () {
       final ops = MediaOps();
       Map<String, Object?> copy({String? person}) => {

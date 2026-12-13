@@ -117,7 +117,7 @@ String? mediaBacklogLine(MediaEntry e, {required String person}) {
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
-/// Line 2 of an Owned, not planned row: year · played · hours · HLTB · MC
+/// Line 2 of an Owned, unplanned row: year · played · hours · HLTB · MC
 /// (the Backlog row's order; only values that exist). No platform: on most
 /// rows it would say `PC` (design/media.md §8).
 String? mediaOwnedLine(

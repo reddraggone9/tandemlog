@@ -167,7 +167,8 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
     for (final u in widget.options.used) {
       final p = MediaPlatforms.byKey(u.igdb);
       if (p != null) {
-        if (shown(p)) used.add(row(p));
+        // The game's own platforms show once, in their section.
+        if (shown(p) && !widget.options.game.contains(p)) used.add(row(p));
       } else if (q.isEmpty || u.name!.toLowerCase().contains(q.toLowerCase())) {
         used.add(_Choice(u, u.name!));
       }
@@ -176,11 +177,11 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
       rows.add(const _Heading('Used in your media'));
       rows.addAll(used);
     }
-    final all = [
-      for (final p
-          in hits == null ? MediaPlatforms.all : MediaPlatforms.search(q))
-        p,
-    ];
+    // A–Z (a search keeps its best matches first): 220 rows ordered by
+    // IGDB's platform type read as unordered with no types shown.
+    final all = hits == null
+        ? MediaPlatforms.alphabetical
+        : MediaPlatforms.search(q);
     if (all.isNotEmpty) {
       rows.add(const _Heading('All platforms'));
       rows.addAll(all.map(row));
@@ -201,13 +202,17 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
-    final rows = _rows();
-    // A platform can be in several sections: keys name the section.
-    final sections = <int>[];
-    var section = 0;
-    for (final r in rows) {
-      if (r is _Heading) section++;
-      sections.add(section);
+    // Sections: (heading, rows); None and `Use "…"` have no heading.
+    final sections = <(String?, List<_Choice>)>[];
+    for (final r in _rows()) {
+      switch (r) {
+        case _Heading(:final text):
+          sections.add((text, []));
+        case _Choice c when c.typed || sections.isEmpty:
+          sections.add((null, [c]));
+        case _Choice c:
+          sections.last.$2.add(c);
+      }
     }
     final scale = MediaQuery.textScalerOf(
       context,
@@ -248,58 +253,65 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
             ),
           ),
           Expanded(
-            child: RadioGroup<MediaPlatformChoice>(
-              groupValue: widget.current,
-              onChanged: (v) {
-                if (v != null) Navigator.of(context).pop(v);
-              },
-              child: ListView.builder(
-                key: const ValueKey('media-platform-list'),
-                itemCount: rows.length,
-                itemBuilder: (context, i) => switch (rows[i]) {
-                  _Heading(:final text) => Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Text(
-                      text,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: theme.colorScheme.primary,
+            // One radio group per section: a platform can be in several
+            // (the game's, used, all), and a group has one checked row.
+            child: ListView.builder(
+              key: const ValueKey('media-platform-list'),
+              itemCount: sections.length,
+              itemBuilder: (context, i) {
+                final (heading, choices) = sections[i];
+                Widget tile(_Choice c) => c.typed
+                    ? ListTile(
+                        key: const ValueKey('media-platform-typed'),
+                        leading: const Icon(Icons.edit_outlined),
+                        title: Text(c.title),
+                        subtitle: const Text("Not in IGDB's list"),
+                        onTap: () => Navigator.of(context).pop(c.choice),
+                      )
+                    : RadioListTile<MediaPlatformChoice>(
+                        key: ValueKey('media-platform-${c.choice._key}-s$i'),
+                        value: c.choice,
+                        radioScaleFactor: scale,
+                        title: Text.rich(
+                          TextSpan(
+                            text: c.title,
+                            children: [
+                              if (c.hint != null)
+                                TextSpan(text: '  ${c.hint}', style: muted),
+                            ],
+                          ),
+                        ),
+                      );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (heading != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                        child: Text(
+                          heading,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    RadioGroup<MediaPlatformChoice>(
+                      groupValue: widget.current,
+                      onChanged: (v) {
+                        if (v != null) Navigator.of(context).pop(v);
+                      },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [for (final c in choices) tile(c)],
                       ),
                     ),
-                  ),
-                  _Choice(
-                    :final choice,
-                    :final title,
-                    :final hint,
-                    :final typed,
-                  ) =>
-                    typed
-                        ? ListTile(
-                            key: const ValueKey('media-platform-typed'),
-                            leading: const Icon(Icons.edit_outlined),
-                            title: Text(title),
-                            subtitle: const Text('Not in IGDB\'s list'),
-                            onTap: () => Navigator.of(context).pop(choice),
-                          )
-                        : RadioListTile<MediaPlatformChoice>(
-                            key: ValueKey(
-                              'media-platform-${choice._key}-s${sections[i]}',
-                            ),
-                            value: choice,
-                            radioScaleFactor: scale,
-                            title: Text.rich(
-                              TextSpan(
-                                text: title,
-                                children: [
-                                  if (hint != null)
-                                    TextSpan(text: '  $hint', style: muted),
-                                ],
-                              ),
-                            ),
-                          ),
-                },
-              ),
+                  ],
+                );
+              },
             ),
           ),
         ],

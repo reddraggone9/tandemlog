@@ -93,7 +93,8 @@ watch), `with` (free text: people outside the household), `goal` (Credits,
 100% or short text), `started`, `finished` (YYYY, YYYY-MM or YYYY-MM-DD),
 `level` (Credits, Credits + extras, 100%, Watched, Read, unknown), `verdict`
 (Loved it / Glad I played it / Wish I'd spent the time elsewhere), `minutes`,
-`platform`, `slots` (slot IDs), and optional `platformReason`.
+`platform`, `slots` (slot IDs), and optional `platformReason` and
+`platformIgdb` (§13).
 
 **Platform and why** (request 2026-12-12: "do we have the ability to
 indicate the platform I intend to play a game on and what platform each
@@ -117,7 +118,7 @@ revision change: nothing an older install accepts changes meaning.
 `{open, label}`, `episodes`, `watched` (per person). Automatic only:
 `igdbRatings`, `versions`, `addons`, `matches` (catalogue items `{id, name,
 label?, released?, ratings?, gameType?, platforms?, cover?}`; `cover` only
-in `matches`). Manual only:
+in `matches`), `owned` (copies a source reports, §13). Manual only:
 `version` (a picked version's id), `countsFor` (a remake counts for the game
 it remakes). Every automatic value carries the **source** key that wrote it:
 the app's own sources are `igdb`, `tmdb` and `import`; any other key is an
@@ -168,7 +169,9 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   value among sources, except: `lastPlayed` shows the latest date across
   sources and the manual value; `playMinutes` sums the sources unless a
   person set one; keyed fields (`ids`, `watched`) merge per key, and
-  `watched` shows the higher of automatic and manual. Nothing automatic
+  `watched` shows the higher of automatic and manual; `owned` is the union
+  of every source's copies (never newest-wins; no manual value, no Use
+  automatic; §13). Nothing automatic
   changes a manual value; "Use automatic" removes the manual one. The entry
   page names the source of each automatic value and shows the source records
   verbatim ("Synced from").
@@ -395,7 +398,7 @@ actions onto a second row).
 
 **Filter menu.** Question: *which part of my media am I looking at?* Views,
 one chosen (radio marks): In progress · Solo backlog `N` · Together backlog
-`N` · Finished · Ongoing `N`. Then Games | Shows & movies, one chosen (radio
+`N` · Finished · Ongoing `N` · Owned, unplanned `N` (§13). Then Games | Shows & movies, one chosen (radio
 marks). Then filters with their counts, each a checkbox that narrows the
 current view and stacks with the others: Not owned, Unreleased, Saved for
 watching (Backlog only), Choose match (a 0 shows too: it says there is
@@ -926,3 +929,139 @@ app now; the "no" rows are by design.
 | Catalogue keys | yes | |
 | Import | no, by design | agent, planned commit |
 
+## 13. Platforms from IGDB, ownership from sources, Owned, unplanned (request, 2026-12-12; rc.5)
+
+Request (12-12): "I hadn't really intended for the platform to be a freeform
+text field. Can we pull a list of platforms from IGDB or something? … I
+know in this particular case [a plan 'on Console'], we'd need to pick the
+particular console, and that's fine." "I noticed that [a game] is 'Not
+owned'? It's in my Steam library. Where are you getting ownership data?
+Also, I own games that I've never played and probably aren't in my backlog;
+is there somewhere to store that?" Reviewed design and review: the rc.5
+design notes (r2) in the private trial records.
+
+**Platform from a list.** Goal: a platform is a specific one from IGDB's
+list, the same in the app, the CLI and imports; one IGDB lacks still works.
+- Format: optional `platformIgdb` (IGDB platform id, decimal text, at most
+  10 digits) beside `platform` on a playthrough and an owned copy (also in
+  the import plan). `platform` stays the name shown (IGDB's name when
+  picked). It is accepted only in the same object as a non-empty
+  `platform`; written only when the platform was picked from the list.
+  Older r2 installs (rc.1–rc.4 test builds) refuse a record carrying it by
+  their closed key set, with the update message (§2); revision stays 2.
+- **The pair is atomic**: the projection honours `platformIgdb` only when
+  the operation that wrote the winning `platform` also wrote it. A typed
+  name after a picked one, a concurrent edit on another device, or an Undo
+  can never leave a name beside another platform's id (tests in
+  `test/media_platforms_owned_test.dart`). Writers send the id with the
+  name; a typed name carries no id key, so records without ids stay byte
+  for byte what rc.4 wrote.
+- No reason without a platform: `platformReason` needs a platform (the CLI
+  and the importer refuse one alone); clearing the platform clears it; the
+  editor shows "Why this platform" only while a platform is chosen. Data
+  from before with a reason and no platform shows `Platform  Not set`
+  (muted) with the reason under it.
+- The list is bundled: `lib/media/media_platform_data.dart` (IGDB
+  `/platforms`, 220 rows, snapshot 2026-12-12), regenerated by
+  `tool/media/igdb_platforms.py` in a release. It works offline and with no
+  key; platforms change a few times a year. `MediaPlatforms` (pure Dart)
+  looks up by id, by name, short label, abbreviation, alternative name or a
+  checked-in alias (`DS`, `GameCube`, `Windows`), and searches.
+- **Short labels** for rows come from the checked-in list (`PC`, `PS3`,
+  `GameCube`, `DS`, `Xbox 360`, `Switch`, `GB`, `GBC`, `Wii U`, `Switch 2`,
+  `FDS` …), checked against every platform in the household's data; IGDB's
+  abbreviation (`NGC`, `NDS`, `X360`) only as a fallback. Entry page and
+  editors show the name; rows (Backlog `on …`, Since, earlier playthroughs,
+  Owned lines, the entry header's catalogue platforms) the short label; a
+  typed platform as typed.
+
+UX brief, **Platform chooser** (playthrough editor and owned-copy dialog;
+the Platform field shows the name and opens it). Question: *which platform,
+exactly?* Full screen, titled `Platform · <game>`; a search field on top;
+then **None**, **<game>'s platforms** (the entry's catalogue platforms that
+IGDB's list knows, in its order), **Used in your media** (platforms on the
+household's playthroughs and copies, most used first; typed ones too), and
+**All platforms** (A–Z; grouped by IGDB's platform type the 220 rows read
+as unordered, since the types aren't shown). The game's platforms are not
+repeated under Used in your media.
+Each row is a radio row: the name, and the short label muted after it when
+it differs (`PlayStation 3  PS3`); the current value is marked. The search
+filters every section (name, short label, abbreviation, alternative names).
+When it matches no platform exactly, the last row is `Use "<typed>"` (Not
+in IGDB's list): stored as text with no id. Picking closes the chooser.
+Reuses the radio rows of ux-principles 39/41. Left out: families and
+generations, icons, a separate "recent" list. Next action: back in the
+editor, Save.
+
+**Ownership from sources.** Goal: games in a person's Steam library show as owned
+without manual entry; matching never guesses and never makes a duplicate;
+nothing a person entered changes.
+- Format: automatic-only layer field `owned`, 1–20 copies
+  `{platform, platformIgdb?, format, via?, person?}` per source (e.g.
+  `steam`); `person` (a person ID, optional) is whose account the copy is.
+  Layer rules: each source owns its value; null removes it; `replace`
+  relinks. It is the third layer exception (§3): a union across sources,
+  never newest-wins, no manual value, no Use automatic.
+- Reading: `MediaEntry.ownedCopies` = people's copies, then the sources'
+  copies a person's copy doesn't already stand for (same platform: the same
+  IGDB id, else the same name; format the same or unknown; store empty or
+  the same): one copy, the person's line, with the source's store appended
+  muted (`PC · digital · Steam`). `owns` (Not owned filter) = any copy.
+  **`personal` counts only people's copies** (one definition, used by the
+  projection and the catalogue snapshot), so a copy Steam reports doesn't
+  unhide catalogue-filled list members or change a run's `N of M` or Next.
+- Entry page **Owned**: each copy `platform · format · store`; a source's
+  copy has `<source> · automatic` under it and opens nothing; people's
+  copies open their editor; ⋮ Add owned copy stays for people's own.
+  "Synced from" shows the source's record.
+- Sources write it with `media auto --set owned=…` / `--clear owned`
+  (agent-interface.md). Which source, how it reads ownership and when it
+  clears are the sync's (Steam: the owned list Steam reports; the app names
+  no source). The sync creates entries for owned games with none through
+  `media auto create` (below), never by title.
+
+**Owned, unplanned.** Goal (request): owned games with no plan get a place:
+in no backlog or queue, changing no view's order, findable, one action
+puts one on a backlog.
+- Entries for owned games with none: `media auto create --igdb <id>` creates
+  the entry the way catalogue fill does (automatic, no Undo, collapsed in
+  Activity), keyed `catalog:igdb:<id>` so a later fill or Add converges on
+  it, with the source's `owned` (and `ids.<source>`). A derived entry that
+  a person deleted is never recreated: **Delete is how a game leaves the
+  view.** `media catalog resolve` gives the original game by the app's own
+  version rule (a remaster, port or edition counts for its original) and
+  whether the type is never shown, so the sync doesn't create a duplicate
+  beside a finished original or an entry for a bundle.
+- Which games, for person P: an entry with a copy P owns (people's copies
+  are the household's; a source's copy counts when its `person` is P or
+  unset), that P hasn't done or dropped, with no running or planned
+  playthrough involving P, no row (shown or hidden) in P's Solo queue or the
+  Together queue P is in, not counted by one of P's runs, not an add-on,
+  not a never-shown type. So one person's view doesn't list another's
+  Steam library; Not owned (the filter) stays household-wide.
+
+UX brief, **Owned, unplanned** view (6th view in the Filter menu, after
+Ongoing, with its count; named so the Search hint, which is the view's name,
+fits one line at 384 dp and 200% text: "Owned, not planned" was cut there;
+the CLI read is `media owned-unplanned`, the same words). Question: *what do I own that isn't on any of my
+plans?* Rows A–Z by title, ignoring a leading "The". Line 2 in the Backlog
+row's order: `2019 · played Mar 2024 · 3 h · HLTB 12 h · MC 80` (only
+values that exist; no platform: on most rows it would say `PC`).
+Unreleased rows are dimmed as in Backlog. Games | Shows & movies and the
+Unreleased and Choose match filters apply; Not owned and Saved for watching
+are not offered here (a checked one stays checked for the other views but
+is neither shown nor applied). Search filters the rows; its hint is the
+view's name. Tap opens the entry page. **Long-press → Add to Solo backlog /
+Add to Together backlog**: one action, Undo; the row leaves the view and is
+at the top of that queue (the same as the entry page ⋮). Empty state:
+`Nothing owned without a plan`. Left out: grouping by platform or store,
+counts per store, bulk add, sort options.
+
+**Add** finds these games under **In your media** (it searches every
+entry): an own match in none of the person's queues gets an **Add** button
+(one tap puts it at the top of the queue Add targets), and its state word is
+`Owned` when it is in this view (`In progress`, `Finished` as before).
+Catalogue results still leave out games that already have an entry.
+
+**Left as-is, open questions**: Xbox ownership (the played-games source lists Game
+Pass titles, not ownership); per-store grouping.

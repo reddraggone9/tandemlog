@@ -143,7 +143,7 @@ abstract final class MediaPlatforms {
   /// When the bundled list was taken from IGDB.
   static const snapshotDate = _snapshotDate;
 
-  /// Every platform, in the picker's "All platforms" order: consoles,
+  /// Every platform (search order within a tier): consoles,
   /// handhelds and PC first (by IGDB's platform type), then by name.
   static final List<MediaPlatform> all = List.unmodifiable(
     [
@@ -153,6 +153,12 @@ abstract final class MediaPlatforms {
       final c = _typeRank(a).compareTo(_typeRank(b));
       return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
     }),
+  );
+
+  /// Every platform A–Z by name (the chooser's All platforms).
+  static final List<MediaPlatform> alphabetical = List.unmodifiable(
+    [...all]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
   );
 
   static int _typeRank(MediaPlatform p) => switch (p.type) {

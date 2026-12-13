@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../media_changes.dart';
+import '../media_platforms.dart';
 import '../media_record.dart';
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
@@ -257,7 +258,12 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         mediaReleased(released, today)
             ? released.substring(0, 4)
             : mediaDate(released),
-      if (platforms.isNotEmpty) platforms.take(3).join(', '),
+      // Short labels (`PC, PS4, Switch`) where IGDB's list knows them.
+      if (platforms.isNotEmpty)
+        platforms
+            .take(3)
+            .map((n) => MediaPlatforms.byName(n)?.short ?? n)
+            .join(', '),
     ].join(' · ');
     final dev = e.list('developers').take(2).join(', ');
     final genres = e.list('genres').take(2).join(', ');

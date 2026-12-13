@@ -649,6 +649,21 @@ Reads (MCP `readOnlyHint`), all with `--format json`:
   `nextEntry` because `next` is the paging cursor in every agent output.
 - `media sources`: source records, and which settings are set (true/false;
   never a value).
+- `media owned-unplanned [--for] [--limit] [--cursor]`: the app's **Owned,
+  unplanned** view (design/media.md §13): entries the person owns (a
+  person's copy, or a source's copy of their account or of no one's) that
+  are on none of their plans, A–Z ignoring a leading "The"; entry rows.
+- `media platforms [query] [--limit] [--cursor]`: IGDB's platforms as the
+  app bundles them (`snapshot` date; rows `id` `igdb:<n>`, `name`, `short`,
+  `abbreviation`, `alternatives`); a query matches any of those names.
+- `media catalog resolve --igdb <id>[,<id>…] …`: for IGDB game ids (up to
+  2,000), what the app counts each as, by its own version rule (a remaster,
+  port or edition folds into its original): `found`, `name`, `gameType`,
+  `original` (id), `originalName`, `originalType`, `version` (original ≠ the
+  id), `neverShown` (bundle, pack, mod, update, fork), `addon` (DLC,
+  expansion), `key` (`catalog:igdb:<original>`) and `entry` (that derived
+  entry ID). Uses the synced IGDB key (or the `media fetch` environment
+  variables); writes nothing.
 
 Entry rows carry `rev` (8 hex), and for a person `state`, `playthrough`,
 `goal`, `slots`, `replayPlanned`, `activity`; plus released, target,
@@ -656,8 +671,12 @@ version, `hltbMainHours`/`hltb100Hours`, `metacritic`, `lastPlayed` (as
 the app shows it: the latest of the sources, a person's date and the
 person's playthroughs' ends and starts, everyone's without `--for`) with
 `lastPlayedFrom` (`source`, `finished`, `dropped`, `started`, `person`) and,
-for a source, `lastPlayedSources`, `playHours`, `objectives`, `episodes`, `watched` (by name), owned, lists,
-`undecidedAddons`, `needsMatch`.
+for a source, `lastPlayedSources`, `playHours`, `objectives`, `episodes`, `watched` (by name), `owned` (people's
+copies), `ownedAuto` (the copies each source reports: `{source: [{platform,
+platformIgdb?, format, via?, person?}]}`, person by name), `owns` (any
+copy), lists, `undecidedAddons`, `needsMatch`. Playthroughs and
+`ownedItems` carry `platformIgdb` when the platform was picked from IGDB's
+list.
 
 Writes (dry run, one action, result with `actions`, `affected` revs and
 `tandemlog-cli media undo <action>`):
@@ -692,7 +711,17 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--platform] [--platform-reason] [--slot … | --no-slots] [--delete]`;
   `--hours unknown` clears the hours, as `unknown` clears a date;
   `--platform-reason ""` clears the reason. `media show` lists a
-  playthrough's `platformReason` only when it has one.
+  playthrough's `platformReason` only when it has one. A reason needs a
+  platform (refused without one); clearing the platform clears it.
+- **Platforms** (design/media.md §2): `--platform` (start, finish, plan,
+  playthrough edit, owned) takes `igdb:<id>` or a name, short label,
+  abbreviation, alternative name or alias of exactly one IGDB platform
+  (case-insensitive; precedence id > name > short label/abbreviation >
+  alternative name > alias, refused only on a tie within a tier) and
+  stores the IGDB name with its id; anything else is refused (`validation`,
+  `details.candidates`: up to 5 nearest). `--platform-text "<text>"`
+  stores a platform IGDB lacks, as typed, with no id (not with
+  `--platform`). `--platform ""` clears.
 - `media note add <entry> --text [--date] [--playthrough]`, `media note edit
   <entry> <note> [--text] [--date] [--delete]`, `media owned <entry> [--id]
   [--platform] [--format] [--via] [--delete]`.
@@ -726,7 +755,23 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
 - `media auto <entry> --source <key> [--set field=JSON …] [--clear field …]
   [--replace]`: automatic facts from one source; never changes a manual
   value; writes only real changes (`(nothing to change)` and no action
-  otherwise).
+  otherwise). **Owned copies a source reports**: `--set
+  owned='[{"platform":"PC","format":"digital","via":"Steam","person":"<name>"}]'`
+  (1–20 copies; `platform` resolved like `--platform` into name +
+  `platformIgdb` when it names one IGDB platform, or `igdb:<id>`; `format`
+  physical/digital/unknown, default unknown; `person` whose account it is,
+  a name or ID, optional); `--clear owned` removes this source's copies.
+  They never change the copies people entered (`media owned`).
+- `media auto create --igdb <id> --title <name> --source <key> [--type]
+  [--set field=JSON …]`: creates the entry for an IGDB game the way
+  catalogue fill does: automatically (no Undo; in the app's Activity as an
+  automatic change), ID derived from `catalog:igdb:<id>` (so a later fill
+  or another device's Add converges on it), `ids.igdb` as the catalogue's
+  link, and this source's `--set` values. Results carry `status`:
+  `created`; `exists` (only the values are written, if they differ); or
+  `deleted` (that entry was deleted by a person: nothing is written, it is
+  never recreated). Give it the original game (`media catalog resolve`);
+  run `media fetch` afterwards to fill cover, dates and platforms.
 - `media setting set <name> (--value-file <path>|- | --remove)`: a synced
   setting (`igdb.clientId`, `igdb.clientSecret`, `tmdb.apiKey`). The value is
   read from a file or stdin, never from the command line, and never appears
@@ -743,6 +788,6 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
 `--set` takes layer fields as JSON (`target="100%"`, `released="2006-11"`,
 `genres=["RPG"]`, `hltbMainHours=28.5`, `playHours=12`, `metacritic=87`,
 `objectives={"open":3,"label":"Plan"}`, `lastPlayed="2026-12-01"`,
-`ids.igdb=1036`, `watched.<person>=4`); hours become whole minutes. MCP marks
+`ids.igdb=1036`, `watched.<person>=4`, `owned=[…]`); hours become whole minutes. MCP marks
 `media edit`, `note edit`, `playthrough edit`, `owned`, `queue remove`, `run
 edit`, `list edit`, `setting set` and `media undo` destructive.

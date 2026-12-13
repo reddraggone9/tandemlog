@@ -238,7 +238,7 @@ class MediaPageState extends State<MediaPage> {
       _applied.every((f) => _entryFilter(e, f, saved: saved)) &&
       (_query.isEmpty || _textMatch(e, _query));
 
-  /// Filters this view offers: Owned, not planned has no Not owned or Saved
+  /// Filters this view offers: Owned, unplanned has no Not owned or Saved
   /// for watching (a checked one is kept, neither shown nor applied there).
   bool _offered(MediaFilter f) => switch (f) {
     MediaFilter.saved => view == MediaView.backlog,
@@ -310,7 +310,7 @@ class MediaPageState extends State<MediaPage> {
     MediaView.backlog => '$queue backlog',
     MediaView.finished => 'Finished',
     MediaView.ongoing => 'Ongoing',
-    MediaView.ownedNotPlanned => 'Owned, not planned',
+    MediaView.ownedNotPlanned => 'Owned, unplanned',
   };
 
   /// A Filter menu item marked the way its group works: a radio mark for
@@ -371,7 +371,7 @@ class MediaPageState extends State<MediaPage> {
       ),
       _menuItem(
         MediaView.ownedNotPlanned,
-        'Owned, not planned',
+        'Owned, unplanned',
         key: const ValueKey('media-view-ownedNotPlanned'),
         checked: view == MediaView.ownedNotPlanned,
         radio: true,
@@ -1284,7 +1284,7 @@ class MediaPageState extends State<MediaPage> {
     ];
   }
 
-  /// Owned, not planned (design/media.md §8): A–Z; tap opens the entry,
+  /// Owned, unplanned (design/media.md §8): A–Z; tap opens the entry,
   /// long-press adds it to a backlog (one action, Undo).
   Widget _owned(MediaPersonView v, String person) {
     final today = widget.state.today;

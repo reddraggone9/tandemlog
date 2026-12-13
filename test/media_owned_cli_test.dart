@@ -14,7 +14,7 @@ import 'package:tandemlog/text/native_text_engine.dart';
 /// §3, §4; design/agent-interface.md "Media"), against private invented
 /// workspaces: `--platform` resolution, `media platforms`, a source's owned
 /// copies (`media auto --set owned`), `media auto create` and
-/// `media owned-not-planned`.
+/// `media owned-unplanned`.
 void main() {
   late Directory root;
   late Map<String, String> env;
@@ -236,14 +236,14 @@ void main() {
     expect((s['ids'] as Map)['steam'], '620');
     expect(s['owns'], isTrue);
     // In the view; not once queued.
-    var view = await json(['media', 'owned-not-planned', '--for', 'Kim']);
+    var view = await json(['media', 'owned-unplanned', '--for', 'Kim']);
     expect([for (final x in view['rows'] as List) (x as Map)['id']], [id]);
     r = await json(create());
     expect(r['status'], 'exists', reason: '$r');
     expect(r['actions'], isEmpty);
     r = await json(['media', 'queue', 'add', id, '--for', 'Kim']);
     expect(r['actions'], hasLength(1), reason: '$r');
-    view = await json(['media', 'owned-not-planned', '--for', 'Kim']);
+    view = await json(['media', 'owned-unplanned', '--for', 'Kim']);
     expect(view['rows'], isEmpty);
     r = await json(['media', 'edit', id, '--delete']);
     expect(r['actions'], hasLength(1), reason: '$r');
