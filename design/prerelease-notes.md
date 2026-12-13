@@ -1,53 +1,16 @@
-# 2026.12.1-rc.3
+# 2026.12.1-rc.4
 
-- In progress orders games by when you last played them or started the run; adding a note no longer moves a game up.
-- A game can have more than one run at once, such as a solo run and a run together with someone; each run gets its own row in In progress.
-- A game you play together stays in your Solo backlog, so you can also start it solo.
-- Start asks who you are playing with.
-- Runs are named the same way everywhere: Solo, I play, Dana watches, Dana plays, I watch, or Together with Dana.
-- Tapping a row in In progress opens the entry at that run.
-- Tap a note to edit its text or change or clear its date.
-- Delete a note from its editor.
-- Notes show Markdown: headings, lists, task lists, links and code.
-- Links in notes open in your browser.
-- An image in a note shows as a link.
-- Edit a playthrough from the pencil on its heading: state, who plays or watches, platform, goal, dates, level, verdict, hours and slot.
-- Tap an earlier playthrough to edit it.
-- Edit an entry's title, type, release date and the game it belongs to from Edit in its ⋮ menu.
-- Delete an entry from Edit in its ⋮ menu.
-- The entry's ⋮ menu adds the entry to your Solo or Together backlog, or removes it.
-- The entry's ⋮ menu adds the entry to a list.
-- The entry's ⋮ menu records an owned copy.
-- Tap an owned copy to edit it or delete it.
-- Tap a value such as Last played, Hours or Critic score to set your own; Use automatic goes back to the catalogue's or source's value.
-- A Last played you set yourself has no effect if a source already shows a later date.
-- Values that nothing has filled in show in one Not set row, so you can still set them.
-- When neither a source nor you have set Last played, the entry page shows the latest playthrough's date.
-- Plan a replay of a finished game from its entry page.
-- Adding a finished game to a backlog plans its replay, so its row shows.
-- Edit a remake to make finishing it count for the original.
-- An add-on you included or skipped can go back to Not decided.
-- Edit a list's name, kind, notes and who shares it from its ⋮ menu.
-- Delete a list from its ⋮ menu.
-- A list's notes show above its games.
-- New list in the lists chooser and in Add to list.
-- A list page can put its list in your Solo or Together backlog as a run.
-- Edit a run's goal, or choose whether it covers all the list's games or only ones you pick.
-- Delete a run without deleting its list.
-- Long-press a game on an entry's Lists row to leave it out of a run, stop counting it in the list, or remove it from the list.
-- Long-press a game in the end groups of a list page to include it in the run or count it in the list again, or to remove it from the list.
-- The end of a list page separates games left out of a run from games not counted in the list.
-- An entry's Lists row shows the same count as the list page.
-- Filter > Slots… creates, renames, reorders and deletes slots and sets what each one suggests when it's empty.
-- A Series slot shows the series it follows, such as Series: Orbit Saga.
-- Long-press a backlog row to remove it from the backlog.
-- The top bar fits on one row: Solo backlog and Together backlog moved into the Filter menu with the other views.
-- The Filter menu shows views as round buttons and filters as check boxes.
-- A row's second line wraps at large text instead of being cut off.
-- Media dialogs show Delete at the left in red, apart from Cancel and Save.
-- Agent `tandemlog-cli media slot edit` renames, reorders and deletes slots.
-- Agent `tandemlog-cli media goal` takes `--playthrough`.
-- Agent `tandemlog-cli media finish`, `drop` and `goal` ask for `--playthrough` when a game has several runs.
-- Agent `tandemlog-cli media playthrough edit --hours unknown` clears the hours.
-
-![Media In progress view: Glass Harbor sits in both the Solo and Together groups, each row with its own "since" date, and a group named "I play, Dana watches"; beside it, the Filter menu with round buttons for the views and for Games or Shows & movies, check boxes for the filters, and All lists… and Slots…](media/media-20261212/media-two-runs-and-filter-menu.png)
+- A planned playthrough can say which platform you mean to play it on.
+- Record why you picked a platform, such as a weak PC port, in the playthrough editor.
+- The entry page shows why you picked a platform under the platform.
+- Plan a playthrough of any game from its entry page, not only a finished one.
+- Backlog rows show the platform a game is planned for, such as on PS3.
+- Earlier playthroughs show the platform they were played on.
+- Last played counts when your playthroughs finished, were dropped or started.
+- The entry page says whether Last played comes from a source or from a playthrough finishing, being dropped or starting.
+- Setting Last played to a date earlier than a source or playthrough already shows is refused, with the date that wins.
+- In progress rows show the played date first on their second line, so a long slot name no longer hides it.
+- A bare link in a note shows just the site's name.
+- Agent `tandemlog-cli media plan` takes `--platform` and `--platform-reason`.
+- Agent `tandemlog-cli media playthrough edit` takes `--platform-reason`.
+- Agent `tandemlog-cli media show` reports where Last played comes from in `lastPlayedFrom`.
