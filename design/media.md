@@ -418,9 +418,11 @@ end. Empty state: `Nothing finished`.
 enlarged text line 2 may wrap once so its end, e.g. `played Dec 5`, still shows). Cover
 thumbnail (40×56; the title's initial while no cover is cached), line 1 the
 title (↻ when a replay is planned). Line 2, only values that exist, in this
-order: slot tags · goal (`Goal: …`, not Credits) · objectives
-(`<label>: N objectives open`) · `played Jun 13` · `9½ h` ·
-`HLTB 28 h · MC 87`; then the first line of the latest note as a dimmed
+order: `played Jun 13` · `9½ h` · goal (`Goal: …`, not Credits) · objectives
+(`<label>: N objectives open`) · slot tags · `HLTB 28 h · MC 87`. The
+played date leads: In progress is ordered by it, and a phone cuts the line
+at the end, so long slot tags (`Series: The Long Saga Collection`) must not push it
+off (seen 2026-12-12 at 384 dp, 90% text); then the first line of the latest note as a dimmed
 third line, as plain text (a Markdown link shows its label, no list or
 heading markers; §11 "Notes as Markdown"). Left out: who (the group says it), genres, platforms, sources.
 
@@ -687,7 +689,7 @@ I write down for this game, and can I get to the guide I linked?*
 - Each note: date (small, muted) on its own line, then the formatted text
   across the row; a thin divider between notes. Links show their label
   (link colour, underlined); a bare URL shows as its site name
-  (`myanimelist.net/…` when it points below the site). A list item that is
+  (`myanimelist.net`; a trailing `/…` added nothing, 2026-12-12). A list item that is
   only a link opens it from the whole line, at least 40 px tall (a guide
   list is a column of targets). Lists with bullets drawn per level (dot,
   ring, square) and numbers in the same column, renumbered (`1.` `1.` `1.`
@@ -788,7 +790,11 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
   Save sets the manual value, Use automatic (or emptying it) removes it.
   Last played still shows the latest of every source and the person's date
-  (§3), so a person's date only moves it later. Episode counts and watched
+  (§3), so a person's date only moves it later. Its editor says so before
+  saving: under the field `<source> shows Sep 25. Only a later date changes
+  it.`, and an earlier date is an error (`An earlier date wouldn't change
+  Last played.`) with Save off; before 2026-12-12 it saved and the page
+  showed no change. Episode counts and watched
   episodes are not offered: they come from their sources (decided
   2026-12-10: no manual watch entry).
 - **Queues from the entry**: ⋮ Add to Solo / Add to Together puts it at the
