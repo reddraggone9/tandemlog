@@ -77,9 +77,9 @@ List<AgentCommand> mediaOwnedCommands() => [
   ),
   AgentCommand(
     'media owned-unplanned',
-    'Owned, unplanned: games and shows one person owns (their copies, the '
-        'household\'s, or a source\'s copy of their account) that are on none '
-        'of their plans (no queue row, run, playthrough), A–Z.',
+    'Owned, unplanned: games and shows one person owns (a copy, entered or '
+        'from a source, that is theirs or shared) that are on none of their '
+        'plans (no queue row, run, playthrough), A–Z.',
     CommandKind.read,
     const [
       AgentArg('for', 'string', 'Person name or ID (default: the profile\'s).'),
