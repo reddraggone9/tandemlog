@@ -402,10 +402,21 @@ actions onto a second row).
 one chosen (radio marks): In progress · Solo backlog `N` · Together backlog
 `N` · Finished · Ongoing `N` · Owned, unplanned `N` (§13). Then Games | Shows & movies, one chosen (radio
 marks). Then filters with their counts, each a checkbox that narrows the
-current view and stacks with the others: Not owned, Unreleased, Saved for
-watching (Backlog only), Choose match (a 0 shows too: it says there is
-nothing to do); then All lists… (opens the lists chooser) and Slots… (the
-person's slots, §12). Radio items are
+current view and stacks with the others: Not owned (games), Unreleased,
+Saved for watching (games, Backlog only), Choose match; then All lists…
+(opens the lists chooser) and Slots… (the person's slots, §12).
+**Only what applies (rc.6, request 2026-12-13: "It looks like they're 0 for
+everything; should we hide them if they're empty? And they also show up
+when 'Shows & Movies' is selected? … I don't think the pop-up changes at
+all between the games and TV views; should it?").** A filter whose count is
+0 is left out unless it is checked (ux-principles 24; until rc.6 Choose
+match showed a 0 "to say there is nothing to do"); Not owned and Saved for
+watching are offered for Games only (owned copies are games'; Saved for
+watching marks a Solo game someone watches). Ongoing and Owned, unplanned
+show while they have rows of the chosen kind, or are the current view; In
+progress, the two backlogs and Finished always show. So the menu follows the
+kind from the data, with no per-kind list to keep. A checked filter that
+isn't offered stays checked for where it is, neither shown nor applied. Radio items are
 menu radio items to assistive tech, filters menu checkboxes (ux-principles
 39). Left out: sort options (each view has one order), who/status filters
 (views are per person and per state).

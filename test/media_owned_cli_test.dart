@@ -232,6 +232,13 @@ void main() {
     expect(s['owned'], ['Wii (physical)']);
     expect(((s['ownedItems'] as List).single as Map)['person'], isNull);
     expect(await unplanned('Dana'), [bay]);
+    // An empty store clears it (no store, as the app saves it).
+    r = await json(['media', 'owned', bay, '--id', id, '--via', 'Shop']);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    r = await json(['media', 'owned', bay, '--id', id, '--via', '']);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    s = await json(['media', 'show', bay, '--for', 'Kim']);
+    expect(((s['ownedItems'] as List).single as Map)['via'], isNull);
     // A new copy with no owner given, from a profile that opens as no one,
     // is shared.
     r = await json(['media', 'owned', bay, '--platform', 'pc']);

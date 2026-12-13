@@ -370,15 +370,12 @@ void main() {
         findsOneWidget,
       );
       await _shot(tester, 'rc5-07-filter-menu-$tag');
-      await _tap(tester, find.byKey(const ValueKey('media-filter-notOwned')));
-      await _tap(tester, find.byKey(const ValueKey('media-filter')));
       await _tap(
         tester,
         find.byKey(const ValueKey('media-view-ownedNotPlanned')),
       );
       await _shot(tester, 'rc5-08-owned-unplanned-$tag');
-      // The menu with Owned, unplanned current and Not owned checked
-      // elsewhere: Not owned isn't offered here.
+      // The menu with Owned, unplanned current: Not owned isn't offered.
       await _tap(tester, find.byKey(const ValueKey('media-filter')));
       await _shot(tester, 'rc5-07b-filter-menu-owned-current-$tag');
       await tester.tapAt(const Offset(10, 10));
@@ -400,17 +397,19 @@ void main() {
     }
   });
 
-  testWidgets('Owned, unplanned: empty', (tester) async {
-    for (final (scale, tag) in _scales) {
+  testWidgets('Owned, unplanned: not offered while empty (rc.6)', (
+    tester,
+  ) async {
+    for (final (scale, _) in _scales) {
       final w = _World.empty();
       await _pump(tester, w, scale, _mediaPage(w));
       await _tap(tester, find.byKey(const ValueKey('media-filter')));
-      await _tap(
-        tester,
+      expect(
         find.byKey(const ValueKey('media-view-ownedNotPlanned')),
+        findsNothing,
       );
-      expect(find.text('Nothing owned without a plan'), findsOneWidget);
-      await _shot(tester, 'rc5-11-owned-unplanned-empty-$tag');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
     }
   });
 }

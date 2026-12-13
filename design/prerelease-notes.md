@@ -5,6 +5,10 @@
 - A copy that belongs to someone else says whose it is on the game's page.
 - Owned, unplanned lists only your own and shared copies, not someone else's.
 - Picking a platform no longer makes the dialog taller.
+- The Filter menu leaves out a filter with nothing to show, unless it's checked.
+- Not owned and Saved for watching are offered for Games only.
+- Ongoing and Owned, unplanned are in the Filter menu only when they have something of the chosen kind.
+- Media's drag handles look like the ones in Tasks.
 - Agent `tandemlog-cli media owned` takes `--owner <person>` and `--shared`.
 - Agent `tandemlog-cli media show` names a copy's owner.
 - Agent import plans can say whose an owned copy is.

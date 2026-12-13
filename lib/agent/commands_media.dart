@@ -1637,8 +1637,11 @@ List<AgentCommand> _entryCommands() => [
         'platformIgdb': ?platform?.igdb,
         if (call.string('copy-format') != null || existing == null)
           'format': call.string('copy-format') ?? 'unknown',
+        // An empty store is no store (null), as the app's Store field saves.
         if (call.string('via') != null || existing == null)
-          'via': call.string('via'),
+          'via': (call.string('via') ?? '').trim().isEmpty
+              ? null
+              : call.string('via')!.trim(),
         // Written only when set or changed (an older rc.6-less reader
         // refuses the key; design/media.md §2).
         if (setOwner) 'person': owner,

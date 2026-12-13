@@ -238,11 +238,13 @@ class MediaPageState extends State<MediaPage> {
       _applied.every((f) => _entryFilter(e, f, saved: saved)) &&
       (_query.isEmpty || _textMatch(e, _query));
 
-  /// Filters this view offers: Owned, unplanned has no Not owned or Saved
-  /// for watching (a checked one is kept, neither shown nor applied there).
+  /// Filters this view and kind offer: Owned, unplanned has no Not owned or
+  /// Saved for watching; Not owned and Saved for watching are games' (owned
+  /// copies and a Solo game someone watches); a checked one is kept, neither
+  /// shown nor applied where it isn't offered (design/media.md §8, rc.6).
   bool _offered(MediaFilter f) => switch (f) {
-    MediaFilter.saved => view == MediaView.backlog,
-    MediaFilter.notOwned => view != MediaView.ownedNotPlanned,
+    MediaFilter.saved => view == MediaView.backlog && games,
+    MediaFilter.notOwned => view != MediaView.ownedNotPlanned && games,
     _ => true,
   };
 
@@ -337,6 +339,16 @@ class MediaPageState extends State<MediaPage> {
     final v = widget.state.view(person);
     final solo = _backlogOf(v, 'Solo').length;
     final together = _backlogOf(v, 'Together').length;
+    final ongoing = _ongoingOf(v).length;
+    final owned = _ownedOf(v).length;
+    // A filter with nothing to keep is left out unless it is checked (rc.6;
+    // ux-principles 24), so the menu follows the view and the kind.
+    final shownFilters = [
+      for (final f in MediaFilter.values)
+        if (_offered(f))
+          if (_filterCount(v, f) case final n when n > 0 || filters.contains(f))
+            (f, n),
+    ];
     return [
       _menuItem(
         MediaView.inProgress,
@@ -361,22 +373,26 @@ class MediaPageState extends State<MediaPage> {
         checked: view == MediaView.finished,
         radio: true,
       ),
-      _menuItem(
-        MediaView.ongoing,
-        'Ongoing',
-        key: const ValueKey('media-view-ongoing'),
-        checked: view == MediaView.ongoing,
-        radio: true,
-        trailing: '${_ongoingOf(v).length}',
-      ),
-      _menuItem(
-        MediaView.ownedNotPlanned,
-        'Owned, unplanned',
-        key: const ValueKey('media-view-ownedNotPlanned'),
-        checked: view == MediaView.ownedNotPlanned,
-        radio: true,
-        trailing: '${_ownedOf(v).length}',
-      ),
+      // Views with a count show while they have rows for this kind (or are
+      // the current view).
+      if (ongoing > 0 || view == MediaView.ongoing)
+        _menuItem(
+          MediaView.ongoing,
+          'Ongoing',
+          key: const ValueKey('media-view-ongoing'),
+          checked: view == MediaView.ongoing,
+          radio: true,
+          trailing: '$ongoing',
+        ),
+      if (owned > 0 || view == MediaView.ownedNotPlanned)
+        _menuItem(
+          MediaView.ownedNotPlanned,
+          'Owned, unplanned',
+          key: const ValueKey('media-view-ownedNotPlanned'),
+          checked: view == MediaView.ownedNotPlanned,
+          radio: true,
+          trailing: '$owned',
+        ),
       const PopupMenuDivider(),
       _menuItem(
         true,
@@ -392,22 +408,21 @@ class MediaPageState extends State<MediaPage> {
         radio: true,
         key: const ValueKey('media-kind-shows'),
       ),
-      const PopupMenuDivider(),
-      for (final f in MediaFilter.values)
-        if (_offered(f))
-          _menuItem(
-            f,
-            switch (f) {
-              MediaFilter.notOwned => 'Not owned',
-              MediaFilter.unreleased => 'Unreleased',
-              MediaFilter.saved => 'Saved for watching',
-              MediaFilter.chooseMatch => 'Choose match',
-            },
-            checked: filters.contains(f),
-            radio: false,
-            trailing: '${_filterCount(v, f)}',
-            key: ValueKey('media-filter-${f.name}'),
-          ),
+      if (shownFilters.isNotEmpty) const PopupMenuDivider(),
+      for (final (f, n) in shownFilters)
+        _menuItem(
+          f,
+          switch (f) {
+            MediaFilter.notOwned => 'Not owned',
+            MediaFilter.unreleased => 'Unreleased',
+            MediaFilter.saved => 'Saved for watching',
+            MediaFilter.chooseMatch => 'Choose match',
+          },
+          checked: filters.contains(f),
+          radio: false,
+          trailing: '$n',
+          key: ValueKey('media-filter-${f.name}'),
+        ),
       if (widget.onOpenLists != null)
         const PopupMenuItem<Object>(
           value: 'lists',
@@ -1066,7 +1081,7 @@ class MediaPageState extends State<MediaPage> {
                             child: const Padding(
                               padding: EdgeInsets.all(12),
                               child: Icon(
-                                Icons.drag_handle,
+                                Icons.drag_indicator,
                                 semanticLabel: 'Reorder',
                               ),
                             ),
@@ -1436,7 +1451,7 @@ class MediaPageState extends State<MediaPage> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Icon(
-                Icons.drag_handle,
+                Icons.drag_indicator,
                 semanticLabel: 'Reorder',
                 color: theme.colorScheme.onSurfaceVariant,
               ),

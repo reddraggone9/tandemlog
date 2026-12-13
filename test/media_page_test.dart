@@ -398,7 +398,7 @@ void main() {
     final series = f.state.slots.singleWhere((s) => s.name == 'Series');
     final handle = find.descendant(
       of: find.byKey(ValueKey('media-slots-${series.id}')),
-      matching: find.byIcon(Icons.drag_handle),
+      matching: find.byIcon(Icons.drag_indicator),
     );
     final g = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 50));
@@ -485,6 +485,7 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     await _pump(tester, MediaUiFixture().build());
+    await _choose(tester, 'media-view-backlog-solo');
     await _choose(tester, 'media-filter-notOwned');
     await tester.tap(find.byKey(const ValueKey('media-filter')));
     await tester.pumpAndSettle();
@@ -498,17 +499,17 @@ void main() {
         .icon!;
     // One-of groups (view, kind): a filled radio for the choice, empty for
     // the rest; filters stack: a ticked box per filter that is on.
-    expect(mark('media-view-inProgress'), Icons.radio_button_checked);
-    expect(mark('media-view-backlog-solo'), Icons.radio_button_unchecked);
+    expect(mark('media-view-inProgress'), Icons.radio_button_unchecked);
+    expect(mark('media-view-backlog-solo'), Icons.radio_button_checked);
     expect(mark('media-view-backlog-together'), Icons.radio_button_unchecked);
     expect(mark('media-kind-games'), Icons.radio_button_checked);
     expect(mark('media-kind-shows'), Icons.radio_button_unchecked);
     expect(mark('media-filter-notOwned'), Icons.check_box);
-    expect(mark('media-filter-unreleased'), Icons.check_box_outline_blank);
+    expect(mark('media-filter-saved'), Icons.check_box_outline_blank);
 
     SemanticsData data(String key) =>
         tester.getSemantics(find.byKey(ValueKey(key))).getSemanticsData();
-    final view = data('media-view-inProgress');
+    final view = data('media-view-backlog-solo');
     expect(view.role, SemanticsRole.menuItemRadio);
     expect(view.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
     expect(view.flagsCollection.isChecked, CheckedState.isTrue);
@@ -520,7 +521,7 @@ void main() {
     expect(filter.flagsCollection.isInMutuallyExclusiveGroup, isFalse);
     expect(filter.flagsCollection.isChecked, CheckedState.isTrue);
     expect(
-      data('media-filter-unreleased').flagsCollection.isChecked,
+      data('media-filter-saved').flagsCollection.isChecked,
       CheckedState.isFalse,
     );
 
@@ -531,6 +532,82 @@ void main() {
     expect((page.view, page.queue), (MediaView.backlog, 'Together'));
     expect(find.text('Together backlog'), findsOneWidget);
     handle.dispose();
+  });
+
+  testWidgets('filter menu follows the kind and leaves out empty filters '
+      '(rc.6)', (tester) async {
+    await _pump(tester, MediaUiFixture().build());
+    Future<Set<String>> offered() async {
+      await tester.tap(find.byKey(const ValueKey('media-filter')));
+      await tester.pumpAndSettle();
+      final keys = {
+        for (final e
+            in find
+                .byWidgetPredicate(
+                  (w) =>
+                      w.key is ValueKey<String> &&
+                      ((w.key! as ValueKey<String>).value.startsWith(
+                            'media-filter-',
+                          ) ||
+                          (w.key! as ValueKey<String>).value.startsWith(
+                            'media-view-',
+                          )),
+                )
+                .evaluate())
+          (e.widget.key! as ValueKey<String>).value,
+      };
+      return keys;
+    }
+
+    Future<void> close() async {
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+    }
+
+    final page = tester.state<MediaPageState>(find.byType(MediaPage));
+    // Solo backlog, games: Saved for watching has a row, so it shows.
+    await _choose(tester, 'media-view-backlog-solo');
+    var keys = await offered();
+    expect(keys, contains('media-filter-saved'));
+    await close();
+    // Every filter shown has something to keep, or is checked.
+    for (final k in keys.where((k) => k.startsWith('media-filter-'))) {
+      final row = find.byKey(ValueKey(k));
+      await tester.tap(find.byKey(const ValueKey('media-filter')));
+      await tester.pumpAndSettle();
+      final count = find
+          .descendant(of: row, matching: find.byType(Text))
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .last;
+      expect(count, isNot('0'), reason: k);
+      await close();
+    }
+    // Shows & movies: Not owned and Saved for watching are games'.
+    await _choose(tester, 'media-kind-shows');
+    expect(page.games, isFalse);
+    keys = await offered();
+    expect(keys, isNot(contains('media-filter-saved')));
+    expect(keys, isNot(contains('media-filter-notOwned')));
+    // The backlogs and In progress, Finished stay; a counted view with no
+    // rows of this kind is left out unless it is the current one.
+    expect(
+      keys,
+      containsAll([
+        'media-view-inProgress',
+        'media-view-backlog-solo',
+        'media-view-backlog-together',
+        'media-view-finished',
+      ]),
+    );
+    final v = page.widget.state.view(kim);
+    final showsOwned = v.ownedNotPlanned
+        .where(
+          (e) => const {'Show', 'Season', 'Movie', 'Episode'}.contains(e.type),
+        )
+        .length;
+    expect(keys.contains('media-view-ownedNotPlanned'), showsOwned > 0);
+    await close();
   });
 
   testWidgets('Backlog: queues, runs, saved filter, move, other queue', (
