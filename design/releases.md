@@ -60,7 +60,7 @@ Anonymously download every asset and compare hash and size with the accepted can
 
 ### 6. Hand the RC to Lee
 
-Every RC comes with a ready-to-use isolated installation, not only a download link (Lee, 2026-11-07). Choose his Android phone or his Windows PC by what changed, availability and setup effort; honor a device he names. No fresh permission is needed for this step.
+Every RC comes with a ready-to-use isolated installation, not only a download link (owner request, 2026-11-07). Install it on both the owner's Android phone and Windows PC (owner request, 2026-12-13); one success is enough to hand off, and the other is reported as pending and retried. No fresh permission is needed for this step.
 
 - Keep the stable installation, its settings and its data untouched.
 - **Android:** build the exact accepted RC source in release mode with a distinct application ID and a clear test label. Record source, the packaging-only changes, signer and hash, and tell Lee it is a test variant, not the byte-identical published APK.
