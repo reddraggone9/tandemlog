@@ -193,7 +193,7 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
               (u) => u.name!.toLowerCase() == q.toLowerCase(),
             ));
     if (q.isNotEmpty && !exact) {
-      rows.add(_Choice(MediaPlatformChoice(q), 'Use "$q"', typed: true));
+      rows.add(_Choice(MediaPlatformChoice(q), 'Use “$q”', typed: true));
     }
     return rows;
   }
@@ -263,7 +263,12 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
                 Widget tile(_Choice c) => c.typed
                     ? ListTile(
                         key: const ValueKey('media-platform-typed'),
-                        leading: const Icon(Icons.edit_outlined),
+                        // The icon takes the radio's slot so its text lines
+                        // up with the radio rows' (rc.5 UX review).
+                        leading: SizedBox(
+                          width: 40,
+                          child: const Center(child: Icon(Icons.edit_outlined)),
+                        ),
                         title: Text(c.title),
                         subtitle: const Text("Not in IGDB's list"),
                         onTap: () => Navigator.of(context).pop(c.choice),

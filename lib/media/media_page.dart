@@ -670,7 +670,12 @@ class MediaPageState extends State<MediaPage> {
     final catalogName = games ? 'IGDB' : 'TMDB';
     return [
       if (own.isNotEmpty) ...[
-        const MediaHeading('In your media'),
+        // Says where Add puts a game, like the catalogue heading below.
+        MediaHeading(
+          own.take(8).any((e) => !_queuedFor(e, person))
+              ? 'In your media · add to $_targetQueue'
+              : 'In your media',
+        ),
         for (final e in own.take(8))
           MediaRow(
             key: ValueKey('media-own-${e.id}'),

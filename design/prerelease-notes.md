@@ -3,12 +3,16 @@
 rc.4 was not published, so its changes are listed here too.
 
 - Pick a platform from IGDB's list, with search, in the playthrough editor and the owned-copy dialog.
+- The platform list shows the game's own platforms first, then ones you've used, then all platforms A–Z.
 - A platform that isn't in IGDB's list can still be typed in.
 - Rows show short platform names, such as PS3 or Switch.
-- Games in your Steam library show as owned, with Steam after the copy, such as PC · digital · Steam.
+- Games in your Steam library show as owned.
+- If you already listed a copy that Steam also reports, Steam is added after it, such as PC · digital · Steam.
+- On a game's page, a copy from Steam is marked Steam · automatic and can't be edited.
 - The new Owned, unplanned view in the Filter menu lists the games you own that aren't on any of your plans.
 - Long-press a game in Owned, unplanned to add it to your Solo or Together backlog.
-- Add shows an Add button for a game you already have that isn't in any of your queues.
+- Add shows an Add button for a game already in your media that isn't in any of your queues.
+- Add marks a game you own that isn't on any of your plans as Owned.
 - A playthrough with no platform shows Platform as Not set.
 - A planned playthrough can say which platform you mean to play it on.
 - Record why you picked a platform, such as a weak PC port, in the playthrough editor.
@@ -16,16 +20,21 @@ rc.4 was not published, so its changes are listed here too.
 - Plan a playthrough of any game from its entry page with Plan, not only a finished one with Plan a replay.
 - Backlog rows show the platform a game is planned for, such as on PS3.
 - Earlier playthroughs show the platform they were played on.
-- Last played counts when your playthroughs finished, were dropped or started.
+- Last played now counts the date a playthrough finished, was dropped or started.
 - The entry page says whether Last played comes from a source or from a playthrough finishing, being dropped or starting.
-- The Last played editor shows the date that counts and what it comes from, and won't save an earlier date.
+- The Last played editor shows the date that counts and where it comes from.
+- The Last played editor won't save a date earlier than the one that counts.
 - In progress and Ongoing rows show the played date at the start of their second line, so a long slot name no longer hides it.
 - A bare link in a note shows just the site's name.
+- Agent `tandemlog-cli` `--platform` takes an IGDB platform (`igdb:<id>` or a name).
+- Agent `tandemlog-cli` `--platform-text` stores a platform IGDB lacks.
+- Agent `tandemlog-cli media platforms` lists IGDB platforms.
+- Agent `tandemlog-cli media owned-unplanned` lists Owned, unplanned.
+- Agent `tandemlog-cli media auto --set owned=…` and `--clear owned` record the copies a source like Steam reports.
+- Agent `tandemlog-cli media auto create` adds an owned game from a source without making a duplicate.
+- Agent `tandemlog-cli media catalog resolve` gives the original game for a remaster, port or edition.
+- Agent `tandemlog-cli media owned` takes the copy's format as `--copy-format`; `--format` is only the output format, and giving it twice is refused.
 - Agent `tandemlog-cli media plan` takes `--platform` and `--platform-reason`.
 - Agent `tandemlog-cli media playthrough edit` takes `--platform-reason`.
 - Agent `tandemlog-cli media show` reports Last played as the app shows it, counting playthroughs.
 - Agent `tandemlog-cli media show` reports where Last played comes from in `lastPlayedFrom`.
-- Agent `tandemlog-cli` `--platform` takes an IGDB platform (`igdb:<id>` or a name); `--platform-text` stores one IGDB lacks.
-- Agent `tandemlog-cli media platforms` lists IGDB platforms.
-- Agent `tandemlog-cli media owned-unplanned` lists Owned, unplanned.
-- Agent `tandemlog-cli media auto create` and `media catalog resolve` let a sync add owned games without duplicates.

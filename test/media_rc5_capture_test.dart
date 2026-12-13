@@ -25,6 +25,9 @@ const _reason =
     'The Windows version got the update; the Linux one did not.';
 
 class _World {
+  /// A household with nothing in Media yet (the empty Owned, unplanned).
+  _World.empty();
+
   _World() {
     ops.apply(
       (s) => [
@@ -255,11 +258,14 @@ Widget Function(MediaState, MediaWrite) _entryPage(String id) =>
       onOpenList: (_, {runId}) {},
     );
 
-Widget Function(MediaState, MediaWrite) _mediaPage(_World w) =>
+Widget Function(MediaState, MediaWrite) _mediaPage(
+  _World w, {
+  String person = kim,
+}) =>
     (s, write) => MediaPage(
       state: s,
       today: () => w.ops.today,
-      person: kim,
+      person: person,
       people: const {kim: 'Kim', dana: 'Dana'},
       userName: 'Kim',
       catalog: FakeMediaCatalog(covers: true),
@@ -308,6 +314,10 @@ void main() {
       final run = w.ops.state.entries[w.harbor]!.activeOf(kim)!;
       await _tap(tester, find.byKey(ValueKey('media-entry-edit-${run.id}')));
       await _shot(tester, 'rc5-01-editor-platform-$tag');
+      // The reason field below the platform (scrolled to at 200%).
+      await tester.ensureVisible(find.text('Why this platform'));
+      await tester.pumpAndSettle();
+      await _shot(tester, 'rc5-01b-editor-reason-$tag');
       await _tap(tester, find.byKey(const ValueKey('media-pt-platform')));
       expect(find.text("Harbor Lights's platforms"), findsOneWidget);
       expect(find.text('Used in your media'), findsOneWidget);
@@ -327,7 +337,7 @@ void main() {
         'Meta Quest',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Use "Meta Quest"'), findsOneWidget);
+      expect(find.text('Use “Meta Quest”'), findsOneWidget);
       await _shot(tester, 'rc5-04-picker-typed-$tag');
     }
   });
@@ -360,11 +370,19 @@ void main() {
         findsOneWidget,
       );
       await _shot(tester, 'rc5-07-filter-menu-$tag');
+      await _tap(tester, find.byKey(const ValueKey('media-filter-notOwned')));
+      await _tap(tester, find.byKey(const ValueKey('media-filter')));
       await _tap(
         tester,
         find.byKey(const ValueKey('media-view-ownedNotPlanned')),
       );
-      await _shot(tester, 'rc5-08-owned-not-planned-$tag');
+      await _shot(tester, 'rc5-08-owned-unplanned-$tag');
+      // The menu with Owned, unplanned current and Not owned checked
+      // elsewhere: Not owned isn't offered here.
+      await _tap(tester, find.byKey(const ValueKey('media-filter')));
+      await _shot(tester, 'rc5-07b-filter-menu-owned-current-$tag');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
       await tester.longPress(find.text('Kite Harbor'));
       await tester.pumpAndSettle();
       await _shot(tester, 'rc5-09-owned-long-press-$tag');
@@ -379,6 +397,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey('media-own-add-${w.kite}')), findsOneWidget);
       await _shot(tester, 'rc5-10-add-owned-$tag');
+    }
+  });
+
+  testWidgets('Owned, unplanned: empty', (tester) async {
+    for (final (scale, tag) in _scales) {
+      final w = _World.empty();
+      await _pump(tester, w, scale, _mediaPage(w));
+      await _tap(tester, find.byKey(const ValueKey('media-filter')));
+      await _tap(
+        tester,
+        find.byKey(const ValueKey('media-view-ownedNotPlanned')),
+      );
+      expect(find.text('Nothing owned without a plan'), findsOneWidget);
+      await _shot(tester, 'rc5-11-owned-unplanned-empty-$tag');
     }
   });
 }

@@ -273,9 +273,15 @@ class MediaRow extends StatelessWidget {
                 ),
                 if (line2 != null)
                   Text(
-                    line2!,
                     // Enlarged text wraps to a second line so its tail (the
-                    // played date, hours) still shows.
+                    // played date, hours) still shows, only between values
+                    // ("· 3 h" stays whole).
+                    enlarged
+                        ? line2!
+                              .split(' · ')
+                              .map((v) => v.replaceAll(' ', ' '))
+                              .join(' · ')
+                        : line2!,
                     maxLines: enlarged ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: muted,
@@ -292,7 +298,15 @@ class MediaRow extends StatelessWidget {
               ],
             ),
           ),
-          ?trailing,
+          // A button ends 16 dp from the edge like the list's text; icons
+          // and drag handles carry their own touch padding (rc.5 UX review).
+          if (trailing is ButtonStyleButton)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, right: 8),
+              child: trailing,
+            )
+          else
+            ?trailing,
         ],
       ),
     );

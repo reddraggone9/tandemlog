@@ -735,7 +735,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     // possible) says so plainly instead of a dash.
     value: p.platform ?? 'Not set',
     mutedValue: p.platform == null,
-    source: p.platformReason,
+    below: p.platformReason,
     onTap: () => _editPlaythrough(e, p),
   );
 
@@ -851,13 +851,16 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
 
   /// One copy: `platform · format · store`. A person's copy opens its
   /// editor; a source's copy says where it comes from (`Steam ·
-  /// automatic`) and opens nothing. A person's copy that stands for a
-  /// source's too shows that store muted (`PC · digital · Steam`).
+  /// automatic`) under `platform · format` and opens nothing (the store
+  /// isn't repeated on line 1). A person's copy that stands for a source's
+  /// too shows that store muted (`PC · digital · Steam`).
   Widget _ownedRow(MediaEntry e, MediaOwned o) {
     final theme = Theme.of(context);
     final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
-    final own = (o.via ?? '').trim().isEmpty ? null : o.via!.trim();
-    final fromSource = own == null ? o.store : null;
+    final own = o.automatic || (o.via ?? '').trim().isEmpty
+        ? null
+        : o.via!.trim();
+    final fromSource = own == null && !o.automatic ? o.store : null;
     final head = [
       o.platformLabel,
       if (o.format != 'unknown') o.format,
@@ -1638,9 +1641,15 @@ class _Line extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.mutedValue = false,
+    this.below,
   });
   final String label, value;
   final String? source;
+
+  /// Longer text under the whole line at full width from the left margin
+  /// (a platform's reason): in the value column it ran 2-3 words a line at
+  /// 200% (rc.5 UX review; ux-principles 40).
+  final String? below;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -1653,60 +1662,73 @@ class _Line extends StatelessWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          // The label sits on the value's first line (baseline), so a
+          // value with a line under it or one that wraps doesn't leave
+          // the label floating in the middle (rc.4 nit).
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              SizedBox(
+                // Grows with large text (to 140%; a long label takes two lines) so
+                // "Developer" isn't cut and the value keeps room.
+                width: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112),
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      value,
+                      style: mutedValue
+                          ? theme.textTheme.bodyLarge?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            )
+                          : theme.textTheme.bodyLarge,
+                    ),
+                    if (source != null) Text(source!, style: muted),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
+    );
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              // The label sits on the value's first line (baseline), so a
-              // value with a line under it or one that wraps doesn't leave
-              // the label floating in the middle (rc.4 nit).
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
+        child: below == null
+            ? row
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(
-                    // Grows with large text (to 140%; a long label takes two lines) so
-                    // "Developer" isn't cut and the value keeps room.
-                    width: MediaQuery.textScalerOf(
-                      context,
-                    ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112),
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          value,
-                          style: mutedValue
-                              ? theme.textTheme.bodyLarge?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                )
-                              : theme.textTheme.bodyLarge,
-                        ),
-                        if (source != null) Text(source!, style: muted),
-                      ],
-                    ),
+                  row,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 8),
+                    child: Text(below!, style: muted),
                   ),
                 ],
               ),
-            ),
-            ?trailing,
-          ],
-        ),
       ),
     );
   }

@@ -1011,7 +1011,8 @@ nothing a person entered changes.
   projection and the catalogue snapshot), so a copy Steam reports doesn't
   unhide catalogue-filled list members or change a run's `N of M` or Next.
 - Entry page **Owned**: each copy `platform · format · store`; a source's
-  copy has `<source> · automatic` under it and opens nothing; people's
+  copy is `platform · format` with `<source> · automatic` under it (the
+  store isn't repeated) and opens nothing; people's
   copies open their editor; ⋮ Add owned copy stays for people's own.
   "Synced from" shows the source's record.
 - Sources write it with `media auto --set owned=…` / `--clear owned`
