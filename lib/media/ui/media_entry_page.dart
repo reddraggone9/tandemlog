@@ -533,13 +533,14 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   /// Plan a replay of a game [me] has done: a Next playthrough, with the
   /// company asked like Start (as `media plan`).
   Future<void> _planReplay(MediaEntry e) async {
+    final what = s.doneFor(e, me) ? 'Plan a replay of' : 'Plan';
     final c = await _chooseCompany(
-      'Plan a replay of ${e.title}',
+      '$what ${e.title}',
       _companies(e, evenGoing: true),
     );
     if (c == null || !mounted) return;
     await _apply(
-      'Plan a replay of ${e.title}',
+      '$what ${e.title}',
       (st) => [
         planChange(st, e.id, person: me, who: c.who, watchers: c.watchers),
       ],
@@ -580,11 +581,14 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               onPressed: () => _start(e),
               child: const Text('Start'),
             ),
-          if (planned == null && s.doneFor(e, me))
+          // A plan holds what's decided before starting: company, goal, the
+          // platform meant to be used and why (rc.4: any game, not only a
+          // done one).
+          if (planned == null)
             OutlinedButton(
               key: const ValueKey('media-entry-plan-replay'),
               onPressed: () => _planReplay(e),
-              child: const Text('Plan a replay'),
+              child: Text(s.doneFor(e, me) ? 'Plan a replay' : 'Plan'),
             ),
           OutlinedButton(
             key: const ValueKey('media-entry-note'),
@@ -664,14 +668,24 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         ),
         if (withText != 'Solo') _Line(label: 'Company', value: withText),
       ],
-      if (p.started != null || p.platform != null)
+      // With a reason the platform gets its own line (the reason under it);
+      // otherwise it stays beside the start date.
+      if (p.platformReason == null && (p.started != null || p.platform != null))
         _Line(
           label: 'Since',
           value: [
             if (p.started != null) mediaDate(p.started!, today: today),
             ?p.platform,
           ].join(' · '),
-        ),
+        )
+      else if (p.platformReason != null) ...[
+        if (p.started != null)
+          _Line(
+            label: 'Since',
+            value: mediaDate(p.started!, today: today),
+          ),
+        _platformLine(e, p, suffix: suffix),
+      ],
       if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
       if (slots.isNotEmpty) _Line(label: 'Slot', value: slots.join(', ')),
       ...rows,
@@ -712,10 +726,25 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     ];
   }
 
+  /// The platform a run is (or is meant to be) played on, with why under it
+  /// ("the PC port is missing the DLC"); tap edits the playthrough.
+  Widget _platformLine(
+    MediaEntry e,
+    MediaPlaythrough p, {
+    required String suffix,
+  }) => _Line(
+    key: ValueKey('media-entry-platform$suffix'),
+    label: 'Platform',
+    value: p.platform ?? '—',
+    source: p.platformReason,
+    onTap: () => _editPlaythrough(e, p),
+  );
+
   List<Widget> _next(MediaEntry e, MediaPlaythrough p) => [
     _heading('Next playthrough', trailing: _editButton(e, p)),
     _Line(label: 'Company', value: _withText(p)),
-
+    if (p.platform != null || p.platformReason != null)
+      _platformLine(e, p, suffix: '-next'),
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
     _Actions([
       FilledButton(
@@ -828,6 +857,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       if (p.state == 'finished' && p.level != 'unknown') p.level,
       ?p.verdict,
       if (p.minutes != null) mediaHours(p.minutes!),
+      ?p.platform,
       if (company != null && company != MediaCompany.solo) _withText(p),
     ];
     return _Line(

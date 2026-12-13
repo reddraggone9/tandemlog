@@ -694,6 +694,7 @@ class MediaImportAction {
         'minutes',
         'hours',
         'platform',
+        'platformReason',
         'slots',
       }, 'playthrough');
       final pk = _key((p as Map)['key'], 'playthrough');
@@ -719,6 +720,9 @@ class MediaImportAction {
         'verdict': p['verdict'],
         'minutes': p['minutes'] ?? _minutes(p['hours'], 'playthrough.hours'),
         'platform': p['platform'],
+        // Optional (rc.4): only written when the plan gives one, so plans
+        // without it import exactly as before.
+        if (p['platformReason'] != null) 'platformReason': p['platformReason'],
         'slots': [
           for (final s in _names(p['slots'], 'playthrough.slots'))
             slotIdForKey(s),

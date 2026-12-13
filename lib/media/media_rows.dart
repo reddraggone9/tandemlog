@@ -102,12 +102,16 @@ String? mediaProgressLine(
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
-/// Line 2 of a Backlog entry row: year · goal of a planned go · HLTB · MC.
+/// Line 2 of a Backlog entry row: year · goal of a planned go · `on PS3`
+/// (the platform it's meant to be played on) · HLTB · MC.
 String? mediaBacklogLine(MediaEntry e, {required String person}) {
   final released = e.released;
+  final planned = e.plannedOf(person);
+  final platform = planned?.platform?.trim();
   final parts = [
     if (released != null) released.substring(0, 4),
-    ?_goal(e.plannedOf(person)?.goal),
+    ?_goal(planned?.goal),
+    if (platform != null && platform.isNotEmpty) 'on $platform',
     ..._facts(e),
   ];
   return parts.isEmpty ? null : parts.join(' · ');

@@ -94,9 +94,11 @@ void main() {
     expect(planned.who, [kim, dana]..sort());
     expect(find.text('Next playthrough'), findsOneWidget);
     expect(find.text('Plan a replay'), findsNothing);
-    // A game not done has no such button (its queue row plans it).
+    // A game not done plans a first go instead (rc.4: where its platform
+    // and why are kept before starting).
     await _entry(tester, lib, lib.second);
     expect(find.text('Plan a replay'), findsNothing);
+    expect(find.text('Plan'), findsOneWidget);
   });
 
   testWidgets('Counts for: a remake counts for the game it remakes', (

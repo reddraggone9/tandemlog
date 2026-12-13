@@ -170,6 +170,7 @@ const mediaBaseFields = [
 const maximumMediaTitle = 500,
     maximumMediaText = 200,
     maximumMediaNote = 20000,
+    maximumMediaPlatformReason = 1000,
     maximumMediaSecret = 500,
     maximumMediaEntries = 200000,
     maximumMediaLists = 10000,
@@ -734,16 +735,23 @@ const _playthroughFields = {
   'verdict',
   'minutes',
   'platform',
+  'platformReason',
   'slots',
   'deleted',
 };
+
+/// Optional in a complete playthrough: added after r2 shipped in test builds
+/// (rc.4), so records from those builds, which never carry it, stay complete.
+/// An older r2 install refuses a record that carries it with the update
+/// message (closed key set, design/media.md §2).
+const _playthroughOptional = {'deleted', 'platformReason'};
 
 void _playthrough(Object? value, {required bool complete}) {
   _keys(
     value,
     _playthroughFields,
     required: complete
-        ? _playthroughFields.difference({'deleted'})
+        ? _playthroughFields.difference(_playthroughOptional)
         : const {'id'},
     what: 'playthrough',
   );
@@ -758,6 +766,12 @@ void _playthrough(Object? value, {required bool complete}) {
         _people(e.value, 'playthrough.${e.key}');
       case 'with' || 'goal' || 'platform':
         _text(e.value, 'playthrough.${e.key}');
+      case 'platformReason':
+        _text(
+          e.value,
+          'playthrough.platformReason',
+          max: maximumMediaPlatformReason,
+        );
       case 'started' || 'finished':
         _date(e.value, 'playthrough.${e.key}', partial: true);
       case 'level':

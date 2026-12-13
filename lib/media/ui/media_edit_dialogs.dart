@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../media_record.dart';
 import '../media_state.dart';
@@ -175,13 +176,24 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
   late final _with = TextEditingController(text: p.withText ?? '');
   late final _goal = TextEditingController(text: p.goal ?? '');
   late final _platform = TextEditingController(text: p.platform ?? '');
+  late final _platformReason = TextEditingController(
+    text: p.platformReason ?? '',
+  );
   late final _started = TextEditingController(text: p.started ?? '');
   late final _finished = TextEditingController(text: p.finished ?? '');
   late final _hours = TextEditingController(text: mediaHoursText(p.minutes));
 
   @override
   void dispose() {
-    for (final c in [_with, _goal, _platform, _started, _finished, _hours]) {
+    for (final c in [
+      _with,
+      _goal,
+      _platform,
+      _platformReason,
+      _started,
+      _finished,
+      _hours,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -227,6 +239,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       'with': _text(_with),
       'goal': _text(_goal),
       'platform': _text(_platform),
+      'platformReason': _text(_platformReason),
       'started': _text(_started),
       'finished': finished,
       'level': _level,
@@ -241,6 +254,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       'with': p.withText,
       'goal': p.goal,
       'platform': p.platform,
+      'platformReason': p.platformReason,
       'started': p.started,
       'finished': p.finished,
       'level': p.level,
@@ -333,7 +347,28 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
             TextField(
               key: const ValueKey('media-pt-platform'),
               controller: _platform,
-              decoration: const InputDecoration(labelText: 'Platform'),
+              onChanged: (_) => changed(),
+              decoration: InputDecoration(
+                labelText: 'Platform',
+                helperText: _state == 'planned'
+                    ? 'The one you mean to use'
+                    : null,
+              ),
+            ),
+            // Why this platform: the reason for a choice that may change
+            // (the PC port lacks the DLC), kept with the run it explains.
+            TextField(
+              key: const ValueKey('media-pt-platform-reason'),
+              controller: _platformReason,
+              minLines: 1,
+              maxLines: 4,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(maximumMediaPlatformReason),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Why this platform',
+                hintText: 'e.g. the PC port is missing the DLC',
+              ),
             ),
             TextField(
               key: const ValueKey('media-pt-goal'),

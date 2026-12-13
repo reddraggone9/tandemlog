@@ -426,9 +426,13 @@ MediaChange planChange(
   String? goal,
   List<String> slots = const [],
   String? playthroughId,
+  String? platform,
+  String? platformReason,
 }) {
   final e = requireEntry(state, entry);
   final planned = e.plannedOf(person);
+  // Platform and why: given = set (empty clears); not given = kept.
+  String? clean(String v) => v.trim().isEmpty ? null : v.trim();
   if (planned != null) {
     return playthroughChange(state, entry, {
       'id': planned.id,
@@ -437,6 +441,8 @@ MediaChange planChange(
       'with': (withText ?? '').trim().isEmpty ? null : withText!.trim(),
       'goal': goal,
       'slots': [...slots.toSet()]..sort(),
+      if (platform != null) 'platform': clean(platform),
+      if (platformReason != null) 'platformReason': clean(platformReason),
     });
   }
   return playthroughChange(state, entry, {
@@ -451,7 +457,9 @@ MediaChange planChange(
     'level': 'unknown',
     'verdict': null,
     'minutes': null,
-    'platform': null,
+    'platform': platform == null ? null : clean(platform),
+    if (platformReason != null && clean(platformReason) != null)
+      'platformReason': clean(platformReason),
     'slots': [...slots.toSet()]..sort(),
   });
 }

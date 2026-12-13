@@ -37,12 +37,17 @@ class MediaPlaythrough {
     this.verdict,
     this.minutes,
     this.platform,
+    this.platformReason,
     this.slots,
     this.order,
   );
   final String id, state, level;
   final List<String> who, watchers;
   final String? withText, goal, started, finished, verdict, platform;
+
+  /// Why this platform (a planned one: why it's the intended one, e.g. the
+  /// PC port lacks the DLC, kept in case that changes). Optional, rc.4.
+  final String? platformReason;
   final int? minutes;
   final Set<String> slots;
 
@@ -76,6 +81,8 @@ class MediaPlaythrough {
     'verdict': verdict,
     'minutes': minutes,
     'platform': platform,
+    // Only when set, so entries without one read (and hash for `rev`) as before.
+    'platformReason': ?platformReason,
     'slots': [...slots]..sort(),
   };
 }
@@ -1981,6 +1988,7 @@ class MediaProjection {
           f['verdict'] as String?,
           f['minutes'] as int?,
           f['platform'] as String?,
+          f['platformReason'] as String?,
           Set.unmodifiable(((f['slots'] as List?) ?? const []).cast<String>()),
           b.playOrder[p.key] ?? 0,
         ),

@@ -346,6 +346,69 @@ void main() {
     expect((await active())['minutes'], isNull);
   });
 
+  test('plan: intended platform and why; edit and clear the reason', () async {
+    await people();
+    final road = await add('Lantern Road', ['--for', 'Kim']);
+    final r = await json([
+      'media',
+      'plan',
+      road,
+      '--for',
+      'Kim',
+      '--platform',
+      'Console',
+      '--platform-reason',
+      'The PC port is missing the expansion.',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    Future<Map<String, dynamic>> planned() async {
+      final show = await json(['media', 'show', road, '--for', 'Kim']);
+      return (show['playthroughs'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere((p) => p['state'] == 'planned');
+    }
+
+    var p = await planned();
+    expect(p['platform'], 'Console');
+    expect(p['platformReason'], 'The PC port is missing the expansion.');
+    // Planning again without them keeps both.
+    await json(['media', 'plan', road, '--for', 'Kim', '--goal', '100%']);
+    p = await planned();
+    expect(p['goal'], '100%');
+    expect(p['platformReason'], 'The PC port is missing the expansion.');
+    // playthrough edit changes it; empty clears it (the key goes from show).
+    await json([
+      'media',
+      'playthrough',
+      'edit',
+      road,
+      p['id'] as String,
+      '--platform-reason',
+      'The port was patched; either works.',
+    ]);
+    expect(
+      (await planned())['platformReason'],
+      'The port was patched; either works.',
+    );
+    await json([
+      'media',
+      'playthrough',
+      'edit',
+      road,
+      p['id'] as String,
+      '--platform-reason',
+      '',
+    ]);
+    expect((await planned()).containsKey('platformReason'), isFalse);
+    // Starting the plan keeps the platform on the run.
+    await json(['media', 'start', road, '--for', 'Kim']);
+    final show = await json(['media', 'show', road, '--for', 'Kim']);
+    final run = (show['playthroughs'] as List)
+        .cast<Map<String, dynamic>>()
+        .singleWhere((p) => p['state'] == 'inProgress');
+    expect(run['platform'], 'Console');
+  });
+
   test('two runs of one game: start per company, finish names one', () async {
     await people();
     final farm = await add('Valley Farm', ['--for', 'Kim']);

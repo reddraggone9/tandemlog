@@ -592,6 +592,19 @@ const _whoArgs = [
   ),
   AgentArg('with', 'string', 'People outside the household (free text).'),
 ];
+const _platformArg = AgentArg(
+  'platform',
+  'string',
+  'Platform it is meant to be played on (empty clears).',
+);
+
+/// Why that platform (design/media.md §2 playthrough `platformReason`).
+const _platformReasonArg = AgentArg(
+  'platform-reason',
+  'string',
+  'Why this platform, e.g. "the PC port lacks the DLC" (empty clears).',
+);
+
 const _slotArg = AgentArg(
   'slot',
   'string',
@@ -1631,6 +1644,8 @@ List<AgentCommand> _playCommands() => [
       ..._whoArgs,
       const AgentArg('goal', 'string', 'Goal: Credits, 100% or short text.'),
       _slotArg,
+      _platformArg,
+      _platformReasonArg,
       _ifRev,
     ],
     (call) async {
@@ -1653,6 +1668,8 @@ List<AgentCommand> _playCommands() => [
             withText: call.string('with'),
             goal: call.string('goal'),
             slots: slots,
+            platform: call.string('platform'),
+            platformReason: call.string('platform-reason'),
           ),
         ],
         guard: guard,
@@ -1741,6 +1758,7 @@ List<AgentCommand> _playCommands() => [
       const AgentArg('verdict', 'string', 'Verdict.', choices: mediaVerdicts),
       const AgentArg('hours', 'string', 'Hours played (or unknown).'),
       const AgentArg('platform', 'string', 'Platform.'),
+      _platformReasonArg,
       _slotArg,
       const AgentArg('no-slots', 'boolean', 'Clear the slot tags.'),
       const AgentArg('delete', 'boolean', 'Delete the playthrough.'),
@@ -1797,6 +1815,8 @@ List<AgentCommand> _playCommands() => [
           'minutes': ?minutes,
         if (call.string('platform') != null)
           'platform': call.string('platform'),
+        if (call.string('platform-reason') case final r?)
+          'platformReason': r.trim().isEmpty ? null : r.trim(),
         if (slots.isNotEmpty) 'slots': [...slots.toSet()]..sort(),
         if (call.flag('no-slots')) 'slots': <String>[],
         if (call.flag('delete')) 'deleted': true,
