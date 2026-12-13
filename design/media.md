@@ -561,7 +561,10 @@ instead of a second entry being created beside it (imported entries can
 link a re-release). Old, rarely rated games
 are members too: the projection files them under "Hidden by filter".
 Crossovers (franchise-only, 3+ franchises), sub-games and phone- or
-browser-only games are left out. Membership changes only the catalogue's own
+browser-only games are left out, and so are types the app never shows
+(bundles, packs, mods, updates, forks) even when someone has an entry for
+one (rc.6: such a member was hidden by the projection and written again on
+every pass). Membership changes only the catalogue's own
 member flags; a person's additions, exclusions and deletions stay.
 
 **When.** Only while Media is open: shortly after it opens or after a

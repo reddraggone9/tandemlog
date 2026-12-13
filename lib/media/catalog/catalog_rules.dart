@@ -283,10 +283,14 @@ List<CatalogMember> catalogClassifyMembers(
       out.add(CatalogMember(g, CatalogMemberKind.addon, parent: g.parentGame));
       continue;
     }
-    if (!mine &&
-        (g.type.isNeverShown ||
-            g.type == CatalogGameType.episode ||
-            g.type == CatalogGameType.season)) {
+    // A type the app never shows (bundle, pack, mod, update, fork) stays out
+    // even when someone has an entry for it: the projection would hide the
+    // member, so a pass would add it again every time (rc.6).
+    if (g.type.isNeverShown ||
+        g.type == CatalogGameType.fork ||
+        (!mine &&
+            (g.type == CatalogGameType.episode ||
+                g.type == CatalogGameType.season))) {
       out.add(CatalogMember(g, CatalogMemberKind.dropped, why: g.type.token));
       continue;
     }

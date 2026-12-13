@@ -116,6 +116,50 @@ void main() {
     expect(http.requests.length, requests);
   });
 
+  test('an entry of a type the app never shows (fork) is not made a list '
+      'member, so a forced pass settles (rc.6)', () async {
+    // A fork in the collection that someone already has an entry for: the
+    // projection never shows that type, so a member flag on it was written
+    // again on every pass.
+    http = FakeCatalogHttp([
+      ...starfallWorld(),
+      game(
+        160,
+        'Starfall Arcade',
+        type: 12,
+        released: DateTime.utc(2010).millisecondsSinceEpoch ~/ 1000,
+        ratings: 40,
+        collections: [9001],
+      ),
+    ], clock: time.call);
+    store.write([
+      createListChange(id: list, name: 'Starfall', kind: 'Series'),
+      addEntryChange(id: uid(3), title: 'Starfall Arcade'),
+    ]);
+    store.write([
+      autoEntryChange(
+        store.state,
+        uid(3),
+        source: 'igdb',
+        auto: {
+          'ids': {'igdb': '160'},
+          'gameType': 'fork',
+        },
+      )!,
+    ]);
+    await refresh().run(
+      catalogSnapshotOf(store.state),
+      scope: const CatalogScope(force: true),
+    );
+    final records = store.ops.all.length;
+    final again = await refresh().run(
+      catalogSnapshotOf(store.state),
+      scope: const CatalogScope(force: true),
+    );
+    expect(again.listsChanged, 0);
+    expect(store.ops.all.length, records);
+  });
+
   test('a person\'s exclusion and deletion survive a forced refill', () async {
     store.write([createListChange(id: list, name: 'Starfall', kind: 'Series')]);
     await refresh().run(catalogSnapshotOf(store.state));

@@ -209,7 +209,10 @@ void main() {
       final kinds = {for (final m in members) m.game.id: m.kind};
       expect(kinds[109], CatalogMemberKind.row);
       expect(kinds[151], CatalogMemberKind.row);
-      expect(kinds[105], CatalogMemberKind.row);
+      // A bundle stays out even when someone has an entry for it: the app
+      // never shows that type in a list, so a row for it would be written
+      // again on every pass (rc.6).
+      expect(kinds[105], CatalogMemberKind.dropped);
       expect(kinds[103], CatalogMemberKind.hidden);
     });
   });
