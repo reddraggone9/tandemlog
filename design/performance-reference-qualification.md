@@ -40,7 +40,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   inventory. A native or dependency change needs new provenance review and
   re-registration before a request. Do not modify binaries or package roots to get a pass.
 - **Controller:** r8, SHA-256
-  `1c9c57a79e92a0eabbf6d87a2a878e387ae1d36f306291f2d74ea2aec0b2424d`, with its pressure
+  `185763b49bea5c049f5a4bca4e7967641b0afa87d885f42c9339c9d277ab8079`, with its pressure
   module `f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10`. The
   controller source is private; only its hash is published. r8 admits the household's
   idle `vex-adb.service` ADB server, so qualification does not stop it
@@ -730,6 +730,32 @@ The library rebuilt with `tool/build_text_engine.py` (Rust 1.99.0, `--locked`) i
 registered as `073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201`. Dart, gen_snapshot, SQLite, lockfile,
 compiled inventory, package contract, budgets and caps are unchanged. Registration
 is not a qualification; the release source is qualified afresh.
+
+### ARC accounting kernel refresh (2026-12-13)
+
+**Kernel 7.3.6-arch1-2 → 7.3.8-arch1-1.** The kernel.org incremental patches 7.3.6→7.3.7
+(sha256 `65dc1e5e…ff530`) and 7.3.7→7.3.8 (`21be144e…82308`), both matching the
+autosigner-signed sums, leave `mm/show_mem.c`, `fs/proc/meminfo.c`, `mm/vmstat.c`,
+`kernel/sched/psi.c`, `mm/memcontrol.c`, `mm/vmscan.c` and `mm/shrinker.c` untouched.
+Their `mm/page_alloc.c` and `mmzone.h` changes close memory-hotplug zonelist races and
+fix a buddy-merge tail; free-page counting, watermarks and reserves are unchanged.
+`pagetable_free()` now runs the page-table destructor (a `PageTables` counter fix, not an
+input of `MemAvailable` or of the controller). `mm/migrate.c` now moves two per-node
+counters with a migrated page (not `MemAvailable` inputs; the host has one node); the
+folio refcount limits, slub, rmap and other `mm/` and cgroup changes are fixes, not
+counter, PSI or limit semantics, and `cpu.max` enforcement is untouched. The one
+scheduler change with effect, children inheriting a parent cgroup's `cpu.idle`, is
+inert here: no cgroup on the host sets it. Build config differs only by one removed
+USB driver and a log-prefix option. The Arch delta is the same three commits as
+7.3.6-arch1, on kernel.org's v7.3.8 tag. ZFS 2.4.5 (module, `arc_os.c` hash,
+`zfs_arc_pc_percent=0`) is unchanged.
+
+The controller now accepts the reviewed kernel releases as a set (7.3.6-arch1-2 and
+7.3.8-arch1-1) instead of one string, so a rollback to the previous reviewed kernel
+stays admitted; any other release still refuses. Nothing else changed: thresholds,
+bounds, limits digest and pressure module are as before. New registered SHA256
+`185763b49bea5c049f5a4bca4e7967641b0afa87d885f42c9339c9d277ab8079`; prior controller
+and receipts are retained. Registration is not a qualification.
 
 ### Dependency registration refresh (2026-11-15)
 
