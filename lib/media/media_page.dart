@@ -333,6 +333,8 @@ class MediaPageState extends State<MediaPage> {
     child: Text(label),
   );
 
+  String? _count(int n) => n == 0 ? null : '$n';
+
   List<PopupMenuEntry<Object>> _filterItems() {
     final person = widget.person;
     if (person == null) return const [];
@@ -364,7 +366,8 @@ class MediaPageState extends State<MediaPage> {
           key: ValueKey('media-view-backlog-${q.toLowerCase()}'),
           checked: view == MediaView.backlog && queue == q,
           radio: true,
-          trailing: '${q == 'Solo' ? solo : together}',
+          // A 0 says nothing: the count shows only when there are rows.
+          trailing: _count(q == 'Solo' ? solo : together),
         ),
       _menuItem(
         MediaView.finished,
@@ -382,7 +385,7 @@ class MediaPageState extends State<MediaPage> {
           key: const ValueKey('media-view-ongoing'),
           checked: view == MediaView.ongoing,
           radio: true,
-          trailing: '$ongoing',
+          trailing: _count(ongoing),
         ),
       if (owned > 0 || view == MediaView.ownedNotPlanned)
         _menuItem(
@@ -391,7 +394,7 @@ class MediaPageState extends State<MediaPage> {
           key: const ValueKey('media-view-ownedNotPlanned'),
           checked: view == MediaView.ownedNotPlanned,
           radio: true,
-          trailing: '$owned',
+          trailing: _count(owned),
         ),
       const PopupMenuDivider(),
       _menuItem(
@@ -423,6 +426,9 @@ class MediaPageState extends State<MediaPage> {
           trailing: '$n',
           key: ValueKey('media-filter-${f.name}'),
         ),
+      // The actions are their own group, apart from the kind choice even
+      // when no filter shows (rc.6 menu review).
+      const PopupMenuDivider(),
       if (widget.onOpenLists != null)
         const PopupMenuItem<Object>(
           value: 'lists',
