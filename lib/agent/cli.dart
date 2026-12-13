@@ -76,6 +76,14 @@ Future<(int, String)> runCli(
       final t = argv[i];
       final name = t.startsWith('--') ? t.substring(2).split('=').first : null;
       if (name != null && globalOptions.contains(name)) {
+        // Given twice, the last one used to win silently; refuse instead.
+        if (globals.containsKey(name)) {
+          throw AgentFailure(
+            'validation',
+            '--$name was given twice.',
+            details: {'field': name, 'error': 'repeated'},
+          );
+        }
         globals[name] = t.contains('=')
             ? t.substring(t.indexOf('=') + 1)
             : (i + 1 < argv.length

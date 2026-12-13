@@ -135,7 +135,7 @@ void main() {
       road,
       '--platform',
       'igdb:130',
-      '--format',
+      '--copy-format',
       'physical',
     ]);
     expect(r['actions'], hasLength(1), reason: '$r');
@@ -144,6 +144,29 @@ void main() {
             as List;
     expect((items.single as Map)['platformIgdb'], '130');
     expect((items.single as Map)['platform'], 'Nintendo Switch');
+    expect((items.single as Map)['format'], 'physical');
+    // The output option and the copy format once shared --format: the last
+    // one won, so the copy format was silently dropped. A global option given
+    // twice is now refused before anything is written.
+    final (twice, twiceOut) = await runCli([
+      'media',
+      'owned',
+      road,
+      '--platform',
+      'igdb:6',
+      '--format',
+      'digital',
+      '--profile',
+      'default',
+      '--format',
+      'json',
+    ], environment: env);
+    expect(twice, 2, reason: twiceOut);
+    expect(twiceOut, contains('--format was given twice'));
+    expect(
+      (await json(['media', 'show', road, '--for', 'Kim']))['ownedItems'],
+      hasLength(1),
+    );
     r = await json([
       'media',
       'plan',

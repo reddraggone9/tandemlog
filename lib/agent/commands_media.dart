@@ -1560,7 +1560,13 @@ List<AgentCommand> _entryCommands() => [
     [
       _entryArg,
       ..._platformArgs,
-      const AgentArg('format', 'string', 'Format.', choices: mediaOwnedFormats),
+      // Not --format: that's the global output option (cli.dart).
+      const AgentArg(
+        'copy-format',
+        'string',
+        'Physical or digital.',
+        choices: mediaOwnedFormats,
+      ),
       const AgentArg(
         'via',
         'string',
@@ -1593,8 +1599,8 @@ List<AgentCommand> _entryCommands() => [
         'id': id,
         if (platform != null) 'platform': platform.name,
         'platformIgdb': ?platform?.igdb,
-        if (call.string('format') != null || existing == null)
-          'format': call.string('format') ?? 'unknown',
+        if (call.string('copy-format') != null || existing == null)
+          'format': call.string('copy-format') ?? 'unknown',
         if (call.string('via') != null || existing == null)
           'via': call.string('via'),
         if (call.flag('delete')) 'deleted': true,

@@ -724,7 +724,7 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   `--platform`). `--platform ""` clears.
 - `media note add <entry> --text [--date] [--playthrough]`, `media note edit
   <entry> <note> [--text] [--date] [--delete]`, `media owned <entry> [--id]
-  [--platform] [--format] [--via] [--delete]`.
+  [--platform] [--copy-format physical|digital] [--via] [--delete]`.
 - `media addon <entry> [--decide <add-on>=included|skipped|undecided …]
   [--leave-off]`: one action; including an add-on creates its entry.
 - Queue commands act on the person's Solo queue or on the household's one
