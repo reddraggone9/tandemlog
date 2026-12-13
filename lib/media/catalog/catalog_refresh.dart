@@ -548,6 +548,14 @@ class CatalogRefresh implements CatalogPass {
       if (!go()) return;
       if (list.deleted || list.kind == null) continue;
       if (scope.listIds != null && !scope.listIds!.contains(list.id)) continue;
+      // IGDB is a games catalogue: a list with films or shows in it (a
+      // film series, a franchise across media) is left as the person made
+      // it.
+      final notGame = {...list.autoMembers, ...list.manualMembers}.any((id) {
+        final e = snap.byId[id];
+        return e != null && !e.deleted && !e.isGame;
+      });
+      if (notGame) continue;
       var source = list.source;
       CatalogListSource? resolved;
       if (source == null) {
