@@ -1160,6 +1160,7 @@ List<AgentCommand> _readCommands() => [
           );
         },
         nextAfter: page.after,
+        rowsField: 'members',
       );
     },
     paged: true,

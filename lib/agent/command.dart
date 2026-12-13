@@ -37,6 +37,7 @@ class AgentResult {
     this.nextAfter,
     this.nextWithinFirst,
     this.membersField,
+    this.rowsField,
     this.exitCode = 0,
   }) : _text = (() => text);
 
@@ -48,6 +49,7 @@ class AgentResult {
     this.nextAfter,
     this.nextWithinFirst,
     this.membersField,
+    this.rowsField,
     this.exitCode = 0,
   }) : _text = text;
   final Map<String, Object?> data;
@@ -65,6 +67,11 @@ class AgentResult {
 
   /// The first row's member list [nextWithinFirst] pages (`containers`).
   final String? membersField;
+
+  /// The field holding the paged rows, when it isn't the first list in
+  /// [data] (`media list`: its `members`, after the list's own `owners`).
+  /// JSON output truncates it and jsonl streams it.
+  final String? rowsField;
 
   /// Non-zero for a result that is also a failure (a partial bulk edit).
   final int exitCode;
