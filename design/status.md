@@ -80,21 +80,24 @@ editing in the app for everything the CLI can change ([media.md](media.md)
 §3, §8, §11, §12), Markdown notes (dependency `markdown` 7.4.0), one-row
 top bar with the views in the Filter menu, In progress order without notes,
 `media slot edit`.
+[Evidence](../evidence/prerelease-2026.12.1-rc.3/README.md).
 
-2026.12.1-rc.5 (build 134, branch `vex/media-rc5`; rc.4 unpublished, folded
+[2026.12.1-rc.5](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.5)
+(build 134, prerelease 2026-12-13, in the owner's trial; rc.4 unpublished, folded
 in): platforms picked from IGDB's list (`platformIgdb` beside `platform`;
 records that carry it stop rc.1-rc.4 installs with the update message);
 owned copies reported by sources (automatic `owned`, with person); the
 Owned, unplanned view; CLI `media platforms`, `media owned-unplanned`,
 `media auto create`, `media catalog resolve`. Design: media.md section 13.
+[Evidence](../evidence/prerelease-2026.12.1-rc.5/README.md).
 
-2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`): Media r2 with one
+2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
+changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
 carry it stop rc.2/rc.3 installs with the update message); Plan on any game,
 the planned platform on Backlog rows and the entry page; Last played counts
 playthrough ends and starts; row line 2 leads with the played date; Last
 played editor refuses a date a source or playthrough already beats.
-[Evidence](../evidence/prerelease-2026.12.1-rc.3/README.md).
 
 ## Commands
 
