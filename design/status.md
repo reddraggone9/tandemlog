@@ -91,6 +91,14 @@ Owned, unplanned view; CLI `media platforms`, `media owned-unplanned`,
 `media auto create`, `media catalog resolve`. Design: media.md section 13.
 [Evidence](../evidence/prerelease-2026.12.1-rc.5/README.md).
 
+2026.12.1-rc.6 (build 135, branch `vex/rc6-owners-parity`): a copy a person
+entered can belong to one person or be shared (optional `owned.person`;
+records that carry it stop rc.2-rc.5 installs with the update message), Owner
+in the owned-copy dialog, Owned, unplanned counts only the person's and
+shared copies (media.md section 13 "Whose copy"); agent CLI parity with the
+app's editors: task Sort-date bounds on `tasks edit`, every schedule field on
+`tasks bulk-edit`, `media queue move --to-queue`, `media owned --owner/--shared`.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
