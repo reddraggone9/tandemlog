@@ -20,11 +20,13 @@ class FakeStore implements CatalogWriter {
     int? manualLink,
     int? year,
     bool personal = false,
+    String type = 'Game',
   }) => entries[id] = FakeEntry(
     title,
     manualLink: manualLink,
     year: year,
     personal: personal,
+    type: type,
   );
 
   void list(
@@ -74,6 +76,7 @@ class FakeStore implements CatalogWriter {
         CatalogEntryView(
           id: id,
           title: e.title,
+          type: e.type,
           deleted: e.deleted,
           link:
               e.manualLink ??
@@ -98,8 +101,14 @@ class FakeStore implements CatalogWriter {
 }
 
 class FakeEntry {
-  FakeEntry(this.title, {this.manualLink, this.year, this.personal = false});
-  final String title;
+  FakeEntry(
+    this.title, {
+    this.manualLink,
+    this.year,
+    this.personal = false,
+    this.type = 'Game',
+  });
+  final String title, type;
   int? manualLink;
   final int? year;
   final bool personal;
@@ -376,6 +385,16 @@ void main() {
       expect(store.lists['L']!.members, containsAll(['orig', 'hd']));
       expect(store.entries, isNot(contains(catalogEntryId(101))));
     });
+  });
+
+  test('a Series list of films or shows does not follow IGDB', () async {
+    store.add('film', 'Starfall: The Movie', type: 'Movie');
+    store.list('L', 'Starfall', CatalogListKind.series, manual: {'film'});
+    final r = await refresh().run(store.snapshot());
+    expect(store.lists['L']!.source, isNull);
+    expect(store.lists['L']!.members, isEmpty); // nothing filled in
+    expect(r.created, 0);
+    expect(http.requests, isEmpty);
   });
 
   test('a developer list fills from developer credits', () async {

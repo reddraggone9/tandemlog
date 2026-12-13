@@ -11,6 +11,7 @@
 - Ongoing and Owned, unplanned are in the Filter menu only when they have something of the chosen kind.
 - Media's drag handles look like the ones in Tasks.
 - A Series list uses the game you already have when it's a remaster, port or edition, instead of adding the original beside it.
+- A Series list with films or shows in it no longer gets games added from IGDB.
 - Agent `tandemlog-cli media owned` takes `--owner <person>` and `--shared`; a new copy without either is the profile's person's.
 - Agent `tandemlog-cli media show` names a copy's owner.
 - Agent import plans can say whose an owned copy is.
