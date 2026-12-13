@@ -347,7 +347,7 @@ void main() {
       await _tap(tester, 'media-owned-save');
       expect(_e(lib, lib.fifth).owned.single.person, dana);
       expect(
-        find.text("Lumen Station · physical · ${people[dana]}'s"),
+        find.text("Lumen Station · physical\u00A0· ${people[dana]}'s"),
         findsOneWidget,
       );
       await _tap(tester, 'media-entry-owned-${copy.id}');

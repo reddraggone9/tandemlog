@@ -330,14 +330,19 @@ class MediaDialogActions extends StatelessWidget {
     // actions padding (24 each side), at most a 560 dp dialog.
     final screen = MediaQuery.sizeOf(context).width;
     final room = (screen < 640 ? screen - 80 : 560) - 48;
-    final need = [
-      start!,
-      ...end,
-    ].fold<double>(gap * end.length, (w, b) => w + _width(context, b));
+    // The side action stays visibly apart from Cancel/Save even when the
+    // dialog is only as wide as its content (rc.6 UX review: a wide window
+    // at 200% read "Delete Cancel Save"; ux-principles 41).
+    const apart = 32.0;
+    final need = [start!, ...end].fold<double>(
+      gap * (end.length - 1) + apart,
+      (w, b) => w + _width(context, b),
+    );
     if (need <= room) {
       return Row(
         children: [
           _button(context, start!),
+          const SizedBox(width: apart),
           const Spacer(),
           for (final (i, b) in end.indexed) ...[
             if (i > 0) const SizedBox(width: gap),

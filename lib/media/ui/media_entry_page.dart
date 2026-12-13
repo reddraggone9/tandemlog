@@ -880,7 +880,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           children: [
             if (fromSource != null)
               TextSpan(text: ' · $fromSource', style: muted),
-            if (whose != null) TextSpan(text: ' · $whose'),
+            // A no-break space before the dot: a wrapped line never starts
+            // with "·" (rc.6 UX review).
+            if (whose != null) TextSpan(text: '\u00A0· $whose'),
           ],
         ),
       ),

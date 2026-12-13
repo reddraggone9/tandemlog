@@ -366,14 +366,15 @@ class MediaPlatformField extends StatelessWidget {
           helperMaxLines: 2,
           suffixIcon: const Icon(Icons.arrow_drop_down),
         ),
-        child: value.isNone
-            ? null
-            : Text(
-                value.name!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyLarge,
-              ),
+        // Always a line of text, empty when nothing is picked, so picking a
+        // platform doesn't make the field (and its dialog) taller (rc.6 UX
+        // review: ux-principles 19).
+        child: Text(
+          value.name ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyLarge,
+        ),
       ),
     );
   }
