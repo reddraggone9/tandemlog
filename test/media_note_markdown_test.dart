@@ -365,7 +365,7 @@ void main() {
     expect(find.text('[Shadow Quality]\nResolution = 4096'), findsOneWidget);
     // Bare URLs link with a short label.
     expect(
-      find.text('See myanimelist.example.test/… and wiki.example.test'),
+      find.text('See myanimelist.example.test and wiki.example.test'),
       findsOneWidget,
     );
     await captureUx(tester, 'note-markdown-constructs');
@@ -390,7 +390,7 @@ void main() {
     );
     expect(
       mediaNotePlainLine('Guide https://www.guides.example.test/a?b=1'),
-      'Guide guides.example.test/…',
+      'Guide guides.example.test',
     );
     expect(mediaNotePlainLine('  \n\n'), isNull);
     expect(mediaNotePlainLine('**Bold** start'), 'Bold start');

@@ -51,18 +51,13 @@ bool _looksLikeUrl(String s) =>
     s.startsWith('www.') ||
     s.startsWith('mailto:');
 
-/// A bare URL's shown text: the site name, with `/…` when it points at a
-/// page below it (`myanimelist.net/…`); a mail address as written.
+/// A bare URL's shown text: the site name (`myanimelist.net`), as with the
+/// HLTB/MC links; a mail address as written.
 String _urlLabel(String url) {
   if (url.startsWith('mailto:')) return url.substring(7);
   final uri = Uri.tryParse(url.startsWith('www.') ? 'https://$url' : url);
   if (uri == null || uri.host.isEmpty) return url;
-  final host = uri.host.startsWith('www.') ? uri.host.substring(4) : uri.host;
-  final deeper =
-      (uri.path.isNotEmpty && uri.path != '/') ||
-      uri.hasQuery ||
-      uri.hasFragment;
-  return deeper ? '$host/…' : host;
+  return uri.host.startsWith('www.') ? uri.host.substring(4) : uri.host;
 }
 
 /// Plain text of an inline run: link labels, image alt text, no markers.
