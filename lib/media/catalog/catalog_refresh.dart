@@ -577,6 +577,27 @@ class CatalogRefresh implements CatalogPass {
       );
       if (!go()) return;
       _mark('list:${list.id}');
+      // An entry linked to a re-release (remaster, port, edition: the
+      // app's version rule, [CatalogGame.versionOf]) stands for its
+      // original when nobody has an entry for the original: the list
+      // reuses it there instead of creating the original beside it.
+      final inSource = {for (final m in members) m.game.id};
+      final countsAs = <int, int>{};
+      for (final m in members) {
+        final g = m.game;
+        for (final v in [...g.remasters, ...g.ports, ...g.expandedGames]) {
+          countsAs[v] = g.id;
+        }
+        final o = g.versionOf;
+        if (o != null && inSource.contains(o)) countsAs[g.id] = o;
+      }
+      final viaVersion = <int, CatalogEntryView>{};
+      for (final link in byLink.keys.toList()..sort()) {
+        final o = countsAs[link];
+        if (o != null && !byLink.containsKey(o)) {
+          viaVersion.putIfAbsent(o, () => byLink[link]!.first);
+        }
+      }
       final memberIds = <String>[];
       final creates = <int, CatalogGame>{};
       for (final m in members) {
@@ -586,9 +607,16 @@ class CatalogRefresh implements CatalogPass {
         final hiddenByStore =
             m.kind == CatalogMemberKind.hidden && m.why == 'few ratings';
         if (m.kind != CatalogMemberKind.row && !hiddenByStore) continue;
-        final existing = byLink[g.id]?.first;
+        final linked = byLink[g.id]?.first;
+        final original = countsAs[g.id];
+        if (linked != null &&
+            original != null &&
+            viaVersion[original]?.id == linked.id) {
+          continue; // listed at its original's place
+        }
+        final existing = linked ?? viaVersion[g.id];
         if (existing != null) {
-          memberIds.add(existing.id);
+          if (!memberIds.contains(existing.id)) memberIds.add(existing.id);
           continue;
         }
         final derived = catalogEntryId(g.id);

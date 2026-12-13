@@ -552,7 +552,11 @@ developed). The `catalog` value `{provider: igdb, kind, id}` is written once
 resolved. Each game of the source becomes an entry with the ID derived from
 its IGDB id (`mediaCatalogEntryId('igdb', id)`), so two devices filling the
 same list create the same entries, and an automatic member of the list. An
-entry a person already has for that game is reused. Old, rarely rated games
+entry a person already has for that game is reused; so is an entry linked
+to one of its re-releases (remaster, port or edition, as in *Versions*)
+when there is no entry for the original: it takes the original's place
+instead of a second entry being created beside it (imported entries can
+link a re-release). Old, rarely rated games
 are members too: the projection files them under "Hidden by filter".
 Crossovers (franchise-only, 3+ franchises), sub-games and phone- or
 browser-only games are left out. Membership changes only the catalogue's own
