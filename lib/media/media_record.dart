@@ -826,8 +826,19 @@ void _note(Object? value, {required bool complete}) {
   if (n.containsKey('deleted')) _bool(n['deleted'], 'note.deleted');
 }
 
+/// A person's copy (`owned.edit`, an import's `owned[]`). `person` (rc.6,
+/// optional, written only when set; null = shared by the household) is whose
+/// copy it is.
 void _owned(Object? value, {required bool complete}) {
-  const fields = {'id', 'platform', 'platformIgdb', 'format', 'via', 'deleted'};
+  const fields = {
+    'id',
+    'platform',
+    'platformIgdb',
+    'format',
+    'via',
+    'person',
+    'deleted',
+  };
   _keys(
     value,
     fields,
@@ -845,6 +856,7 @@ void _owned(Object? value, {required bool complete}) {
   }
   if (o.containsKey('platformIgdb')) _platformPair(o, 'owned');
   if (o.containsKey('via')) _text(o['via'], 'owned.via');
+  if (o['person'] != null) _id(o['person'], 'owned.person');
   if (o.containsKey('deleted')) _bool(o['deleted'], 'owned.deleted');
 }
 

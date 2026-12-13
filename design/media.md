@@ -338,7 +338,9 @@ plan before anything is written).
   layer from `source` (default `import`); with `source: "*"` it is keyed by
   source. Playthroughs `{key, state, who[], watchers?, with?, goal?,
   started?, finished?, level?, verdict?, hours?|minutes?, platform?,
-  slots?}`. Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
+  slots?}`. Owned copies `{platform, platformIgdb?, format?, via?,
+  person?}` (`person` a name, rc.6: whose copy it is; none = shared).
+  Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
   become whole minutes, numeric catalogue ids become text, `watched` maps
   names to counts.
 - `lists[]`: `{key, name, kind, notes?, owners?, catalog?, members[{entry,
@@ -862,7 +864,8 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   long-press a list: Don't count in / Count in <list> again, Remove from
   <list> (and each run, above).
 - **Owned copies**: ⋮ Add owned copy; tap a copy to edit or delete it
-  (Platform, Format physical/digital/unknown, Store).
+  (Platform, Format physical/digital/unknown, Store, Owner: §13 "Whose
+  copy").
 - **Lists**: New list (lists chooser +, Add to list… → New list…), Edit
   list: name, kind, notes, **Shared by** (a chip per household person; two
   or more make it a shared list; "Pick two or more to share it"; New list
@@ -920,7 +923,7 @@ app now; the "no" rows are by design.
 | Version pick, Choose match, Wrong game? | yes | |
 | "Counts for" (a remake counts for its original) | yes (rc.3) | Edit, remakes only |
 | Add-on decisions, back to not decided | yes (undecided: rc.3) | |
-| Owned copies | yes (12-12) | |
+| Owned copies | yes (12-12) | Owner: rc.6 |
 | Queue rows: add, move, other queue, saved, remove | yes (12-12) | |
 | Lists: create, rename, kind, notes, owners, delete, members, order | yes (notes, owners: rc.3) | |
 | Runs: create, goal, scope, per-member include, delete | yes (goal, scope, members: rc.3) | |
@@ -1021,6 +1024,40 @@ nothing a person entered changes.
   no source). The sync creates entries for owned games with none through
   `media auto create` (below), never by title.
 
+**Whose copy (rc.6).** Request 2026-12-13: Owned, unplanned listed copies
+no one had said were whose (shared by the household), so one person's
+games showed in the other's view ("She doesn't own most of those"); only
+source copies could have an owner, and those can't be edited in the app.
+Goal: any copy a person entered can belong to one person and stays
+editable; source copies (Steam) stay the sync's.
+- Format: `owned.edit` and an import's `owned[]` item take an optional
+  `person` (a person ID; null or absent = shared), the same meaning as a
+  source copy's `person`. Optional and written only when set, as
+  `platformReason` (§2): earlier copies and plans read and import exactly
+  as before; an install from before rc.6 refuses a record carrying it by
+  its closed key set, with the update message. No revision change.
+- Reading: `MediaOwned.person` for both kinds; `ownsFor(P)` counts a copy
+  whose `person` is P or unset. A person's copy stands for a source's copy
+  (one line, §13 above) only when their people don't differ (one person's
+  copy never absorbs another person's Steam account). `owns` and
+  `personal` are unchanged (any copy; any person's copy).
+- New copies (app Add owned copy, CLI `media owned` without `--owner` /
+  `--shared`) are the adding person's: the device's person in the app, the
+  profile's person in the CLI (shared when the profile opens as no one).
+
+UX brief, **Owner** (owned-copy dialog and Owned line). Question: *whose
+copy is this?* The dialog gets one more field under Store: `Owner`, radio
+rows (ux-principles 41) for the device's person first, then the other
+household people, then `Shared`; a new copy starts on the device's person.
+Shown only when the household has two or more people. The entry page's
+Owned line ends with whose it is only when it is someone else's
+(`PS3 · physical · Dana's`); the viewer's own and shared copies add
+nothing (most copies are the viewer's or shared, so a name on every line
+would repeat). Source copies (`Steam · automatic`) follow the same line
+rule and stay uneditable. Left out: an owner filter, bulk reassign (the
+agent CLI does bulk), per-person counts. Next action: Save; Undo
+reverses it.
+
 **Owned, unplanned.** Goal (request): owned games with no plan get a place:
 in no backlog or queue, changing no view's order, findable, one action
 puts one on a backlog.
@@ -1033,9 +1070,9 @@ puts one on a backlog.
   version rule (a remaster, port or edition counts for its original) and
   whether the type is never shown, so the sync doesn't create a duplicate
   beside a finished original or an entry for a bundle.
-- Which games, for person P: an entry with a copy P owns (people's copies
-  are the household's; a source's copy counts when its `person` is P or
-  unset), that P hasn't done or dropped, with no running or planned
+- Which games, for person P: an entry with a copy P owns (a copy, a
+  person's or a source's, counts when its `person` is P or unset: shared
+  by the household), that P hasn't done or dropped, with no running or planned
   playthrough involving P, no row (shown or hidden) in P's Solo queue or the
   Together queue P is in, not counted by one of P's runs, not an add-on,
   not a never-shown type. So one person's view doesn't list another's

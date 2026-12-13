@@ -335,6 +335,48 @@ void main() {
     );
   });
 
+  test("a plan's copy can name whose it is (rc.6); without one it imports "
+      'as before', () async {
+    final good = jsonDecode(utf8.decode(planBytes())) as Map<String, dynamic>;
+    final entry =
+        ((good['actions'] as List)[0]['entries'] as List)[0]
+            as Map<String, dynamic>;
+    entry['owned'] = [
+      {'platform': 'Wii', 'format': 'physical', 'person': 'Kim'},
+      {'platform': 'PC', 'format': 'digital'},
+    ];
+    final plan = MediaImportPlan.decode(utf8.encode(jsonEncode(good)));
+    expect(plan.people, contains('Kim'));
+    final (changes, _) = plan.actions[0].changes(
+      media.state,
+      people: testPerson,
+    );
+    final copies = [
+      for (final c in changes)
+        if (c.family == 'entry.import') ...(c.value['owned'] as List),
+    ].cast<Map>();
+    expect(
+      copies.firstWhere((o) => o['platform'] == 'PC').containsKey('person'),
+      isFalse,
+    );
+    await importPlan(plan);
+    final road = media.state.entries[entryIdForKey('lib:1')]!;
+    expect(
+      {for (final o in road.owned) o.platform: o.person},
+      {'Wii': kim, 'PC': null},
+    );
+    // An unknown name is refused like any other person.
+    entry['owned'] = [
+      {'platform': 'Wii', 'format': 'physical', 'person': 'Ezra'},
+    ];
+    expect(
+      () => MediaImportPlan.decode(
+        utf8.encode(jsonEncode(good)),
+      ).actions[0].changes(media.state, people: testPerson),
+      throwsA(isA<MediaInputFailure>()),
+    );
+  });
+
   test('a plan naming an unknown person, entry or field is refused', () async {
     final good = jsonDecode(utf8.decode(planBytes())) as Map<String, dynamic>;
     final bad = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;

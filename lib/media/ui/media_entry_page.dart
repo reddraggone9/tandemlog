@@ -853,7 +853,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   /// editor; a source's copy says where it comes from (`Steam ·
   /// automatic`) under `platform · format` and opens nothing (the store
   /// isn't repeated on line 1). A person's copy that stands for a source's
-  /// too shows that store muted (`PC · digital · Steam`).
+  /// too shows that store muted (`PC · digital · Steam`). A copy that is
+  /// someone else's ends with whose it is (`· Dana's`); the viewer's own
+  /// and shared copies say nothing.
   Widget _ownedRow(MediaEntry e, MediaOwned o) {
     final theme = Theme.of(context);
     final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
@@ -861,6 +863,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         ? null
         : o.via!.trim();
     final fromSource = own == null && !o.automatic ? o.store : null;
+    final whose = o.person == null || o.person == me
+        ? null
+        : "${_name(o.person!)}'s";
     final head = [
       o.platformLabel,
       if (o.format != 'unknown') o.format,
@@ -875,6 +880,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           children: [
             if (fromSource != null)
               TextSpan(text: ' · $fromSource', style: muted),
+            if (whose != null) TextSpan(text: ' · $whose'),
           ],
         ),
       ),
@@ -1200,6 +1206,8 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         id: o?.id ?? newMediaId(),
         owned: o,
         platforms: MediaPlatformOptions.of(s, e),
+        people: widget.people,
+        me: me,
       ),
     );
     if (r == null || r.length < 2) return;

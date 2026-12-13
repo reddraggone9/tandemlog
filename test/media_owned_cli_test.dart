@@ -181,6 +181,68 @@ void main() {
     expect(r['exit'], 2);
   });
 
+  test("a person's copy: --owner, --shared, editable; Owned, unplanned "
+      'follows it (rc.6)', () async {
+    final bay = await add('Boxed Bay');
+    var r = await json([
+      'media',
+      'owned',
+      bay,
+      '--platform',
+      'wii',
+      '--copy-format',
+      'physical',
+      '--owner',
+      'Kim',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    final id = r['owned'] as String;
+    var s = await json(['media', 'show', bay, '--for', 'Kim']);
+    expect(s['owned'], ['Wii (physical, Kim)']);
+    final item = (s['ownedItems'] as List).single as Map;
+    expect(item['owner'], 'Kim');
+    expect(item['person'], isA<String>());
+    Future<List<Object?>> unplanned(String who) async => [
+      for (final row
+          in (await json(['media', 'owned-unplanned', '--for', who]))['rows']
+              as List)
+        (row as Map)['id'],
+    ];
+    // Added for Kim puts it in Kim's queue; take it out (the game stays).
+    r = await json(['media', 'queue', 'remove', bay, '--for', 'Kim']);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    expect(await unplanned('Kim'), [bay]);
+    expect(await unplanned('Dana'), isEmpty);
+    // Both at once is refused before anything is written.
+    r = await json([
+      'media',
+      'owned',
+      bay,
+      '--id',
+      id,
+      '--owner',
+      'Dana',
+      '--shared',
+    ]);
+    expect(r['exit'], 2, reason: '$r');
+    // Shared: everyone's again; platform and format stay.
+    r = await json(['media', 'owned', bay, '--id', id, '--shared']);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    s = await json(['media', 'show', bay, '--for', 'Kim']);
+    expect(s['owned'], ['Wii (physical)']);
+    expect(((s['ownedItems'] as List).single as Map)['person'], isNull);
+    expect(await unplanned('Dana'), [bay]);
+    // A new copy with no owner given, from a profile that opens as no one,
+    // is shared.
+    r = await json(['media', 'owned', bay, '--platform', 'pc']);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    s = await json(['media', 'show', bay, '--for', 'Kim']);
+    expect(
+      [for (final o in s['ownedItems'] as List) (o as Map)['person']],
+      [null, null],
+    );
+  });
+
   test("a source's owned copies: set, shown by source, cleared", () async {
     final road = await add('Lantern Road');
     final copy = jsonEncode([

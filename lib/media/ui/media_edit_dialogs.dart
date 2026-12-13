@@ -652,8 +652,9 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
   );
 }
 
-/// An owned copy: platform, physical/digital, store. Pops the changed fields
-/// with `id` (all fields for a new copy), `{id, deleted: true}`, or null.
+/// An owned copy: platform, physical/digital, store, whose. Pops the changed
+/// fields with `id` (all fields for a new copy), `{id, deleted: true}`, or
+/// null.
 class MediaOwnedDialog extends StatefulWidget {
   const MediaOwnedDialog({
     super.key,
@@ -661,8 +662,16 @@ class MediaOwnedDialog extends StatefulWidget {
     required this.id,
     this.owned,
     this.platforms = const MediaPlatformOptions(),
+    this.people = const {},
+    this.me,
   });
   final String title, id;
+
+  /// Household people by ID, for Owner (shown with two or more).
+  final Map<String, String> people;
+
+  /// The person this device opens as: listed first, and a new copy's owner.
+  final String? me;
 
   /// What the Platform chooser offers besides IGDB's list.
   final MediaPlatformOptions platforms;
@@ -679,6 +688,23 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
       : MediaPlatformChoice(widget.owned!.platform, widget.owned!.platformIgdb);
   late final _via = TextEditingController(text: widget.owned?.via ?? '');
   late String _format = widget.owned?.format ?? 'digital';
+
+  /// Whose copy: a person ID, or '' for Shared (the household's).
+  late String _owner = widget.owned == null
+      ? widget.me ?? ''
+      : widget.owned!.person ?? '';
+
+  /// Owner is offered when the household has someone to tell apart.
+  bool get _askOwner => widget.people.length > 1;
+
+  List<(String, String, String?)> get _ownerChoices => [
+    for (final id in [
+      ?widget.me,
+      ...widget.people.keys.where((k) => k != widget.me),
+    ])
+      if (widget.people[id] case final name?) (id, name, null),
+    ('', 'Shared', null),
+  ];
 
   @override
   void dispose() {
@@ -700,6 +726,9 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
       if (changed && _platform.igdb != null) 'platformIgdb': _platform.igdb,
       if (o == null || _format != o.format) 'format': _format,
       if (o == null || via != o.via) 'via': via,
+      // Written only when set or changed (design/media.md §2).
+      if (o == null ? _owner.isNotEmpty : _owner != (o.person ?? ''))
+        'person': _owner.isEmpty ? null : _owner,
     };
   }
 
@@ -738,6 +767,15 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
           controller: _via,
           decoration: const InputDecoration(labelText: 'Store'),
         ),
+        if (_askOwner)
+          MediaChoiceField<String>(
+            key: const ValueKey('media-owned-owner'),
+            keyPrefix: 'media-owned-owner',
+            label: 'Owner',
+            value: _owner,
+            choices: _ownerChoices,
+            onChanged: (v) => setState(() => _owner = v),
+          ),
       ],
     ),
     actions: [

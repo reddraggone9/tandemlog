@@ -213,6 +213,9 @@ class MediaImportAction {
           names(p['watchers']);
         }
       }
+      for (final o in (e['owned'] as List?) ?? const []) {
+        if (o is Map && o['person'] is String) out.add(o['person'] as String);
+      }
       final w = (e['manual'] as Map?)?['watched'];
       if (w is Map) out.addAll(w.keys.whereType<String>());
     }
@@ -666,7 +669,13 @@ class MediaImportAction {
     }
     final owned = <String, Map<String, Object?>>{};
     for (final o in (e['owned'] as List?) ?? const []) {
-      _only(o, {'platform', 'platformIgdb', 'format', 'via'}, 'owned');
+      _only(o, {
+        'platform',
+        'platformIgdb',
+        'format',
+        'via',
+        'person',
+      }, 'owned');
       final platform = (o as Map)['platform'];
       final format = o['format'] ?? 'unknown';
       final via = o['via'];
@@ -684,6 +693,10 @@ class MediaImportAction {
         if (o['platformIgdb'] != null) 'platformIgdb': o['platformIgdb'],
         'format': format,
         'via': via,
+        // Optional (rc.6): whose copy it is (a name); written only when the
+        // plan gives one, so plans without it import exactly as before.
+        if (o['person'] != null)
+          'person': people(_name(o['person'], 'owned.person')),
       };
     }
     final playIds = <String, String>{};

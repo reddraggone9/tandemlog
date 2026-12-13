@@ -226,8 +226,12 @@ Map<String, Object?> entryJson(
     'watched': {
       for (final w in e.watched.entries) _name(names, w.key): w.value,
     },
-    // People's copies; the sources' copies by source (design/media.md §3).
-    'owned': [for (final o in e.owned) '${o.platform} (${o.format})'],
+    // People's copies (with whose, when one person's); the sources' copies
+    // by source (design/media.md §3).
+    'owned': [
+      for (final o in e.owned)
+        '${o.platform} (${[o.format, if (o.person case final p?) _name(names, p)].join(', ')})',
+    ],
     'ownedAuto': {
       for (final o in e.autoOwned)
         o.source!: [
@@ -277,7 +281,10 @@ Map<String, Object?> entryJson(
         for (final p in e.playthroughs) playthroughJson(p, names),
       ],
       'notes': [for (final n in e.notes) n.toJson()],
-      'ownedItems': [for (final o in e.owned) o.toJson()],
+      'ownedItems': [
+        for (final o in e.owned)
+          {...o.toJson(), if (o.person case final p?) 'owner': _name(names, p)},
+      ],
       'listPositions': [
         for (final l in state.listsOf[e.id] ?? const <MediaList>[])
           {
@@ -1555,7 +1562,9 @@ List<AgentCommand> _entryCommands() => [
   ),
   AgentCommand(
     'media owned',
-    'Add, change or delete an owned copy (platform, physical/digital).',
+    'Add, change or delete an owned copy (platform, physical/digital, whose). '
+        'A new copy is the --owner\'s, else --shared, else the profile\'s '
+        'person\'s (shared when the profile opens as no one).',
     CommandKind.write,
     [
       _entryArg,
@@ -1577,6 +1586,16 @@ List<AgentCommand> _entryCommands() => [
         'string',
         'Existing copy ID or prefix (omit to add).',
       ),
+      const AgentArg(
+        'owner',
+        'string',
+        'Whose copy it is (a person); see --shared.',
+      ),
+      const AgentArg(
+        'shared',
+        'boolean',
+        'The copy is the household\'s, no one person\'s.',
+      ),
       const AgentArg('delete', 'boolean', 'Delete the copy.'),
       _ifRev,
     ],
@@ -1584,6 +1603,23 @@ List<AgentCommand> _entryCommands() => [
       final e = resolveEntry(call, call.require('entry'));
       final guard = _entryGuard(call, e);
       final existing = call.string('id');
+      if (call.string('owner') != null && call.flag('shared')) {
+        throw const AgentFailure(
+          'validation',
+          'Give --owner or --shared, not both.',
+        );
+      }
+      // Whose copy: given, else (a new copy) the profile's person.
+      final profilePerson = call.ws.settings.user;
+      final String? owner = call.string('owner') != null
+          ? resolvePerson(call, call.string('owner')!)
+          : call.flag('shared') || existing != null || profilePerson == null
+          ? null
+          : resolvePerson(call, profilePerson);
+      final setOwner =
+          call.string('owner') != null ||
+          call.flag('shared') ||
+          (existing == null && owner != null);
       final id = existing == null
           ? newMediaId()
           : resolveId(existing, e.owned.map((o) => o.id), 'copy');
@@ -1603,6 +1639,9 @@ List<AgentCommand> _entryCommands() => [
           'format': call.string('copy-format') ?? 'unknown',
         if (call.string('via') != null || existing == null)
           'via': call.string('via'),
+        // Written only when set or changed (an older rc.6-less reader
+        // refuses the key; design/media.md §2).
+        if (setOwner) 'person': owner,
         if (call.flag('delete')) 'deleted': true,
       };
       final before = ownHead(call);

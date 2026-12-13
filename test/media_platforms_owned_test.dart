@@ -316,6 +316,104 @@ void main() {
     });
   });
 
+  group('copies with an owner (rc.6)', () {
+    late MediaOps ops;
+    setUp(() => ops = MediaOps());
+    MediaChange copy(
+      MediaState s,
+      String e,
+      int id, {
+      String? person,
+      String platform = 'Wii',
+    }) => ownedChange(s, e, {
+      'id': uid(id),
+      'platform': platform,
+      'format': 'physical',
+      'via': null,
+      'person': ?person,
+    });
+
+    test("a person's copy counts for them and not for another person; "
+        'shared counts for everyone', () {
+      final kims = ops.add('Kite Harbor');
+      final shared = ops.add('Moss Garden');
+      ops.apply((s) => [copy(s, kims, 1, person: kim), copy(s, shared, 2)]);
+      final k = ops.state.entries[kims]!;
+      expect(k.owned.single.person, kim);
+      expect(k.owns, isTrue);
+      expect(k.personal, isTrue);
+      expect((k.ownsFor(kim), k.ownsFor(dana)), (true, false));
+      expect(ops.state.entries[shared]!.ownsFor(dana), isTrue);
+      expect(ops.state.view(kim).ownedNotPlanned.map((e) => e.id), [
+        kims,
+        shared,
+      ]);
+      expect(ops.state.view(dana).ownedNotPlanned.map((e) => e.id), [shared]);
+      // Editable: hand it to the other person, then share it (null).
+      ops.apply(
+        (s) => [
+          ownedChange(s, kims, {'id': uid(1), 'person': dana}),
+        ],
+      );
+      expect(ops.state.view(kim).ownedNotPlanned.map((e) => e.id), [shared]);
+      ops.apply(
+        (s) => [
+          ownedChange(s, kims, {'id': uid(1), 'person': null}),
+        ],
+      );
+      final now = ops.state.entries[kims]!.owned.single;
+      expect((now.person, now.platform, now.format), (null, 'Wii', 'physical'));
+      expect(ops.state.view(dana).ownedNotPlanned.map((e) => e.id), [
+        kims,
+        shared,
+      ]);
+    });
+
+    test("a person's copy stands only for a source copy of their own "
+        'account or the household', () {
+      Map<String, Object?> steam(String? person) => {
+        'owned': [
+          {
+            'platform': 'PC (Microsoft Windows)',
+            'platformIgdb': '6',
+            'format': 'digital',
+            'via': 'Steam',
+            'person': ?person,
+          },
+        ],
+      };
+      final e = ops.add('Lantern Road', source: 'steam', auto: steam(dana));
+      ops.apply(
+        (s) => [
+          copy(s, e, 3, person: kim, platform: 'PC (Microsoft Windows)'),
+          ownedChange(s, e, {'id': uid(3), 'format': 'digital'}),
+        ],
+      );
+      // Kim's copy and Dana's Steam account: two copies.
+      expect(ops.state.entries[e]!.ownedCopies, hasLength(2));
+      final f = ops.add('Moss Garden', source: 'steam', auto: steam(kim));
+      ops.apply(
+        (s) => [
+          copy(s, f, 4, person: kim, platform: 'PC (Microsoft Windows)'),
+          ownedChange(s, f, {'id': uid(4), 'format': 'digital'}),
+        ],
+      );
+      final one = ops.state.entries[f]!.ownedCopies.single;
+      expect((one.automatic, one.person, one.store), (false, kim, 'Steam'));
+    });
+
+    test('owned.person is a person ID; a copy without one is written as '
+        'before', () {
+      final e = ops.add('Kite Harbor');
+      expect(
+        () => ops.apply((s) => [copy(s, e, 5, person: 'Kim')]),
+        throwsFormatException,
+      );
+      final c = copy(ops.state, e, 6);
+      expect((c.value['owned'] as Map).containsKey('person'), isFalse);
+    });
+  });
+
   group('Owned, unplanned', () {
     test('owned games on none of the person\'s plans, A–Z', () {
       final ops = MediaOps();

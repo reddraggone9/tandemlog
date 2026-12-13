@@ -672,11 +672,11 @@ the app shows it: the latest of the sources, a person's date and the
 person's playthroughs' ends and starts, everyone's without `--for`) with
 `lastPlayedFrom` (`source`, `finished`, `dropped`, `started`, `person`) and,
 for a source, `lastPlayedSources`, `playHours`, `objectives`, `episodes`, `watched` (by name), `owned` (people's
-copies), `ownedAuto` (the copies each source reports: `{source: [{platform,
+copies, `Wii (physical, <name>)` when one person's), `ownedAuto` (the copies each source reports: `{source: [{platform,
 platformIgdb?, format, via?, person?}]}`, person by name), `owns` (any
 copy), lists, `undecidedAddons`, `needsMatch`. Playthroughs and
 `ownedItems` carry `platformIgdb` when the platform was picked from IGDB's
-list.
+list, and `person` (ID) with `owner` (name) when the copy is one person's.
 
 Writes (dry run, one action, result with `actions`, `affected` revs and
 `tandemlog-cli media undo <action>`):
@@ -724,7 +724,11 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   `--platform`). `--platform ""` clears.
 - `media note add <entry> --text [--date] [--playthrough]`, `media note edit
   <entry> <note> [--text] [--date] [--delete]`, `media owned <entry> [--id]
-  [--platform] [--copy-format physical|digital] [--via] [--delete]`.
+  [--platform] [--copy-format physical|digital] [--via] [--owner <person> |
+  --shared] [--delete]`. `--owner` / `--shared` say whose copy it is
+  (design/media.md §13 "Whose copy"); a new copy without either is the
+  profile's person's (shared when the profile opens as no one); an edit
+  without either keeps it. Both at once is refused.
 - `media addon <entry> [--decide <add-on>=included|skipped|undecided …]
   [--leave-off]`: one action; including an add-on creates its entry.
 - Queue commands act on the person's Solo queue or on the household's one

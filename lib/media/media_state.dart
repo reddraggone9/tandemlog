@@ -172,7 +172,8 @@ class MediaNote {
 
 /// An owned copy: a person's (`owned.edit`, [source] null) or one a source
 /// reports in the automatic `owned` field ([source] set; design/media.md §3
-/// "Ownership from sources").
+/// "Ownership from sources"). Either kind can belong to one person
+/// ([person]) or to the household (null).
 class MediaOwned {
   const MediaOwned(
     this.id,
@@ -193,8 +194,12 @@ class MediaOwned {
   /// The source key that reports this copy; null for a person's own.
   final String? source;
 
-  /// Whose account the source copy is (a person ID); null = the household.
+  /// Whose copy it is (a person ID; for a source copy, whose account);
+  /// null = shared by the household.
   final String? person;
+
+  /// The copy counts as [person]'s: theirs or the household's.
+  bool ownedBy(String person) => this.person == null || this.person == person;
 
   /// Source copies this person's copy stands for (the same copy, shown once:
   /// `PC · digital · Steam`).
@@ -224,6 +229,7 @@ class MediaOwned {
     'platformIgdb': ?platformIgdb,
     'format': format,
     'via': via,
+    'person': ?person,
   };
 
   /// A source copy as the CLI shows it.
@@ -615,6 +621,10 @@ class MediaEntry {
     for (final a in autoOwned) {
       final mine = owned.where((o) {
         if (!o.samePlatform(a)) return false;
+        // One person's copy doesn't stand for another person's account.
+        if (o.person != null && a.person != null && o.person != a.person) {
+          return false;
+        }
         final formatOk =
             o.format == a.format ||
             o.format == 'unknown' ||
@@ -639,6 +649,7 @@ class MediaEntry {
                 o.format,
                 o.via,
                 platformIgdb: o.platformIgdb,
+                person: o.person,
                 alsoFrom: List.unmodifiable(absorbed[o.id]!),
               ),
       ...rest,
@@ -649,12 +660,12 @@ class MediaEntry {
   /// owned filter).
   bool get owns => owned.isNotEmpty || autoOwned.isNotEmpty;
 
-  /// Owned as far as [person]'s "Owned, unplanned" view is concerned:
-  /// people's copies (the household's), or a source's copy of [person]'s
-  /// account or of no one's.
+  /// Owned as far as [person]'s "Owned, unplanned" view is concerned: a
+  /// copy (a person's or a source's) that is [person]'s or the household's,
+  /// not one that belongs to someone else.
   bool ownsFor(String person) =>
-      owned.isNotEmpty ||
-      autoOwned.any((o) => o.person == null || o.person == person);
+      owned.any((o) => o.ownedBy(person)) ||
+      autoOwned.any((o) => o.ownedBy(person));
 
   /// Playthroughs involving [person], oldest first.
   List<MediaPlaythrough> playthroughsOf(String person) => [
@@ -2239,6 +2250,7 @@ class MediaProjection {
               (o.value['format'] as String?) ?? 'unknown',
               o.value['via'] as String?,
               platformIgdb: _pairedIgdb(o.value),
+              person: o.value['person'] as String?,
             ),
       ]..sort((a, b) {
         final c = a.platform.compareTo(b.platform);

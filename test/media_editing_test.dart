@@ -327,12 +327,34 @@ void main() {
       await captureUx(tester, 'edit-owned-new');
       await _tap(tester, 'media-owned-save');
       expect(find.text('Lumen Station · physical'), findsOneWidget);
+      // A new copy is the person adding it (rc.6).
+      expect([
+        for (final o in _e(lib, lib.fifth).owned) (o.platform, o.person),
+      ], containsAll([('Lumen Station', kim), ('PC', null)]));
       await _tap(tester, 'media-entry-owned-${uid(902)}');
       await _tap(tester, 'media-owned-delete');
       expect(
         [for (final o in _e(lib, lib.fifth).owned) o.platform],
         ['Lumen Station'],
       );
+      // Owner: hand the copy to someone else; the row says whose it is.
+      final copy = _e(lib, lib.fifth).owned.single;
+      await _tap(tester, 'media-entry-owned-${copy.id}');
+      expect(find.text('Owner'), findsOneWidget);
+      expect(find.text('Shared'), findsOneWidget);
+      await _tap(tester, 'media-owned-owner-$dana');
+      await captureUx(tester, 'edit-owned-owner');
+      await _tap(tester, 'media-owned-save');
+      expect(_e(lib, lib.fifth).owned.single.person, dana);
+      expect(
+        find.text("Lumen Station · physical · ${people[dana]}'s"),
+        findsOneWidget,
+      );
+      await _tap(tester, 'media-entry-owned-${copy.id}');
+      await _tap(tester, 'media-owned-owner-');
+      await _tap(tester, 'media-owned-save');
+      expect(_e(lib, lib.fifth).owned.single.person, isNull);
+      expect(find.text('Lumen Station · physical'), findsOneWidget);
     });
   });
 
