@@ -10,6 +10,7 @@
 - Not owned and Saved for watching are offered for Games only.
 - Ongoing and Owned, unplanned are in the Filter menu only when they have something of the chosen kind.
 - Media's drag handles look like the ones in Tasks.
+- A Series list uses the game you already have when it's a remaster, port or edition, instead of adding the original beside it.
 - Agent `tandemlog-cli media owned` takes `--owner <person>` and `--shared`; a new copy without either is the profile's person's.
 - Agent `tandemlog-cli media show` names a copy's owner.
 - Agent import plans can say whose an owned copy is.
@@ -18,3 +19,4 @@
 - Agent `tandemlog-cli tasks bulk-edit` takes `--repeat`, `--zone`, `--occurrence` and `--occurrence-time`, as the bulk editor does.
 - Agent `tandemlog-cli tasks bulk-edit` takes `--due-min-days` and `--due-max-days`.
 - Agent `tandemlog-cli media queue move --to-queue` moves a row to the top of the other queue, as Move to Solo / Move to Together does.
+- Agent `tandemlog-cli media list` pages a long list by its members (the cursor no longer repeats), and `--format jsonl` lists them.
