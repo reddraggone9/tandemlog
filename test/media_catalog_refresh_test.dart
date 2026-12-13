@@ -322,6 +322,62 @@ void main() {
     expect(store.lists['L']!.members, isNot(contains(catalogEntryId(102))));
   });
 
+  group('an entry linked to a re-release counts as its original', () {
+    // Imported entries can link a remaster, port or edition instead of the
+    // original; the list reuses them instead of creating the original too.
+    for (final (what, link) in [
+      ('a remaster', 151),
+      ('an edition (version_parent)', 152),
+    ]) {
+      test(what, () async {
+        store.add('old', 'Starfall', manualLink: link);
+        store.list('L', 'Starfall', CatalogListKind.series);
+        await refresh().run(store.snapshot());
+        final members = store.lists['L']!.members;
+        expect(store.entries, isNot(contains(catalogEntryId(101))));
+        expect(members.where((m) => m == 'old'), hasLength(1));
+        expect(members.first, 'old'); // the original's place (2001)
+        expect(members, isNot(contains(catalogEntryId(link))));
+      });
+    }
+
+    test('a port outside the collection', () async {
+      final world = [
+        for (final g in starfallWorld())
+          g['id'] == 101
+              ? {
+                  ...g,
+                  'ports': [153],
+                }
+              : g,
+        game(
+          153,
+          'Starfall',
+          type: 11,
+          released: DateTime.utc(2009).millisecondsSinceEpoch ~/ 1000,
+          parent: 101,
+          ratings: 12,
+        ),
+      ];
+      http = FakeCatalogHttp(world, clock: time.call);
+      service = fakeService(http, time);
+      store.add('old', 'Starfall', manualLink: 153);
+      store.list('L', 'Starfall', CatalogListKind.series);
+      await refresh().run(store.snapshot());
+      expect(store.entries, isNot(contains(catalogEntryId(101))));
+      expect(store.lists['L']!.members.first, 'old');
+    });
+
+    test('entries for both stay members', () async {
+      store.add('orig', 'Starfall', manualLink: 101);
+      store.add('hd', 'Starfall HD', manualLink: 151);
+      store.list('L', 'Starfall', CatalogListKind.series);
+      await refresh().run(store.snapshot());
+      expect(store.lists['L']!.members, containsAll(['orig', 'hd']));
+      expect(store.entries, isNot(contains(catalogEntryId(101))));
+    });
+  });
+
   test('a developer list fills from developer credits', () async {
     store.list('D', 'Brightmoth Works', CatalogListKind.developer);
     await refresh().run(store.snapshot());
