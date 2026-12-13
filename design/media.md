@@ -93,7 +93,22 @@ watch), `with` (free text: people outside the household), `goal` (Credits,
 100% or short text), `started`, `finished` (YYYY, YYYY-MM or YYYY-MM-DD),
 `level` (Credits, Credits + extras, 100%, Watched, Read, unknown), `verdict`
 (Loved it / Glad I played it / Wish I'd spent the time elsewhere), `minutes`,
-`platform`, `slots` (slot IDs).
+`platform`, `slots` (slot IDs), and optional `platformReason`.
+
+**Platform and why** (request 2026-12-12: "do we have the ability to
+indicate the platform I intend to play a game on and what platform each
+playthrough was done on? … if I choose console, it's because the PC port
+is horrendous or missing something, so it's nice to be able to note that in
+case it changes"). The intended platform is the planned playthrough's
+`platform`; `platformReason` (text, up to 1,000 characters) says why, and
+stays on the run when the plan starts, so a finished playthrough keeps why
+it was played there. It sits on the playthrough, not the entry: a platform
+is chosen per playthrough, and a reason only means something beside the
+choice it explains. It was added after r2 shipped in test builds, so it is
+optional in a complete playthrough (earlier records stay complete) and
+written only when set; an r2 install that predates it refuses a record
+carrying it by its closed key set, with the update message (above). No
+revision change: nothing an older install accepts changes meaning.
 
 **Layer fields.** Both layers: `target`, `released`, `genres`, `developers`,
 `publishers`, `platforms`, `hltbMainMinutes`, `hltb100Minutes`, `metacritic`
@@ -109,7 +124,8 @@ the app's own sources are `igdb`, `tmdb` and `import`; any other key is an
 outside source that describes itself with a source record. Tandemlog code
 names no outside source.
 
-Bounds: title 500 characters, other text 200, notes and list notes 20,000,
+Bounds: title 500 characters, other text 200, a platform reason 1,000,
+notes and list notes 20,000,
 setting values 500; 1,000 items per imported collection, 10,000 members per
 list operation, 10,000 rows per queue operation, 1 MiB per operation.
 **Soft limits** (checked by this app before it appends, not by readers): at
@@ -443,7 +459,10 @@ played date leads: In progress is ordered by it, and a phone cuts the line
 at the end, so long slot tags (`Series: The Long Saga Collection`) must not push it
 off (seen 2026-12-12 at 384 dp, 90% text); then the first line of the latest note as a dimmed
 third line, as plain text (a Markdown link shows its label, no list or
-heading markers; §11 "Notes as Markdown"). Left out: who (the group says it), genres, platforms, sources.
+heading markers; §11 "Notes as Markdown"). A Backlog entry row's line 2 is
+`1993 · Goal: … · on PS3 · HLTB · MC`: release year, the planned
+playthrough's goal and the platform it is meant to be played on (§2
+"Platform and why"; the reason only on the entry page). Left out: who (the group says it), genres, the catalogue's platforms, sources.
 
 **Add.** Question: *is it already here, and if not, which exact game or
 show?* Add turns the Search field into the Add field (focused) and the rows
@@ -664,7 +683,17 @@ where do its facts come from?*
   group silently). Reuses the verdict dialog pattern. Next action: the new
   run's section on the same page (Undo in the snackbar host).
 - **Next playthrough** (a planned one, shown while its company isn't
-  running): who and goal; Start (starts that plan), Remove; ✎ edits it.
+  running): who, **Platform** (with why under it, muted; tap edits) and
+  goal; Start (starts that plan), Remove; ✎ edits it. The playthrough
+  editor's Platform says "The one you mean to use" on a plan, and **Why
+  this platform** follows it (up to 4 lines, e.g. "the PC port is missing
+  the DLC"). A running run with a reason shows the same Platform line under
+  Since (without one the platform stays beside the start date); earlier
+  playthroughs name their platform in their row. Nothing planned and
+  nothing running: **Plan** beside Start (Plan a replay on a done game)
+  makes the plan with the company asked like Start, so a platform can be
+  kept before starting (rc.4; before, only a done game could be planned in
+  the app).
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
   undecided; a decided one long-presses to a sheet titled with the add-on:
@@ -844,8 +873,9 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   long-press, or a `Left out of <queue> run` row on the list page. The
   Backlog run row's sheet is titled `<list> · <queue> run`; its Remove is
   "Delete run · <list> stays", and it has no Saved for watching (a game's).
-- **Plan a replay** (entry page, a done game with nothing planned): the
-  company asked like Start; `media plan` does the same.
+- **Plan a replay** (entry page, a done game with nothing planned; **Plan**
+  on a game not done yet): the company asked like Start; `media plan` does
+  the same, and takes `--platform` / `--platform-reason`.
 - **Counts for** (⋮ Edit, only on a game the catalogue says is a remake):
   "Finishing it counts for <original> (<year>)" (the year tells it from a
   remake of the same name); off removes the choice.
@@ -878,7 +908,8 @@ app now; the "no" rows are by design.
 |---|---|---|
 | Playthrough: start, finish (verdict), drop, set a goal | yes | |
 | Playthrough: every field, state, delete | yes (12-12) | editor |
-| Planned (next) playthrough: create | yes (rc.3) | Plan a replay; queue add of a done game |
+| Planned (next) playthrough: create | yes (rc.3; any game rc.4) | Plan / Plan a replay; queue add of a done game |
+| Platform meant to be used, and why | yes (rc.4) | playthrough editor; Next playthrough's Platform line |
 | Notes | yes (12-12) | Markdown |
 | Entry title, type, released, part of, delete | yes (12-12) | |
 | Manual values over sources | yes (12-12) | empty values too (rc.3) |

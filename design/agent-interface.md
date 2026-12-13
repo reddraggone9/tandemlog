@@ -679,8 +679,9 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--date] [--level] [--verdict] [--hours] [--platform] [--playthrough]`
   (with none active, records a dated finished one); `media drop <entry>
   [--for] [--date] [--playthrough]`; `media plan <entry> [--for] [--who …]
-  [--watcher …] [--with] [--goal] [--slot …]` (the next playthrough: a
-  replay); `media goal <entry> <goal> [--for] [--playthrough]` (an Ongoing
+  [--watcher …] [--with] [--goal] [--slot …] [--platform]
+  [--platform-reason]` (the next playthrough: a replay or a first go;
+  planning again keeps platform and reason unless given, empty clears); `media goal <entry> <goal> [--for] [--playthrough]` (an Ongoing
   game gets a finish line). Finish, drop and goal refuse without
   `--playthrough` while the person has several runs going (`media show`
   lists them under `runsInProgress`; `media inprogress` has a row per
@@ -688,8 +689,10 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   YYYY, YYYY-MM or YYYY-MM-DD.
 - `media playthrough edit <entry> <id|new> [--state] [--who …] [--watcher …]
   [--with] [--goal] [--started] [--finished] [--level] [--verdict] [--hours]
-  [--platform] [--slot … | --no-slots] [--delete]`; `--hours unknown` clears
-  the hours, as `unknown` clears a date.
+  [--platform] [--platform-reason] [--slot … | --no-slots] [--delete]`;
+  `--hours unknown` clears the hours, as `unknown` clears a date;
+  `--platform-reason ""` clears the reason. `media show` lists a
+  playthrough's `platformReason` only when it has one.
 - `media note add <entry> --text [--date] [--playthrough]`, `media note edit
   <entry> <note> [--text] [--date] [--delete]`, `media owned <entry> [--id]
   [--platform] [--format] [--via] [--delete]`.
