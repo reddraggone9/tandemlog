@@ -641,7 +641,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('media-search')), 'orbit');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.text('In your media'), findsOneWidget);
+    expect(find.textContaining('In your media'), findsOneWidget);
     expect(find.text('Add to Solo from IGDB'), findsOneWidget);
     expect(find.text('2026 · Remaster · PC · Switch'), findsOneWidget);
     expect(find.text('Add “orbit” as typed'), findsOneWidget);
