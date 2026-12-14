@@ -757,6 +757,36 @@ void main() {
     );
   });
 
+  // media.md §8 (rc.6): "A checked filter that isn't offered stays checked
+  // for where it is, neither shown nor applied."
+  for (final (name, filter) in [
+    ('Saved for watching', 'media-filter-saved'),
+    ('Not owned', 'media-filter-notOwned'),
+  ]) {
+    testWidgets('a games-only filter ($name) is not applied to Shows', (
+      tester,
+    ) async {
+      final f = MediaUiFixture()..build();
+      final page = await _pump(tester, f);
+      await _choose(tester, 'media-view-backlog-solo');
+      await _choose(tester, 'media-kind-shows');
+      final before = find.text('Harbor Lights').evaluate().length;
+      final handles = find.byIcon(Icons.drag_indicator).evaluate().length;
+      expect(before, 1);
+      expect(handles, greaterThan(0));
+      await _choose(tester, 'media-kind-games');
+      await _choose(tester, filter);
+      await _choose(tester, 'media-kind-shows');
+      expect(page.filters, isNotEmpty, reason: 'kept for Games');
+      expect(find.text('Harbor Lights'), findsOneWidget);
+      expect(
+        find.byIcon(Icons.drag_indicator).evaluate().length,
+        handles,
+        reason: 'no filter applies, so rows can be dragged',
+      );
+    });
+  }
+
   // media.md §3/§12: a done game's queue row stays hidden, so every Add of
   // one plans the replay (as the entry page and `media queue add` do).
   group('Add on a finished game plans the replay', () {

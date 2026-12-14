@@ -259,7 +259,7 @@ class MediaPageState extends State<MediaPage> {
 
   List<MediaBacklogRow> _shownBacklog(MediaPersonView v) => [
     for (final r in _backlogOf(v, queue))
-      if (filters.every((f) => _rowFilter(r, f)) &&
+      if (_applied.every((f) => _rowFilter(r, f)) &&
           (_query.isEmpty || _rowSearch(r, _query)))
         r,
   ];
@@ -482,7 +482,7 @@ class MediaPageState extends State<MediaPage> {
       context: context,
       compact: compact,
       label: 'Filter',
-      icon: toolbarFilterIcon(active: filters.isNotEmpty),
+      icon: toolbarFilterIcon(active: _applied.isNotEmpty),
       key: const ValueKey('media-filter'),
       tooltip: 'Media view: $_viewLabel',
       enabled: !widget.busy && widget.person != null,
@@ -1258,7 +1258,7 @@ class MediaPageState extends State<MediaPage> {
         out.add(_progressRow(r, person));
       }
     }
-    if (games && filters.isEmpty && _query.isEmpty) {
+    if (games && _applied.isEmpty && _query.isEmpty) {
       for (final s in v.openSlots) {
         final c = s.candidate;
         out.add(
@@ -1296,7 +1296,7 @@ class MediaPageState extends State<MediaPage> {
     if (out.isEmpty) {
       out.add(
         _empty(
-          filters.isEmpty && _query.isEmpty
+          _applied.isEmpty && _query.isEmpty
               ? 'Nothing in progress'
               : 'Nothing matches',
         ),
@@ -1314,7 +1314,7 @@ class MediaPageState extends State<MediaPage> {
       for (final r in rows) _progressRow(r, person),
       if (rows.isEmpty)
         _empty(
-          filters.isEmpty && _query.isEmpty
+          _applied.isEmpty && _query.isEmpty
               ? 'Nothing ongoing'
               : 'Nothing matches',
         ),
@@ -1449,7 +1449,7 @@ class MediaPageState extends State<MediaPage> {
     if (out.isEmpty) {
       out.add(
         _empty(
-          filters.isEmpty && _query.isEmpty
+          _applied.isEmpty && _query.isEmpty
               ? 'Nothing finished'
               : 'Nothing matches',
         ),
@@ -1525,14 +1525,14 @@ class MediaPageState extends State<MediaPage> {
         key: const ValueKey('media-rows'),
         children: [
           _empty(
-            filters.isEmpty && _query.isEmpty
+            _applied.isEmpty && _query.isEmpty
                 ? 'Nothing in $queue'
                 : 'Nothing matches',
           ),
         ],
       );
     }
-    final drag = filters.isEmpty && _query.isEmpty && !widget.busy;
+    final drag = _applied.isEmpty && _query.isEmpty && !widget.busy;
     return ReorderableListView.builder(
       key: const ValueKey('media-rows'),
       buildDefaultDragHandles: false,

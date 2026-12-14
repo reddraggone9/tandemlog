@@ -455,7 +455,9 @@ watching marks a Solo game someone watches). Ongoing and Owned, unplanned
 show while they have rows of the chosen kind, or are the current view; In
 progress, the two backlogs and Finished always show. So the menu follows the
 kind from the data, with no per-kind list to keep. A checked filter that
-isn't offered stays checked for where it is, neither shown nor applied. Radio items are
+isn't offered stays checked for where it is, neither shown nor applied. (rc.7:
+nor counted: the Backlog keeps drag, the empty text and the Filter icon as
+with no filter.) Radio items are
 menu radio items to assistive tech, filters menu checkboxes (ux-principles
 39). Left out: sort options (each view has one order), who/status filters
 (views are per person and per state).
