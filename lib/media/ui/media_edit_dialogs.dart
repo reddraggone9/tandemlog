@@ -735,6 +735,8 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const ValueKey('media-owned-dialog'),
+    // Four fields and the keyboard don't fit a phone: the fields scroll.
+    scrollable: true,
     title: MediaDialogTitle(widget.title),
     content: Column(
       mainAxisSize: MainAxisSize.min,

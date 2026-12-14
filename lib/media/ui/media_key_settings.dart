@@ -168,6 +168,7 @@ class _KeyDialogState extends State<_KeyDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.k.label),
+    scrollable: true,
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
