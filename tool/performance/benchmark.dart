@@ -29,6 +29,7 @@ import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/inventory.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_import.dart';
+import 'package:tandemlog/media/media_notes.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/platform/foreground_importer.dart';
@@ -3731,6 +3732,44 @@ Future<void> mediaTracker(Audit a) async {
           media.state.listProgress(media.state.list(long)!, person).next?.id ==
               target.id,
       'Media Undo differs from the prior entry',
+    );
+    // One save of the entry's notes field (design/media.md §2 "Notes"):
+    // building the Yrs update against the notes as opened, admission and the
+    // incremental projection; .undo takes it back with the engine's selective
+    // Undo of that one save.
+    final notesBefore = jsonEncode(media.state.entries[target.id]!.toJson());
+    final notesText = [
+      '## Notes',
+      for (var i = 0; i < 12; i++)
+        '- Point ${i + 1}: a line of reference text with a '
+            '[link](https://example.org/$i) and some *emphasis*.',
+    ].join('\n');
+    late List<dynamic> saved;
+    await a.measure('media.notes.save', rep, () async {
+      saved = await media.apply(
+        (state) => mediaNotesChanges(
+          media.textEngine,
+          MediaNotesBase.entry(state, target.id),
+          notesText,
+          list: false,
+        ),
+      );
+      require(
+        saved.isNotEmpty &&
+            media.state.entries[target.id]!.notesField == notesText,
+        'Media notes save not admitted',
+      );
+    }, expectedDelta: 1);
+    await a.measure('media.notes.save.undo', rep, () async {
+      await media.undo(saved.cast());
+      require(
+        media.state.entries[target.id]!.notesField == '',
+        'Media notes Undo not admitted',
+      );
+    }, expectedDelta: 1);
+    require(
+      jsonEncode(media.state.entries[target.id]!.toJson()) == notesBefore,
+      'Media notes Undo differs from the prior entry',
     );
     // The incremental projection equals a whole fold of the same history.
     final incremental = snapshot(media.state);

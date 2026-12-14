@@ -336,7 +336,12 @@ fold), `media.view.lists`, `media.view.longList` and `media.view.slots` (the row
 data of the Lists view, a 2,000-member list and the Slots view, from the
 published projection), and `media.status.start` with `media.status.start.undo`
 (MediaStore.apply of a Start on the long list's Next through admission and the
-incremental projection, and its session Undo). Each repetition starts from a
+incremental projection, and its session Undo). rc.7 (2026-12-14) adds `media.notes.save` and `media.notes.save.undo`:
+MediaStore.apply of one save of that entry's notes field (a 13-line Markdown
+text; the Yrs update built against the notes as opened, admission, incremental
+projection) and MediaStore.undo of it (the engine's selective Undo of that one
+save), prospective 15ms median/20ms maximum like Start and Undo, ordinary paired
+growth. Each repetition starts from a
 fresh sealed fixture copy and imports, untimed and through the production import
 path, a synthetic library of 600 games, 2,000 checklist parts, 45 lists (the
 2,000 parts in one Series list) and five slots as three `media.import` actions.

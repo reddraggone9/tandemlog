@@ -30,10 +30,12 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   V3 uses literal closure paths plus tooling/native/lockfile; older schemes retain
   their original exclusions. This changes neither identity meaning nor budgets.
 - **Limits:** `limits-v1.json` SHA-256
-  `e02af7c82104d43c40cb5042d3e2e611a7ba3343710efe30272586522360cdc7`, also pinned in
+  `51b27a41f3a38d6beba5db163c11806cf1f12481cf7b3b38a113b709eec19a64`, also pinned in
   `validate.yml`. It retains the one-sample automatic-confirmation rule and every
   existing budget, adding four Keeps for labels at the existing Food edit/undo limits
-  and six prospective `media.*` labels (2026.12.1-rc.1).
+  and six prospective `media.*` labels (2026.12.1-rc.1), plus `media.notes.save` and
+  `.undo` (rc.7, 15ms/20ms like Start/Undo); the reference host re-registers this
+  limits hash (new controller pinning it) before the next qualification.
 - **Toolchain and libraries:** Dart 3.13.4 `dart`/`gen_snapshot`, `libtandemlog_text.so`
   and `libsqlite3.so` by hash (`toolHashes`; libraries/dependencies re-registered 2026-11-15, see
   `libraryReregistration`), plus the lockfile, package contract and compiled-dependency
@@ -150,7 +152,7 @@ retained as evidence, never retried on unchanged source.
    /usr/bin/python3 "$qualification_source/tool/performance/run_gate.py" \
      --repo "$qualification_source" --dart "$reviewed_dart" \
      --native-library "$reviewed_native" --sqlite-library "$reviewed_sqlite" \
-     --expected-limits-sha256 e02af7c82104d43c40cb5042d3e2e611a7ba3343710efe30272586522360cdc7 \
+     --expected-limits-sha256 51b27a41f3a38d6beba5db163c11806cf1f12481cf7b3b38a113b709eec19a64 \
      --reference-request "$qualification_request" --output "$qualification_run"
    ```
 
