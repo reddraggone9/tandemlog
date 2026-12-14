@@ -259,6 +259,14 @@ class MediaImportAction {
       for (final e in state.entries.values)
         if (!e.deleted) e.id,
     };
+    // A person deleted these: the entry counts as present (below) and every
+    // reference to it is skipped, so a retried plan still runs.
+    String? deletedKey(String id, String key) {
+      if (state.entries[id]?.deleted != true) return null;
+      if (!report.entriesDeleted.contains(key)) report.entriesDeleted.add(key);
+      return key;
+    }
+
     for (final s in sources) {
       _only(s, {'id', 'name', 'description', 'schedule', 'notes'}, 'source');
       final key = s['id'];
@@ -309,6 +317,7 @@ class MediaImportAction {
         report.edits.add(key);
         continue;
       }
+      if (deletedKey(id, key) != null) continue;
       if (!known.contains(id)) {
         throw MediaInputFailure('Edit names unknown entry $key.');
       }
@@ -348,6 +357,7 @@ class MediaImportAction {
         }, 'member');
         final entryKey = _key((m as Map)['entry'], 'member.entry');
         final entry = entryIdForKey(entryKey);
+        if (deletedKey(entry, entryKey) != null) continue;
         if (!known.contains(entry)) {
           throw MediaInputFailure('List $key names unknown entry $entryKey.');
         }
@@ -460,6 +470,10 @@ class MediaImportAction {
         final target = kind == 'entry'
             ? entryIdForKey(_key(r['entry'], 'row.entry'))
             : runIdForKey(_key(r['run'], 'row.run'));
+        if (kind == 'entry' &&
+            deletedKey(target, r['entry'] as String) != null) {
+          continue;
+        }
         if (kind == 'entry' && !known.contains(target)) {
           throw MediaInputFailure('Queue names unknown entry ${r['entry']}.');
         }
@@ -817,6 +831,9 @@ class MediaImportReport {
   final int index;
   final String label;
   final entriesNew = <String>[], entriesPresent = <String>[];
+
+  /// Entry keys a person deleted: references to them were skipped.
+  final entriesDeleted = <String>[];
   final listsNew = <String>[], listsPresent = <String>[];
   final runsNew = <String>[], runsPresent = <String>[];
   final slotsNew = <String>[], slotsPresent = <String>[];
@@ -842,5 +859,6 @@ class MediaImportReport {
     'sources': sources.length,
     'edits': edits.length,
     if (entriesPresent.isNotEmpty) 'presentEntryKeys': entriesPresent,
+    if (entriesDeleted.isNotEmpty) 'deletedEntryKeys': entriesDeleted,
   };
 }

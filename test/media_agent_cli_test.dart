@@ -702,6 +702,73 @@ void main() {
     },
   ]);
 
+  test('import retry skips references to an entry a person deleted', () async {
+    await people();
+    var (_, done) = await runImport(queuedPlan, 'first');
+    expect(done['actions'], hasLength(1), reason: '$done');
+    final zeta = await json(['media', 'show', 'Zeta']);
+    final del = await json(['media', 'edit', zeta['id'] as String, '--delete']);
+    expect(del['exit'], isNull, reason: '$del');
+    // A later plan also edits the deleted entry and puts it on a new list.
+    final retried = importPlan([
+      {
+        ...(queuedPlan['actions'] as List).single as Map<String, dynamic>,
+        'edits': [
+          {
+            'entry': 'g:zeta',
+            'manual': {'target': 'Credits'},
+          },
+        ],
+      },
+      {
+        'label': 'More',
+        'lists': [
+          {
+            'key': 'other',
+            'name': 'Other shelf',
+            'kind': 'Other',
+            'members': [
+              {'entry': 'g:zeta'},
+              {'entry': 'g:eps'},
+            ],
+          },
+        ],
+      },
+    ]);
+    final before = await canonicalBytes();
+    final (dry, retry) = await runImport(retried, 'retry');
+    expect(dry['exit'], isNull, reason: '$dry');
+    final steps = dry['steps'] as List;
+    expect(steps.first['status'], 'present', reason: '$dry');
+    expect(steps.first['deletedEntryKeys'], ['g:zeta'], reason: '$dry');
+    expect(retry['actions'], hasLength(1), reason: '$retry');
+    expect(await canonicalBytes(), isNot(before));
+    final lists = await json(['media', 'lists']);
+    final other = (lists['lists'] as List).firstWhere(
+      (l) => l['name'] == 'Other shelf',
+    );
+    expect(other['total'], 1, reason: '$lists');
+    // A key that never named an entry is still refused.
+    final (bad, _) = await runImport(
+      importPlan([
+        {
+          'label': 'Bad',
+          'queues': [
+            {
+              'queue': 'Solo',
+              'person': 'Kim',
+              'rows': [
+                {'entry': 'g:never'},
+              ],
+            },
+          ],
+        },
+      ]),
+      'bad',
+    );
+    expect(bad['error']['kind'], 'validation', reason: '$bad');
+  });
+
   test(
     'import retry leaves a queue row a person removed, and writes nothing',
     () async {
