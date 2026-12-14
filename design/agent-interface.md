@@ -228,9 +228,11 @@ the CLI's own next start compares and cleans, as the app does.
    with common singular/plural forms treated alike), or, for names without
    one such as "7 Up", "V8" or "M&M's", by the line containing the whole name
    ("7up", "7 Up 12 pk"). Connectors, pack numbers, units and brand alone do
-   not qualify: a word directly after a number ("2 Liter", "1 Dozen") is a
-   size, and a lower-case word between capitalized ones ("Chile con Queso")
-   joins the name. More shared name words rank first, then a product name the
+   not qualify: a word directly after a number ("2 Liter", "2-Liter", "1
+   Dozen") is a size, a lower-case word between capitalized ones ("Chile con
+   Queso") joins the name, and in any case a word with a word on each side in
+   both names, when it is all they share ("Arroz Con Pollo" and "CHILE CON
+   QUESO"), only joins different names. More shared name words rank first, then a product name the
    line covers more closely (an exact word over a plural that rewrites the
    stem, so "Pecan Halves" prefers Pecans to Half and Half), then a matching
    brand, then more containers, then name.

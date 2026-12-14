@@ -3171,6 +3171,75 @@ void main() {
     },
   );
 
+  test(
+    'review: size and joining-word rules hold for hyphenated sizes and any case',
+    () async {
+      await setUpAgent();
+      for (final name in [
+        'Coke 2-Liter',
+        'Ground Beef 1-Pound',
+        'Salsa 16-Ounce',
+        'CHILE CON QUESO',
+        'Chili Con Carne',
+      ]) {
+        final added = await json([
+          'food',
+          'add',
+          '--name',
+          name,
+          '--expiry',
+          '2026-12-01',
+        ]);
+        expect(added['error'], isNull, reason: '$added');
+      }
+      final names = [
+        'Sprite 2-Liter',
+        'Sprite 2Liter',
+        'Butter 1-Pound',
+        'Queso 16-Ounce',
+        'Arroz Con Pollo',
+        'ARROZ CON POLLO',
+        'Chili Con Carne With Beans',
+        'Beef Chili',
+      ];
+      var key = 0;
+      final lines = File('${root.path}/lines.json')
+        ..writeAsStringSync(
+          jsonEncode([
+            for (final name in names)
+              {
+                'source': {'kind': 'test', 'key': 'r#${++key}'},
+                'date': '2026-11-22',
+                'store': 'Walmart',
+                'amount': 100,
+                'quantity': 1,
+                'name': name,
+              },
+          ]),
+        );
+      final plan = await json(['purchases', 'plan', lines.path]);
+      expect(plan['error'], isNull, reason: '$plan');
+      final byLine = {
+        for (final s in plan['suggestions'] as List)
+          (s as Map)['line']: [
+            for (final p in s['likely'] as List) (p as Map)['name'],
+          ],
+      };
+      List<Object?>? likely(String name) => byLine[names.indexOf(name) + 1];
+      // A word after a number is a size, spaced, hyphenated or joined.
+      expect(likely('Sprite 2-Liter'), isNull);
+      expect(likely('Sprite 2Liter'), isNull);
+      expect(likely('Butter 1-Pound'), isNull);
+      expect(likely('Queso 16-Ounce'), ['CHILE CON QUESO']);
+      // A word joining two others in both names, their only shared word,
+      // is no evidence whatever the case.
+      expect(likely('Arroz Con Pollo'), isNull);
+      expect(likely('ARROZ CON POLLO'), isNull);
+      expect(likely('Chili Con Carne With Beans')?.first, 'Chili Con Carne');
+      expect(likely('Beef Chili'), contains('Chili Con Carne'));
+    },
+  );
+
   test('food add-another dates new containers as the app does', () async {
     await setUpAgent();
     String today() {

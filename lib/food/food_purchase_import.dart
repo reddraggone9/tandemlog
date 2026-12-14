@@ -46,7 +46,17 @@ List<FoodProductSummary> likelyFoodProducts(
   final ranked = <(FoodProductSummary, int, double, bool)>[];
   for (final p in state.products.values) {
     final ownTokens = _nameTokens(p.name), own = _nameWords(ownTokens);
-    final shared = own.where((w) => has(words, w)).length;
+    var shared = own.where((w) => has(words, w)).length;
+    // A word joining two others in both names ("Arroz Con Pollo", "CHILE
+    // CON QUESO"), when it is all they share, links different names: no
+    // evidence, whatever the case.
+    final joints = _jointWords(tokens), ownJoints = _jointWords(ownTokens);
+    if (shared > 0 &&
+        own
+            .where((w) => has(words, w))
+            .every((w) => has(joints, w) && has(ownJoints, w))) {
+      shared = 0;
+    }
     // A name without a name word must appear whole in the line, spaced or
     // not: "7 Up 12 pk" and "7up" are 7 Up; "Up" or "12" alone is not.
     final shortMatch = own.isEmpty && _containsName(tokens, ownTokens);
@@ -141,7 +151,8 @@ List<String> _foodTokens(String text) => [
 final _digits = RegExp(r'^\p{N}+$', unicode: true);
 final _upperInitial = RegExp(r'^\p{Lu}', unicode: true);
 final _lowerInitial = RegExp(r'^\p{Ll}', unicode: true);
-final _space = RegExp(r'^\s+$');
+// Between a number and its unit: space or a hyphen ("2 Liter", "2-Liter").
+final _sizeGap = RegExp(r'^[\s\p{Pd}]+$', unicode: true);
 final _anyLetter = RegExp(r'\p{L}', unicode: true);
 
 /// A folded token, and whether its place in the name rules it out as name
@@ -149,7 +160,8 @@ final _anyLetter = RegExp(r'\p{L}', unicode: true);
 typedef _NameToken = ({String word, bool incidental});
 
 /// Tokens of [text] in order. A word directly after a number ("2 Liter",
-/// "16 Ounce", "1 Dozen") is a size, and a lower-case word between two
+/// "2-Liter", "16 Ounce", "1 Dozen"; "2Liter" is one token with a digit) is a
+/// size, and a lower-case word between two
 /// capitalized ones ("Chile con Queso") joins a name; neither identifies a
 /// product, whatever the word.
 List<_NameToken> _nameTokens(String text) {
@@ -163,7 +175,7 @@ List<_NameToken> _nameTokens(String text) {
         incidental:
             (i > 0 &&
                 _digits.hasMatch(matches[i - 1][0]!) &&
-                _space.hasMatch(
+                _sizeGap.hasMatch(
                   text.substring(matches[i - 1].end, matches[i].start),
                 )) ||
             (_lowerInitial.hasMatch(matches[i][0]!) &&
@@ -172,6 +184,14 @@ List<_NameToken> _nameTokens(String text) {
       ),
   ];
 }
+
+/// Words with a word on each side ("con" in "Chile con Queso").
+Set<String> _jointWords(List<_NameToken> tokens) => {
+  for (var i = 1; i < tokens.length - 1; i++)
+    if (_anyLetter.hasMatch(tokens[i - 1].word) &&
+        _anyLetter.hasMatch(tokens[i + 1].word))
+      tokens[i].word,
+};
 
 Set<String> _nameWords(List<_NameToken> tokens) => {
   for (final t in tokens)
