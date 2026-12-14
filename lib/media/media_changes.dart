@@ -325,6 +325,25 @@ MediaPlaythrough? _onlyActive(MediaEntry e, String person) {
   return all.firstOrNull;
 }
 
+/// Active playthroughs that stand for the same run as [p] for [person] (two
+/// devices started it offline; [MediaEntry.activesOf] shows one of them):
+/// ending the run deletes them, so the hidden twin doesn't come back as a
+/// second run in progress (review 12-14).
+List<MediaChange> _twinsOf(
+  MediaState state,
+  MediaEntry e,
+  MediaPlaythrough p,
+  String person,
+) {
+  final key = p.companyKey(person);
+  if (key == null || !p.active) return const [];
+  return [
+    for (final x in e.playthroughs)
+      if (x.id != p.id && x.active && x.companyKey(person) == key)
+        playthroughChange(state, e.id, {'id': x.id, 'deleted': true}),
+  ];
+}
+
 /// Finish [person]'s active playthrough (or [playthroughId]); with none
 /// active a dated finished playthrough is recorded ("beat it in 2015").
 List<MediaChange> finishChanges(
@@ -375,6 +394,7 @@ List<MediaChange> finishChanges(
       'platform': ?platform,
       'platformIgdb': ?igdb,
     }),
+    ..._twinsOf(state, e, p, person),
   ];
 }
 
@@ -400,6 +420,7 @@ List<MediaChange> dropChanges(
       'state': 'dropped',
       'finished': date,
     }),
+    ..._twinsOf(state, e, p, person),
   ];
   final hasRow = mediaQueues.any(
     (q) => state.queue(person, q)?.positionOf(entry) != null,

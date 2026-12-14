@@ -145,6 +145,53 @@ void main() {
     });
   });
 
+  // Review 12-14: two offline Starts of one run, then Finish (or Drop): the
+  // hidden twin must not come back as a second run in progress.
+  for (final together in [false, true]) {
+    for (final drop in [false, true]) {
+      test('two offline Starts, then ${drop ? 'Drop' : 'Finish'} ends the run '
+          '(together: $together)', () {
+        final ops = MediaOps();
+        final g = ops.add('Twin Peaks Co-op');
+        final view = ops.state;
+        final who = together ? [kim, dana] : [kim];
+        ops.apply(
+          (_) => startChanges(
+            view,
+            g,
+            person: kim,
+            who: who,
+            started: '2026-12-09',
+          ),
+        );
+        ops.apply(
+          (_) => startChanges(
+            view,
+            g,
+            person: together ? dana : kim,
+            who: who,
+            started: '2026-12-09',
+          ),
+          writer: writerB,
+        );
+        expect(ops.state.entries[g]!.activesOf(kim), hasLength(1));
+        ops.apply(
+          (s) => drop
+              ? dropChanges(s, g, person: kim, date: '2026-12-12')
+              : finishChanges(s, g, person: kim, date: '2026-12-12'),
+        );
+        final e = ops.state.entries[g]!;
+        expect(e.activesOf(kim), isEmpty);
+        if (together) expect(e.activesOf(dana), isEmpty);
+        expect(
+          e.playthroughs.where((p) => p.state != 'planned'),
+          hasLength(1),
+          reason: 'one run, not a second finished or dropped copy',
+        );
+      });
+    }
+  }
+
   test('queues: a Together run leaves the Solo row to start the solo run; '
       'the Together row hides while either plays', () {
     final ops = MediaOps();

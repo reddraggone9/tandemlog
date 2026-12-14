@@ -263,7 +263,8 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   run. Finish, Drop and Set a goal act on one run: the app passes it; the
   CLI refuses to guess when several are going (`--playthrough`). Two active
   playthroughs with the same key (two devices started it offline) show as
-  one, the most recently started. What sources report (last played, hours,
+  one, the most recently started; Finish or Drop of that run deletes the
+  other (it was the same run), so it doesn't come back. What sources report (last played, hours,
   objectives) is per game, so both runs show the same values; a run's own
   hours are the ones recorded on it (Finish, `playthrough edit --hours`).
 - **In progress** for P: each of P's active runs (above), grouped by company
