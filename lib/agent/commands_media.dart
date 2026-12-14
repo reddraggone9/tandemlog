@@ -528,10 +528,17 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
       final name = field.substring(0, dot);
       var key = field.substring(dot + 1);
       if (name == 'ids') {
-        value = value is num ? '$value' : value;
-        // TMDB ids are stored as `movie:603` / `tv:1399`; the path form
-        // (`movie/603`) is accepted and written canonically.
-        if (key == 'tmdb') value = mediaTmdbKey(value) ?? value;
+        if (key == 'tmdb') {
+          // Stored as `movie:603` / `tv:1399`; readable forms are written
+          // canonically and a bare number (film or show?) is refused.
+          try {
+            value = mediaTmdbInput(value);
+          } on FormatException catch (e) {
+            throw _invalid('ids.tmdb', e.message);
+          }
+        } else {
+          value = value is num ? '$value' : value;
+        }
       } else {
         key = resolvePerson(call, key);
       }

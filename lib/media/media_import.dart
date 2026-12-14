@@ -628,6 +628,13 @@ class MediaImportAction {
             for (final i in (e.value as Map).entries)
               i.key as String: i.value is num ? '${i.value}' : i.value,
           };
+          if ((e.value as Map).containsKey('tmdb')) {
+            try {
+              ids['tmdb'] = mediaTmdbInput((e.value as Map)['tmdb']);
+            } on FormatException catch (error) {
+              throw MediaInputFailure('$what.${error.message}');
+            }
+          }
           if (ids.isNotEmpty) out['ids'] = ids;
         case 'watched':
           if (e.value is! Map) {

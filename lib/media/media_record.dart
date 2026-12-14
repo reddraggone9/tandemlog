@@ -234,6 +234,42 @@ String? mediaTmdbKey(Object? value) {
   return m == null ? null : '${m[1]}:${int.parse(m[2]!)}';
 }
 
+final _tmdbSeason = RegExp(
+  r'^tv/[0-9]{1,12}/season/[0-9]{1,4}(?:/episode/[0-9]{1,5})?$',
+);
+final _tmdbLink = RegExp(
+  r'^(?:https?://)?(?:www\.)?themoviedb\.org/(tv|movie)/([0-9]{1,12})'
+  r'(?:-[^/?#]*)?((?:/season/[0-9]{1,4}(?:/episode/[0-9]{1,5})?)?)/?'
+  r'(?:[?#].*)?$',
+  caseSensitive: false,
+);
+
+/// An `ids.tmdb` value given by the agent or an import plan, in the form the
+/// app reads (design/media.md §10 "TMDB"): `movie:ID` / `tv:ID`, any case,
+/// the path form, or a themoviedb.org link (its slug and query dropped). A
+/// season or episode path or link stays a season path (it names no title).
+/// A bare number could be a film or a show, so it and any other text are
+/// refused with the accepted forms. Null and `""` pass through.
+String? mediaTmdbInput(Object? value) {
+  if (value == null || value == '') return value as String?;
+  if (value is String) {
+    final text = value.trim().toLowerCase();
+    final title = mediaTmdbKey(text);
+    if (title != null) return title;
+    if (_tmdbSeason.hasMatch(text)) return text;
+    final link = _tmdbLink.firstMatch(text);
+    if (link != null) {
+      final id = int.parse(link[2]!);
+      return link[3]!.isEmpty ? '${link[1]}:$id' : '${link[1]}/$id${link[3]}';
+    }
+  }
+  throw FormatException(
+    'ids.tmdb is a TMDB title: movie:ID or tv:ID (movie/ID and a '
+    'themoviedb.org link are read too); a bare number could be a film or '
+    'a show. Got $value.',
+  );
+}
+
 final _sourceKey = RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$');
 final _idKey = RegExp(r'^[a-z0-9][a-z0-9_-]{0,31}$');
 bool isMediaSourceKey(Object? value) =>

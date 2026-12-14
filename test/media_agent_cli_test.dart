@@ -1344,6 +1344,102 @@ void main() {
     expect((shown['ids'] as Map)['tmdb'], 'movie:701');
   });
 
+  test(
+    'ids.tmdb: readable forms are normalised, a bare number is refused',
+    () async {
+      await people();
+      final film = await add('Paper Comet', [
+        '--queue',
+        'none',
+        '--type',
+        'Movie',
+      ]);
+      Future<Object?> stored(String value) async {
+        final r = await json([
+          'media',
+          'edit',
+          film,
+          '--set',
+          'ids.tmdb=$value',
+        ]);
+        expect(r['exit'], isNull, reason: '$value $r');
+        return ((await json(['media', 'show', film]))['ids'] as Map)['tmdb'];
+      }
+
+      expect(await stored('Movie/348'), 'movie:348');
+      expect(await stored('TV:12'), 'tv:12');
+      expect(
+        await stored('https://www.themoviedb.org/movie/949-some-title'),
+        'movie:949',
+      );
+      expect(await stored('themoviedb.org/tv/1399?language=en'), 'tv:1399');
+      // A season link stays a season path: it names no title.
+      expect(
+        await stored('https://www.themoviedb.org/tv/1399-x/season/2'),
+        'tv/1399/season/2',
+      );
+      for (final bad in [
+        '603',
+        '"603"',
+        'tt0133093',
+        'https://example.org/movie/5',
+      ]) {
+        final r = await json(['media', 'edit', film, '--set', 'ids.tmdb=$bad']);
+        expect(r['error']?['kind'], 'validation', reason: '$bad $r');
+        expect('${r['error']['message']}', contains('movie:ID'), reason: bad);
+      }
+      final auto = await json([
+        'media',
+        'auto',
+        film,
+        '--source',
+        'jellyfin',
+        '--set',
+        'ids.tmdb=14160',
+      ]);
+      expect(auto['error']?['kind'], 'validation', reason: '$auto');
+
+      Map<String, dynamic> plan(Object tmdb) => {
+        'format': 'tandemlog.media-import-plan',
+        'version': 2,
+        'inputs': [
+          {'kind': 'library', 'path': 'library.json', 'sha256': 'e' * 64},
+        ],
+        'actions': [
+          {
+            'label': 'Films',
+            'entries': [
+              {
+                'key': 'f:1',
+                'title': 'Glass Harbour',
+                'type': 'Movie',
+                'auto': {
+                  'ids': {'tmdb': tmdb},
+                },
+              },
+            ],
+          },
+        ],
+      };
+      final numeric = File('${root.path}/numeric.json')
+        ..writeAsStringSync(jsonEncode(plan(329865)));
+      final refused = await json([
+        'media',
+        'import',
+        numeric.path,
+        '--dry-run',
+      ]);
+      expect(refused['error']?['kind'], 'validation', reason: '$refused');
+      expect('${refused['error']['message']}', contains('movie:ID'));
+      final linked = File('${root.path}/linked.json')
+        ..writeAsStringSync(
+          jsonEncode(plan('https://www.themoviedb.org/movie/77-glass')),
+        );
+      final dry = await json(['media', 'import', linked.path, '--dry-run']);
+      expect('${dry['effects']}', contains('movie:77'), reason: '$dry');
+    },
+  );
+
   test('MCP lists the Media tools with read-only hints on reads', () async {
     final server = McpServer(environment: env, profile: 'default');
     final list = await server.handle(

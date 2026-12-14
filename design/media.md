@@ -674,7 +674,11 @@ setting `tmdb.apiKey` (a TMDB API Read Access Token, sent only as a bearer
 header). Links are `ids.tmdb` = `tv:ID` or `movie:ID`; the path form
 `tv/ID` / `movie/ID` that earlier import plans stored names the same title
 everywhere the app reads a TMDB id (fill, Add's "already here", remakes),
-`--set ids.tmdb=movie/ID` is stored as `movie:ID`, and a season or episode
+`--set ids.tmdb=movie/ID` is stored as `movie:ID`. Agent and import-plan
+values are written in that form whatever their case, and a themoviedb.org
+link is read too (slug and query dropped); a bare number could be a film or
+a show, so it and any other text are refused with the accepted forms. A
+season or episode
 path (`tv/ID/season/N`) or a season or episode entry carrying its show's id
 stands for no title (rc.7); values carry source
 `tmdb`: `released` (first air / release date), `genres`, `episodes` (shows),
