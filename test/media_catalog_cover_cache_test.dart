@@ -45,6 +45,24 @@ void main() {
     expect(cache().cached('coa', CoverSize.small), isNotNull);
   });
 
+  // Review 12-14: the first lookup listed and stat-ed the whole folder on
+  // the UI thread (56 ms at 6,000 covers). Before the index is read a
+  // lookup checks just its own file; the index loads without blocking.
+  test('the first lookup does not read the whole folder', () async {
+    for (var i = 0; i < 50; i++) {
+      File('${dir.path}/t_cover_small_old$i.jpg').writeAsBytesSync(jpeg(100));
+    }
+    File('${dir.path}/t_cover_small_coa.jpg').writeAsBytesSync(jpeg(400));
+    final c = cache();
+    expect(c.cached('coa', CoverSize.small), isNotNull);
+    expect(c.cached('cob', CoverSize.small), isNull);
+    expect(c.indexed, isFalse);
+    await c.ready;
+    expect(c.indexed, isTrue);
+    expect(c.sizeBytes, 50 * 100 + 400);
+    expect(c.cached('coa', CoverSize.small), isNotNull);
+  });
+
   test('parallel requests for one cover download it once', () async {
     final c = cache();
     await Future.wait([

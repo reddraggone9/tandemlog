@@ -69,6 +69,10 @@ class CoverCache {
   final Map<String, Future<File?>> _inFlight = {};
   final Map<String, DateTime> _failed = {};
   Map<String, _Item>? _index;
+  Future<Map<String, _Item>>? _loading;
+
+  /// Covers shown before the index was read: when they were used.
+  final Map<String, DateTime> _usedEarly = {};
   int _bytes = 0;
   int _active = 0;
   final List<Completer<void>> _waiting = [];
@@ -83,29 +87,94 @@ class CoverCache {
       ? '${size.preset}_$id.jpg'
       : '${provider}_${size.tmdbPreset}_$id.jpg';
 
+  /// Whether the folder's index has been read (tests).
+  bool get indexed => _index != null;
+
+  /// Completes when the index has been read.
+  Future<void> get ready => _loadAsync();
+
+  /// The index, read now (Settings' size; tests). Rows never wait for it.
   Map<String, _Item> _load() {
     if (_index != null) return _index!;
     final index = <String, _Item>{};
-    _bytes = 0;
+    var bytes = 0;
     if (dir.existsSync()) {
       for (final f in dir.listSync().whereType<File>()) {
         final name = f.uri.pathSegments.last;
         if (name.endsWith('.tmp')) {
-          _quietDelete(f);
+          _leftover(f, name);
           continue;
         }
         final stat = f.statSync();
-        index[name] = _Item(f, stat.size, stat.modified);
-        _bytes += stat.size;
+        index[name] = _Item(f, stat.size, _usedEarly[name] ?? stat.modified);
+        bytes += stat.size;
       }
     }
+    return _indexed(index, bytes);
+  }
+
+  /// The index, read without blocking the UI thread (once per start).
+  Future<Map<String, _Item>> _loadAsync() {
+    if (_index != null) return Future.value(_index!);
+    return _loading ??= () async {
+      final index = <String, _Item>{};
+      var bytes = 0;
+      try {
+        if (await dir.exists()) {
+          await for (final f in dir.list()) {
+            if (f is! File) continue;
+            final name = f.uri.pathSegments.last;
+            if (name.endsWith('.tmp')) {
+              _leftover(f, name);
+              continue;
+            }
+            final stat = await f.stat();
+            if (stat.type != FileSystemEntityType.file) continue;
+            index[name] = _Item(
+              f,
+              stat.size,
+              _usedEarly[name] ?? stat.modified,
+            );
+            bytes += stat.size;
+          }
+        }
+      } on FileSystemException {
+        // Unreadable folder: an empty cache.
+      }
+      // A synchronous read may have finished first.
+      return _index ?? _indexed(index, bytes);
+    }();
+  }
+
+  /// A partial download left by an earlier run; not one being written now.
+  void _leftover(File f, String name) {
+    if (!_inFlight.containsKey(name.substring(0, name.length - 4))) {
+      _quietDelete(f);
+    }
+  }
+
+  Map<String, _Item> _indexed(Map<String, _Item> index, int bytes) {
+    _bytes = bytes;
+    _usedEarly.clear();
     return _index = index;
   }
 
   /// The cached file, or null. Synchronous for list rows; marks it used.
+  /// Before the index is read (the first rows after a start) it checks
+  /// only this cover's file and starts reading the index in the
+  /// background (review 12-14: the first lookup read the whole folder).
   File? cached(String imageId, CoverSize size, {String provider = 'igdb'}) {
     if (!isCoverImageId(imageId, provider: provider)) return null;
-    final item = _load()[_name(imageId, size, provider)];
+    final name = _name(imageId, size, provider);
+    final index = _index;
+    if (index == null) {
+      unawaited(_loadAsync());
+      final f = File('${dir.path}/$name');
+      if (!f.existsSync()) return null;
+      _usedEarly[name] = _now();
+      return f;
+    }
+    final item = index[name];
     if (item == null) return null;
     item.used = _now();
     return item.file;
@@ -169,7 +238,7 @@ class CoverCache {
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(r.body, flush: true);
       await tmp.rename(file.path);
-      final index = _load();
+      final index = await _loadAsync();
       final old = index[name];
       if (old != null) _bytes -= old.size;
       index[name] = _Item(file, r.body.length, _now());
@@ -203,7 +272,7 @@ class CoverCache {
 
   /// Empties the cache (Settings, or a test).
   Future<void> clear() async {
-    for (final item in _load().values) {
+    for (final item in (await _loadAsync()).values) {
       _quietDelete(item.file);
     }
     _index!.clear();
