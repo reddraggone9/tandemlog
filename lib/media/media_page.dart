@@ -492,30 +492,34 @@ class MediaPageState extends State<MediaPage> {
     inputModeAction: (compact) {
       final enabled = !widget.busy && widget.person != null;
       // A TextButton: unlike IconButton it takes a long press (the other
-      // queue); no Tooltip, whose long press would win.
-      return Semantics(
-        label: compact ? 'Add to $_targetQueue' : null,
-        onLongPressHint: 'Add to ${_other(_shownQueue)}',
-        child: TextButton(
-          key: const ValueKey('media-add'),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
-            shape: compact ? const CircleBorder() : null,
-            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+      // queue); no Tooltip, whose long press would win. MergeSemantics makes
+      // the name, tap and labelled long press one node (the button forms
+      // its own node otherwise).
+      return MergeSemantics(
+        child: Semantics(
+          label: compact ? 'Add to $_targetQueue' : null,
+          onLongPressHint: 'Add to ${_other(_shownQueue)}',
+          child: TextButton(
+            key: const ValueKey('media-add'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+              shape: compact ? const CircleBorder() : null,
+              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            onPressed: enabled ? () => _enterAdd(null) : null,
+            onLongPress: enabled ? _addOther : null,
+            child: compact
+                ? const Icon(Icons.add, size: 20)
+                : const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add, size: 20),
+                      SizedBox(width: 8),
+                      Text('Add'),
+                    ],
+                  ),
           ),
-          onPressed: enabled ? () => _enterAdd(null) : null,
-          onLongPress: enabled ? _addOther : null,
-          child: compact
-              ? const Icon(Icons.add, size: 20)
-              : const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.add, size: 20),
-                    SizedBox(width: 8),
-                    Text('Add'),
-                  ],
-                ),
         ),
       );
     },

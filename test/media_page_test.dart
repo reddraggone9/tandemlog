@@ -1,6 +1,7 @@
 import 'dart:ui' show CheckedState, SemanticsRole;
 
-import 'package:flutter/rendering.dart' show SemanticsData;
+import 'package:flutter/rendering.dart'
+    show CustomSemanticsAction, SemanticsAction, SemanticsData;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -480,6 +481,27 @@ void main() {
       find.text('achievements · 2 of 5 · next: Orbit Saga 3'),
       findsNothing,
     );
+  });
+
+  // The Add button is one node: its name, tap and the labelled long press
+  // (the other queue) together, at phone and wide widths
+  // (q:a11y:media-semantics-label-action-split).
+  testWidgets('Add is one labelled node with both actions', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, MediaUiFixture().build());
+    for (final (width, label) in [(412.0, 'Add to Solo'), (1000.0, 'Add')]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpAndSettle();
+      final d = tester
+          .getSemantics(find.byKey(const ValueKey('media-add')))
+          .getSemanticsData();
+      expect(d.label, label, reason: '$width');
+      expect(d.hasAction(SemanticsAction.tap), isTrue);
+      expect(d.hasAction(SemanticsAction.longPress), isTrue);
+      expect(_longPressHint(d), 'Add to Together');
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    }
+    handle.dispose();
   });
 
   testWidgets('filter menu: radio marks for one-of groups, boxes for filters', (
@@ -969,3 +991,11 @@ void main() {
     expect(together(dana), together(kim));
   });
 }
+
+/// The hint a screen reader gives for the node's long press.
+String? _longPressHint(SemanticsData d) => [
+  for (final id in d.customSemanticsActionIds ?? const <int>[])
+    if (CustomSemanticsAction.getAction(id) case final a?
+        when a.action == SemanticsAction.longPress)
+      a.hint,
+].firstOrNull;

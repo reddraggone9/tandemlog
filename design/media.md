@@ -552,7 +552,9 @@ cover, title, line 2 `year · type (Remake, Remaster…) · platforms`, an Add
 button; then `Add "<typed>" as typed`. Offline or without a key only own
 matches and Add as typed show. The new row lands at the top of the queue the
 Backlog shows (In progress/Finished/Ongoing: Solo); long-press Add offers the
-other queue. Close (×) in the field leaves Add. Left out: the old title
+other queue. To a screen reader Add is one button with its name (`Add to
+Solo` at phone width), tap and the long press labelled `Add to Together`
+(review 2026-12-14). Close (×) in the field leaves Add. Left out: the old title
 dialog, a queue chip row, any footer hint.
 
 **Search** (the field when not adding). Filters the current view's rows by
@@ -810,7 +812,8 @@ where do its facts come from?*
 - **Add-ons** `· N not decided`, **Leave off** beside the title: one
   switch per offered add-on, line 2 year · type · `not decided` while
   undecided; a decided one long-presses to a sheet titled with the add-on:
-  Mark not decided. No caption.
+  Mark not decided (to a screen reader the switch's own long press, labelled
+  `Mark not decided`). No caption.
 - **Notes** (rc.7: one undated field, §2 "Notes"): the text across the
   full width, formatted as Markdown ("Notes as Markdown" below); hidden
   when empty (the Notes button adds them). Tapping a link opens it in the

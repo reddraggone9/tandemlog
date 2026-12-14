@@ -796,30 +796,37 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           final menu = e.addonDecisions.containsKey(a.id)
               ? () => _addonMenu(e, a)
               : null;
+          // One node: the add-on's name, the switch and the labelled long
+          // press (the detector would otherwise be a nameless parent).
           return RowMenuKeys(
             onMenu: menu,
-            child: GestureDetector(
-              onLongPress: menu,
-              child: SwitchListTile(
-                key: ValueKey('media-addon-${a.id}'),
-                value: e.addonDecisions[a.id] == 'included',
-                title: Text(a.name),
-                subtitle: Text(
-                  [
-                    if (a.released != null)
-                      mediaReleased(a.released, today)
-                          ? a.released!.substring(0, 4)
-                          : mediaDate(a.released!),
-                    _typeLabel(a.gameType) ?? 'DLC',
-                    if (!e.addonDecisions.containsKey(a.id)) 'not decided',
-                  ].join(' · '),
-                  style: TextStyle(color: scheme.onSurfaceVariant),
-                ),
-                onChanged: (on) => _apply(
-                  '${on ? 'Include' : 'Leave off'} ${a.name}',
-                  (st) => addonDecisionChanges(st, e.id, {
-                    a.id: on ? 'included' : 'skipped',
-                  }),
+            child: MergeSemantics(
+              child: Semantics(
+                onLongPressHint: menu == null ? null : 'Mark not decided',
+                child: GestureDetector(
+                  onLongPress: menu,
+                  child: SwitchListTile(
+                    key: ValueKey('media-addon-${a.id}'),
+                    value: e.addonDecisions[a.id] == 'included',
+                    title: Text(a.name),
+                    subtitle: Text(
+                      [
+                        if (a.released != null)
+                          mediaReleased(a.released, today)
+                              ? a.released!.substring(0, 4)
+                              : mediaDate(a.released!),
+                        _typeLabel(a.gameType) ?? 'DLC',
+                        if (!e.addonDecisions.containsKey(a.id)) 'not decided',
+                      ].join(' · '),
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                    onChanged: (on) => _apply(
+                      '${on ? 'Include' : 'Leave off'} ${a.name}',
+                      (st) => addonDecisionChanges(st, e.id, {
+                        a.id: on ? 'included' : 'skipped',
+                      }),
+                    ),
+                  ),
                 ),
               ),
             ),
