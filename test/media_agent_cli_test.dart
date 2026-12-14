@@ -643,6 +643,121 @@ void main() {
     },
   );
 
+  Map<String, dynamic> importPlan(List<Map<String, dynamic>> actions) => {
+    'format': 'tandemlog.media-import-plan',
+    'version': 2,
+    'inputs': [
+      {'kind': 'library', 'path': 'library.json', 'sha256': 'e' * 64},
+    ],
+    'actions': actions,
+  };
+
+  /// Dry run then planned commit; returns (dry, commit).
+  Future<(Map<String, dynamic>, Map<String, dynamic>)> runImport(
+    Map<String, dynamic> plan,
+    String name,
+  ) async {
+    final file = File('${root.path}/$name.json')
+      ..writeAsStringSync(jsonEncode(plan));
+    final dry = await json(['media', 'import', file.path, '--dry-run']);
+    if (dry['exit'] != null) return (dry, <String, dynamic>{});
+    final done = await json([
+      'media',
+      'import',
+      file.path,
+      '--expect-plan',
+      dry['planHash'] as String,
+    ]);
+    return (dry, done);
+  }
+
+  final queuedPlan = importPlan([
+    {
+      'label': 'Games',
+      'entries': [
+        {'key': 'g:eps', 'title': 'Epsilon'},
+        {'key': 'g:zeta', 'title': 'Zeta'},
+      ],
+      'lists': [
+        {
+          'key': 'shelf',
+          'name': 'Shelf',
+          'kind': 'Other',
+          'members': [
+            {'entry': 'g:eps'},
+            {'entry': 'g:zeta'},
+          ],
+        },
+      ],
+      'queues': [
+        {
+          'queue': 'Solo',
+          'person': 'Kim',
+          'rows': [
+            {'entry': 'g:eps'},
+            {'entry': 'g:zeta'},
+          ],
+        },
+      ],
+    },
+  ]);
+
+  test('import refuses a list, run or slot key used twice', () async {
+    await people();
+    final entries = [
+      {'key': 'g:a', 'title': 'Alpha'},
+    ];
+    List<Map<String, dynamic>> list(String key) => [
+      {
+        'key': key,
+        'name': 'Shelf $key',
+        'kind': 'Other',
+        'members': [
+          {'entry': 'g:a'},
+        ],
+      },
+    ];
+    for (final (what, actions) in [
+      (
+        'list',
+        [
+          {'label': 'one', 'entries': entries, 'lists': list('L')},
+          {'label': 'two', 'lists': list('L')},
+        ],
+      ),
+      (
+        'slot',
+        [
+          {
+            'label': 'one',
+            'slots': [
+              {'key': 'S', 'name': 'Slot A', 'person': 'Kim'},
+              {'key': 'S', 'name': 'Slot B', 'person': 'Dana'},
+            ],
+          },
+        ],
+      ),
+      (
+        'run',
+        [
+          {
+            'label': 'one',
+            'entries': entries,
+            'lists': list('L'),
+            'runs': [
+              {'key': 'R', 'list': 'L', 'queue': 'Solo', 'person': 'Kim'},
+              {'key': 'R', 'list': 'L', 'queue': 'Solo', 'person': 'Dana'},
+            ],
+          },
+        ],
+      ),
+    ]) {
+      final (dry, _) = await runImport(importPlan(actions), what);
+      expect(dry['error']?['kind'], 'validation', reason: '$what $dry');
+      expect('${dry['error']['message']}', contains('repeats'));
+    }
+  });
+
   test('slot edit: rename, suggest from Series, delete', () async {
     await people();
     var r = await json([

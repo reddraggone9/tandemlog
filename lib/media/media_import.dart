@@ -63,11 +63,21 @@ class MediaImportPlan {
           MediaImportAction._decode(i, a, planHash),
       ],
     );
-    final keys = <String>{};
-    for (final a in plan.actions) {
-      for (final e in a.entries) {
-        if (!keys.add(e['key'] as String)) {
-          throw MediaInputFailure('Entry key ${e['key']} repeats.');
+    // Each key names one item across the whole plan: a repeat would be
+    // reported as written twice while only one survives.
+    for (final (what, items) in [
+      ('Entry', (MediaImportAction a) => a.entries),
+      ('List', (MediaImportAction a) => a.lists),
+      ('Run', (MediaImportAction a) => a.runs),
+      ('Slot', (MediaImportAction a) => a.slots),
+    ]) {
+      final keys = <Object?>{};
+      for (final a in plan.actions) {
+        for (final item in items(a)) {
+          final key = item['key'];
+          if (key != null && !keys.add(key)) {
+            throw MediaInputFailure('$what key $key repeats.');
+          }
         }
       }
     }
