@@ -522,6 +522,32 @@ void main() {
       );
       await captureUx(tester, 'entry-note-links-$name');
     });
+
+    testWidgets('capture: notes editor ($name)', (tester) async {
+      await pumpEntryWithNote(
+        tester,
+        'Starfall Dispatch',
+        guideNote,
+        links: [],
+        textScale: scale,
+        width: width,
+        brightness: brightness,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('media-entry-notes')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final row = find.byKey(const ValueKey('media-entry-notes'));
+      final line = tester.getRect(find.text('Good Mentor'));
+      await tester.tapAt(
+        Offset(tester.getRect(row).right - 12, line.center.dy),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('media-note-text')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await captureUx(tester, 'entry-notes-editor-$name');
+    });
   }
 
   for (final scale in [1.0, 2.0]) {

@@ -81,6 +81,10 @@ void main() {
         find.byKey(const ValueKey('media-pt-hours')),
         '46.5',
       );
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pt-goal')),
+        'Heroic co-op',
+      );
       await tester.pumpAndSettle();
       await captureUx(tester, 'edit-playthrough-earlier');
       await _tap(tester, 'media-pt-save');
@@ -92,7 +96,12 @@ void main() {
         (p.finished, p.level, p.verdict, p.minutes),
         ('2024-03', '100%', 'Loved it', 2790),
       );
-      expect(find.text('100% · Loved it · 46½ h'), findsOneWidget);
+      // The goal says what that run was, after the level.
+      expect(
+        find.text('100% · Heroic co-op · Loved it · 46½ h'),
+        findsOneWidget,
+      );
+      await captureUx(tester, 'entry-earlier-goal');
       // A wrong date shows its error beside the field and blocks Save.
       await _tap(tester, 'media-entry-earlier-${earlier.id}');
       await tester.enterText(

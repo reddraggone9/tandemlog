@@ -785,7 +785,10 @@ where do its facts come from?*
   <list>.
 - **Owned**: platform · format · store; tap edits or deletes the copy.
 - **Earlier playthroughs**: finished/dropped, newest first: date · level
-  · verdict · hours · company; tap opens the playthrough editor.
+  · goal · verdict · hours · company; tap opens the playthrough editor. The
+  goal shows when it differs from the level (rc.7: notes that described one
+  playthrough, like "Heroic co-op", became its goal in the notes migration,
+  so they stay visible without dates in the notes field).
 - **Details**: Main story / 100% (HLTB ↗), Critic score (MC ↗), Released,
   Developer, Publisher, Genres, Platforms, Version; each automatic value
   `<source> · automatic`; tapping a value sets a person's own (it wins over

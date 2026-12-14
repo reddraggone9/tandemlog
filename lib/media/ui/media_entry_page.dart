@@ -899,6 +899,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final parts = [
       if (p.state == 'dropped') 'Dropped',
       if (p.state == 'finished' && p.level != 'unknown') p.level,
+      // What that run was ("Heroic co-op", "Swordless first quest"): the
+      // rc.7 notes migration moved such notes here (design/media.md §2).
+      if (p.goal case final g? when g != p.level) g,
       ?p.verdict,
       if (p.minutes != null) mediaHours(p.minutes!),
       ?p.platformLabel,
