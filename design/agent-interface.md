@@ -535,6 +535,11 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
 **Differences from sections 4–7.**
 - MCP opens the workspace for each tool call and closes it, instead of keeping
   it open for 60 s: simpler, no idle work, peer arrivals admitted per call.
+  The server keeps only the decoded history between calls, so a call decodes
+  just the rows stored since the previous one
+  ([history store](history-store.md#repeated-opens-in-one-process)); a
+  one-shot CLI call decodes the whole stored history (split across up to four
+  workers). Scripts that make many calls in a row are cheaper through MCP.
 - `tasks bulk-move`, `people add`, `products search` and `refresh` (item 3)
   exist in addition to the listed commands; device name stays a device setting (`init --name`).
 - `food move-some` names the row by any of its containers (`--if-rev` of that

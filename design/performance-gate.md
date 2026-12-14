@@ -874,6 +874,32 @@ was a single 14.2 ms sample). Both writer300 labels share this path. What remain
 2.8 ms), which an unchanged refresh needs to notice new bytes, and per-history checks
 that are now well under the bound.
 
+### Agent open on a large history: split decode, MCP reuse (2026-12-14)
+
+Every agent CLI call and MCP tool call on the 12k-record Media trial history (26 MB
+profile store, 36 M characters of stored record text) cost 1.2–1.7 s, even
+`tasks list --limit 1`. Phase stopwatches in a diagnostic build (Bender, private
+copy): process start under 10 ms; history open about 1.0–1.5 s, of which decoding
+the stored rows was 0.84 s (JSON of the record text 0.33 s, typed fields 0.06 s,
+freezing and building records about 0.3 s), reading the rows 0.09 s and the rest
+0.1 s; Media projection 0.15–0.29 s; Tasks and Food under 0.01 s. The cost is a
+whole decode of the stored history in every process, so it grows with history.
+
+Changes (no budget, format, store layout or admission rule changed):
+the store decode is split in order across up to four workers (no more than
+processors, parts of about 4 M characters, so small histories still use one), and
+the MCP server keeps the decoded history between calls and decodes only the rows
+stored since ([history store](history-store.md#repeated-opens-in-one-process)).
+
+Effect, interleaved old/new on the same copy, median of 5 (CLI) or 7–8 (MCP):
+unconstrained Bender, CLI reads 1.29–1.45 s → 0.71–0.75 s, a CLI write 1.31 →
+1.04 s, MCP reads after the first call 1.78 → 0.29 s, MCP writes 1.70 → 0.39 s.
+Pinned to two CPUs (the reference shape) the split adds little: CLI 1.52–1.65 →
+1.43–1.46 s; MCP reads 1.69 → 0.30 s, writes 1.70 → 0.41 s. The `agent.*` labels'
+fixtures are far below one part, so they decode on one worker as before. Remaining
+per-call cost for a one-shot CLI call is the whole decode (a persisted projection
+would be a store design change); for MCP it is mostly the Media projection.
+
 ### Qualification scope (Lee 2026-11-12)
 
 New requests use relevant-source v3: only benchmark-compiled Dart code,

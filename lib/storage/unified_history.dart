@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
@@ -198,7 +199,9 @@ final class UnifiedHistory {
     this.now,
     this.textEngine, {
     bool deferPeerCatchUp = false,
-  }) : _deferPeerCatchUp = deferPeerCatchUp;
+    StoreDecodeMemo? storeMemo,
+  }) : _deferPeerCatchUp = deferPeerCatchUp,
+       _storeMemo = storeMemo;
   final LogFolder folder;
   final LocalProfileDatabase profile;
   final String writer;
@@ -381,6 +384,21 @@ final class UnifiedHistory {
   /// Records restored from the history store at open (none on a strict open).
   int decodedCacheReuses = 0;
 
+  /// Of those, the rows decoded at this open (the rest came from [_storeMemo]).
+  int storeRowsDecoded = 0;
+
+  /// Workers the open's store decode was split across (0: none decoded).
+  int storeDecodeParts = 0;
+
+  /// Stored rows of about this many characters go to one decode worker
+  /// (tests lower it to split small histories).
+  static int storeDecodePartChars = 4 << 20;
+
+  /// At most this many decode workers (and no more than processors).
+  static const maximumStoreDecodeWorkers = 4;
+
+  final StoreDecodeMemo? _storeMemo;
+
   // Lee 11-05 (design/history-store.md): the whole decoded history lives in
   // the profile database, appended in the transactions that advance
   // protected_app_heads. [_storeSeals] mirrors the stored seals while the
@@ -499,13 +517,33 @@ final class UnifiedHistory {
       var reused = 0, catchUp = false;
       final rowsByOwner = <String, List<StoredRow>>{};
       final frames = _FrameBudget();
+      // A long-lived process remembers what it decoded at its last open of
+      // this store; a remembered prefix stands for rows 1..its sequence while
+      // the stored row there still has its chain hash, which commits to every
+      // earlier record. Only the rows after it are read and decoded.
+      final memoKey =
+          '${profile.root}\n${_store.key}\n${_storeBinding(current)}';
+      final remembered =
+          _storeMemo?.writersFor(memoKey) ??
+          const <String, DecodedStorePrefix>{};
+      final known = <String, DecodedStorePrefix>{};
       for (final owner in tails.keys) {
         if (frames.due) await frames.pause();
         final seal = seals[owner]!;
-        final rows = _store.readWriter(owner, seal);
+        final prior = remembered[owner];
+        if (prior != null &&
+            prior.sequence <= seal.sequence &&
+            _store.rowEnd(owner, prior.sequence, prior.hash) == prior.end) {
+          known[owner] = prior;
+        }
+        final after = known[owner]?.sequence ?? 0;
+        final rows = _store.readWriter(owner, seal, after: after);
         if (rows == null ||
-            rows.last.start != seal.lastStart ||
-            rows.last.start + rows.last.length + 1 != seal.end) {
+            (rows.isEmpty
+                ? known[owner]!.hash != seal.hash ||
+                      known[owner]!.end != seal.end
+                : rows.last.start != seal.lastStart ||
+                      rows.last.start + rows.last.length + 1 != seal.end)) {
           return null;
         }
         rowsByOwner[owner] = rows;
@@ -516,6 +554,8 @@ final class UnifiedHistory {
       final prefixes = <String, BytesBuilder>{};
       for (final MapEntry(key: owner, value: rows) in rowsByOwner.entries) {
         final builder = prefixes[owner] = BytesBuilder(copy: false);
+        final prior = known[owner];
+        if (prior != null) builder.add(prior.bytes);
         for (final row in rows) {
           builder
             ..add(utf8.encode(row.raw))
@@ -523,31 +563,50 @@ final class UnifiedHistory {
           if (frames.due) await frames.pause();
         }
       }
-      final decoded = await decoding;
+      final (:records, :parts) = await decoding;
+      final remember = <String, DecodedStorePrefix>{};
       for (final MapEntry(key: owner, value: tail) in tails.entries) {
         final seal = seals[owner]!;
         final rows = rowsByOwner[owner]!;
+        final prior = known[owner];
+        final rowEnds = [
+          ...?prior?.rowEnds,
+          for (final row in rows) row.start + row.length + 1,
+        ];
         final historicalCount = current.owners[owner]?['count'] as int? ?? 0;
-        if (historicalCount > rows.length) return null;
-        final migration = historicalCount == 0
-            ? null
-            : rows[historicalCount - 1];
+        if (historicalCount > rowEnds.length) return null;
         final builder = prefixes[owner]!;
         if (builder.length != seal.end) return null;
         final suffix = Uint8List.sublistView(tail, seal.end - seal.lastStart);
         final defer = _deferPeerCatchUp && owner != writer;
         if (defer && suffix.isNotEmpty) catchUp = true;
         if (!defer) builder.add(suffix);
+        final ownerRecords = List<UnifiedRecord>.unmodifiable([
+          ...?prior?.records,
+          ...records[owner]!,
+        ]);
+        final bytes = Uint8List.fromList(
+          builder.takeBytes(),
+        ).asUnmodifiableView();
         result[owner] = (
-          records: List.unmodifiable(decoded[owner]!),
-          bytes: Uint8List.fromList(builder.takeBytes()).asUnmodifiableView(),
+          records: ownerRecords,
+          bytes: bytes,
           end: seal.end,
-          migrationEnd: migration == null
-              ? 0
-              : migration.start + migration.length + 1,
+          migrationEnd: historicalCount == 0 ? 0 : rowEnds[historicalCount - 1],
         );
-        reused += rows.length;
+        remember[owner] = DecodedStorePrefix(
+          seal.sequence,
+          seal.hash,
+          seal.end,
+          ownerRecords,
+          Uint8List.sublistView(bytes, 0, seal.end).asUnmodifiableView(),
+          List.unmodifiable(rowEnds),
+        );
+        reused += ownerRecords.length;
+        storeRowsDecoded += rows.length;
       }
+      _storeMemo?.remember(memoKey, remember);
+      storeDecodeParts = parts;
       _storeSeals = Map.of(seals);
       decodedCacheReuses = reused;
       _catchUpPending = catchUp;
@@ -567,27 +626,72 @@ final class UnifiedHistory {
     }
   }
 
-  /// Decodes stored rows on one short-lived worker (pure data only;
-  /// no profile or native owner crosses), on this isolate if unavailable.
-  static Future<Map<String, List<UnifiedRecord>>> _decodeStoredRows(
-    Map<String, List<StoredRow>> rows,
-  ) async {
-    // One worker owns the restore decode. A planned CLI commit opens two
-    // histories concurrently; a worker per 400 rows multiplied isolate startup
-    // and transfer overhead as history grew under the two-CPU reference quota.
-    Map<String, List<UnifiedRecord>> decode() => {
-      for (final entry in rows.entries)
-        entry.key: HistoryStore.decode(entry.value),
-    };
-    Map<String, List<UnifiedRecord>> result;
-    try {
-      result = await Isolate.run(decode, debugName: 'tandemlog-store-decode');
-    } on IsolateSpawnException {
-      result = decode();
-    } on UnsupportedError {
-      result = decode();
+  /// Decodes stored rows on short-lived workers (pure data only; no profile
+  /// or native owner crosses), on this isolate if unavailable. Rows are split
+  /// in order into parts of about [storeDecodePartChars] characters, at most
+  /// [maximumStoreDecodeWorkers] and no more than processors: one worker per
+  /// 400 rows once multiplied isolate startup as history grew under the
+  /// two-CPU reference quota, and a planned CLI commit opens two histories
+  /// concurrently.
+  static Future<({Map<String, List<UnifiedRecord>> records, int parts})>
+  _decodeStoredRows(Map<String, List<StoredRow>> rows) async {
+    var chars = 0;
+    for (final list in rows.values) {
+      for (final row in list) {
+        chars += row.raw.length + row.typed.length;
+      }
     }
-    return result;
+    final workers = math.max(
+      1,
+      math.min(
+        (chars / storeDecodePartChars).ceil(),
+        math.min(maximumStoreDecodeWorkers, Platform.numberOfProcessors),
+      ),
+    );
+    final share = chars / workers;
+    // Each part: consecutive slices (owner, first row, end row).
+    final parts = <List<(String, int, int)>>[[]];
+    var taken = 0.0;
+    for (final MapEntry(key: owner, value: list) in rows.entries) {
+      var from = 0;
+      for (var i = 0; i < list.length; i++) {
+        taken += list[i].raw.length + list[i].typed.length;
+        if (taken >= share * parts.length && parts.length < workers) {
+          parts.last.add((owner, from, i + 1));
+          parts.add([]);
+          from = i + 1;
+        }
+      }
+      if (from < list.length) parts.last.add((owner, from, list.length));
+    }
+    if (parts.last.isEmpty) parts.removeLast();
+    List<List<UnifiedRecord>> decodePart(List<(String, int, int)> part) => [
+      for (final (owner, from, to) in part)
+        HistoryStore.decode(rows[owner]!.sublist(from, to)),
+    ];
+    List<List<List<UnifiedRecord>>> decoded;
+    try {
+      decoded = await Future.wait([
+        for (final part in parts)
+          Isolate.run(
+            () => decodePart(part),
+            debugName: 'tandemlog-store-decode',
+          ),
+      ]);
+    } on IsolateSpawnException {
+      decoded = [for (final part in parts) decodePart(part)];
+    } on UnsupportedError {
+      decoded = [for (final part in parts) decodePart(part)];
+    }
+    final result = <String, List<UnifiedRecord>>{
+      for (final owner in rows.keys) owner: [],
+    };
+    for (var p = 0; p < parts.length; p++) {
+      for (var i = 0; i < parts[p].length; i++) {
+        result[parts[p][i].$1]!.addAll(decoded[p][i]);
+      }
+    }
+    return (records: result, parts: parts.length);
   }
 
   /// Inside the commit transaction: append each writer's newly admitted
@@ -773,6 +877,7 @@ final class UnifiedHistory {
     DateTime Function()? now,
     NativeTextEngine? textEngine,
     bool deferPeerCatchUp = false,
+    StoreDecodeMemo? storeMemo,
   }) async {
     if (!isCanonicalId(writer)) {
       throw FormatFailure('Invalid installation writer.');
@@ -789,6 +894,7 @@ final class UnifiedHistory {
       now ?? DateTime.now,
       textEngine,
       deferPeerCatchUp: deferPeerCatchUp,
+      storeMemo: storeMemo,
     );
     profile.acquireWorkspace(result._lease);
     try {

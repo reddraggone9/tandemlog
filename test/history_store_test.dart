@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:tandemlog/domain/event.dart' show FormatFailure;
 import 'package:tandemlog/storage/history_store.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
+import 'package:tandemlog/storage/unified_history.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:uuid/uuid.dart';
 
@@ -36,13 +38,17 @@ void main() {
     return e;
   }
 
-  Future<TaskStore> open(String profile, {bool defer = false}) =>
-      TaskStore.open(
-        folder,
-        profile,
-        textEngine: engine(),
-        deferPeerCatchUp: defer,
-      );
+  Future<TaskStore> open(
+    String profile, {
+    bool defer = false,
+    StoreDecodeMemo? memo,
+  }) => TaskStore.open(
+    folder,
+    profile,
+    textEngine: engine(),
+    deferPeerCatchUp: defer,
+    storeMemo: memo,
+  );
 
   /// The profile as a stopped process leaves it: copied while still open.
   var copies = 0;
@@ -203,6 +209,98 @@ void main() {
       await warm.close(sealCache: false);
     },
   );
+
+  test(
+    'a long-lived process decodes only the rows stored since its last open',
+    () async {
+      // The agent MCP server keeps one memo for its lifetime; every open still
+      // runs the fast check and full admission.
+      final memo = StoreDecodeMemo();
+      final seed = await seeded('${root.path}/a', 3);
+      await seed.close();
+      final first = await open('${root.path}/a', memo: memo);
+      final records = first.unified!.snapshot.records.length;
+      expect(first.unified!.decodedCacheReuses, records);
+      expect(first.unified!.storeRowsDecoded, records);
+      await addTask(first, 'Synthetic between opens');
+      await first.close();
+      final second = await open('${root.path}/a', memo: memo);
+      expect(second.unified!.decodedRecords, 0);
+      expect(second.unified!.decodedCacheReuses, records + 1);
+      expect(second.unified!.storeRowsDecoded, 1);
+      final rows = jsonEncode(second.rows);
+      expect(rows, await strictRows('memo'));
+      await second.close();
+      final third = await open('${root.path}/a', memo: memo);
+      expect(third.unified!.storeRowsDecoded, 0);
+      expect(third.unified!.storeDecodeParts, 0);
+      expect(third.unified!.decodedCacheReuses, records + 1);
+      expect(jsonEncode(third.rows), rows);
+      await third.close();
+      // Another profile's open replaces what the memo holds.
+      final other = await open(await killedCopy('${root.path}/a'), memo: memo);
+      expect(
+        other.unified!.storeRowsDecoded,
+        other.unified!.decodedCacheReuses,
+      );
+      await other.close(sealCache: false);
+    },
+  );
+
+  test('a remembered prefix whose stored row changed is not used', () async {
+    final memo = StoreDecodeMemo();
+    final seed = await seeded('${root.path}/a', 3);
+    await seed.close();
+    final first = await open('${root.path}/a', memo: memo);
+    final records = first.unified!.snapshot.records.length;
+    await addTask(first, 'Synthetic after the remembered prefix');
+    await first.close();
+    // The row the memo ends at no longer carries the remembered chain hash.
+    tamper('${root.path}/a', (db) {
+      db.execute(
+        "UPDATE history_${storeKey()}_records SET hash = 'x' || hash WHERE seq = ?",
+        [records],
+      );
+    });
+    final second = await open('${root.path}/a', memo: memo);
+    expect(second.unified!.decodedCacheReuses, records + 1);
+    expect(second.unified!.storeRowsDecoded, records + 1);
+    expect(jsonEncode(second.rows), await strictRows('changed'));
+    await second.close();
+  });
+
+  test('a store decode split across workers keeps order and lists', () async {
+    final a = await seeded('${root.path}/a', 4);
+    await a.close();
+    final b = await open('${root.path}/b');
+    for (var i = 0; i < 3; i++) {
+      await addTask(b, 'Synthetic second writer $i');
+    }
+    final copy = await killedCopy('${root.path}/b');
+    final whole = await killedCopy('${root.path}/b');
+    await b.close();
+    // The oracle: the same store decoded by one worker.
+    final one = await open(whole);
+    expect(one.unified!.storeDecodeParts, 1);
+    final hashes = [for (final r in one.unified!.snapshot.records) r.hash];
+    final rows = jsonEncode(one.rows);
+    await one.close(sealCache: false);
+    final previous = UnifiedHistory.storeDecodePartChars;
+    UnifiedHistory.storeDecodePartChars = 1;
+    addTearDown(() => UnifiedHistory.storeDecodePartChars = previous);
+    final warm = await open(copy);
+    expect(
+      warm.unified!.storeDecodeParts,
+      math.min(
+        UnifiedHistory.maximumStoreDecodeWorkers,
+        Platform.numberOfProcessors,
+      ),
+    );
+    expect(warm.unified!.decodedCacheReuses, hashes.length);
+    expect([for (final r in warm.unified!.snapshot.records) r.hash], hashes);
+    expect(jsonEncode(warm.rows), rows);
+    await warm.close(sealCache: false);
+  });
 
   test('a store generation change rebuilds the store from the logs', () async {
     final store = await seeded('${root.path}/a', 3);

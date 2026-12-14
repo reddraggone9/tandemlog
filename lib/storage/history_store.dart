@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
 
@@ -108,17 +109,22 @@ final class HistoryStore {
     return rows.isEmpty ? null : rows.single['raw'] as String;
   }
 
-  /// Every stored row of [writer] in sequence order, or null if they are not
-  /// exactly sequences 1..[seal].sequence ending in the sealed hash.
-  List<StoredRow>? readWriter(String writer, HistorySeal seal) {
+  /// The stored rows of [writer] after sequence [after], in sequence order,
+  /// or null if they are not exactly sequences [after]+1..[seal].sequence
+  /// ending in the sealed hash.
+  List<StoredRow>? readWriter(
+    String writer,
+    HistorySeal seal, {
+    int after = 0,
+  }) {
     final rows = db.select(
-      'SELECT seq,start_offset,length,hash,raw,typed FROM $_records WHERE writer=? ORDER BY seq',
-      [writer],
+      'SELECT seq,start_offset,length,hash,raw,typed FROM $_records WHERE writer=? AND seq>? ORDER BY seq',
+      [writer, after],
     );
-    if (rows.length != seal.sequence) return null;
+    if (after < 0 || rows.length != seal.sequence - after) return null;
     final result = <StoredRow>[];
     for (final row in rows) {
-      if (row['seq'] != result.length + 1) return null;
+      if (row['seq'] != after + result.length + 1) return null;
       result.add((
         start: row['start_offset'] as int,
         length: row['length'] as int,
@@ -128,6 +134,19 @@ final class HistoryStore {
     }
     if (rows.isNotEmpty && rows.last['hash'] != seal.hash) return null;
     return result;
+  }
+
+  /// The end offset (just after its LF) of [writer]'s stored row [sequence]
+  /// if that row has chain hash [hash], else null.
+  int? rowEnd(String writer, int sequence, String hash) {
+    final rows = db.select(
+      'SELECT start_offset,length FROM $_records WHERE writer=? AND seq=? AND hash=?',
+      [writer, sequence, hash],
+    );
+    if (rows.isEmpty) return null;
+    return (rows.single['start_offset'] as int) +
+        (rows.single['length'] as int) +
+        1;
   }
 
   /// Restores [rows] without re-hashing: trust comes from the seal and the
@@ -193,5 +212,43 @@ final class HistoryStore {
       seal.hash,
       seal.lastStart,
     ]);
+  }
+}
+
+/// One writer's decoded store rows 1..[sequence], ending at byte [end] with
+/// chain hash [hash]; [bytes] are exactly those [end] bytes and [rowEnds] the
+/// end offset of each row.
+final class DecodedStorePrefix {
+  const DecodedStorePrefix(
+    this.sequence,
+    this.hash,
+    this.end,
+    this.records,
+    this.bytes,
+    this.rowEnds,
+  );
+  final int sequence, end;
+  final String hash;
+  final List<UnifiedRecord> records;
+  final Uint8List bytes;
+  final List<int> rowEnds;
+}
+
+/// Decoded store rows kept between opens by a long-lived process (the agent
+/// MCP server), so a later open decodes only the rows stored since
+/// (design/history-store.md "Repeated opens in one process"). It keeps the
+/// last restored store only; a different profile, location or binding
+/// replaces it. Never shared across isolates.
+final class StoreDecodeMemo {
+  String? _key;
+  Map<String, DecodedStorePrefix> _writers = const {};
+
+  /// The remembered prefixes for [key], or none.
+  Map<String, DecodedStorePrefix> writersFor(String key) =>
+      key == _key ? _writers : const {};
+
+  void remember(String key, Map<String, DecodedStorePrefix> writers) {
+    _key = key;
+    _writers = Map.unmodifiable(writers);
   }
 }

@@ -26,6 +26,7 @@ import 'checklist_copy_index.dart';
 import '../text/native_text_engine.dart';
 import '../text/recurring_text.dart';
 import 'text_cache.dart';
+import 'history_store.dart' show StoreDecodeMemo;
 import 'unified_history.dart';
 import 'unified_manifest.dart' show assertWorkspaceTaskTimeZonePolicy;
 import 'workspace_view.dart';
@@ -1367,6 +1368,7 @@ class TaskStore {
     LocalProfileDatabase? profileDatabase,
     bool initializeNewWorkspaceText = false,
     bool deferPeerCatchUp = false,
+    StoreDecodeMemo? storeMemo,
   }) async {
     if (initializeNewWorkspaceText && textEngine == null) {
       throw ArgumentError(
@@ -1434,6 +1436,7 @@ class TaskStore {
               now: now,
               textEngine: textEngine,
               deferPeerCatchUp: deferPeerCatchUp,
+              storeMemo: storeMemo,
             );
       store = await openUnified(history);
       if (initializeNewWorkspaceText && !store.sharedTextInitialized) {

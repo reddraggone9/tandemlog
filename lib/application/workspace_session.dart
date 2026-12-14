@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../food/food_store.dart';
 import '../media/media_store.dart';
+import '../storage/history_store.dart' show StoreDecodeMemo;
 import '../storage/local_profile_database.dart';
 import '../storage/log_folder.dart';
 import '../storage/task_store.dart';
@@ -91,6 +92,7 @@ class WorkspaceSession {
     bool Function()? alive,
     void Function(String phase)? onPhase,
     bool deferPeerCatchUp = false,
+    StoreDecodeMemo? storeMemo,
   }) async {
     bool live() => alive?.call() ?? true;
     // Each stage keeps the isolate for a while; a frame of the caller's
@@ -123,6 +125,7 @@ class WorkspaceSession {
               writer: writer,
               textEngine: textEngine,
               deferPeerCatchUp: deferPeerCatchUp,
+              storeMemo: storeMemo,
             );
       await phase('history');
       tasks = await TaskStore.openUnified(unified);

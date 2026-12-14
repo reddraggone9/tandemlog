@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../storage/history_store.dart' show StoreDecodeMemo;
 import 'agent_profile.dart';
 import 'agent_workspace.dart';
 import 'cli.dart';
@@ -11,11 +12,13 @@ import 'render.dart';
 
 /// MCP over stdio (newline-delimited JSON-RPC 2.0). Each tool call opens the
 /// workspace, runs one registry command and closes it, so no work runs while
-/// idle and every call admits peer writes first.
+/// idle and every call admits peer writes first. The server keeps the decoded
+/// history between calls ([agentStoreMemo]); calls run one at a time.
 class McpServer {
   McpServer({this.environment, this.profile, this.timeZone});
   final Map<String, String>? environment;
   final String? profile, timeZone;
+  final _storeMemo = StoreDecodeMemo();
   static const protocolVersion = '2025-06-18';
 
   Future<void> serve(Stream<List<int>> input, IOSink output) async {
@@ -138,7 +141,16 @@ class McpServer {
         timeZone: await hostZone(env, timeZone),
         environment: env,
       );
-      final result = await execute(command, args, options);
+      // Each call still opens and admits afresh; only the decoded history
+      // carries over, so a call decodes just the rows stored since the last.
+      final previous = agentStoreMemo;
+      agentStoreMemo = _storeMemo;
+      final AgentResult result;
+      try {
+        result = await execute(command, args, options);
+      } finally {
+        agentStoreMemo = previous;
+      }
       // The same 32 KB cap and resumable `next` as CLI JSON output.
       final structured =
           jsonDecode(

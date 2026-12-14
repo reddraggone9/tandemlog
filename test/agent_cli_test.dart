@@ -394,6 +394,50 @@ void main() {
     expect(completed['total'], 1, reason: '$completed');
   });
 
+  test(
+    'MCP calls decode only the history stored since the last call',
+    () async {
+      // design/history-store.md "Repeated opens in one process": every call
+      // still opens and admits afresh; only the decoded rows carry over.
+      await setUpAgent();
+      await cli(['people', 'add', 'Kim']);
+      await cli(['tasks', 'add', 'Recycle', '--for', 'Kim']);
+      final decoded = <int>[];
+      debugAgentWorkspaceOpened = (ws) =>
+          decoded.add(ws.session.history.storeRowsDecoded);
+      addTearDown(() => debugAgentWorkspaceOpened = null);
+      final server = McpServer(environment: env, profile: 'default');
+      Future<Map> call(String name, Map<String, Object?> arguments) async {
+        final reply = await server.handle(
+          jsonEncode({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'tools/call',
+            'params': {'name': name, 'arguments': arguments},
+          }),
+        );
+        final result = reply!['result'] as Map;
+        expect(result['isError'], false, reason: '$result');
+        return result;
+      }
+
+      await call('tasks_list', {});
+      final stored = decoded.single;
+      expect(stored, greaterThan(1));
+      await call('tasks_list', {});
+      await call('tasks_add', {
+        'title': ['Synthetic MCP'],
+        'for': 'Kim',
+      });
+      final list = await call('tasks_list', {});
+      expect((list['structuredContent'] as Map)['total'], 2);
+      expect(decoded, [stored, 0, 0, 1]);
+      // A one-shot CLI call keeps nothing between calls.
+      expect((await cli(['tasks', 'list'])).$1, 0);
+      expect(decoded.last, stored + 1);
+    },
+  );
+
   test('a killed dry run or read leaves nothing past the next call', () async {
     await setUpAgent();
     await cli(['people', 'add', 'Lee']);

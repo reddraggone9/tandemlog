@@ -5,6 +5,7 @@ import '../domain/event.dart' show FormatFailure;
 import '../domain/schedule.dart' show ScheduleValidationException;
 import '../food/food_store.dart';
 import '../media/media_store.dart' show StaleMediaState;
+import '../storage/history_store.dart' show StoreDecodeMemo;
 import '../storage/local_profile_database.dart';
 import '../storage/local_settings.dart';
 import '../storage/log_folder.dart';
@@ -27,6 +28,12 @@ String packagedTextLibrary() {
       : 'libtandemlog_text.so';
   return '${bin.parent.path}${Platform.pathSeparator}lib${Platform.pathSeparator}$name';
 }
+
+/// Set by a long-lived agent process (the MCP server, around each call): an
+/// open then decodes only the history rows stored since its previous one
+/// (design/history-store.md "Repeated opens in one process"). A one-shot CLI
+/// call leaves it unset. Isolate-local, so a planning worker never sees it.
+StoreDecodeMemo? agentStoreMemo;
 
 /// Test hook: observes each opened agent workspace (cache reuse, mode).
 void Function(AgentWorkspace workspace)? debugAgentWorkspaceOpened;
@@ -114,6 +121,7 @@ class AgentWorkspace {
         writer: settings.writer,
         textEngine: engine,
         readOnly: readOnly,
+        storeMemo: agentStoreMemo,
       );
       final workspace = AgentWorkspace._(
         profile,
