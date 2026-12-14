@@ -442,7 +442,10 @@ lists, a run, two queues and five slots).
 ## 8. UI: UX brief (r2 views, request 2026-12-10; written before building)
 
 Section **Media** beside Tasks and Food (toolbar section menu, launcher
-shortcut, remembered section `media`). Everything is per person: the device
+shortcut, remembered section `media`). Leaving Media (section menu, launcher
+shortcut, workspace change) closes everything opened over it: its pages,
+dialogs, sheets and menus; an open editor closes as Cancel, writing nothing
+(review 2026-12-14: an entry's Edit dialog stayed over Tasks). Everything is per person: the device
 opens as its person, and the identity menu switches person. Every change is
 one action and one Undo; automatic catalogue writes are not actions (no Undo,
 collapsed in Activity). No explanatory paragraphs anywhere: labels and empty

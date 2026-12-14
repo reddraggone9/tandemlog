@@ -156,4 +156,111 @@ void main() {
       await tester.runAsync(() => data.root.delete(recursive: true));
     }
   });
+
+  // Leaving Media by the launcher shortcut closes whatever Media has open over
+  // the section: an entry page's dialog, a row's sheet in the Together queue,
+  // the Media page's own dialogs (q:media-ui:dialog-outlives-media-route).
+  testWidgets('leaving Media closes its dialogs and sheets', (tester) async {
+    tester.view.physicalSize = const Size(1280, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final data = (await tester.runAsync(
+      () => host.fixture(section: AppSection.media),
+    ))!;
+    try {
+      await tester.pumpWidget(
+        TandemlogApp(
+          textEngineFactory: host.createHostTextEngine,
+          timeSourceFactory: host.createHostTimeSource,
+          profilePath: data.profile,
+          sectionNavigation: AndroidSectionNavigation(channel: channel),
+        ),
+      );
+      await host.ready(
+        tester,
+        () => find.byType(MediaPage).evaluate().isNotEmpty,
+      );
+      final app = tester.state(find.byType(TasksPage)) as dynamic;
+      final media = app.mediaStore as MediaStore;
+      await tester.tap(find.byKey(const ValueKey('media-add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-search')),
+        'Synthetic quest',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('media-add-typed')));
+      await host.ready(tester, () => media.state.visible.isNotEmpty);
+      final entry = media.state.visible.single;
+      var shortcut = 0;
+      Future<void> leaveAndReturn() async {
+        await native(tester, ++shortcut, 'tasks');
+        await host.ready(tester, () => app.tasksVisible == true);
+        await tester.pumpAndSettle();
+        expect(find.byType(MediaEntryPage), findsNothing);
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(BottomSheet), findsNothing);
+        await native(tester, ++shortcut, 'media');
+        await host.ready(tester, () => app.mediaVisible == true);
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(BottomSheet), findsNothing);
+      }
+
+      // An entry page's Edit dialog: closed, nothing written.
+      final page = tester.state<MediaPageState>(find.byType(MediaPage));
+      expect(page.openEntry(entry.id), isTrue);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-entry-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-entry-menu-edit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('media-entry-edit-dialog')),
+        findsOneWidget,
+      );
+      await leaveAndReturn();
+      expect(media.state.entries[entry.id]!.deleted, isFalse);
+      expect(media.state.entries[entry.id]!.title, 'Synthetic quest');
+
+      // A Together row's sheet.
+      Future<void> view(String key) async {
+        await tester.tap(find.byKey(const ValueKey('media-filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+      }
+
+      await view('media-view-backlog-solo');
+      await tester.longPress(find.text('Synthetic quest'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-menu-other')));
+      await host.ready(
+        tester,
+        () =>
+            media.state.view(app.user as String).backlog('Together').isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await view('media-view-backlog-together');
+      await tester.longPress(find.text('Synthetic quest'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await leaveAndReturn();
+
+      // The Media page's own dialog (Slots…).
+      await tester.tap(find.byKey(const ValueKey('media-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-slots')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('media-slots-dialog')), findsOneWidget);
+      await leaveAndReturn();
+      expect(tester.takeException(), isNull);
+    } finally {
+      final resources = host.hostResources(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await host.waitForHostShutdown(tester, resources);
+      await tester.runAsync(() => data.root.delete(recursive: true));
+    }
+  });
 }

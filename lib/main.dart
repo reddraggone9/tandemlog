@@ -125,6 +125,7 @@ class TandemlogApp extends StatefulWidget {
 
 class _TandemlogAppState extends State<TandemlogApp> {
   final appearance = ValueNotifier<Appearance>(Appearance.system);
+  final pushedRoutes = PushedRoutes();
   @override
   void dispose() {
     appearance.dispose();
@@ -137,6 +138,7 @@ class _TandemlogAppState extends State<TandemlogApp> {
     builder: (_, value, _) => MaterialApp(
       title: 'Tandemlog',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [pushedRoutes],
       themeAnimationDuration: Duration.zero,
       theme: tandemlogTheme(Brightness.light),
       darkTheme: tandemlogTheme(Brightness.dark),
@@ -154,9 +156,21 @@ class _TandemlogAppState extends State<TandemlogApp> {
         sectionNavigation: widget.sectionNavigation,
         textEngineFactory: widget.textEngineFactory,
         onAppearanceReady: widget.onAppearanceReady,
+        pushedRoutes: pushedRoutes,
       ),
     ),
   );
+}
+
+/// Reports each route pushed on the app's navigator, so the shell can file
+/// the dialogs, sheets and menus opened over a section (leaving Media closes
+/// those opened over it).
+class PushedRoutes extends NavigatorObserver {
+  void Function(Route<dynamic> route)? onPush;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onPush?.call(route);
 }
 
 class TasksPage extends StatefulWidget {
@@ -170,9 +184,11 @@ class TasksPage extends StatefulWidget {
     this.sectionNavigation,
     this.textEngineFactory,
     this.onAppearanceReady,
+    this.pushedRoutes,
   });
   final LogFolder Function(String)? folderFactory;
   final String? profilePath;
+  final PushedRoutes? pushedRoutes;
   final ValueNotifier<Appearance> appearance;
   final FolderActions folderActions;
   final ViewTimeSource Function(void Function())? timeSourceFactory;
@@ -514,6 +530,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    widget.pushedRoutes?.onPush = _routePushed;
     _lastTextFocus = _textHasFocus;
     setupValidation.addListener(_formValidationChanged);
     captureValidation.addListener(_formValidationChanged);
@@ -728,14 +745,27 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   }
 
   Future<bool> _closeMediaEditor() async {
-    // The entry, list and lists pages are routes over the section; leaving
-    // Media (section switch, launcher shortcut, workspace change) closes them.
+    // The entry, list and lists pages, and every dialog, sheet and menu
+    // opened while Media shows, are routes over the section; leaving Media
+    // (section switch, launcher shortcut, workspace change) closes them. A
+    // removed dialog completes with null, as Cancel: nothing is written.
+    if (!(await mediaPageKey.currentState?.requestCloseEditor() ?? true)) {
+      return false;
+    }
     final open = [..._mediaRoutes];
     _mediaRoutes.clear();
     for (final route in open.reversed) {
       if (route.isActive) route.navigator?.removeRoute(route);
     }
-    return await mediaPageKey.currentState?.requestCloseEditor() ?? true;
+    return true;
+  }
+
+  /// Files a route pushed while Media shows (see [_closeMediaEditor]).
+  void _routePushed(Route<dynamic> route) {
+    if (!mounted || !mediaVisible || _mediaRoutes.contains(route)) return;
+    if (identical(route, ModalRoute.of(context))) return;
+    _mediaRoutes.add(route);
+    route.popped.whenComplete(() => _mediaRoutes.remove(route));
   }
 
   Widget _sectionMenu(bool compact) => SectionMenu(
@@ -1117,7 +1147,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   // each rebuilds with the store's published state and the catalogue's
   // covers, and writes through the section's apply/Undo.
   static const _mediaShowTypes = {'Show', 'Season', 'Movie', 'Episode'};
-  final _mediaRoutes = <Route<void>>[];
+  final _mediaRoutes = <Route<dynamic>>[];
 
   void _pushMediaRoute(
     MediaStore origin,
@@ -5097,6 +5127,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (widget.pushedRoutes?.onPush == _routePushed) {
+      widget.pushedRoutes?.onPush = null;
+    }
     mediaCatalog?.dispose();
     mediaCatalog = null;
     startupTrace.dispose();
