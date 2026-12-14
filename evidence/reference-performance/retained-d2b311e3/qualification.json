@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "requestId": "d2b311e3897cf37dd462f6a88ad7a8d0",
+  "binarySHA256VerifiedAtExport": "d7b8d3cece6908734c214df2cd2a57451f114a58d283e509f4d177ed2e88179d",
+  "fixtureBytesVerifiedAtExport": true,
+  "files": {
+    "dense-2-attempt-0.log": "75fa1142060c0a256b759d05f8c941ecc1fa8a3b50f2972bcf94fb86556a312d",
+    "dense-2-generate.log": "7a35fd4ce100b56f72c6acc9480c888699fb72a80ee832ebc902406509253217",
+    "gate-result.json": "44eabd375fa385071573f3c034f0ff380e666e311f9ebb2bf79efeb04c45a207",
+    "rerun-dense-1-food-products.log": "ea2ec68af1845fe4b754d65bc4aac622a9d2fa7254b4b1eabefaf1ad026cd268",
+    "rerun-dense-food-food-products.log": "87397e2a7426c9de4d15dd63a935b105cf9fdc360a31ed2e7270d24663dfc2bd",
+    "rerun-dense-2-first-copied-checkbox.log": "498ef5b74870fdbd471520db9406d28288fa5502e9bc10fc5dbaafc9639504af",
+    "rerun-dense-1-checklist.log": "30897f2df721187ff068880d9b007b394a455da36596174b254b5d6561f16be6",
+    "request.json": "dfb50f57af99c9c7cf6579266d6d6096a78a4107eb209b7f0cd3c7adf3dc40fd",
+    "rerun-dense-1-first-copied-checkbox.log": "2b98f962c6356287ad21df5c0a760e93a6415d4eac509619a7a15c63a66641ff",
+    "dense-food-attempt-0.log": "2103245c17cb5b4048a2bbd834bd84ca9a8e5a6ceb7ce21e57f35cdf47ac18a1",
+    "rerun-dense-food-checklist.log": "5c82d3781682f985cd6e098a16e4bf63fd59a56ffce74066327d79db8b75dc92",
+    "dense-food-generate.log": "750e8b94865b1e60d0d8d0ad145ebcca2098033b514688734651af1f1a2999c0",
+    "compile.log": "02b918bd822861c07372dca48ddebf1975e2d2248557d0339c82422c87fdd51b",
+    "dense-1-attempt-0.log": "950cdc6f1e2b0abd72f2f9128ee639dcf4d5866c4eb571c2ff02fcab107ff81c",
+    "dense-1-generate.log": "d552fde8b7a6b833777ca5723ff6c1f4ff023cdecb2ccdbd7ada706133a7cc88",
+    "cleanup.json": "f2c84967eb2573f537ead804552becf5cd8e98a17c650e0202a96196e4750daf",
+    "fixture-dense-2/fixture.json": "0131e6d1a4cb26421f2b0f3d0a01e7648490979e0bf7903d33c5783f64f8e490",
+    "fixture-dense-1/fixture.json": "7d366dc7885510a6a5ff69409fe54d09debbf09a3eec9152e9191ee118a5e3e5",
+    "fixture-dense-food/fixture.json": "6cc2e936da1a72c782b3ce7a8696171e2d1332eaf93b0707076444f02c54bd57"
+  }
+}
