@@ -110,8 +110,8 @@ String? mediaNotePlainLine(String text) {
   }
 }
 
-/// One note on the entry page: its date as a small line above (when it has
-/// one), then the formatted text across the full width. Tapping a link opens
+/// The notes field on an entry or list page (rc.7: one undated field), the
+/// formatted text across the full width. Tapping a link opens
 /// it; tapping anywhere else calls [onTap] (the note editor).
 /// The widest a note's text runs (logical pixels), about 75 characters of
 /// body text.
@@ -121,18 +121,15 @@ class MediaNoteTile extends StatelessWidget {
   const MediaNoteTile({
     super.key,
     required this.text,
-    this.date,
     this.onTap,
     this.onOpenLink,
   });
   final String text;
-  final String? date;
   final VoidCallback? onTap;
   final void Function(Uri)? onOpenLink;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -143,23 +140,7 @@ class MediaNoteTile extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: mediaNoteMaxWidth),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (date != null && date!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      date!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                MediaNoteText(text, onOpenLink: onOpenLink),
-              ],
-            ),
+            child: MediaNoteText(text, onOpenLink: onOpenLink),
           ),
         ),
       ),

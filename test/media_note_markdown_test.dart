@@ -30,7 +30,6 @@ const guideNote =
 Future<void> pumpNote(
   WidgetTester tester,
   String text, {
-  String? date = 'Jan 9',
   required List<Uri> links,
   required List<String> edits,
   double width = 412,
@@ -58,7 +57,6 @@ Future<void> pumpNote(
             children: [
               MediaNoteTile(
                 key: const ValueKey('note'),
-                date: date,
                 text: text,
                 onTap: () => edits.add('edit'),
                 onOpenLink: links.add,
@@ -190,7 +188,7 @@ void main() {
     expect(edits, isEmpty);
 
     // An item that is only a link opens it from the whole line (right of
-    // the label, the bullet), at least 40 px tall; the date edits the note.
+    // the label, the bullet), at least 40 px tall.
     final romance = tester.getRect(find.text('Romance'));
     final tile = tester.getRect(find.byKey(const ValueKey('note')));
     await tester.tapAt(Offset(tile.right - 24, romance.center.dy));
@@ -206,7 +204,8 @@ void main() {
           .height,
       greaterThanOrEqualTo(40),
     );
-    await tester.tap(find.text('Jan 9'));
+    // The row's inset outside the text edits the note (no date line now).
+    await tester.tapAt(Offset(tile.left + 4, tile.top + 4));
     await tester.pump();
     expect(edits, ['edit']);
     expect(links, hasLength(3));
@@ -282,27 +281,19 @@ void main() {
     expect(mediaNoteLinkUri('ftp://example.test/'), isNull);
   });
 
-  testWidgets('full width, date as a small line above', (tester) async {
+  testWidgets('full width, no date line (rc.7: one undated field)', (
+    tester,
+  ) async {
     final links = <Uri>[], edits = <String>[];
     const para =
         'While the game has no proper saves, a password comes from dying or '
         'a soft reset, which keeps upgrades but resets energy.';
     await pumpNote(tester, para, links: links, edits: edits);
-    final date = tester.getRect(find.text('Jan 9'));
     final text = tester.getRect(find.text(para));
     // Text spans the row (16 px insets), not a half-width column.
     expect(text.left, 16);
     expect(text.width, greaterThan(412 - 32 - 8));
-    expect(date.left, 16);
-    expect(date.bottom, lessThanOrEqualTo(text.top));
-    final dateStyle = tester.widget<Text>(find.text('Jan 9')).style!;
-    final theme = Theme.of(tester.element(find.text('Jan 9')));
-    expect(dateStyle.fontSize, theme.textTheme.bodySmall!.fontSize);
-    expect(dateStyle.fontSize, lessThan(theme.textTheme.bodyLarge!.fontSize!));
-
-    // No date: no empty line above.
-    await pumpNote(tester, para, date: null, links: links, edits: edits);
-    expect(find.text('Jan 9'), findsNothing);
+    // Nothing above the text: it starts at the row's top inset.
     expect(tester.getRect(find.text(para)).top, 8);
   });
 
