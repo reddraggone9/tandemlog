@@ -101,7 +101,7 @@ app's editors: task Sort-date bounds on `tasks edit`, every schedule field on
 `tasks bulk-edit`, `media queue move --to-queue`, `media owned --owner/--shared`.
 [Evidence](../evidence/prerelease-2026.12.1-rc.6/README.md).
 
-2026.12.1-rc.7 (in development, branch `vex/rc7-mixed-media-lists`): a
+2026.12.1-rc.7 (build 136, branch `vex/rc7-mixed-media-lists`): a
 Series list that mixes games with films, shows or books keeps following IGDB
 for its games and never adds or drops the other members; a list of only
 films or shows is still not followed (media.md section 10 "Lists");
@@ -112,7 +112,12 @@ and list notes shown after the field until a save or `media notes migrate`
 takes them in; `media note add/edit` replaced by `media notes get/set/
 migrate`; media.md section 2 "Notes"); TMDB ids in the stored path form
 (`movie/ID`, `tv/ID`) are read as `movie:ID` / `tv:ID`, so imported shows and
-films get filled and Add doesn't duplicate them.
+films get filled and Add doesn't duplicate them; a run counts a done member
+with a replay planned as not done (media.md "Runs"); 12-14 review fixes
+(followed lists don't recreate deleted entries, Add plans a replay of a done
+game, notes take-in is its own deterministic op, row menus by keyboard);
+MCP keeps the decoded history between calls (history-store.md "Repeated
+opens in one process").
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
