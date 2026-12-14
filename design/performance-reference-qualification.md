@@ -34,15 +34,14 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   `validate.yml`. It retains the one-sample automatic-confirmation rule and every
   existing budget, adding four Keeps for labels at the existing Food edit/undo limits
   and six prospective `media.*` labels (2026.12.1-rc.1), plus `media.notes.save` and
-  `.undo` (rc.7, 15ms/20ms like Start/Undo); the reference host re-registers this
-  limits hash (new controller pinning it) before the next qualification.
+  `.undo` (rc.7, 15ms/20ms like Start/Undo).
 - **Toolchain and libraries:** Dart 3.13.4 `dart`/`gen_snapshot`, `libtandemlog_text.so`
   and `libsqlite3.so` by hash (`toolHashes`; libraries/dependencies re-registered 2026-11-15, see
   `libraryReregistration`), plus the lockfile, package contract and compiled-dependency
   inventory. A native or dependency change needs new provenance review and
   re-registration before a request. Do not modify binaries or package roots to get a pass.
 - **Controller:** r8, SHA-256
-  `185763b49bea5c049f5a4bca4e7967641b0afa87d885f42c9339c9d277ab8079`, with its pressure
+  `aab7b8c3f1030cb06d9efd76f71b73204710ee7a81bb7a4b245e28be262a4478`, with its pressure
   module `f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10`. The
   controller source is private; only its hash is published. r8 admits the household's
   idle `vex-adb.service` ADB server, so qualification does not stop it
@@ -299,6 +298,13 @@ The 2026.12.1-rc.1 registration adds the six prospective `media.*` labels with
 budgets declared before their first measurement; no existing budget, bound or
 resource control changed. Its controller (`1c9c57a7…`) differs from `ce07993d…`
 only in the limits digest it pins.
+
+The 2026.12.1-rc.7 registration adds the prospective `media.notes.save` and
+`media.notes.save.undo` labels (15ms/20ms, ordinary growth, like Start/Undo) with
+budgets declared before their first measurement; no existing budget, bound or
+resource control changed. Its controller (`aab7b8c3…`) differs from `185763b4…`
+only in the limits digest it pins (`51b27a41…`); the reviewed kernel set and the
+pressure module are unchanged.
 
 ## History
 
