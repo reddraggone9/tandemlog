@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_import.dart';
+import 'package:tandemlog/media/media_notes.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/media_store.dart';
@@ -218,6 +219,92 @@ String projectionOf(Iterable<MediaRecord> records) {
   })}\n';
 }
 
+/// The notes fields (rc.7, design/media.md §2 "Notes"): two writers' saves
+/// in a chain, a concurrent pair, Undo of one save, older dated notes and
+/// older list notes taken into their fields.
+List<MediaRecord> notesFixtureRecords() {
+  final ops = MediaOps();
+  final road = ops.add('Lantern Road', id: uid(0x801), added: '2026-01-02');
+  final isles = ops.add('Copper Isles', id: uid(0x802), added: '2026-01-03');
+  ops.setNotes(road, 'Mainline first.');
+  final kept = ops
+      .setNotes(road, 'Mainline first.\n- [Guide](https://guide.example.test)')
+      .single;
+  final opened = ops.state;
+  final kimBase = MediaNotesBase.entry(opened, road);
+  final danaBase = MediaNotesBase.entry(opened, road);
+  ops.apply(
+    (s) => mediaNotesChanges(
+      mediaTestEngine,
+      kimBase,
+      'Kim: co-op works.\n${kimBase.text}',
+      list: false,
+    ),
+  );
+  ops.apply(
+    (s) => mediaNotesChanges(
+      mediaTestEngine,
+      danaBase,
+      '${danaBase.text}\nDana: skip the swamp.',
+      list: false,
+    ),
+    writer: writerB,
+  );
+  ops.apply((s) => [mediaNotesUndo(mediaTestEngine, s.notesOps(road), kept)]);
+  ops.apply(
+    (s) => [
+      noteChange(s, isles, {
+        'id': uid(0x803),
+        'date': '2026-02-01',
+        'text': 'Older dated note.',
+      }),
+    ],
+  );
+  ops.apply(
+    (s) => mediaNotesChanges(
+      mediaTestEngine,
+      MediaNotesBase.entry(s, isles),
+      'Older dated note.\n\nNow one field.',
+      list: false,
+    ),
+    writer: writerB,
+  );
+  ops.apply(
+    (s) => [
+      createListChange(id: uid(0x804), name: 'Isles', notes: 'Release order.'),
+    ],
+  );
+  ops.apply(
+    (s) => mediaNotesChanges(
+      mediaTestEngine,
+      MediaNotesBase.list(s, uid(0x804)),
+      'Release order.\nFilms too.',
+      list: true,
+    ),
+  );
+  return ops.all;
+}
+
+String notesProjectionOf(Iterable<MediaRecord> records) {
+  final s = MediaState.fold(
+    records,
+    today: _today,
+    mergeNotes: mediaNotesMerge(mediaTestEngine),
+  );
+  return '${const JsonEncoder.withIndent('  ').convert({
+    'entries': {
+      for (final e in s.entries.values) e.id: {
+          'notes': e.notesText,
+          'field': e.notesField,
+          'older': [for (final n in e.legacyNotes) n.id],
+        },
+    },
+    'lists': {
+      for (final l in s.lists) l.id: {'notes': l.notes, 'field': l.notesField, 'older': l.legacyNotes},
+    },
+  })}\n';
+}
+
 void main() {
   final freeze = Platform.environment['TANDEMLOG_FREEZE_MEDIA_R2'] == '1';
   test(
@@ -267,5 +354,20 @@ void main() {
     skip: freeze
         ? false
         : 'Set TANDEMLOG_FREEZE_MEDIA_R2=1 to write the frozen fixtures.',
+  );
+  test(
+    'freeze the r2 notes-field fixtures',
+    () {
+      final records = notesFixtureRecords();
+      File(
+        '$_dir/notes-r2.operations',
+      ).writeAsStringSync('${records.map((r) => r.encode()).join('\n')}\n');
+      File(
+        '$_dir/notes-r2.projection.json',
+      ).writeAsStringSync(notesProjectionOf(records));
+    },
+    skip: Platform.environment['TANDEMLOG_FREEZE_MEDIA_NOTES'] == '1'
+        ? false
+        : 'Set TANDEMLOG_FREEZE_MEDIA_NOTES=1 to write the notes fixtures.',
   );
 }

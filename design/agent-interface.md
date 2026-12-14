@@ -736,8 +736,21 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   `details.candidates`: up to 5 nearest). `--platform-text "<text>"`
   stores a platform IGDB lacks, as typed, with no id (not with
   `--platform`). `--platform ""` clears.
-- `media note add <entry> --text [--date] [--playthrough]`, `media note edit
-  <entry> <note> [--text] [--date] [--delete]`, `media owned <entry> [--id]
+- Notes (rc.7; design/media.md §2 "Notes": one undated Markdown field per
+  entry and per list, merging concurrent edits like task notes): `media
+  notes get <entry> | --list <list>`, `media notes set <entry> | --list
+  <list> (--text <whole text> | --append <text>)` (`--append` adds after a
+  blank line; older dated notes still shown are taken into the field in the
+  same action), `media notes migrate [--decisions <file>] [--batch N]`
+  (dry run first, `--expect-plan` to commit: every entry and list still
+  showing older notes gets them joined into the field without dates, one
+  action per batch of 200; the decisions file `{"version": 1, "notes":
+  {"<note id>": {"playthrough": {…}} | {"text": "…"} | {"drop": true}}}`
+  turns a note into playthrough facts (a `playthrough.edit`; no `id` makes
+  a new playthrough whose ID derives from the note's), replaces its text,
+  or drops it). `media note add` / `media note edit` are gone (rc.7).
+  `media show` gives `notes` as the field's text (plus `olderNotes` while
+  any are waiting). `media owned <entry> [--id]
   [--platform] [--copy-format physical|digital] [--via] [--owner <person> |
   --shared] [--delete]`. `--owner` / `--shared` say whose copy it is
   (design/media.md §13 "Whose copy"); a new copy without either is the
@@ -763,7 +776,8 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--scope all|chosen] [--include …] [--exclude …] [--delete]`.
 - `media list add <name> [--kind] [--notes] [--owner …] [--key]`, `media list
   edit <list> [--name] [--kind] [--notes] [--owner … | --no-owners]
-  [--delete]` (deleting removes its runs), `media list member <list> <entry>
+  [--delete]` (deleting removes its runs; `--notes` sets the list's notes
+  field, merged like `media notes set --list`), `media list member <list> <entry>
   [--remove] [--excluded true|false] [--after <entry> | --top]`.
 - `media slot add <name> [--for] [--position] [--candidates tags|series]
   [--key]` (`--key` derives the ID, so a retry is a no-op); `media slot edit
@@ -809,5 +823,5 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
 `genres=["RPG"]`, `hltbMainHours=28.5`, `playHours=12`, `metacritic=87`,
 `objectives={"open":3,"label":"Plan"}`, `lastPlayed="2026-12-01"`,
 `ids.igdb=1036`, `watched.<person>=4`, `owned=[…]`); hours become whole minutes. MCP marks
-`media edit`, `note edit`, `playthrough edit`, `owned`, `queue remove`, `run
+`media edit`, `playthrough edit`, `owned`, `queue remove`, `run
 edit`, `list edit`, `setting set` and `media undo` destructive.

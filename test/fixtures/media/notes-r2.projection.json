@@ -1,0 +1,21 @@
+{
+  "entries": {
+    "00000000-0000-4000-8000-000000000801": {
+      "notes": "Kim: co-op works.\nMainline first.\nDana: skip the swamp.",
+      "field": "Kim: co-op works.\nMainline first.\nDana: skip the swamp.",
+      "older": []
+    },
+    "00000000-0000-4000-8000-000000000802": {
+      "notes": "Older dated note.\n\nNow one field.",
+      "field": "Older dated note.\n\nNow one field.",
+      "older": []
+    }
+  },
+  "lists": {
+    "00000000-0000-4000-8000-000000000804": {
+      "notes": "Release order.\nFilms too.",
+      "field": "Release order.\nFilms too.",
+      "older": ""
+    }
+  }
+}

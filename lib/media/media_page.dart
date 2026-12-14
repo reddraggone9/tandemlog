@@ -206,7 +206,7 @@ class MediaPageState extends State<MediaPage> {
   bool _textMatch(MediaEntry e, String q) =>
       e.title.toLowerCase().contains(q) ||
       (e.partOf ?? '').toLowerCase().contains(q) ||
-      e.notes.any((n) => n.text.toLowerCase().contains(q)) ||
+      e.notesText.toLowerCase().contains(q) ||
       e.list('developers').any((d) => d.toLowerCase().contains(q));
 
   bool _entryFilter(MediaEntry e, MediaFilter f, {bool saved = false}) =>

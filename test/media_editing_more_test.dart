@@ -33,6 +33,7 @@ Future<void> _entry(
     onApply: w,
     onOpenList: (_, {runId}) {},
     playthroughId: playthroughId,
+    textEngine: mediaTestEngine,
   ),
   height: height,
 );
@@ -48,6 +49,7 @@ Future<void> _list(WidgetTester tester, Library lib, {String? runId}) => pump(
     people: people,
     onApply: w,
     onOpenEntry: (_, {section}) {},
+    textEngine: mediaTestEngine,
   ),
 );
 

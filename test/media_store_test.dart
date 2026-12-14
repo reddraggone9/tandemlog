@@ -459,7 +459,7 @@ void main() {
     ]);
     final e = media.state.entries[id]!;
     expect(e.target, isNull);
-    expect(e.notes, isEmpty);
+    expect(e.notesText, isEmpty);
     expect(e.activeOf(kim)?.state, 'inProgress', reason: 'later start stays');
     // Undoing again writes nothing.
     expect(

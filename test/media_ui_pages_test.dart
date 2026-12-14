@@ -203,15 +203,7 @@ class Library {
         goal: 'Credits',
       ),
     );
-    ops.apply(
-      (s) => [
-        noteChange(s, fifth, {
-          'id': uid(901),
-          'date': '2026-11-02',
-          'text': 'Stopped at the harbor gate; the forge quest is next.',
-        }),
-      ],
-    );
+    ops.setNotes(fifth, 'Stopped at the harbor gate; the forge quest is next.');
     ops.apply(
       (s) => [
         ownedChange(s, fifth, {
@@ -922,7 +914,7 @@ void main() {
       expect(find.text('Earlier playthroughs'), findsOneWidget);
     });
 
-    testWidgets('tapping a note edits its text and date, or deletes it', (
+    testWidgets('tapping the notes edits the one undated field', (
       tester,
     ) async {
       final lib = Library();
@@ -936,25 +928,25 @@ void main() {
           people: people,
           onApply: w,
           onOpenList: (_, {runId}) {},
+          textEngine: mediaTestEngine,
         ),
         height: 2000,
       );
-      final row = find.byKey(ValueKey('media-entry-note-${uid(901)}'));
+      final row = find.byKey(const ValueKey('media-entry-notes'));
       await tester.tap(row);
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('media-note-edit-text')),
-        'Past the harbor gate.',
+      final field = find.byKey(const ValueKey('media-note-text'));
+      expect(
+        tester.widget<TextField>(field).controller!.text,
+        'Stopped at the harbor gate; the forge quest is next.',
       );
-      await tester.tap(
-        find.byKey(const ValueKey('media-note-edit-clear-date')),
-      );
+      // Undated: the editor has no date control.
+      expect(find.byIcon(Icons.event), findsNothing);
+      await tester.enterText(field, 'Past the harbor gate.');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('media-note-save')));
       await tester.pumpAndSettle();
-      expect(find.text('No date'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('media-note-edit-save')));
-      await tester.pumpAndSettle();
-      var note = lib.state.entries[lib.fifth]!.notes.single;
-      expect((note.text, note.date), ('Past the harbor gate.', null));
+      expect(lib.state.entries[lib.fifth]!.notesText, 'Past the harbor gate.');
       expect(find.text('Past the harbor gate.'), findsOneWidget);
       // Cancel writes nothing.
       final before = lib.ops.all.length;
@@ -963,13 +955,15 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(lib.ops.all.length, before);
-      // Delete removes it.
+      // Clearing the text empties the field; the section goes.
       await tester.tap(row);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('media-note-delete')));
+      await tester.enterText(field, '');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('media-note-save')));
       await tester.pumpAndSettle();
-      expect(lib.state.entries[lib.fifth]!.notes, isEmpty);
-      expect(find.text('Notes'), findsNothing);
+      expect(lib.state.entries[lib.fifth]!.notesText, isEmpty);
+      expect(row, findsNothing);
     });
 
     testWidgets('ongoing: source rows, Set a goal, no explanatory text', (

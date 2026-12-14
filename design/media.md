@@ -18,14 +18,16 @@ it through `tandemlog-cli` for picks when he asks.
 Agreed requirements (Lee's spec walk-through, 2026-12-09): statuses Backlog /
 In progress / Finished / Dropped (Parked dropped 2026-12-09: a dropped game
 returns to the backlog and the next start is a fresh playthrough); playthrough history
-with dates, completion level and notes, several per entry; ordered Series
+with dates and completion level, several per entry; ordered Series
 lists (release order) and Developer lists with exclusions, where any entry can
 be pulled out and stays in its lists through every status; ownership
 (platform, physical/digital, several); metadata (genre, developer, publisher,
 release date, platforms; IGDB for games, TheTVDB for shows) filled
 automatically; HowLongToBeat main/100% and an OpenCritic score for games; a
 Credits/100% target set automatically and overridable by Lee; per-entry notes
-including on unreleased entries; a Slots view showing each rotation slot's
+as one undated field (request 2026-12-13: "I don't *do* these [journal
+notes], do I? I was imagining more of a single, undated notes field"; dates
+belong on playthroughs, not notes), including on unreleased entries; a Slots view showing each rotation slot's
 games and, for an empty slot, the app's own model-free next candidate, with no
 warnings; a finish verdict of Loved it / Glad I played it / Wish I'd spent the
 time elsewhere instead of star ratings; Grouvee and his Obsidian backlog note
@@ -78,7 +80,8 @@ setting ID; the space for Undo):
 | `entry.edit` | base fields and manual layer, fieldwise: `values` (incl. `deleted`), `manual`, `useAuto` (fields, or `ids.<key>` / `watched.<person>`, whose manual value is removed), `addons` (catalogue id → included / skipped / null); an edit that sets the title creates the entry |
 | `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
-| `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}` |
+| `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}`; `note.edit` is the older dated notes, written now only to remove them (Notes, below) |
+| `entry.notes`, `list.notes` | one save of the entry's or list's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back) |
 | `list.edit` | `values` (name, kind, notes, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
 | `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, deleted) and `members[]` `{entry, in}` |
 | `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?}` |
@@ -95,6 +98,38 @@ watch), `with` (free text: people outside the household), `goal` (Credits,
 (Loved it / Glad I played it / Wish I'd spent the time elsewhere), `minutes`,
 `platform`, `slots` (slot IDs), and optional `platformReason` and
 `platformIgdb` (§13).
+
+**Notes** (request 2026-12-13, 19:40: "I don't *do* these [journal notes], do
+I? I was imagining more of a single, undated notes field"; at 19:36: dates
+belong on playthroughs, not notes; 19:42: "We already have a text field
+that merges edits. That seems appropriate here, no? Anywhere else in this
+RC work?"). Goal: one Markdown notes field per entry, like a task's, that
+two people can edit at once without losing either's words. Method: the
+collaborative text tasks use ([ADR0010](decisions/0010-collaborative-text-adoption.md),
+the same native Yrs engine), for an entry's notes and a list's notes. Each
+save is an `entry.notes` / `list.notes` operation holding the Yrs update the
+editor made against the notes it opened (so edits received meanwhile merge
+character by character), the text its author saw after saving, and `after`,
+the last save it built on. While the saves of a field form one chain (each
+`after` the previous save in canonical order) the field is the newest save's
+`text`, with no native call; when two saves share a base, the projection
+merges their updates in the engine (cached per subject; a reader without
+the engine shows the newest save's text). Every field starts from the same
+empty seed; a save's native actor is derived from its subject, base and
+text, so a dry run and its commit write the same bytes and the same save
+made twice from one base merges as one. Undo of a save is a new save that
+takes back exactly what it did (`undoes`), keeping later edits. Bound:
+20,000 UTF-16 code units per save (a list's notes reached 15,557 in the
+trial data, over the 10,000 of task notes). Short labels stay whole-value,
+last writer wins, because merging two renames of a short label gives
+garbage: an entry's title, list and slot names, run and playthrough goals
+and the platform reason.
+Older notes stay readable: dated `note.edit` notes and a list's whole-value
+`notes` are shown after the field (newest first, undated last, a blank line
+between, without dates), and the first save, or `media notes migrate`, takes
+them into the field and removes them in the same action (one Undo). The
+families were added after r2 shipped in test builds; an r2 install that
+predates them refuses them as an unknown operation with the update message.
 
 **Platform and why** (request 2026-12-12: "do we have the ability to
 indicate the platform I intend to play a game on and what platform each
@@ -126,7 +161,8 @@ outside source that describes itself with a source record. Tandemlog code
 names no outside source.
 
 Bounds: title 500 characters, other text 200, a platform reason 1,000,
-notes and list notes 20,000,
+notes and list notes 20,000 (a notes field: 20,000 UTF-16 code units per
+save),
 setting values 500; 1,000 items per imported collection, 10,000 members per
 list operation, 10,000 rows per queue operation, 1 MiB per operation.
 **Soft limits** (checked by this app before it appends, not by readers): at
@@ -294,8 +330,8 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   the one with a run in the person's Solo queue first, else its first; a
   game in no Series list shows the plain slot name.
 - **Dates of differing precision** sort a year before its months and a month
-  before its days. Notes show newest date first; same-day notes by first
-  write in canonical order.
+  before its days. Older dated notes, shown after the notes field, come
+  newest date first; same-day notes by first write in canonical order.
 - **Incremental.** A new operation that is the newest of its subject is
   applied in place; an Undo or an earlier peer clock replays only that
   subject; dependants are rebuilt. A randomized test pins equality with a
@@ -368,7 +404,7 @@ See [agent-interface.md](agent-interface.md#media). Reads (per person,
 default the profile's person): `media inprogress`, `ongoing`, `backlog`,
 `finished`, `show`, `search`, `lists`, `list`, `sources`. Writes: `add`,
 `edit`, `start`, `finish`, `drop`, `plan`, `goal`, `playthrough edit`,
-`played`, `note add`/`edit`, `owned`, `addon`, `queue add`/`move`/`remove`/
+`played`, `notes get`/`set`/`migrate`, `owned`, `addon`, `queue add`/`move`/`remove`/
 `saved`, `run add`/`edit`, `list add`/`edit`/`member`, `slot add`, `source
 set`, `auto --source`, `setting set`, `import` (planned), `undo`.
 
@@ -465,7 +501,7 @@ Finished playthroughs, newest finish first, under year headings (`2026`,
 values). Dropped ones are one collapsed `Dropped (N)` group at the
 end. Empty state: `Nothing finished`.
 
-**Entry row** (every view; two lines at most, three only for a note; at
+**Entry row** (every view; two lines at most, three only with notes; at
 enlarged text line 2 may wrap once so its end, e.g. `played Dec 5`, still shows). Cover
 thumbnail (40×56; the title's initial while no cover is cached), line 1 the
 title (↻ when a replay is planned). Line 2, only values that exist, in this
@@ -473,7 +509,7 @@ order: `played Jun 13` (Last played, §3) · `9½ h` · goal (`Goal: …`, not C
 (`<label>: N objectives open`) · slot tags · `HLTB 28 h · MC 87`. The
 played date leads: In progress is ordered by it, and a phone cuts the line
 at the end, so long slot tags (`Series: The Long Saga Collection`) must not push it
-off (seen 2026-12-12 at 384 dp, 90% text); then the first line of the latest note as a dimmed
+off (seen 2026-12-12 at 384 dp, 90% text); then the first line of the notes as a dimmed
 third line, as plain text (a Markdown link shows its label, no list or
 heading markers; §11 "Notes as Markdown"). A Backlog entry row's line 2 is
 `1993 · Goal: … · on PS3 · HLTB · MC`: release year, the planned
@@ -683,8 +719,8 @@ where do its facts come from?*
   `Played` / `Watched`. The heading's ✎ opens the playthrough editor (§12);
   tapping Last played or Hours sets a person's value. Each automatic value has `<source> ·
   automatic` under it; Last played says where it comes from (§3 Last
-  played: `playthrough finished` when a finish is later than the sources). Actions: Finish, Drop, Note (its dialog also has
-  Played today); Ongoing: Set a goal, Note; nothing active: Start, and
+  played: `playthrough finished` when a finish is later than the sources). Actions: Finish, Drop, Notes (the notes editor; its dialog also has
+  Played today); Ongoing: Set a goal, Notes; nothing active: Start, and
   **Plan a replay** on a game the person has done (asks the company like
   Start; the plan shows as Next playthrough).
   Opened from an In progress, Ongoing or slot row, the page scrolls to that
@@ -728,11 +764,12 @@ where do its facts come from?*
   switch per offered add-on, line 2 year · type · `not decided` while
   undecided; a decided one long-presses to a sheet titled with the add-on:
   Mark not decided. No caption.
-- **Notes** newest first: the date as a small line above (none when
-  undated), then the text across the full width, formatted as Markdown
-  ("Notes as Markdown" below). Tapping a link opens it in the browser;
-  tapping anywhere else opens the note: edit the text (raw Markdown), change
-  or clear the date, or Delete (one Undo).
+- **Notes** (rc.7: one undated field, §2 "Notes"): the text across the
+  full width, formatted as Markdown ("Notes as Markdown" below); hidden
+  when empty (the Notes button adds them). Tapping a link opens it in the
+  browser; tapping anywhere else opens the notes editor: the raw Markdown,
+  Played today, Cancel, Save (one Undo; clearing the text empties the
+  field). Before rc.7 each note was a dated row with its own editor.
 - **Lists**: each list with `N of M`, the same count as the list page:
   the person's first run of it (Solo before Together) when they have one,
   else the list's (`MediaState.progressFor`; the lists chooser too, and
@@ -758,15 +795,15 @@ where do its facts come from?*
 - Left out: IDs, rating counts, cards for the app's own sources, captions,
   a manual "Watched together" button (together comes from both people's
   watched state).
-- Next action: Finish / Drop / Note, an add-on switch, open a list, the
+- Next action: Finish / Drop / Notes, an add-on switch, open a list, the
   link-outs.
 
 **Notes as Markdown** (request 2026-12-12: a note that is a Markdown list
 of guide links showed as raw text, every URL wrapping over ~30 lines, in the
 right half of the row beside a half-width date column). Question: *what did
 I write down for this game, and can I get to the guide I linked?*
-- Each note: date (small, muted) on its own line, then the formatted text
-  across the row; a thin divider between notes. Links show their label
+- The notes: the formatted text across the row (rc.7: one field, no date
+  line, no dividers; older notes join it after a blank line). Links show their label
   (link colour, underlined); a bare URL shows as its site name
   (`myanimelist.net`; a trailing `/…` added nothing, 2026-12-12). A list item that is
   only a link opens it from the whole line, at least 40 px tall (a guide
@@ -941,7 +978,7 @@ app now; the "no" rows are by design.
 | Playthrough: every field, state, delete | yes (12-12) | editor |
 | Planned (next) playthrough: create | yes (rc.3; any game rc.4) | Plan / Plan a replay; queue add of a done game |
 | Platform meant to be used, and why | yes (rc.4) | playthrough editor; Next playthrough's Platform line |
-| Notes | yes (12-12) | Markdown |
+| Notes | yes (12-12; one undated merging field rc.7) | Markdown |
 | Entry title, type, released, part of, delete | yes (12-12) | |
 | Manual values over sources | yes (12-12) | empty values too (rc.3) |
 | Watched episodes per person | no, by design | decided 12-10 |

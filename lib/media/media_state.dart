@@ -343,7 +343,17 @@ class MediaEntry {
   /// undecided).
   final Map<String, String> addonDecisions = {};
   List<MediaPlaythrough> playthroughs = const [];
-  List<MediaNote> notes = const [];
+
+  /// Dated notes from before the single notes field (design/media.md §2
+  /// "Notes"); shown after the field until a save or the migration takes
+  /// them into it.
+  List<MediaNote> legacyNotes = const [];
+
+  /// The collaborative notes field alone.
+  String notesField = '';
+
+  /// The notes as shown and edited: the field, then any older notes.
+  String notesText = '';
   List<MediaOwned> owned = const [];
 
   /// The automatic value shown for [name]: the newest write among sources.
@@ -582,7 +592,7 @@ class MediaEntry {
   /// unhide old list members or change a run's N of M or Next.
   bool get personal =>
       playthroughs.isNotEmpty ||
-      notes.isNotEmpty ||
+      notesText.isNotEmpty ||
       owned.isNotEmpty ||
       manual.isNotEmpty;
 
@@ -762,7 +772,10 @@ class MediaEntry {
       addonDecisions.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
     ),
     'playthroughs': [for (final p in playthroughs) p.toJson()],
-    'notes': [for (final n in notes) n.toJson()],
+    // Older dated notes; the notes field is added only when set, so the
+    // frozen r2 projection (test/fixtures/media) reads unchanged.
+    'notes': [for (final n in legacyNotes) n.toJson()],
+    if (notesField.isNotEmpty) 'notesField': notesField,
     'owned': [for (final o in owned) o.toJson()],
   };
 }
@@ -815,9 +828,18 @@ class MediaList {
     this.catalog,
     this.members,
     this.excluded,
-    this.hidden,
-  );
-  final String id, name, kind, notes;
+    this.hidden, {
+    this.notesField = '',
+    this.legacyNotes = '',
+  });
+  final String id, name, kind;
+
+  /// The notes as shown and edited: the field, then any older notes text.
+  final String notes;
+
+  /// The collaborative notes field alone, and the list's older whole-value
+  /// notes still shown after it (design/media.md §2 "Notes").
+  final String notesField, legacyNotes;
 
   /// People who share the list (progress per person on each row).
   final List<String> owners;
@@ -841,6 +863,7 @@ class MediaList {
     'name': name,
     'kind': kind,
     'notes': notes,
+    if (notesField.isNotEmpty) 'notesField': notesField,
     'owners': owners,
     'catalog': catalog,
     'members': [
@@ -1129,8 +1152,15 @@ class MediaState {
     this.listsOf,
     this.addonsOf,
     this.operationCount,
-    this.today,
-  );
+    this.today, [
+    this._notesOps = const {},
+  ]);
+
+  final Map<String, List<MediaRecord>> _notesOps;
+
+  /// The notes operations of an entry or list, canonical order (an editor's
+  /// base: design/media.md §2 "Notes").
+  List<MediaRecord> notesOps(String subject) => _notesOps[subject] ?? const [];
 
   factory MediaState.empty() => MediaState._(
     const {},
@@ -1234,7 +1264,7 @@ class MediaState {
             (q.isEmpty ||
                 e.title.toLowerCase().contains(q) ||
                 (e.partOf ?? '').toLowerCase().contains(q) ||
-                e.notes.any((n) => n.text.toLowerCase().contains(q)) ||
+                e.notesText.toLowerCase().contains(q) ||
                 e.list('developers').any((d) => d.toLowerCase().contains(q))))
           e,
     ]..sort(_byTitle);
@@ -1424,7 +1454,8 @@ class MediaState {
   factory MediaState.fold(
     Iterable<MediaRecord> records, {
     required String today,
-  }) => MediaProjection().update(records, today: today);
+    MediaNotesMerge? mergeNotes,
+  }) => MediaProjection(mergeNotes: mergeNotes).update(records, today: today);
 }
 
 /// One row of In progress or Ongoing.
@@ -1802,8 +1833,28 @@ int _byActivity(MediaProgressRow a, MediaProgressRow b) {
 /// earlier peer clock, or an Undo) only that subject is replayed. Entries and
 /// lists depending on a changed subject are rebuilt; runs, queues, slots and
 /// indexes are derived anew. The result always equals a fold of the whole set.
+/// Merges one subject's notes operations (canonical order) into its text
+/// when they are not one chain (design/media.md §2 "Notes").
+typedef MediaNotesMerge = String Function(List<MediaRecord> ops);
+
+/// Between the notes field and older notes shown after it.
+const mediaNotesSeparator = '\n\n';
+
 class MediaProjection {
+  MediaProjection({this.mergeNotes});
+
+  /// Native merge of concurrent notes edits; without it (a reader with no
+  /// text library) the newest save's text is shown.
+  final MediaNotesMerge? mergeNotes;
   final _bySubject = <String, List<MediaRecord>>{};
+
+  /// Applied notes operations per subject (copy on write: states keep theirs).
+  final _notesOps = <String, List<MediaRecord>>{};
+  Map<String, List<MediaRecord>>? _notesSnapshot;
+  final _notesMerged = <String, (List<MediaRecord>, String)>{};
+
+  /// Instrumentation: native notes merges.
+  int notesMerges = 0;
   final _known = <String, MediaRecord>{};
   final _retracted = <String>{};
   final _entries = <String, _EntryBuilder>{};
@@ -1904,6 +1955,7 @@ class MediaProjection {
       _slots.remove(subject);
       _sources.remove(subject);
       _settings.remove(subject);
+      if (_notesOps.remove(subject) != null) _notesSnapshot = null;
       for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
         if (!_retracted.contains(op.id)) _apply(op, replaying: true);
       }
@@ -1970,6 +2022,9 @@ class MediaProjection {
 
   void _reset() {
     _bySubject.clear();
+    _notesOps.clear();
+    _notesSnapshot = null;
+    _notesMerged.clear();
     _known.clear();
     _retracted.clear();
     _entries.clear();
@@ -1994,7 +2049,7 @@ class MediaProjection {
 
   void _mark(MediaRecord op, Set<String> entries, Set<String> lists) {
     switch (op.family) {
-      case 'list.edit':
+      case 'list.edit' || 'list.notes':
         lists.add(op.subject);
       case 'queue.edit':
         // A queued entry is never hidden by filter: its lists rebuild.
@@ -2012,6 +2067,22 @@ class MediaProjection {
   }
 
   _EntryBuilder _entry(String id) => _entries[id] ??= _EntryBuilder(id);
+
+  /// The notes field of [subject]: the newest save's text while the saves
+  /// form one chain, else their native merge (cached per operation set).
+  String _notesField(String subject) {
+    final ops = _notesOps[subject];
+    if (ops == null || ops.isEmpty) return '';
+    final last = ops.last.value['text'] as String;
+    final merge = mergeNotes;
+    if (merge == null || mediaNotesChained(ops)) return last;
+    final cached = _notesMerged[subject];
+    if (cached != null && identical(cached.$1, ops)) return cached.$2;
+    final text = merge(ops);
+    notesMerges++;
+    _notesMerged[subject] = (ops, text);
+    return text;
+  }
 
   /// [entry] has a row in some queue (never hidden by filter).
   bool _queued(String entry) => _queues.values.any((q) {
@@ -2089,6 +2160,12 @@ class MediaProjection {
         );
       case 'note.edit':
         _note(_entry(op.subject), v['note']);
+      case 'entry.notes' || 'list.notes':
+        _notesOps[op.subject] = List.unmodifiable([
+          ...?_notesOps[op.subject],
+          op,
+        ]);
+        _notesSnapshot = null;
       case 'owned.edit':
         _merge(_entry(op.subject).owned, v['owned'], op.id);
       case 'list.edit':
@@ -2239,7 +2316,9 @@ class MediaProjection {
           final c = (y.date ?? '').compareTo(x.date ?? '');
           return c != 0 ? c : order[y.id]!.compareTo(order[x.id]!);
         });
-    e.notes = List.unmodifiable(notes);
+    e.legacyNotes = List.unmodifiable(notes);
+    e.notesField = _notesField(b.id);
+    e.notesText = mediaJoinNotes(e.notesField, [for (final n in notes) n.text]);
     e.owned = List.unmodifiable(
       [
         for (final o in b.owned.entries)
@@ -2330,16 +2409,19 @@ class MediaProjection {
         withAddons.add(MediaMember(a, addon: true));
       }
     }
+    final field = _notesField(l.id);
     return MediaList._(
       l.id,
       l.name,
       l.kind,
-      l.notes,
+      mediaJoinNotes(field, [if (l.notes.isNotEmpty) l.notes]),
       l.owners,
       l.catalog,
       List.unmodifiable(withAddons),
       List.unmodifiable([for (final k in excluded) k.member]),
       List.unmodifiable([for (final k in hidden) k.member]),
+      notesField: field,
+      legacyNotes: l.notes,
     );
   }
 
@@ -2472,6 +2554,7 @@ class MediaProjection {
       }),
       _known.length,
       _today.isEmpty ? '0000-01-01' : _today,
+      _notesSnapshot ??= Map.unmodifiable(_notesOps),
     );
   }
 }
@@ -2602,3 +2685,21 @@ String mediaNames(List<String> names) => switch (names.length) {
   1 => names.single,
   _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
 };
+
+/// The notes as shown: the field, then older notes, a blank line between.
+String mediaJoinNotes(String field, List<String> older) => [
+  if (field.isNotEmpty) field,
+  for (final t in older)
+    if (t.isNotEmpty) t,
+].join(mediaNotesSeparator);
+
+/// Notes saves form one chain from the empty field: each names the previous
+/// one (canonical order) as `after`, so each author saw every earlier save
+/// and the newest text is the field.
+bool mediaNotesChained(List<MediaRecord> ops) {
+  for (var i = 0; i < ops.length; i++) {
+    final after = ops[i].value['after'];
+    if (i == 0 ? after != null : after != ops[i - 1].id) return false;
+  }
+  return true;
+}

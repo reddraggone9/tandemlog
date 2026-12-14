@@ -1197,6 +1197,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         people: people,
         section: section,
         playthroughId: playthroughId,
+        textEngine: origin.unified.textEngine,
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         onOpenList: (id, {runId}) =>
             _openMediaList(origin, id, people, runId: runId),
@@ -1224,6 +1225,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         runId: runId,
         person: person,
         people: people,
+        textEngine: origin.unified.textEngine,
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         onOpenEntry: (id, {section}) =>
             _openMediaEntry(origin, id, people, section: section),
@@ -1245,6 +1247,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         onOpenList: (id) => _openMediaList(origin, id, people),
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         people: people,
+        textEngine: origin.unified.textEngine,
       ),
     );
   }

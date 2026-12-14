@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
+import '../media_notes.dart';
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
 import 'media_ui_common.dart';
@@ -17,6 +19,7 @@ class MediaListsChooser extends StatefulWidget {
     required this.onOpenList,
     this.onApply,
     this.people = const {},
+    this.textEngine,
   });
   final MediaState state;
   final String person;
@@ -27,6 +30,9 @@ class MediaListsChooser extends StatefulWidget {
 
   /// Household people by ID (who can share a new list).
   final Map<String, String> people;
+
+  /// The shared text engine a new list's notes are saved with.
+  final NativeTextEngine? textEngine;
 
   @override
   State<MediaListsChooser> createState() => _MediaListsChooserState();
@@ -50,15 +56,14 @@ class _MediaListsChooserState extends State<MediaListsChooser> {
     final id = newMediaId();
     await widget.onApply!(
       'New list ${r.name}',
-      (s) => [
-        createListChange(
-          id: id,
-          name: r.name,
-          kind: r.kind,
-          notes: r.notes,
-          owners: r.owners,
-        ),
-      ],
+      (s) => createListWithNotes(
+        widget.textEngine,
+        id: id,
+        name: r.name,
+        kind: r.kind,
+        notes: r.notes,
+        owners: r.owners,
+      ),
     );
     if (mounted) widget.onOpenList(id);
   }

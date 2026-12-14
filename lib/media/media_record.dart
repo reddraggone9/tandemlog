@@ -32,7 +32,14 @@ const mediaFamilies = {
   'source.edit',
   'setting.edit',
   'media.undo',
+  'entry.notes',
+  'list.notes',
 };
+
+/// The collaborative notes families (design/media.md §2 "Notes"): one
+/// undated Markdown field per entry and per list whose concurrent edits merge
+/// character by character in the shared text engine (ADR 0010).
+const mediaNotesFamilies = {'entry.notes', 'list.notes'};
 
 /// Message for a record of the retired prerelease format r1.
 const mediaRetiredR1Message =
@@ -1313,13 +1320,38 @@ void validateMediaValue(
       }
     case 'media.undo':
       _keys(v, {'retracts'}, required: {'retracts'}, what: family);
-      final parts = (v['retracts'] is String ? v['retracts'] as String : '')
-          .split(':');
-      if (parts.length != 2 ||
-          !isCanonicalId(parts[0]) ||
-          !RegExp(r'^[1-9][0-9]{0,15}$').hasMatch(parts[1]) ||
-          int.parse(parts[1]) > 9007199254740991) {
-        _invalid('retracts names an operation as writer:sequence.');
+      _operationRef(v['retracts'], 'retracts');
+    case 'entry.notes' || 'list.notes':
+      _keys(
+        v,
+        {'update', 'text', 'after', 'undoes'},
+        required: {'update', 'text'},
+        what: family,
+      );
+      final update = v['update'];
+      if (update is! String ||
+          update.isEmpty ||
+          update.length % 4 != 0 ||
+          !RegExp(r'^[A-Za-z0-9+/]*={0,2}$').hasMatch(update)) {
+        _invalid('$family.update must be canonical Base64.');
       }
+      _text(v['text'], '$family.text', max: maximumMediaNote, nullable: false);
+      if ((v['text'] as String).length > maximumMediaNote) {
+        _invalid('$family.text is longer than $maximumMediaNote.');
+      }
+      if (v.containsKey('after')) _operationRef(v['after'], '$family.after');
+      if (v.containsKey('undoes')) {
+        _operationRef(v['undoes'], '$family.undoes');
+      }
+  }
+}
+
+void _operationRef(Object? value, String what) {
+  final parts = (value is String ? value : '').split(':');
+  if (parts.length != 2 ||
+      !isCanonicalId(parts[0]) ||
+      !RegExp(r'^[1-9][0-9]{0,15}$').hasMatch(parts[1]) ||
+      int.parse(parts[1]) > 9007199254740991) {
+    _invalid('$what names an operation as writer:sequence.');
   }
 }

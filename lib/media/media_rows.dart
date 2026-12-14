@@ -44,17 +44,10 @@ String mediaHours(int minutes) {
   return '$whole${half ? '½' : ''} h';
 }
 
-/// First line of the latest note (dated newest first, else the last one),
-/// as plain text (Markdown link labels, no list markers).
-String? mediaLatestNote(MediaEntry e) {
-  if (e.notes.isEmpty) return null;
-  var best = e.notes.last;
-  for (final n in e.notes) {
-    final d = n.date, b = best.date;
-    if (d != null && (b == null || compareMediaDates(d, b) > 0)) best = n;
-  }
-  return mediaNotePlainLine(best.text);
-}
+/// First line of the entry's notes as plain text (Markdown link labels, no
+/// list markers).
+String? mediaLatestNote(MediaEntry e) =>
+    e.notesText.isEmpty ? null : mediaNotePlainLine(e.notesText);
 
 String? _goal(String? goal) =>
     goal == null || goal.trim().isEmpty || goal == 'Credits'

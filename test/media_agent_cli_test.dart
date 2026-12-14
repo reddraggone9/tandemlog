@@ -878,8 +878,8 @@ void main() {
     ]);
     await json([
       'media',
-      'note',
-      'add',
+      'notes',
+      'set',
       film,
       '--text',
       'US release: 2001-02-03',
@@ -919,10 +919,7 @@ void main() {
     expect([for (final r in rows) r['id']], containsAll([game, film]));
     final f = rows.firstWhere((r) => r['id'] == film);
     expect((f['ids'] as Map)['wiki'], 'https://example.org/wiki/Lantern_film');
-    expect(
-      [for (final n in f['notes'] as List) (n as Map)['text']],
-      ['US release: 2001-02-03'],
-    );
+    expect(f['notes'], 'US release: 2001-02-03');
     expect(
       [for (final p in f['playthroughs'] as List) (p as Map)['finished']],
       ['2023-04-05'],
@@ -933,6 +930,184 @@ void main() {
     final show = await json(['media', 'show', film]);
     expect(f['notes'], show['notes']);
     expect(f['display'], show['display']);
+  });
+
+  test('notes: one undated field; get, set, append, list notes, migrate older '
+      'notes with decisions, Undo', () async {
+    await people();
+    final plan = File('${root.path}/plan.json')
+      ..writeAsStringSync(
+        jsonEncode({
+          'format': 'tandemlog.media-import-plan',
+          'version': 2,
+          'inputs': [
+            {'kind': 'library', 'path': 'library.json', 'sha256': 'f' * 64},
+          ],
+          'actions': [
+            {
+              'label': 'Older notes',
+              'entries': [
+                {
+                  'key': 'g1',
+                  'title': 'Lantern Road',
+                  'notes': [
+                    {
+                      'key': 'n1',
+                      'date': '2023-07-01',
+                      'text': 'About a third of the way through.',
+                    },
+                    {'key': 'n2', 'text': 'Guide: https://guide.example.test'},
+                  ],
+                },
+              ],
+              'lists': [
+                {
+                  'key': 'l1',
+                  'name': 'Lantern series',
+                  'kind': 'Series',
+                  'notes': 'Release order.',
+                  'members': [
+                    {'entry': 'g1'},
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+    final dryImport = await json(['media', 'import', plan.path, '--dry-run']);
+    expect(dryImport['planHash'], isA<String>(), reason: '$dryImport');
+    await json([
+      'media',
+      'import',
+      plan.path,
+      '--expect-plan',
+      dryImport['planHash'] as String,
+    ]);
+    final shown = await json(['media', 'show', 'Lantern Road']);
+    expect(
+      shown['notes'],
+      'About a third of the way through.\n\nGuide: https://guide.example.test',
+    );
+    final older = [for (final n in shown['olderNotes'] as List) n as Map];
+    expect(older, hasLength(2));
+    final third = older.firstWhere((n) => n['date'] == '2023-07-01')['id'];
+    final kimId = [
+      for (final p in (await json(['context']))['people'] as List)
+        if ((p as Map)['name'] == 'Kim') p['id'],
+    ].single;
+
+    // Migrate: dry run first (nothing written), then commit by plan hash.
+    final decisions = File('${root.path}/decisions.json')
+      ..writeAsStringSync(
+        jsonEncode({
+          'version': 1,
+          'notes': {
+            third: {
+              'playthrough': {
+                'state': 'dropped',
+                'who': [kimId],
+                'watchers': <String>[],
+                'with': 'Robin',
+                'started': '2023-07',
+                'finished': '2023-07',
+                'level': 'unknown',
+              },
+            },
+          },
+        }),
+      );
+    final before = await canonicalBytes();
+    final dry = await json([
+      'media',
+      'notes',
+      'migrate',
+      '--decisions',
+      decisions.path,
+      '--dry-run',
+    ]);
+    expect(await canonicalBytes(), before);
+    expect(
+      (dry['entries'], dry['lists'], dry['notes'], dry['dated']),
+      (1, 1, 3, 1),
+    );
+    final done = await json([
+      'media',
+      'notes',
+      'migrate',
+      '--decisions',
+      decisions.path,
+      '--expect-plan',
+      dry['planHash'] as String,
+    ]);
+    expect(done['actions'], hasLength(1), reason: '$done');
+    final after = await json(['media', 'show', 'Lantern Road']);
+    expect(after['notes'], 'Guide: https://guide.example.test');
+    expect(after, isNot(contains('olderNotes')));
+    final play = (after['playthroughs'] as List).single as Map;
+    expect((play['state'], play['with']), ('dropped', 'Robin'));
+    final list = await json([
+      'media',
+      'notes',
+      'get',
+      '--list',
+      'Lantern series',
+    ]);
+    expect(
+      (list['notes'], list['field'], list['olderNotes']),
+      ('Release order.', 'Release order.', 0),
+    );
+    final again = await json(['media', 'notes', 'migrate', '--dry-run']);
+    expect(again['entries'], 0);
+
+    // Set, append, get; list notes through list edit.
+    await json(['media', 'notes', 'set', 'Lantern Road', '--append', 'Co-op.']);
+    final got = await json(['media', 'notes', 'get', 'Lantern Road']);
+    expect(got['notes'], 'Guide: https://guide.example.test\n\nCo-op.');
+    final edited = await json([
+      'media',
+      'list',
+      'edit',
+      'Lantern series',
+      '--notes',
+      'Release order; films too.',
+    ]);
+    expect(edited['exit'], isNull, reason: '$edited');
+    expect(
+      (await json([
+        'media',
+        'notes',
+        'get',
+        '--list',
+        'Lantern series',
+      ]))['notes'],
+      'Release order; films too.',
+    );
+    // Undo of the append takes it back.
+    final set = await json([
+      'media',
+      'notes',
+      'set',
+      'Lantern Road',
+      '--text',
+      'Replaced.',
+    ]);
+    final undo = await json([
+      'media',
+      'undo',
+      (set['actions'] as List).single as String,
+    ]);
+    expect(undo['exit'], isNull, reason: '$undo');
+    expect(
+      (await json(['media', 'notes', 'get', 'Lantern Road']))['notes'],
+      'Guide: https://guide.example.test\n\nCo-op.',
+    );
+    // An entry or --list, and --text or --append, never both.
+    expect(
+      (await json(['media', 'notes', 'set', 'Lantern Road']))['exit'],
+      isNot(0),
+    );
+    expect((await json(['media', 'notes', 'get']))['exit'], isNot(0));
   });
 
   test('MCP lists the Media tools with read-only hints on reads', () async {

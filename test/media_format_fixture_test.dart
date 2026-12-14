@@ -8,7 +8,7 @@ import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 
-import 'media_r2_fixture_freeze_test.dart' show projectionOf;
+import 'media_r2_fixture_freeze_test.dart' show notesProjectionOf, projectionOf;
 
 const _dir = 'test/fixtures/media';
 
@@ -40,12 +40,24 @@ const _r2 = {
       '387f3a7867efd3f54f2a3a588dfbca46119dff453307824ff5a5451ff364ff18',
 };
 
+/// The notes-field families (rc.7), frozen 2026-12-13 (README.md).
+const _notes = {
+  'notes-r2.operations':
+      '41350924d874794a79d896d0bb5181b37d51d5a3ad828ebffd83a77c7d5773fd',
+  'notes-r2.projection.json':
+      'c669366c1c16040ce14104489aa150e87f3427aa21cb8996967ecd01fd5568ce',
+};
+
 List<String> _lines(String name) =>
     const LineSplitter().convert(File('$_dir/$name').readAsStringSync());
 
 void main() {
   test('fixture bytes are pinned', () {
-    for (final MapEntry(key: name, value: digest) in {..._r1, ..._r2}.entries) {
+    for (final MapEntry(key: name, value: digest) in {
+      ..._r1,
+      ..._r2,
+      ..._notes,
+    }.entries) {
       expect(
         sha256.convert(File('$_dir/$name').readAsBytesSync()).toString(),
         digest,
@@ -91,7 +103,37 @@ void main() {
       expect(records[i].operation.revision, 2);
       expect(records[i].operation.module, 'media');
     }
-    expect(records.map((r) => r.family).toSet(), mediaFamilies);
+    final notes = [
+      for (final line in _lines('notes-r2.operations'))
+        MediaRecord.decode(line),
+    ];
+    for (final (i, line) in _lines('notes-r2.operations').indexed) {
+      expect(notes[i].encode(), line);
+      expect(notes[i].operation.revision, 2);
+    }
+    // The r2 fixture covers the families of 2026-12-10; the notes fixture
+    // the notes fields added in rc.7 (and older notes they take in).
+    expect({
+      ...records.map((r) => r.family),
+      ...notes.map((r) => r.family),
+    }, mediaFamilies);
+    expect(
+      notes.map((r) => r.family).toSet().containsAll(mediaNotesFamilies),
+      isTrue,
+    );
+  });
+
+  test('frozen notes saves merge to the frozen fields in any order', () {
+    final records = [
+      for (final line in _lines('notes-r2.operations'))
+        MediaRecord.decode(line),
+    ];
+    final expected = File('$_dir/notes-r2.projection.json').readAsStringSync();
+    expect(notesProjectionOf(records), expected);
+    expect(notesProjectionOf(records.reversed), expected);
+    for (var seed = 0; seed < 5; seed++) {
+      expect(notesProjectionOf([...records]..shuffle(Random(seed))), expected);
+    }
   });
 
   test('frozen r2 operations replay to the frozen projection in any order', () {

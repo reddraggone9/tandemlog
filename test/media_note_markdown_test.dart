@@ -84,17 +84,23 @@ Future<MediaOps> pumpEntryWithNote(
   double height = 900,
   double width = 412,
   Brightness brightness = Brightness.dark,
-  List<String> moreUndated = const [],
+  List<String> more = const [],
+  bool older = false,
 }) async {
   final ops = MediaOps();
   final id = ops.add(title, auto: {'released': '2025-10-22'}, source: 'igdb');
-  ops.apply(
-    (s) => [
-      noteChange(s, id, {'id': uid(701), 'date': date, 'text': note}),
-      for (final (i, t) in moreUndated.indexed)
-        noteChange(s, id, {'id': uid(710 + i), 'date': null, 'text': t}),
-    ],
-  );
+  if (older) {
+    // Dated notes from before the single field (rc.6 and earlier).
+    ops.apply(
+      (s) => [
+        noteChange(s, id, {'id': uid(701), 'date': date, 'text': note}),
+        for (final (i, t) in more.indexed)
+          noteChange(s, id, {'id': uid(710 + i), 'date': null, 'text': t}),
+      ],
+    );
+  } else {
+    ops.setNotes(id, [note, ...more].join('\n\n'));
+  }
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -120,6 +126,7 @@ Future<MediaOps> pumpEntryWithNote(
             onApply: (label, plan) async => setState(() => ops.apply(plan)),
             onOpenList: (_, {runId}) {},
             onOpenLink: links.add,
+            textEngine: mediaTestEngine,
           ),
         ),
       ),
@@ -406,20 +413,23 @@ void main() {
       guideNote,
       links: links,
     );
-    final row = find.byKey(ValueKey('media-entry-note-${uid(701)}'));
+    final row = find.byKey(const ValueKey('media-entry-notes'));
     expect(row, findsOneWidget);
-    expect(find.text('Notes'), findsOneWidget);
-    expect(find.text('Jan 9'), findsOneWidget);
-    // Full width: the note's text starts at the row inset, under the date.
+    expect(find.text('Notes'), findsWidgets);
+    // Undated (request 2026-12-13): no date line above the notes.
+    expect(find.text('Jan 9'), findsNothing);
+    // Full width: the note's text starts at the row inset.
     expect(tester.getRect(find.text('Good Mentor')).left, lessThan(412 / 4));
     await tester.tap(find.text('Hacking List'));
     await tester.pumpAndSettle();
     expect(links.single.host, 'community.example.test');
-    expect(find.byKey(const ValueKey('media-note-edit-text')), findsNothing);
+    expect(find.byKey(const ValueKey('media-note-text')), findsNothing);
 
-    await tester.tap(find.text('Jan 9'));
+    // Beside a short line, away from the link label: the editor opens.
+    final line = tester.getRect(find.text('Good Mentor'));
+    await tester.tapAt(Offset(tester.getRect(row).right - 12, line.center.dy));
     await tester.pumpAndSettle();
-    final field = find.byKey(const ValueKey('media-note-edit-text'));
+    final field = find.byKey(const ValueKey('media-note-text'));
     expect(field, findsOneWidget);
     // The editor holds the Markdown as written.
     expect(tester.widget<TextField>(field).controller!.text, guideNote);
@@ -428,44 +438,64 @@ void main() {
       '$guideNote\n- [More](https://more.example.test)',
     );
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('media-note-edit-save')));
+    await tester.tap(find.byKey(const ValueKey('media-note-save')));
     await tester.pumpAndSettle();
     expect(find.textContaining('failed'), findsNothing);
-    expect(find.byKey(const ValueKey('media-note-edit-text')), findsNothing);
+    expect(find.byKey(const ValueKey('media-note-text')), findsNothing);
     final entry = ops.state.entries.values.single;
-    expect(entry.notes.single.text, endsWith('(https://more.example.test)'));
+    expect(entry.notesText, endsWith('(https://more.example.test)'));
+    expect(ops.all.last.family, 'entry.notes');
     expect(find.text('More', skipOffstage: false), findsOneWidget);
     expect(links, hasLength(1));
   });
 
-  testWidgets('undated notes are divided from each other', (tester) async {
-    await pumpEntryWithNote(
+  testWidgets('older dated notes show in the one field, without dates', (
+    tester,
+  ) async {
+    final ops = await pumpEntryWithNote(
       tester,
       'Starfall Crystal',
       '## To Do\n- Hidden items\n- Ride the ferry',
-      date: null,
-      moreUndated: ['- [Item sheet](https://sheet.example.test/x)'],
+      more: ['- [Item sheet](https://sheet.example.test/x)'],
+      older: true,
       links: [],
     );
-    final a = tester.getRect(find.text('To Do'));
-    final b = tester.getRect(find.text('Item sheet'));
+    // One notes block, no dates, no dividers: the field as it will be.
+    expect(find.byKey(const ValueKey('media-entry-notes')), findsOneWidget);
+    expect(find.text('Jan 9'), findsNothing);
     final dividers = find.descendant(
       of: find.byKey(const ValueKey('media-entry-body')),
       matching: find.byType(Divider),
     );
-    expect(dividers, findsOneWidget);
-    final d = tester.getRect(dividers);
+    expect(dividers, findsNothing);
     expect(
-      (d.top > a.bottom && d.bottom < b.top) ||
-          (d.top > b.bottom && d.bottom < a.top),
-      isTrue,
+      tester.getRect(find.text('To Do')).top,
+      lessThan(tester.getRect(find.text('Item sheet')).top),
+      reason: 'dated (newer) first, then undated, as before',
     );
+    // A save takes them into the field and removes the older notes.
+    await tester.tap(find.text('To Do'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('media-note-text')),
+      '## To Do\n- Ride the ferry\n\n- [Item sheet](https://sheet.example.test/x)',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('media-note-save')));
+    await tester.pumpAndSettle();
+    final e = ops.state.entries.values.single;
+    expect(e.legacyNotes, isEmpty);
+    expect(e.notesField, startsWith('## To Do\n- Ride the ferry'));
+    expect(ops.all.reversed.take(3).map((r) => r.family).toSet(), {
+      'entry.notes',
+      'note.edit',
+    });
     await tester.scrollUntilVisible(
-      find.text('Notes'),
+      find.byKey(const ValueKey('media-entry-notes')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await captureUx(tester, 'entry-two-undated-notes');
+    await captureUx(tester, 'entry-older-notes-joined');
   });
 
   for (final (name, scale, width, brightness) in [
@@ -486,7 +516,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
-        find.text('Notes'),
+        find.byKey(const ValueKey('media-entry-notes')),
         200,
         scrollable: find.byType(Scrollable).first,
       );

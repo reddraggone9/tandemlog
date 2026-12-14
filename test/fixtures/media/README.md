@@ -96,3 +96,23 @@ fixture test reads only these bytes.
 re-encodes each r2 record byte-for-byte, checks family coverage, replays the
 r2 projection in canonical, reversed and shuffled order, and restores the
 action from the history-store cache without re-hashing.
+
+## Notes fields (rc.7, frozen 2026-12-13)
+
+Added when an entry's and a list's notes became one undated collaborative
+field (design/media.md §2 "Notes"); the files above are unchanged. Written
+once by `media_r2_fixture_freeze_test.dart` with
+`TANDEMLOG_FREEZE_MEDIA_NOTES=1` (needs `TANDEMLOG_TEXT_LIBRARY`).
+
+- `notes-r2.operations` — SHA-256
+  `41350924d874794a79d896d0bb5181b37d51d5a3ad828ebffd83a77c7d5773fd`.
+  Thirteen effects (revision 2) from two writers: two app Adds, a chain of
+  two `entry.notes` saves, two concurrent saves from the same base (one per
+  writer), an Undo of the second chained save (`undoes`, keeping the later
+  edits), an older dated `note.edit` taken into the other entry's field by
+  a save (the same action deletes it), a list created with older whole-value
+  notes and a `list.notes` save that takes them in.
+- `notes-r2.projection.json` — SHA-256
+  `c669366c1c16040ce14104489aa150e87f3427aa21cb8996967ecd01fd5568ce`.
+  Each entry's and list's shown notes, field and remaining older notes, the
+  concurrent pair merged natively.

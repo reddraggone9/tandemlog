@@ -1,7 +1,9 @@
 import '../storage/unified_history.dart';
+import '../text/native_text_engine.dart';
 import '../storage/unified_record.dart';
 import '../storage/workspace_view.dart';
 import 'media_changes.dart';
+import 'media_notes.dart';
 import 'media_record.dart';
 import 'media_state.dart';
 
@@ -65,7 +67,9 @@ class MediaStore {
     }
   }
 
-  final _projection = MediaProjection();
+  late final _projection = MediaProjection(
+    mergeNotes: mediaNotesMerge(unified.textEngine),
+  );
 
   /// Instrumentation of the incremental projection.
   MediaProjection get projection => _projection;
@@ -185,6 +189,7 @@ class MediaStore {
         case 'slot.edit':
           if (!_state.slots.any((s) => s.id == c.subject)) slots.add(c.subject);
         case 'media.undo' ||
+            'list.notes' ||
             'run.edit' ||
             'queue.edit' ||
             'source.edit' ||
@@ -212,10 +217,34 @@ class MediaStore {
   }) => apply((state) {
     final undone = {
       for (final r in _records)
-        if (r.family == 'media.undo') r.value['retracts'] as String,
+        if (r.family == 'media.undo')
+          r.value['retracts'] as String
+        else if (r.value['undoes'] is String)
+          r.value['undoes'] as String,
     };
-    return undoChanges(space, action.where((r) => !undone.contains(r.id)));
+    final todo = action.where((r) => !undone.contains(r.id));
+    return [
+      ...undoChanges(
+        space,
+        todo.where((r) => !mediaNotesFamilies.contains(r.family)),
+      ),
+      // A notes save is taken back by a compensating save, so later edits
+      // built on it stay (design/media.md §2 "Notes").
+      for (final r in todo)
+        if (mediaNotesFamilies.contains(r.family))
+          mediaNotesUndo(
+            unified.textEngine ??
+                (throw StateError('Notes need the native text engine.')),
+            state.notesOps(r.subject),
+            r,
+          ),
+    ];
   }, canCommit: canCommit);
+
+  /// The native text engine notes saves need.
+  NativeTextEngine get textEngine =>
+      unified.textEngine ??
+      (throw StateError('Notes need the native text engine.'));
 
   Future<void> close() {
     if (_closed) return Future<void>.value();

@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 
 import '../media/media_changes.dart';
 import '../media/media_import.dart';
+import '../media/media_notes.dart';
+import '../media/media_notes_migration.dart';
 import '../media/media_platforms.dart';
 import '../media/media_record.dart';
 import '../media/media_state.dart';
@@ -92,6 +94,34 @@ MediaEntry resolveEntry(AgentCall call, String input) => _pick(
   (e) => e.title,
   'entry',
 );
+
+/// The entry (positional) or `--list` whose notes a command reads or sets:
+/// subject, title, shown text, the field alone and older notes still shown.
+(String, String, String, String, int) _notesTarget(AgentCall call) {
+  final list = call.string('list');
+  final entry = call.string('entry');
+  if ((list == null) == (entry == null)) {
+    throw const AgentFailure('validation', 'Give an entry or --list.');
+  }
+  if (list != null) {
+    final l = resolveList(call, list);
+    return (l.id, l.name, l.notes, l.notesField, l.legacyNotes.isEmpty ? 0 : 1);
+  }
+  final e = resolveEntry(call, entry!);
+  return (e.id, e.title, e.notesText, e.notesField, e.legacyNotes.length);
+}
+
+Map<String, MediaNoteDecision> decodeMediaNoteDecisionsOrFail(List<int> bytes) {
+  try {
+    return decodeMediaNoteDecisions(bytes);
+  } on MediaInputFailure catch (e) {
+    throw AgentFailure(
+      'validation',
+      e.message,
+      details: {'field': 'decisions', 'error': 'invalid'},
+    );
+  }
+}
 
 MediaList resolveList(AgentCall call, String input) =>
     _pick(input, mediaState(call).lists, (l) => l.id, (l) => l.name, 'list');
@@ -280,7 +310,9 @@ Map<String, Object?> entryJson(
       'playthroughs': [
         for (final p in e.playthroughs) playthroughJson(p, names),
       ],
-      'notes': [for (final n in e.notes) n.toJson()],
+      'notes': e.notesText,
+      if (e.legacyNotes.isNotEmpty)
+        'olderNotes': [for (final n in e.legacyNotes) n.toJson()],
       'ownedItems': [
         for (final o in e.owned)
           {...o.toJson(), if (o.person case final p?) 'owner': _name(names, p)},
@@ -1007,7 +1039,7 @@ List<AgentCommand> _readCommands() => [
                 '${p.verdict == null ? '' : ' · ${p.verdict}'}',
           for (final a in e.offeredAddons(state.today))
             '  add-on ${a.name}: ${e.addonDecisions[a.id] ?? 'not decided'}',
-          for (final n in e.notes) '  note ${n.date ?? ''}: ${n.text}',
+          if (e.notesText.isNotEmpty) 'Notes:\n${e.notesText}',
         ].join('\n'),
       );
     },
@@ -1473,102 +1505,147 @@ List<AgentCommand> _entryCommands() => [
     },
   ),
   AgentCommand(
-    'media note add',
-    'Add a dated note to an entry (markdown links allowed).',
-    CommandKind.write,
+    'media notes get',
+    'The notes of an entry or a list: one undated Markdown field.',
+    CommandKind.read,
     [
-      _entryArg,
       const AgentArg(
-        'text',
+        'entry',
         'string',
-        'Note text (up to 20,000 characters).',
-        required: true,
+        'Entry ID, unique 8+ character prefix or exact title.',
+        positional: true,
       ),
-      const AgentArg('date', 'string', 'Date (default today).'),
-      const AgentArg(
-        'playthrough',
-        'string',
-        'Playthrough ID this note is about.',
-      ),
+      const AgentArg('list', 'string', 'A list instead (ID, prefix or name).'),
     ],
     (call) async {
-      final e = resolveEntry(call, call.require('entry'));
-      final id = newMediaId();
-      final date = _date(call, 'date', todayDefault: true);
-      final play = call.string('playthrough');
-      final playId = play == null
-          ? null
-          : resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
-      final before = ownHead(call);
-      await _apply(
-        call,
-        (state) => [
-          noteChange(state, e.id, {
-            'id': id,
-            'date': date,
-            'text': call.require('text'),
-            'playthrough': playId,
-          }),
-        ],
-      );
-      return mediaWriteResult(
-        call,
-        before,
-        'Note added to ${e.title}.',
-        [e.id],
-        extra: {'note': id},
-      );
+      final (subject, title, text, field, older) = _notesTarget(call);
+      return AgentResult({
+        'subject': subject,
+        'title': title,
+        'notes': text,
+        'field': field,
+        'olderNotes': older,
+      }, text.isEmpty ? '$title has no notes.' : text);
     },
   ),
   AgentCommand(
-    'media note edit',
-    'Edit or delete one note of an entry.',
+    'media notes set',
+    'Set the notes of an entry or a list (Markdown, up to 20,000 characters). '
+        'Edits made meanwhile elsewhere are merged, as with task notes; older '
+        'dated notes still shown are taken into the field.',
     CommandKind.write,
     [
-      _entryArg,
       const AgentArg(
-        'note',
+        'entry',
         'string',
-        'Note ID or 8+ character prefix.',
-        required: true,
+        'Entry ID, unique 8+ character prefix or exact title.',
         positional: true,
       ),
-      const AgentArg('text', 'string', 'New text.'),
-      const AgentArg('date', 'string', 'New date (or unknown).'),
-      const AgentArg('delete', 'boolean', 'Delete the note.'),
-      _ifRev,
+      const AgentArg('list', 'string', 'A list instead (ID, prefix or name).'),
+      const AgentArg('text', 'string', 'The whole notes text (replaces).'),
+      const AgentArg(
+        'append',
+        'string',
+        'Text added at the end, after a blank line.',
+      ),
     ],
     (call) async {
-      final e = resolveEntry(call, call.require('entry'));
-      final guard = _entryGuard(call, e);
-      final note = resolveId(
-        call.require('note'),
-        e.notes.map((n) => n.id),
-        'note',
-      );
-      final fields = <String, Object?>{
-        'id': note,
-        if (call.string('text') != null) 'text': call.string('text'),
-        if (call.string('date') != null) 'date': _date(call, 'date'),
-        if (call.flag('delete')) 'deleted': true,
+      final text = call.string('text'), append = call.string('append');
+      if ((text == null) == (append == null)) {
+        throw const AgentFailure('validation', 'Give --text or --append.');
+      }
+      final (subject, title, _, _, _) = _notesTarget(call);
+      final list = call.string('list') != null;
+      final engine = mediaStore(call).textEngine;
+      final before = ownHead(call);
+      await _apply(call, (state) {
+        final base = list
+            ? MediaNotesBase.list(state, subject)
+            : MediaNotesBase.entry(state, subject);
+        final next =
+            text ?? mediaJoinNotes(base.text.trimRight(), [append!.trim()]);
+        return mediaNotesChanges(engine, base, next, list: list);
+      });
+      return mediaWriteResult(call, before, 'Notes set on $title.', [subject]);
+    },
+  ),
+  AgentCommand(
+    'media notes migrate',
+    'Move older dated entry notes and old list notes into the one notes '
+        'field (joined as shown, without dates). --decisions turns chosen '
+        'notes into playthrough facts, replaces or drops them. Dry run first.',
+    CommandKind.write,
+    [
+      const AgentArg(
+        'decisions',
+        'string',
+        'Decisions file: {"version": 1, "notes": {"<note id>": '
+            '{"playthrough": {...}} | {"text": "..."} | {"drop": true}}}.',
+      ),
+      const AgentArg(
+        'batch',
+        'integer',
+        'Entries or lists per action (default 200).',
+      ),
+    ],
+    (call) async {
+      final file = call.string('decisions');
+      final decisions = file == null
+          ? const <String, MediaNoteDecision>{}
+          : decodeMediaNoteDecisionsOrFail(
+              await readAgentInput(file, 'decisions'),
+            );
+      final batch = call.integer('batch') ?? 200;
+      if (batch < 1 || batch > 1000) {
+        throw const AgentFailure('validation', '--batch is 1 to 1000.');
+      }
+      final store = mediaStore(call);
+      final engine = store.textEngine;
+      final items = mediaNotesToMigrate(store.state);
+      final known = {
+        for (final i in items)
+          for (final n in i.notes) n.id,
       };
-      if (fields.length == 1) {
-        throw const AgentFailure(
+      final unknown = decisions.keys.where((k) => !known.contains(k)).toList();
+      if (unknown.isNotEmpty) {
+        throw AgentFailure(
           'validation',
-          'Give --text, --date or --delete.',
+          'Decisions name notes that are not waiting: ${unknown.join(', ')}.',
         );
       }
       final before = ownHead(call);
-      await _apply(
-        call,
-        (state) => [noteChange(state, e.id, fields)],
-        guard: guard,
+      for (var i = 0; i < items.length; i += batch) {
+        final chunk = items.sublist(i, (i + batch).clamp(0, items.length));
+        final first = newActions(call, before).isEmpty;
+        await _apply(
+          call,
+          (state) => [
+            for (final item in chunk)
+              ...mediaNotesMigrationChanges(engine, state, item, decisions),
+          ],
+          guard: first ? call.commitGuard(() => true) : () => true,
+        );
+      }
+      final actions = newActions(call, before);
+      final entries = items.where((i) => !i.list).length;
+      return AgentResult(
+        {
+          'entries': entries,
+          'lists': items.length - entries,
+          'notes': items.fold<int>(0, (n, i) => n + i.notes.length),
+          'dated': items.fold<int>(
+            0,
+            (n, i) => n + i.notes.where((x) => x.date != null).length,
+          ),
+          'items': [for (final i in items) i.toJson(decisions)],
+          'actions': actions,
+          'undo': [for (final a in actions) 'tandemlog-cli media undo $a'],
+        },
+        'Notes to move into the field: $entries entries, '
+        '${items.length - entries} lists · ${actions.length} action(s) written',
       );
-      return mediaWriteResult(call, before, 'Note changed on ${e.title}.', [
-        e.id,
-      ]);
     },
-    destructive: true,
+    requiresPlan: true,
   ),
   AgentCommand(
     'media owned',
@@ -2563,15 +2640,16 @@ List<AgentCommand> _listCommands() => [
         call,
         (state) => state.list(id) != null
             ? const []
-            : [
-                createListChange(
-                  id: id,
-                  name: call.require('name'),
-                  kind: call.string('kind') ?? 'Other',
-                  owners: owners,
-                  notes: call.string('notes') ?? '',
-                ),
-              ],
+            : createListWithNotes(
+                (call.string('notes') ?? '').isEmpty
+                    ? null
+                    : mediaStore(call).textEngine,
+                id: id,
+                name: call.require('name'),
+                kind: call.string('kind') ?? 'Other',
+                owners: owners,
+                notes: call.string('notes') ?? '',
+              ),
       );
       return mediaWriteResult(
         call,
@@ -2589,7 +2667,12 @@ List<AgentCommand> _listCommands() => [
       _listArg,
       const AgentArg('name', 'string', 'New name.'),
       const AgentArg('kind', 'string', 'Kind.', choices: mediaListKinds),
-      const AgentArg('notes', 'string', 'Notes (replaces).'),
+      const AgentArg(
+        'notes',
+        'string',
+        'Notes, the whole text (replaces; merged with edits made elsewhere '
+            'meanwhile). media notes set --list --append adds to them.',
+      ),
       const AgentArg(
         'owner',
         'string',
@@ -2609,18 +2692,27 @@ List<AgentCommand> _listCommands() => [
       final values = <String, Object?>{
         if (call.string('name') != null) 'name': call.string('name')!.trim(),
         if (call.string('kind') != null) 'kind': call.string('kind'),
-        if (call.string('notes') != null) 'notes': call.string('notes'),
         if (owners.isNotEmpty) 'owners': sortedPeople(owners),
         if (call.flag('no-owners')) 'owners': <String>[],
       };
-      if (values.isEmpty && !call.flag('delete')) {
+      final notes = call.string('notes');
+      if (values.isEmpty && notes == null && !call.flag('delete')) {
         throw const AgentFailure('validation', 'Nothing to change.');
       }
+      final engine = notes == null ? null : mediaStore(call).textEngine;
       final before = ownHead(call);
       await _apply(
         call,
         (state) => [
           if (values.isNotEmpty) listChange(l.id, values: values),
+          // List notes merge concurrent edits, as task notes do.
+          if (notes != null)
+            ...mediaNotesChanges(
+              engine!,
+              MediaNotesBase.list(state, l.id),
+              notes,
+              list: true,
+            ),
           if (call.flag('delete')) ...deleteListChanges(state, l.id),
         ],
       );

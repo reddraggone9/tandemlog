@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
+import '../media_notes.dart';
 import '../media_record.dart';
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
@@ -27,6 +29,7 @@ class MediaListPage extends StatefulWidget {
     this.coverImage,
     this.onOpenLink,
     this.onBack,
+    this.textEngine,
   });
   final MediaState state;
   final String listId;
@@ -49,6 +52,9 @@ class MediaListPage extends StatefulWidget {
 
   /// Back; default pops the route.
   final VoidCallback? onBack;
+
+  /// The shared text engine notes saves use (design/media.md §2 "Notes").
+  final NativeTextEngine? textEngine;
 
   @override
   State<MediaListPage> createState() => _MediaListPageState();
@@ -369,6 +375,7 @@ class _MediaListPageState extends State<MediaListPage> {
 
   /// Name, kind, notes and who shares the list (one action).
   Future<void> _editList(MediaList list) async {
+    final base = MediaNotesBase.list(widget.state, list.id);
     final r = await showDialog<MediaListValues>(
       context: context,
       builder: (c) => MediaListDialog(
@@ -383,14 +390,19 @@ class _MediaListPageState extends State<MediaListPage> {
     final values = {
       if (r.name != list.name) 'name': r.name,
       if (r.kind != list.kind) 'kind': r.kind,
-      if (r.notes != list.notes) 'notes': r.notes,
       if (r.owners.join(',') != ([...list.owners]..sort()).join(','))
         'owners': r.owners,
     };
-    if (values.isEmpty) return;
+    final engine = widget.textEngine;
+    final notes = r.notes != base.text && engine != null;
+    if (values.isEmpty && !notes) return;
     await widget.onApply(
       'Edit ${list.name}',
-      (s) => [listChange(list.id, values: values)],
+      (s) => [
+        if (values.isNotEmpty) listChange(list.id, values: values),
+        // List notes merge concurrent edits as task notes do.
+        if (notes) ...mediaNotesChanges(engine, base, r.notes, list: true),
+      ],
     );
   }
 

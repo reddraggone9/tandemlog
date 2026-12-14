@@ -1,7 +1,19 @@
+import 'dart:io';
+
 import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_notes.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/text/native_text_engine.dart';
+
+NativeTextEngine? _engine;
+
+/// The native text engine notes saves need (TANDEMLOG_TEXT_LIBRARY, as the
+/// task text tests use); one per test process.
+NativeTextEngine get mediaTestEngine => _engine ??= NativeTextEngine(
+  libraryPath: Platform.environment['TANDEMLOG_TEXT_LIBRARY'],
+);
 
 /// Invented household for Media tests: two people known by ID, names only
 /// for output.
@@ -54,7 +66,27 @@ class MediaOps {
     return record;
   }
 
-  MediaState get state => MediaState.fold(all, today: today);
+  MediaState get state => MediaState.fold(
+    all,
+    today: today,
+    mergeNotes: mediaNotesMerge(mediaTestEngine),
+  );
+
+  /// Saves [text] as the notes field of entry (or, [list], list) [subject].
+  List<MediaRecord> setNotes(
+    String subject,
+    String text, {
+    bool list = false,
+    String writer = writerA,
+  }) => apply(
+    (s) => mediaNotesChanges(
+      mediaTestEngine,
+      list ? MediaNotesBase.list(s, subject) : MediaNotesBase.entry(s, subject),
+      text,
+      list: list,
+    ),
+    writer: writer,
+  );
 
   /// Writes the changes [plan] builds against the current state.
   List<MediaRecord> apply(
