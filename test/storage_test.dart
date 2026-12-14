@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
+import 'package:tandemlog/domain/schedule.dart'
+    show ScheduleValidationException;
 import 'package:tandemlog/platform/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:uuid/uuid.dart';
@@ -471,7 +473,9 @@ void main() {
           BulkTaskEdit(schedulePatch: {'dueMaxDays': 2}),
           expectedTaskSnapshot: snapshot,
         ),
-        throwsA(isA<FormatFailure>()),
+        // The caller's input error with its fields, not damaged history
+        // (review 12-14: the agent reported it as history_damaged).
+        throwsA(isA<ScheduleValidationException>()),
       );
       expect(a!.taskSnapshot, snapshot);
       final result = await a!.bulkEdit(
