@@ -729,9 +729,10 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   platform (refused without one); clearing the platform clears it.
 - **Platforms** (design/media.md §2): `--platform` (start, finish, plan,
   playthrough edit, owned) takes `igdb:<id>` or a name, short label,
-  abbreviation, alternative name or alias of exactly one IGDB platform
-  (case-insensitive; precedence id > name > short label/abbreviation >
-  alternative name > alias, refused only on a tie within a tier) and
+  abbreviation, alternative name, half of a "/"-joined name (`Genesis`) or
+  alias of exactly one IGDB platform (case-insensitive; precedence id >
+  name > short label/abbreviation > alternative name > joined-name half >
+  alias, refused only on a tie within a tier) and
   stores the IGDB name with its id; anything else is refused (`validation`,
   `details.candidates`: up to 5 nearest). `--platform-text "<text>"`
   stores a platform IGDB lacks, as typed, with no id (not with

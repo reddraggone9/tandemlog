@@ -69,6 +69,39 @@ void main() {
       expect(near.nearest.length, lessThanOrEqualTo(5));
     });
 
+    test('a name IGDB joins with "/" resolves from either half', () {
+      // Each half, and a half without its maker (a first word that begins
+      // several platform names).
+      for (final MapEntry(:key, :value) in {
+        'Genesis': 29,
+        'Mega Drive': 29,
+        'sega mega drive': 29,
+        'Master System': 64,
+        'Sega Master System': 64,
+        'Mark III': 64,
+        'TurboGrafx-16': 86,
+        'PC Engine': 86,
+        // A variant of a joined name carries its extra word to each half.
+        'PC Engine CD': 150,
+        'TurboGrafx-16 CD': 150,
+        'Atari ST': 63,
+        'Atari STE': 63,
+        'Videopac G7000': 133,
+      }.entries) {
+        final m = MediaPlatforms.resolve(key);
+        expect(m, isA<MediaPlatformFound>(), reason: key);
+        expect((m as MediaPlatformFound).platform.id, value, reason: key);
+      }
+      // A part without a letter means the slash is part of one name.
+      for (final text in ['Commodore Plus', '4', 'Dragon 64', '128']) {
+        expect(
+          MediaPlatforms.resolve(text),
+          isNot(isA<MediaPlatformFound>()),
+          reason: text,
+        );
+      }
+    });
+
     test('the bundled list: 220 rows, consoles first, search by any name', () {
       expect(MediaPlatforms.all, hasLength(220));
       expect(MediaPlatforms.all.first.type, 1);

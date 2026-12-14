@@ -191,9 +191,59 @@ abstract final class MediaPlatforms {
     return hits.length == 1 ? hits.single : null;
   }
 
+  /// The names an IGDB name joined with "/" stands for, so either half
+  /// resolves: "Sega Mega Drive/Genesis" is "Sega Mega Drive" and
+  /// "Genesis", with or without its maker ("Mega Drive", "Sega Genesis"); a
+  /// maker is a first word that begins several platform names. Only when
+  /// every part has a letter ("Commodore Plus/4" and "Dragon 32/64" are one
+  /// name). A variant named after a joined name ("Turbografx-16/PC Engine
+  /// CD") carries its extra words to each part.
+  static final Map<String, List<MediaPlatform>> _joinedNames = () {
+    final starts = <String, int>{};
+    for (final p in all) {
+      final words = p.name.toLowerCase().split(' ');
+      if (words.length > 1) {
+        starts.update(words.first, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    final letter = RegExp('[A-Za-z]');
+    final out = <String, List<MediaPlatform>>{};
+    for (final p in all) {
+      if (!p.name.contains('/')) continue;
+      var base = p.name, extra = '';
+      for (final o in all) {
+        if (o != p &&
+            o.name.contains('/') &&
+            p.name.toLowerCase().startsWith('${o.name.toLowerCase()} ')) {
+          base = o.name;
+          extra = p.name.substring(o.name.length);
+        }
+      }
+      final parts = [for (final s in base.split('/')) s.trim()];
+      if (parts.any((s) => !letter.hasMatch(s))) continue;
+      final first = parts.first.split(' ');
+      final maker =
+          first.length > 1 && (starts[first.first.toLowerCase()] ?? 0) >= 3
+          ? first.first
+          : null;
+      final names = {
+        for (final s in parts) s,
+        if (maker != null) ...[
+          first.skip(1).join(' '),
+          for (final s in parts.skip(1)) '$maker $s',
+        ],
+      };
+      for (final n in names) {
+        final list = out['${n.toLowerCase()}${extra.toLowerCase()}'] ??= [];
+        if (!list.contains(p)) list.add(p);
+      }
+    }
+    return out;
+  }();
+
   /// Resolve typed text: `igdb:<id>` > name > short label or abbreviation >
-  /// alternative name > alias (case-insensitive); refused only on a tie
-  /// within a tier.
+  /// alternative name > a half of a joined name > alias (case-insensitive);
+  /// refused only on a tie within a tier.
   static MediaPlatformMatch resolve(String input) {
     final text = input.trim();
     final lower = text.toLowerCase();
@@ -218,6 +268,7 @@ abstract final class MediaPlatforms {
         for (final p in all)
           if (p.alternatives.any((a) => a.toLowerCase() == lower)) p,
       ],
+      [...?_joinedNames[lower]],
       [?(_aliases[lower] == null ? null : _byId[_aliases[lower]])],
     ];
     for (final tier in tiers) {
