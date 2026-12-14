@@ -171,6 +171,33 @@ class MediaPersonMark extends StatelessWidget {
   final bool done;
   final int? watched, episodes;
 
+  static const double _avatar = 22, _gap = 4, _check = 18;
+
+  /// The width a mark needs at the current text scale: a column of marks
+  /// sized to the widest one keeps `24/33` whole at large text.
+  static double widthFor(
+    BuildContext context, {
+    required bool done,
+    int? watched,
+    int? episodes,
+  }) {
+    if (done) return _avatar + _gap + _check;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '$watched/$episodes',
+        style: DefaultTextStyle.of(
+          context,
+        ).style.merge(Theme.of(context).textTheme.bodySmall),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return _avatar + _gap + width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -186,16 +213,16 @@ class MediaPersonMark extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           CircleAvatar(
-            radius: 11,
+            radius: _avatar / 2,
             backgroundColor: colors[index % 2],
             child: Text(
               mediaInitial(name),
               style: TextStyle(fontSize: 11, color: onColors[index % 2]),
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: _gap),
           if (done)
-            Icon(Icons.check, size: 18, color: scheme.primary)
+            Icon(Icons.check, size: _check, color: scheme.primary)
           else
             Text(
               '$watched/$episodes',

@@ -716,7 +716,10 @@ Question: *what's in this list, in order, where am I and what's next?*
   manual placement): cover thumbnail; line 1 title, the status mark on the
   right (✓ done, ▶ playing, ↻ replay planned, `Next`); line 2 only values
   that exist: year (the full date while unreleased) · version chip `[DX]`
-  · `Remake of X`. Unreleased rows are dimmed.
+  · `Remake of X`. Unreleased rows are dimmed. At large text the marks
+  stay whole and the title gives way; line 2 keeps its values in order and
+  ellipsizes from the end, leaving out a value with no room for a few
+  characters (review 2026-12-14).
 - Under a game with undecided add-ons: one link line `N add-ons not
   decided ›` with their names; it opens the game's page at Add-ons. No
   buttons on the line.
@@ -732,7 +735,8 @@ Question: *what's in this list, in order, where am I and what's next?*
   sheet's first line names the game.
 - **Shared list** (two or more owners): instead of one mark, each owner's
   progress on the right: initial badge with ✓, or `24/33` episodes for a
-  show. No source header, no per-row source lines.
+  show, each owner in a column as wide as its widest mark at the current
+  text size. No source header, no per-row source lines.
 - Left out: the list's kind, sources, any caption. A shared list of
   shows and films keeps each item's type on line 2 (`Movie · 2025`).
 - Rows in those groups keep list order, carry no mark and are not dimmed.

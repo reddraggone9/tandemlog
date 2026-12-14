@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_state.dart';
@@ -423,9 +424,10 @@ Future<void> pump(
   WidgetTester tester,
   Library lib,
   Widget Function(MediaState, MediaWrite) page, {
+  double width = 390,
   double height = 1600,
 }) async {
-  tester.view.physicalSize = Size(390, height);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -598,6 +600,81 @@ void main() {
       expect(find.textContaining('automatic'), findsNothing);
       expect(find.textContaining('Media shelf'), findsNothing);
     });
+
+    // A row's trailing values (each owner's progress, Next) and line 2 are
+    // never cut at large text: the title and version chip give way
+    // (q:ux:media-list-row-trailing-overflow).
+    for (final width in [360.0, 384.0, 412.0]) {
+      for (final scale in [1.5, 2.0]) {
+        testWidgets('list rows keep their trailing values at $width dp, '
+            '${(scale * 100).toInt()}% text', (tester) async {
+          final lib = Library();
+          const label = 'Nintendo Switch Definitive Edition Plus';
+          final e = lib.ops.add(
+            'Starfall: Echo Bell Remaster',
+            auto: {
+              'released': '2012-02-02',
+              'versions': [
+                {'id': '8101', 'name': 'Echo Bell $label', 'label': label},
+              ],
+            },
+            source: 'igdb',
+          );
+          lib.ops.apply(
+            (s) => [
+              ?editEntryChange(s, e, manual: {'version': '8101'}),
+            ],
+          );
+          lib.ops.apply(
+            (s) => [
+              listChange(
+                lib.series,
+                members: [
+                  {'entry': e, 'in': true},
+                ],
+              ),
+            ],
+          );
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          for (final list in [lib.path, lib.series]) {
+            await pump(
+              tester,
+              lib,
+              (s, w) => MediaListPage(
+                state: s,
+                listId: list,
+                person: kim,
+                people: people,
+                onApply: w,
+                onOpenEntry: (_, {section}) {},
+              ),
+              width: width,
+              height: 1400,
+            );
+            expect(tester.takeException(), isNull, reason: list);
+            await captureUx(
+              tester,
+              'list-rows-${list == lib.path ? 'shared' : 'series'}-'
+              '${width.toInt()}-${(scale * 100).toInt()}',
+            );
+            final values = list == lib.path
+                ? ['24/33', '6/27', 'Next']
+                : ['Next'];
+            for (final v in values) {
+              final p = tester.renderObject<RenderParagraph>(find.text(v));
+              expect(
+                p.size.width,
+                greaterThanOrEqualTo(p.getMaxIntrinsicWidth(double.infinity)),
+                reason: '$v is cut',
+              );
+              final r = tester.getRect(find.text(v));
+              expect(r.right, lessThanOrEqualTo(width), reason: v);
+            }
+          }
+        });
+      }
+    }
 
     testWidgets('two runs: Solo | Together switch picks the run', (
       tester,

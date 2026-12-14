@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
@@ -149,7 +152,36 @@ class _MediaListPageState extends State<MediaListPage> {
     final shownLeftOut = filter(leftOut);
     final shownNotCounted = filter(list.excluded);
     final shownExcluded = [...shownLeftOut, ...shownNotCounted];
+    // Each owner's marks sit in one column, as wide as its widest mark at
+    // the current text scale (never narrower than at 100%), so `24/33` is
+    // never cut and the title gives way instead.
+    var markWidth = 72.0;
+    if (list.shared) {
+      final together = <String>{
+        for (final m in list.members)
+          if (state.doneShared(m.entry, list.owners)) m.entry.id,
+      };
+      for (final m in [...list.members, ...list.excluded]) {
+        final e = m.entry;
+        for (final owner in list.owners) {
+          final done = together.contains(e.id) || state.doneFor(e, owner);
+          final watched = e.watched[owner];
+          if (!done &&
+              (watched == null || watched == 0 || e.episodes == null)) {
+            continue;
+          }
+          final w = MediaPersonMark.widthFor(
+            context,
+            done: done,
+            watched: watched,
+            episodes: e.episodes,
+          );
+          if (w > markWidth) markWidth = w;
+        }
+      }
+    }
     final ctx = _RowContext(
+      markWidth: markWidth,
       state: state,
       person: widget.person,
       list: list,
@@ -612,6 +644,7 @@ class _RowContext {
     required this.coverImage,
     required this.onOpenEntry,
     required this.onLongPress,
+    required this.markWidth,
   });
   final MediaState state;
   final String person;
@@ -621,6 +654,7 @@ class _RowContext {
   final MediaCoverImage? coverImage;
   final MediaOpenEntry onOpenEntry;
   final void Function(MediaEntry) onLongPress;
+  final double markWidth;
 }
 
 class _Heading extends StatelessWidget {
@@ -662,13 +696,13 @@ class _MemberRow extends StatelessWidget {
         final done = together || s.doneFor(e, owner);
         final watched = e.watched[owner];
         if (!done && (watched == null || watched == 0 || e.episodes == null)) {
-          marks.add(const SizedBox(width: 72));
+          marks.add(SizedBox(width: ctx.markWidth));
           continue;
         }
         any = true;
         marks.add(
           SizedBox(
-            width: 72,
+            width: ctx.markWidth,
             child: Align(
               alignment: Alignment.centerRight,
               child: MediaPersonMark(
@@ -732,10 +766,7 @@ class _MemberRow extends StatelessWidget {
     final remake = e.remakeOf == null ? null : ctx.state.remakeTarget(e);
     final version = e.versionPick;
     final line2 = <Widget>[];
-    void add(Widget w) {
-      if (line2.isNotEmpty) line2.add(const Text(' · '));
-      line2.add(w);
-    }
+    void add(Widget w) => line2.add(w);
 
     final small = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
@@ -748,15 +779,7 @@ class _MemberRow extends StatelessWidget {
       add(MediaInlineChip(version.label ?? version.name));
     }
     if (remake != null) {
-      add(
-        Flexible(
-          child: Text(
-            'Remake of ${remake.title}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      );
+      add(Text('Remake of ${remake.title}'));
     }
     final undecided = indent || excluded
         ? const <MediaCatalogItem>[]
@@ -792,7 +815,10 @@ class _MemberRow extends StatelessWidget {
                   if (line2.isNotEmpty)
                     DefaultTextStyle.merge(
                       style: small,
-                      child: Row(children: line2),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      child: _InOrderLine(items: line2),
                     ),
                 ],
               ),
@@ -840,5 +866,164 @@ class _MemberRow extends StatelessWidget {
         ),
     ];
     return Column(mainAxisSize: MainAxisSize.min, children: children);
+  }
+}
+
+/// A row's line 2 (type · year · version chip · remake): items keep their
+/// natural width in order and later ones shrink (ellipsize) first, so the
+/// line never overflows at large text, however narrow the title column is;
+/// an item without room for about four characters is left out.
+/// A `Row` of `Flexible`s would split the space evenly and cut a long chip
+/// even when the line fits.
+/// Items are joined with ` · `; a separator shows only if the item after it
+/// gets some room.
+class _InOrderLine extends MultiChildRenderObjectWidget {
+  _InOrderLine({required List<Widget> items})
+    : super(
+        children: [
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0) const Text(' · '),
+            item,
+          ],
+        ],
+      );
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderInOrderLine(_minItem(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderInOrderLine renderObject,
+  ) => renderObject.minItem = _minItem(context);
+
+  static double _minItem(BuildContext context) => MediaQuery.textScalerOf(
+    context,
+  ).scale(4 * (DefaultTextStyle.of(context).style.fontSize ?? 14));
+}
+
+class _InOrderParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderInOrderLine extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _InOrderParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _InOrderParentData> {
+  _RenderInOrderLine(this._minItem);
+
+  double _minItem;
+  double get minItem => _minItem;
+  set minItem(double value) {
+    if (value == _minItem) return;
+    _minItem = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _InOrderParentData) {
+      child.parentData = _InOrderParentData();
+    }
+  }
+
+  Size _layout(BoxConstraints constraints, {required bool dry}) {
+    var x = 0.0;
+    final sizes = <Size>[];
+    Size place(RenderBox child, BoxConstraints c) => dry
+        ? child.getDryLayout(c)
+        : (child..layout(c, parentUsesSize: true)).size;
+    final none = BoxConstraints.tight(Size.zero);
+    var i = 0;
+    var full = false;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final left = constraints.maxWidth - x;
+      // An item shows whole or with at least [minItem] of it before the
+      // ellipsis; once one is left out, so is the rest of the line.
+      final fits =
+          !full &&
+          left > 0 &&
+          left >=
+              math.min(child.getMaxIntrinsicWidth(double.infinity), minItem);
+      if (!fits) full = true;
+      final size = place(
+        child,
+        fits
+            ? BoxConstraints(maxWidth: left, maxHeight: constraints.maxHeight)
+            : none,
+      );
+      // Children alternate item, separator, item…: a separator whose item
+      // got no room goes too.
+      if (i.isEven && i > 0 && size.width <= 0 && sizes.last.width > 0) {
+        final separator = childBefore(child)!;
+        x -= sizes.last.width;
+        sizes.last = place(separator, none);
+      }
+      sizes.add(size);
+      x += size.width;
+      i++;
+    }
+    var height = 0.0;
+    for (final size in sizes) {
+      if (size.height > height) height = size.height;
+    }
+    if (!dry) {
+      x = 0;
+      var i = 0;
+      for (var child = firstChild; child != null; child = childAfter(child)) {
+        final size = sizes[i++];
+        (child.parentData! as _InOrderParentData).offset = Offset(
+          x,
+          (height - size.height) / 2,
+        );
+        x += size.width;
+      }
+    }
+    return constraints.constrain(Size(x, height));
+  }
+
+  @override
+  void performLayout() => size = _layout(constraints, dry: false);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layout(constraints, dry: true);
+
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    var w = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      w += child.getMaxIntrinsicWidth(height);
+    }
+    return w;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      computeMaxIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    var h = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final c = child.getMaxIntrinsicHeight(double.infinity);
+      if (c > h) h = c;
+    }
+    return h;
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if (child.size.width <= 0) continue;
+      final data = child.parentData! as _InOrderParentData;
+      context.paintChild(child, data.offset + offset);
+    }
   }
 }
