@@ -630,7 +630,9 @@ change, then hourly while it stays open. Never at startup, never with Media
 closed, never without a key, no refresh button. A per-device ledger (private
 profile, not synced) remembers what was checked: unreleased and recent
 (under a year) games and followed lists are re-read weekly, older games
-never. A fresh device re-reads only what is due and writes nothing new.
+never; a link that doesn't fill (no release date yet, or an id the
+catalogue doesn't return) is tried again weekly too, not on every pass (a
+new link fills at once). A fresh device re-reads only what is due and writes nothing new.
 Closing Media stops a pass at the next request; offline stops it and keeps
 what it has. IGDB's limit is 4 requests a second; the client keeps to 3.8,
 retries 429/5xx with backoff and renews the token once on 401.

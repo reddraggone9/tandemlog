@@ -366,6 +366,27 @@ void main() {
     });
   });
 
+  test('a link the catalogue does not return is retried weekly', () async {
+    store.add('typo', 'Typo Link Game', manualLink: 999999);
+    await refresh().run(store.snapshot());
+    final n = http.igdbRequests.length;
+    expect(n, greaterThan(0));
+    time.now = time.now.add(const Duration(seconds: 5));
+    await refresh().run(store.snapshot());
+    time.now = time.now.add(const Duration(hours: 3));
+    await refresh().run(store.snapshot());
+    expect(http.igdbRequests.length, n);
+    time.now = time.now.add(const Duration(days: 8));
+    await refresh().run(store.snapshot());
+    expect(http.igdbRequests.length, greaterThan(n));
+    // A new link fills at once.
+    store.entries['typo']!.manualLink = 102;
+    final m = http.igdbRequests.length;
+    await refresh().run(store.snapshot());
+    expect(http.igdbRequests.length, greaterThan(m));
+    expect(store.entries['typo']!.auto['ids'], {'igdb': '102'});
+  });
+
   test('duplicates are reported, the hand-added entry is used', () async {
     store.list('L', 'Starfall', CatalogListKind.series);
     await refresh().run(store.snapshot());

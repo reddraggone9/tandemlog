@@ -222,6 +222,57 @@ void main() {
     expect(bad.keyRejected, isTrue);
   });
 
+  // Review 12-14: a link that never counts as filled (an announced film with
+  // no date yet, a dead id) was fetched again on every pass.
+  test(
+    'a link that stays unfilled is retried weekly, not every pass',
+    () async {
+      titles['movie:703'] = {
+        ..._movie(703, 'Paper Comet 3', ''),
+        'vote_count': 0,
+      };
+      final store = _Records();
+      store.write([
+        addEntryChange(id: uid(1), title: 'Paper Comet 3', type: 'Movie'),
+        addEntryChange(id: uid(2), title: 'Gone Film', type: 'Movie'),
+      ]);
+      store.write([
+        editEntryChange(
+          store.state,
+          uid(1),
+          manual: {
+            'ids': {'tmdb': 'movie:703'},
+          },
+        )!,
+        editEntryChange(
+          store.state,
+          uid(2),
+          manual: {
+            'ids': {'tmdb': 'movie:704'},
+          },
+        )!,
+      ]);
+      final ledger = MemoryCatalogLedger();
+      Future<int> pass(Duration later) async {
+        time.now = time.now.add(later);
+        final before = paths.length;
+        await TmdbRefresh(
+          service(),
+          ledger,
+          store,
+          now: time.call,
+        ).run(catalogSnapshotOf(store.state));
+        return paths.where((p) => p.contains('/movie/70')).length -
+            paths.take(before).where((p) => p.contains('/movie/70')).length;
+      }
+
+      expect(await pass(Duration.zero), 2);
+      expect(await pass(const Duration(seconds: 5)), 0);
+      expect(await pass(const Duration(hours: 2)), 0);
+      expect(await pass(const Duration(days: 8)), 2);
+    },
+  );
+
   test('Add from TMDB creates a Show or Movie with the derived id', () async {
     final store = _Records();
     store.write([settingChange(store.state, 'tmdb.apiKey', token)!]);

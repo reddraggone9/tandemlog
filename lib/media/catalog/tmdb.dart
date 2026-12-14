@@ -361,9 +361,11 @@ class TmdbRefresh implements CatalogPass {
           final every = ref.isShow ? const Duration(days: 30) : catalogRecheck;
           final recent = !ref.isShow && _recent(e.tmdbAuto['released']);
           final key = 'tmdb-fill:${e.id}:${ref.key}';
-          if (filled &&
-              !scope.force &&
-              !((ref.isShow || recent) && _due(key, every, false))) {
+          // Unfilled (no date yet, or gone from TMDB): tried again on the
+          // same schedule, not on every pass (review 12-14). A new link
+          // fills now: the key names it.
+          if (!scope.force &&
+              !((!filled || ref.isShow || recent) && _due(key, every, false))) {
             continue;
           }
           if (!go()) break;

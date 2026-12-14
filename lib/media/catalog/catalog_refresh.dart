@@ -489,19 +489,24 @@ class CatalogRefresh implements CatalogPass {
           : null;
       final filled = filledFor == '$link' && e.auto.containsKey('gameType');
       final key = 'fill:${e.id}:$link';
-      if (!filled ||
-          scope.force ||
-          (_recent(e.auto) && _due(key, catalogRecheck))) {
+      // A new link fills now (the key names the link); one the catalogue
+      // didn't return is tried again weekly, like a recent game, not on
+      // every pass (review 12-14).
+      if (scope.force ||
+          ((!filled || _recent(e.auto)) && _due(key, catalogRecheck))) {
         due[e.id] = link;
       }
     }
     if (due.isEmpty) return;
     final facts = await service.facts(due.values, keepGoing: go);
+    // A stopped pass may not have asked for every link: only a finished one
+    // knows a missing link is missing.
+    final complete = go();
     final changes = <CatalogChange>[];
     for (final MapEntry(key: id, value: link) in due.entries) {
       final f = facts[link];
+      if (f != null || complete) _mark('fill:$id:$link');
       if (f == null) continue;
-      _mark('fill:$id:$link');
       final current = snap.byId[id]?.auto ?? const {};
       final diff = catalogAutoDiff(current, f.toAuto());
       if (diff.isEmpty) continue;
