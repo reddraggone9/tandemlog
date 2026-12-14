@@ -1315,17 +1315,27 @@ class MediaState {
   MediaEntry? remakeTarget(MediaEntry remake) {
     final r = remake.remakeOf;
     if (r == null) return null;
-    return _byCatalog['${r['provider']}:${r['id']}'];
+    return byCatalog('${r['provider']}', '${r['id']}');
   }
 
   late final Map<String, MediaEntry> _byCatalog = {
     for (final e in visible)
-      for (final i in e.ids.entries) '${i.key}:${i.value}': e,
+      for (final i in e.ids.entries)
+        if (i.key != 'tmdb')
+          '${i.key}:${i.value}': e
+        // A TMDB id names a show or film in either stored form; a season or
+        // episode that carries its show's id is not that show.
+        else if ((e.type == 'Show' || e.type == 'Movie') &&
+            mediaTmdbKey(i.value) != null)
+          'tmdb:${mediaTmdbKey(i.value)}': e,
   };
 
-  /// The entry linked to a catalogue item, if any.
+  /// The entry linked to a catalogue item, if any (a TMDB id in either
+  /// form: `movie:603` or `movie/603`).
   MediaEntry? byCatalog(String provider, String id) =>
-      _byCatalog['$provider:$id'];
+      _byCatalog[provider == 'tmdb'
+          ? 'tmdb:${mediaTmdbKey(id) ?? id}'
+          : '$provider:$id'];
 
   /// Done together by [person] (a Together run): a finish involving them
   /// with at least two household people (players or watchers) or people

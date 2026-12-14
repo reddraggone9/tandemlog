@@ -222,6 +222,18 @@ String mediaSettingId(String name) => mediaDerivedId('media-setting', name);
 String mediaCatalogEntryId(String provider, String id) =>
     mediaDerivedId('media-entry', 'catalog:$provider:$id');
 
+final _tmdbTitle = RegExp(r'^(tv|movie)[:/]([0-9]{1,12})$');
+
+/// The canonical TMDB title id (`movie:603`, `tv:1399`) of an `ids.tmdb`
+/// value, which may also be the path form (`movie/603`, `tv/1399`) earlier
+/// import plans wrote (design/media.md §10 "TMDB"). A season or episode path
+/// (`tv/1399/season/2`) names no title: null.
+String? mediaTmdbKey(Object? value) {
+  if (value is! String) return null;
+  final m = _tmdbTitle.firstMatch(value.trim());
+  return m == null ? null : '${m[1]}:${int.parse(m[2]!)}';
+}
+
 final _sourceKey = RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$');
 final _idKey = RegExp(r'^[a-z0-9][a-z0-9_-]{0,31}$');
 bool isMediaSourceKey(Object? value) =>

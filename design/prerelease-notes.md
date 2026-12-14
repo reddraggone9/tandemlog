@@ -5,3 +5,4 @@
 - A game, show or book now has one notes field instead of dated notes, like a task's notes. Your existing notes appear in it, and two people editing it at once both keep their changes.
 - List notes merge changes made at the same time on two devices, as task notes do.
 - Agent `tandemlog-cli media notes get` and `media notes set` read and write the notes field; `media notes migrate` moves older dated notes into it.
+- Imported shows and films with a TMDB link now get their release date, genres and poster filled, and Add from TMDB recognises them instead of adding them again.

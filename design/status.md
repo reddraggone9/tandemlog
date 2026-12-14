@@ -110,7 +110,9 @@ one undated notes field per Media entry and per list, the collaborative text
 task notes use (new families `entry.notes`/`list.notes`; older dated notes
 and list notes shown after the field until a save or `media notes migrate`
 takes them in; `media note add/edit` replaced by `media notes get/set/
-migrate`; media.md section 2 "Notes").
+migrate`; media.md section 2 "Notes"); TMDB ids in the stored path form
+(`movie/ID`, `tv/ID`) are read as `movie:ID` / `tv:ID`, so imported shows and
+films get filled and Add doesn't duplicate them.
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one

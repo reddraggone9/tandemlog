@@ -640,7 +640,12 @@ back to `TANDEMLOG_IGDB_CLIENT_ID` / `TANDEMLOG_IGDB_CLIENT_SECRET` and
 
 **TMDB.** Shows and films mirror the above with TMDB: the key is the synced
 setting `tmdb.apiKey` (a TMDB API Read Access Token, sent only as a bearer
-header). Links are `ids.tmdb` = `tv:ID` or `movie:ID`; values carry source
+header). Links are `ids.tmdb` = `tv:ID` or `movie:ID`; the path form
+`tv/ID` / `movie/ID` that earlier import plans stored names the same title
+everywhere the app reads a TMDB id (fill, Add's "already here", remakes),
+`--set ids.tmdb=movie/ID` is stored as `movie:ID`, and a season or episode
+path (`tv/ID/season/N`) or a season or episode entry carrying its show's id
+stands for no title (rc.7); values carry source
 `tmdb`: `released` (first air / release date), `genres`, `episodes` (shows),
 `cover` `{provider: tmdb, id}` (poster). Matching is by same title and kind
 (Show → tv, Movie → film), the year deciding between several, and one title

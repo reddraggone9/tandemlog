@@ -1110,6 +1110,25 @@ void main() {
     expect((await json(['media', 'notes', 'get']))['exit'], isNot(0));
   });
 
+  test('ids.tmdb: kind/ID is accepted and stored as kind:ID', () async {
+    final film = await add('Paper Comet', [
+      '--queue',
+      'none',
+      '--type',
+      'Movie',
+    ]);
+    final r = await json([
+      'media',
+      'edit',
+      film,
+      '--set',
+      'ids.tmdb=movie/701',
+    ]);
+    expect(r['exit'], isNull, reason: '$r');
+    final shown = await json(['media', 'show', film]);
+    expect((shown['ids'] as Map)['tmdb'], 'movie:701');
+  });
+
   test('MCP lists the Media tools with read-only hints on reads', () async {
     final server = McpServer(environment: env, profile: 'default');
     final list = await server.handle(

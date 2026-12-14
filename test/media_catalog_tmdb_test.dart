@@ -240,6 +240,81 @@ void main() {
     );
   });
 
+  test('TMDB ids: kind:ID and the stored kind/ID path form are one title', () {
+    for (final (v, key) in [
+      ('movie:701', 'movie:701'),
+      ('tv:501', 'tv:501'),
+      ('movie/701', 'movie:701'),
+      ('tv/501', 'tv:501'),
+      (' tv/0501 ', 'tv:501'),
+    ]) {
+      expect(mediaTmdbKey(v), key, reason: v);
+      expect(TmdbRef.parse(v)?.key, key, reason: v);
+    }
+    for (final v in [
+      'tv/501/season/2',
+      'tv/501/season/0/episode/3',
+      '501',
+      'person:9',
+      'tv:',
+      null,
+      501,
+    ]) {
+      expect(mediaTmdbKey(v), isNull, reason: '$v');
+      expect(TmdbRef.parse(v), isNull, reason: '$v');
+    }
+  });
+
+  test('an imported path-form link (movie/701, tv/501) is filled, no '
+      'match search, and found by Add as the same title', () async {
+    final store = _Records();
+    store.write([
+      addEntryChange(id: uid(7), title: 'Paper Comet', type: 'Movie'),
+      addEntryChange(id: uid(8), title: 'Harbor Lights', type: 'Show'),
+      addEntryChange(id: uid(9), title: 'Harbor Lights S2', type: 'Season'),
+    ]);
+    // What earlier import plans stored in the import layer.
+    store.write([
+      for (final (id, tmdb) in [
+        (uid(7), 'movie/701'),
+        (uid(8), 'tv/501'),
+        (uid(9), 'tv/501/season/2'),
+      ])
+        MediaChange('entry.auto', id, {
+          'source': 'import',
+          'auto': {
+            'ids': {'tmdb': tmdb},
+          },
+        }),
+    ]);
+    final r = await TmdbRefresh(
+      service(),
+      MemoryCatalogLedger(),
+      store,
+      now: time.call,
+    ).run(catalogSnapshotOf(store.state));
+    expect(r.filled, 2);
+    expect(paths.where((p) => p.contains('search')), isEmpty);
+    expect(store.state.entries[uid(7)]!.released, '2003-07-19');
+    expect(store.state.entries[uid(8)]!.released, '2019-03-01');
+    expect(store.state.entries[uid(8)]!.matches, isEmpty);
+    // Add from TMDB finds them in either form; a season is not its show.
+    expect(store.state.byCatalog('tmdb', 'movie:701')?.id, uid(7));
+    expect(store.state.byCatalog('tmdb', 'movie/701')?.id, uid(7));
+    expect(store.state.byCatalog('tmdb', 'tv:501')?.id, uid(8));
+    final s2 = _Records();
+    s2.write([
+      addEntryChange(id: uid(10), title: 'Harbor Lights E3', type: 'Episode'),
+      MediaChange('entry.auto', uid(10), {
+        'source': 'import',
+        'auto': {
+          'ids': {'tmdb': 'tv:501'},
+        },
+      }),
+    ]);
+    expect(s2.state.byCatalog('tmdb', 'tv:501'), isNull);
+  });
+
   test('posters come keyless from TMDB\'s image host', () {
     expect(
       coverUrl('PcMv701Ab', CoverSize.small, provider: 'tmdb').toString(),

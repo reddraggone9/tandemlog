@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import '../media_record.dart' show mediaTmdbKey;
 import 'catalog_facts.dart';
 import 'catalog_http.dart';
 import 'catalog_refresh.dart';
@@ -27,7 +28,8 @@ const tmdbOwnedFields = [
   'matches',
 ];
 
-/// A TMDB title: `tv:1399` or `movie:603`.
+/// A TMDB title: `tv:1399` or `movie:603` (also read from the path form
+/// `tv/1399`, `movie/603` that earlier import plans stored).
 class TmdbRef {
   const TmdbRef(this.kind, this.id);
   final String kind;
@@ -36,9 +38,10 @@ class TmdbRef {
   String get key => '$kind:$id';
 
   static TmdbRef? parse(Object? v) {
-    if (v is! String) return null;
-    final m = RegExp(r'^(tv|movie):([0-9]{1,12})$').firstMatch(v);
-    return m == null ? null : TmdbRef(m[1]!, int.parse(m[2]!));
+    final key = mediaTmdbKey(v);
+    if (key == null) return null;
+    final at = key.indexOf(':');
+    return TmdbRef(key.substring(0, at), int.parse(key.substring(at + 1)));
   }
 
   @override
