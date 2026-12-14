@@ -297,6 +297,26 @@ void main() {
     expect(tester.getRect(find.text(para)).top, 8);
   });
 
+  // Review 12-14: a loose task list (blank lines between items, or an item
+  // with a second paragraph) puts the box inside the item's paragraph; the
+  // tick and open box must still show.
+  for (final (name, text) in [
+    ('blank lines between', '- [x] Beat the boss\n\n- [ ] All gems'),
+    ('a second paragraph', '- [x] Beat the boss\n\n  On hard.\n- [ ] All gems'),
+    ('ordered', '1. [x] Beat the boss\n\n2. [ ] All gems'),
+  ]) {
+    testWidgets('loose task list keeps its boxes ($name)', (tester) async {
+      await pumpNote(tester, text, links: [], edits: []);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('media-note-task-open')),
+        findsOneWidget,
+      );
+      expect(find.text('Beat the boss'), findsOneWidget);
+      expect(find.text('All gems'), findsOneWidget);
+    });
+  }
+
   testWidgets('lists, task boxes, headings, code, breaks, emphasis', (
     tester,
   ) async {

@@ -328,6 +328,24 @@ class _NoteBuilder {
     }
   }
 
+  /// A task item's box and the item without it. A tight list has the box
+  /// as the item's first child; a loose one (blank lines between items, or
+  /// an item of several paragraphs) has it first in the item's first
+  /// paragraph.
+  static (md.Element?, List<md.Node>) _taskBox(List<md.Node> kids) {
+    bool isBox(md.Node? n) => n is md.Element && n.tag == 'input';
+    final first = kids.firstOrNull;
+    if (isBox(first)) return (first! as md.Element, kids.skip(1).toList());
+    if (first is md.Element &&
+        first.tag == 'p' &&
+        isBox(first.children?.firstOrNull)) {
+      final p = md.Element(first.tag, first.children!.skip(1).toList())
+        ..attributes.addAll(first.attributes);
+      return (first.children!.first as md.Element, [p, ...kids.skip(1)]);
+    }
+    return (null, kids);
+  }
+
   Widget _list(md.Element list, int depth) {
     final ordered = list.tag == 'ol';
     var number = int.tryParse(list.attributes['start'] ?? '') ?? 1;
@@ -346,9 +364,9 @@ class _NoteBuilder {
     for (final li in items) {
       var kids = li.children ?? const <md.Node>[];
       Widget marker;
-      final box = kids.firstOrNull;
-      if (box is md.Element && box.tag == 'input') {
-        kids = kids.skip(1).toList();
+      final (box, rest) = _taskBox(kids);
+      if (box != null) {
+        kids = rest;
         final checked = box.attributes['checked'] == 'true';
         // A list marker, not a control (tapping a note edits it): a tick
         // for done, a small hollow square, bullet-sized, for not done.
