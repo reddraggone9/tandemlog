@@ -446,7 +446,10 @@ shortcut, remembered section `media`). Everything is per person: the device
 opens as its person, and the identity menu switches person. Every change is
 one action and one Undo; automatic catalogue writes are not actions (no Undo,
 collapsed in Activity). No explanatory paragraphs anywhere: labels and empty
-states only.
+states only. Every row long-press menu in Media (views, list page, entry
+page's Lists and add-on rows) also opens from the keyboard with the Task
+rows' keys, Context Menu or Shift+F10 on the focused row
+(product-behavior "Direct and bulk editing"; review 2026-12-14).
 
 **Toolbar.** Media ▾ · Add · Undo · Filter ▾ · person, one row at every
 phone width and text size (ux-principles 38). Above the rows there is the app

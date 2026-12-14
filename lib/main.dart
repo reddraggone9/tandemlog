@@ -28,6 +28,7 @@ import 'presentation/task_completion_checkbox.dart';
 import 'presentation/task_entry_area.dart';
 import 'presentation/task_toolbar.dart';
 import 'presentation/toolbar_action.dart';
+import 'presentation/row_menu_keys.dart';
 import 'presentation/section_menu.dart';
 import 'presentation/section_content.dart';
 import 'presentation/list_row_surface.dart';
@@ -6548,13 +6549,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                   if (event is! KeyDownEvent) {
                                     return KeyEventResult.ignored;
                                   }
-                                  if (event.logicalKey ==
-                                          LogicalKeyboardKey.contextMenu ||
-                                      (event.logicalKey ==
-                                              LogicalKeyboardKey.f10 &&
-                                          HardwareKeyboard
-                                              .instance
-                                              .isShiftPressed)) {
+                                  if (isRowMenuKey(event)) {
                                     _showTaskMenu(origin, task);
                                     return KeyEventResult.handled;
                                   }

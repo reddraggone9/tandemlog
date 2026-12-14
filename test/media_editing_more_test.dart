@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_state.dart';
@@ -150,6 +151,67 @@ void main() {
     await tester.longPress(find.text('The Rising Gale'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('media-addon-undecide')), findsNothing);
+  });
+
+  // The entry and list pages' long-press menus open with the Task rows'
+  // keys too: Context Menu or Shift+F10 on the focused row.
+  testWidgets('entry and list page menus open from the keyboard', (
+    tester,
+  ) async {
+    final lib = Library();
+    Future<void> focus(Finder row) async {
+      Focus.of(
+        tester.element(
+          find.descendant(of: row, matching: find.byType(Text)).first,
+        ),
+      ).requestFocus();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> shiftF10() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    // Entry page, Lists row.
+    await _entry(tester, lib, lib.second);
+    await focus(find.byKey(ValueKey('media-entry-list-${lib.series}')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('media-entry-list-exclude')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // A decided add-on: back to not decided.
+    await _entry(tester, lib, lib.fifth);
+    await focus(find.byKey(const ValueKey('media-addon-5301')));
+    await shiftF10();
+    await _tap(tester, 'media-addon-undecide');
+    expect(_e(lib, lib.fifth).addonDecisions.containsKey('5301'), isFalse);
+
+    // List page: a row the list doesn't count.
+    await _list(tester, lib);
+    await tester.scrollUntilVisible(
+      find.text('Starfall Pinball'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await focus(
+      find
+          .ancestor(
+            of: find.text('Starfall Pinball'),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    expect(find.text('Remove from Starfall'), findsOneWidget);
   });
 
   testWidgets('a value no source has can be set too (and cleared)', (

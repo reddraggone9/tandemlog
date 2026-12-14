@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../presentation/row_menu_keys.dart';
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
 import '../media_notes.dart';
@@ -210,17 +211,21 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             for (final l in lists)
               () {
                 final p = s.progressFor(l, me);
-                return ListTile(
-                  key: ValueKey('media-entry-list-${l.id}'),
-                  title: Text(l.name),
-                  trailing: Text(
-                    '${p.done} of ${p.total}',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
+                void menu() => _listMenu(e, l);
+                return RowMenuKeys(
+                  onMenu: menu,
+                  child: ListTile(
+                    key: ValueKey('media-entry-list-${l.id}'),
+                    title: Text(l.name),
+                    trailing: Text(
+                      '${p.done} of ${p.total}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
+                    onTap: () => widget.onOpenList(l.id),
+                    onLongPress: menu,
                   ),
-                  onTap: () => widget.onOpenList(l.id),
-                  onLongPress: () => _listMenu(e, l),
                 );
               }(),
           ],
@@ -785,35 +790,41 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               ),
       ),
       for (final a in offered)
-        GestureDetector(
+        () {
           // A decision can go back to "not decided" (as `media addon
           // --decide <add-on>=undecided`).
-          onLongPress: e.addonDecisions.containsKey(a.id)
+          final menu = e.addonDecisions.containsKey(a.id)
               ? () => _addonMenu(e, a)
-              : null,
-          child: SwitchListTile(
-            key: ValueKey('media-addon-${a.id}'),
-            value: e.addonDecisions[a.id] == 'included',
-            title: Text(a.name),
-            subtitle: Text(
-              [
-                if (a.released != null)
-                  mediaReleased(a.released, today)
-                      ? a.released!.substring(0, 4)
-                      : mediaDate(a.released!),
-                _typeLabel(a.gameType) ?? 'DLC',
-                if (!e.addonDecisions.containsKey(a.id)) 'not decided',
-              ].join(' · '),
-              style: TextStyle(color: scheme.onSurfaceVariant),
+              : null;
+          return RowMenuKeys(
+            onMenu: menu,
+            child: GestureDetector(
+              onLongPress: menu,
+              child: SwitchListTile(
+                key: ValueKey('media-addon-${a.id}'),
+                value: e.addonDecisions[a.id] == 'included',
+                title: Text(a.name),
+                subtitle: Text(
+                  [
+                    if (a.released != null)
+                      mediaReleased(a.released, today)
+                          ? a.released!.substring(0, 4)
+                          : mediaDate(a.released!),
+                    _typeLabel(a.gameType) ?? 'DLC',
+                    if (!e.addonDecisions.containsKey(a.id)) 'not decided',
+                  ].join(' · '),
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+                onChanged: (on) => _apply(
+                  '${on ? 'Include' : 'Leave off'} ${a.name}',
+                  (st) => addonDecisionChanges(st, e.id, {
+                    a.id: on ? 'included' : 'skipped',
+                  }),
+                ),
+              ),
             ),
-            onChanged: (on) => _apply(
-              '${on ? 'Include' : 'Leave off'} ${a.name}',
-              (st) => addonDecisionChanges(st, e.id, {
-                a.id: on ? 'included' : 'skipped',
-              }),
-            ),
-          ),
-        ),
+          );
+        }(),
     ];
   }
 

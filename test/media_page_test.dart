@@ -3,6 +3,7 @@ import 'dart:ui' show CheckedState, SemanticsRole;
 import 'package:flutter/rendering.dart' show SemanticsData;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_catalog_access.dart';
 import 'package:tandemlog/media/media_changes.dart';
@@ -10,6 +11,7 @@ import 'package:tandemlog/media/media_page.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/presentation/list_row_surface.dart';
 
 import 'support/media_ops.dart';
 import 'support/media_ui_fixture.dart';
@@ -685,6 +687,62 @@ void main() {
       f.state.view(kim).backlog('Solo').first.entry?.title,
       'Cardboard Kart',
     );
+  });
+
+  // Long-press menus have a keyboard path, the Task rows' keys: Context Menu
+  // and Shift+F10 on the focused row (q:a11y:media-row-menus-keyboard-
+  // unreachable).
+  testWidgets('row menus open with Context Menu and Shift+F10', (tester) async {
+    final f = MediaUiFixture().build();
+    await _pump(tester, f);
+    Future<void> focusRow(String title) async {
+      final body = find.descendant(
+        of: find.ancestor(
+          of: find.text(title),
+          matching: find.byType(ListRowBodyInkWell),
+        ),
+        matching: find.byType(ConstrainedBox),
+      );
+      Focus.of(tester.element(body.first)).requestFocus();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> shiftF10() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> close() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    }
+
+    // In progress: Played today / Open.
+    await focusRow('Realm Eternal');
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-menu-played')), findsOneWidget);
+    await close();
+    await focusRow('Realm Eternal');
+    await shiftF10();
+    expect(find.byKey(const ValueKey('media-menu-played')), findsOneWidget);
+    await close();
+    // F10 alone is not the menu key.
+    await focusRow('Realm Eternal');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+
+    // Backlog: the move menu, from the keyboard too.
+    await _choose(tester, 'media-view-backlog-solo');
+    await focusRow('Tide Keepers');
+    await shiftF10();
+    await tester.tap(find.byKey(const ValueKey('media-menu-bottom')));
+    await tester.pumpAndSettle();
+    expect(f.state.view(kim).backlog('Solo').last.entry?.title, 'Tide Keepers');
   });
 
   testWidgets('Add: own matches, catalogue results, as typed, top of queue', (

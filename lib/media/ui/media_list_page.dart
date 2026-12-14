@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../presentation/row_menu_keys.dart';
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
 import '../media_notes.dart';
@@ -785,12 +786,14 @@ class _MemberRow extends StatelessWidget {
         ? const <MediaCatalogItem>[]
         : e.undecidedAddons(today);
     final mark = _mark(context, e);
+    // Rows in order reorder by long-press drag; a row in Excluded (not
+    // draggable) long-presses to its menu, to take it back in. The menu
+    // opens from the keyboard too, as on Task rows.
+    final menu = excluded ? () => ctx.onLongPress(e) : null;
     final row = InkWell(
       key: ValueKey('media-member-row-${e.id}'),
       onTap: () => ctx.onOpenEntry(e.id),
-      // Rows in order reorder by long-press drag; a row in Excluded (not
-      // draggable) long-presses to its menu, to take it back in.
-      onLongPress: excluded ? () => ctx.onLongPress(e) : null,
+      onLongPress: menu,
       child: Padding(
         padding: EdgeInsets.fromLTRB(indent ? 40 : 16, 8, 16, 8),
         child: Row(
@@ -829,7 +832,10 @@ class _MemberRow extends StatelessWidget {
       ),
     );
     final children = <Widget>[
-      Opacity(opacity: unreleased ? 0.55 : 1, child: row),
+      Opacity(
+        opacity: unreleased ? 0.55 : 1,
+        child: RowMenuKeys(onMenu: menu, child: row),
+      ),
       if (undecided.isNotEmpty)
         InkWell(
           key: ValueKey('media-addons-link-${e.id}'),

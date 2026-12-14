@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../presentation/list_row_surface.dart';
+import '../presentation/row_menu_keys.dart';
 import 'media_catalog_access.dart';
 import 'media_state.dart';
 import 'ui/media_note_markdown.dart';
@@ -307,12 +308,16 @@ class MediaRow extends StatelessWidget {
       opacity: dimmed ? .6 : 1,
       child: ListRowSurface(
         interactive: onTap != null,
-        child: ListRowBodyInkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 72),
-            child: body,
+        // The long-press menu opens from the keyboard too, as on Task rows.
+        child: RowMenuKeys(
+          onMenu: onLongPress,
+          child: ListRowBodyInkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 72),
+              child: body,
+            ),
           ),
         ),
       ),
