@@ -895,8 +895,13 @@ Effect, interleaved old/new on the same copy, median of 5 (CLI) or 7–8 (MCP):
 unconstrained Bender, CLI reads 1.29–1.45 s → 0.71–0.75 s, a CLI write 1.31 →
 1.04 s, MCP reads after the first call 1.78 → 0.29 s, MCP writes 1.70 → 0.39 s.
 Pinned to two CPUs (the reference shape) the split adds little: CLI 1.52–1.65 →
-1.43–1.46 s; MCP reads 1.69 → 0.30 s, writes 1.70 → 0.41 s. The `agent.*` labels'
-fixtures are far below one part, so they decode on one worker as before. Remaining
+1.43–1.46 s; MCP reads 1.69 → 0.30 s, writes 1.70 → 0.41 s. Of the gate fixtures'
+stores, dense-1 (2.5 M characters) still decodes on one worker; dense-2 (4.6 M) and
+dense-food (5.7 M) on two. Local hosted-advisory gate under the gate caps on a loaded
+Bender: correctness and pins pass; first-pass timing misses 75 (base `bc336abf`) and
+146 then 82 (this change), spread over every family, and the `startup.warm.*` and
+`agent.*` single samples moved both ways (dense-2 warm total 190 → 163 ms, dense-food
+151 → 172 ms). Remaining
 per-call cost for a one-shot CLI call is the whole decode (a persisted projection
 would be a store design change); for MCP it is mostly the Media projection.
 
