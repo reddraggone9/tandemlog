@@ -410,8 +410,14 @@ plan before anything is written).
 
 Entries, lists, runs and slots already present are skipped and source
 records, queue rows and edits write only real changes, so a retried or
-regenerated plan writes nothing; the plan's shape is checked in full. Plan
-keys have no control characters; `"id:<uuid>"` keys name existing items.
+regenerated plan writes nothing; the plan's shape is checked in full. A
+person's later changes stand: a queue row they removed is not written
+again, and an entry they deleted counts as present while every edit, list
+member and queue row naming it is skipped (the step lists its
+`deletedEntryKeys`); a key that never named an entry is still refused.
+Entry, list, run and slot keys are each unique across the plan (a repeat
+is refused). Plan keys have no control characters; `"id:<uuid>"` keys
+name existing items.
 The agent runs it as a planned commit: `media import PLAN --dry-run` gives
 the `planHash`, `media import PLAN --expect-plan HASH` writes.
 
