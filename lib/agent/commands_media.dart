@@ -1098,7 +1098,15 @@ List<AgentCommand> _readCommands() => [
     'media list',
     'One list in order: members, Next, excluded, hidden by filter, runs.',
     CommandKind.read,
-    const [_listArg, _forArg],
+    const [
+      _listArg,
+      _forArg,
+      AgentArg(
+        'full',
+        'boolean',
+        'Each member in full, as `media show` gives it (ids, both layers, notes, playthroughs): one read for an export.',
+      ),
+    ],
     (call) async {
       final state = mediaState(call);
       final l = resolveList(call, call.require('list'));
@@ -1115,8 +1123,9 @@ List<AgentCommand> _readCommands() => [
         cursor: call.string('cursor'),
         query: 'media list ${l.id}',
       );
+      final full = call.flag('full');
       Map<String, Object?> member(MediaMember m) => {
-        ...entryJson(state, m.entry, person: person, names: names),
+        ...entryJson(state, m.entry, person: person, names: names, full: full),
         'isNext': next?.id == m.entry.id,
         'manualPosition': m.manualPosition,
         'automatic': m.automatic,

@@ -657,6 +657,10 @@ Reads (MCP `readOnlyHint`), all with `--format json`:
   `progress` on each member), members in order (paged), excluded (every
   page), `hiddenByFilter`, notes and the list's runs. The Next is
   `nextEntry` because `next` is the paging cursor in every agent output.
+  `--full` (rc.7) gives each member as `media show` does (ids, both layers,
+  notes, playthroughs), so an export of a whole list is one read
+  (`--format jsonl --limit N` streams the members) instead of one
+  `media show` per member.
 - `media sources`: source records, and which settings are set (true/false;
   never a value).
 - `media owned-unplanned [--for] [--limit] [--cursor]`: the app's **Owned,

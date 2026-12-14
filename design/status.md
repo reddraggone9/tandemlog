@@ -104,7 +104,8 @@ app's editors: task Sort-date bounds on `tasks edit`, every schedule field on
 2026.12.1-rc.7 (in development, branch `vex/rc7-mixed-media-lists`): a
 Series list that mixes games with films, shows or books keeps following IGDB
 for its games and never adds or drops the other members; a list of only
-films or shows is still not followed (media.md section 10 "Lists").
+films or shows is still not followed (media.md section 10 "Lists");
+`media list --full` (members as `media show` gives them, for exports).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one

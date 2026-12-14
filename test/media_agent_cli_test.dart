@@ -864,6 +864,77 @@ void main() {
     ], ids);
   });
 
+  test('media list --full gives each member as media show does', () async {
+    await people();
+    await json(['media', 'list', 'add', 'Mixed series', '--kind', 'Series']);
+    final game = await add('Lantern Road', ['--queue', 'none']);
+    final film = await add('Lantern: The Movie', [
+      '--queue',
+      'none',
+      '--type',
+      'Movie',
+      '--set',
+      'ids.wiki="https://example.org/wiki/Lantern_film"',
+    ]);
+    await json([
+      'media',
+      'note',
+      'add',
+      film,
+      '--text',
+      'US release: 2001-02-03',
+    ]);
+    await json([
+      'media',
+      'finish',
+      film,
+      '--for',
+      'Kim',
+      '--date',
+      '2023-04-05',
+      '--level',
+      'Watched',
+    ]);
+    await json(['media', 'list', 'member', 'Mixed series', game]);
+    await json(['media', 'list', 'member', 'Mixed series', film]);
+    final plain = await json(['media', 'list', 'Mixed series']);
+    expect((plain['members'] as List).first, isNot(contains('notes')));
+    final (code, out) = await cli([
+      'media',
+      'list',
+      'Mixed series',
+      '--full',
+      '--for',
+      'Kim',
+      '--limit',
+      '100',
+      '--format',
+      'jsonl',
+    ]);
+    expect(code, 0, reason: out);
+    final rows = [
+      for (final l in const LineSplitter().convert(out))
+        jsonDecode(l) as Map<String, Object?>,
+    ];
+    expect([for (final r in rows) r['id']], containsAll([game, film]));
+    final f = rows.firstWhere((r) => r['id'] == film);
+    expect((f['ids'] as Map)['wiki'], 'https://example.org/wiki/Lantern_film');
+    expect(
+      [for (final n in f['notes'] as List) (n as Map)['text']],
+      ['US release: 2001-02-03'],
+    );
+    expect(
+      [for (final p in f['playthroughs'] as List) (p as Map)['finished']],
+      ['2023-04-05'],
+    );
+    expect(f['state'], 'finished');
+    expect(f, contains('isNext'));
+    // Same facts as media show.
+    final show = await json(['media', 'show', film]);
+    expect(f['notes'], show['notes']);
+    expect(f['display'], show['display']);
+  });
+
   test('MCP lists the Media tools with read-only hints on reads', () async {
     final server = McpServer(environment: env, profile: 'default');
     final list = await server.handle(
