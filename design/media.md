@@ -305,8 +305,11 @@ regenerated). The r1 fixtures stay as refusal fixtures.
 - **Runs.** A run is a list's row in one queue with its own goal and
   members (all, or chosen; per-member include/exclude): a Solo run belongs
   to its `person`, a Together run to the shared queue's `people` (moving a
-  run between queues rewrites its owner). "N of M" counts done members; a
-  Together run counts a member done when each of its people has a finish
+  run between queues rewrites its owner). "N of M" counts done members,
+  except one with a replay planned by any of the run's people (rc.7: the
+  run means to go through it again, e.g. a rewatch "from the beginning",
+  so it reads 0 of M until it is finished again; a list's own count with
+  no run still counts it); a Together run counts a member done when each of its people has a finish
   done together (two or more household people, or people from outside; a
   solo finish is not done together), so one finish by all of them counts
   for all. **Next** is the first member that is released, played now by

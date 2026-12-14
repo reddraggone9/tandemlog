@@ -1392,12 +1392,15 @@ class MediaState {
     List<String>? shared,
     bool together = false,
     String? queue,
+    bool replayUndoes = false,
   }) {
     var done = 0;
     MediaEntry? next;
     for (final m in members) {
       final e = m.entry;
-      final d = _done(e, people, shared, together);
+      final d =
+          _done(e, people, shared, together) &&
+          !(replayUndoes && people.any((p) => e.plannedOf(p) != null));
       if (d) done++;
       if (next == null &&
           _nextFor(
@@ -1417,7 +1420,9 @@ class MediaState {
 
   /// "N of M" and Next of [run] for its people. A Together run counts a
   /// member done once every person of its queue finished it together
-  /// ([doneTogetherBy]).
+  /// ([doneTogetherBy]). A done member with a replay planned by one of the
+  /// run's people counts as not done: the run means to go through it again
+  /// ("rewatch from the beginning"), so it reads 0 of M until they do.
   ({int done, int total, MediaEntry? next}) runProgress(MediaRun run) =>
       _runProgress.putIfAbsent(
         run.id,
@@ -1427,6 +1432,7 @@ class MediaState {
           shared: run.list.shared ? run.list.owners : null,
           together: run.queue == 'Together',
           queue: run.queue,
+          replayUndoes: true,
         ),
       );
 

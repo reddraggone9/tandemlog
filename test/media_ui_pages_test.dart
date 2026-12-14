@@ -636,7 +636,9 @@ void main() {
           onOpenEntry: (_, {section}) {},
         ),
       );
-      expect(find.text('Solo · 3 of 8'), findsOneWidget);
+      // Echo Bell is done with a replay planned: the run counts it as not
+      // done (it goes through it again).
+      expect(find.text('Solo · 2 of 8'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('media-run-switch')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Together').last);

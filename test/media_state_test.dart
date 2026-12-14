@@ -367,6 +367,33 @@ void main() {
     expect(state.listProgress(state.list(list)!, kim).done, 2);
     p = state.runProgress(state.run(run)!);
     expect((p.done, p.total, p.next?.title), (1, 2, 'Orbit Three'));
+
+    // A replay planned on a done member: the run goes through it again, so
+    // it no longer counts done there and is Next; the list itself (no run)
+    // still counts what was finished.
+    ops.apply(
+      (s) => [
+        playthroughChange(s, one, {
+          'id': uid(0x301),
+          'state': 'planned',
+          'who': [kim],
+          'watchers': <String>[],
+          'with': null,
+          'goal': null,
+          'started': null,
+          'finished': null,
+          'level': 'unknown',
+          'verdict': null,
+          'minutes': null,
+          'platform': null,
+          'slots': <String>[],
+        }),
+      ],
+    );
+    state = ops.state;
+    p = state.runProgress(state.run(run)!);
+    expect((p.done, p.total, p.next?.title), (0, 2, 'Orbit One'));
+    expect(state.listProgress(state.list(list)!, kim).done, 2);
   });
 
   test('layers: manual beats automatic; sums, latest dates, max watched', () {

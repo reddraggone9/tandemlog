@@ -267,8 +267,9 @@ void main() {
       );
       final run = state.runs.single;
       final p = state.runProgress(run);
-      // Lantern Road is done but has a replay planned: it is Next.
-      expect((p.done, p.total, p.next?.title), (2, 3, 'Lantern Road'));
+      // Lantern Road is done but has a replay planned: the run counts it
+      // as not done and it is Next.
+      expect((p.done, p.total, p.next?.title), (1, 3, 'Lantern Road'));
       expect(state.slots.single.person, kim);
 
       // A retried import (same or regenerated plan) finds everything present.
