@@ -81,7 +81,7 @@ setting ID; the space for Undo):
 | `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
 | `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}`; `note.edit` is the older dated notes, written now only to remove them (Notes, below) |
-| `entry.notes`, `list.notes` | one save of the entry's or list's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back) |
+| `entry.notes`, `list.notes` | one save of the entry's or list's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back), `takeIn` (true: the save that takes older notes into the field) |
 | `list.edit` | `values` (name, kind, notes, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
 | `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, deleted) and `members[]` `{entry, in}` |
 | `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?}` |
@@ -127,7 +127,16 @@ and the platform reason.
 Older notes stay readable: dated `note.edit` notes and a list's whole-value
 `notes` are shown after the field (newest first, undated last, a blank line
 between, without dates), and the first save, or `media notes migrate`, takes
-them into the field and removes them in the same action (one Undo). The
+them into the field and removes them in the same action (one Undo). Taking
+them in is its own save (`takeIn`), made only from the view (the field's
+saves and the older notes), and the person's edit is a second save on top:
+two devices that take the same older notes in from the same view (a
+migration beside a person's edit, two people's first edits) write the same
+take-in bytes, so the merge keeps one copy and both edits (review 12-14).
+An edit right after its own take-in still counts as one chain. Residual:
+two devices whose views differ in the field's saves as well as having the
+same older notes still take them in twice; older notes only arrive by
+import, so run `media notes migrate` right after an import. The
 families were added after r2 shipped in test builds; an r2 install that
 predates them refuses them as an unknown operation with the update message.
 

@@ -1336,7 +1336,7 @@ void validateMediaValue(
     case 'entry.notes' || 'list.notes':
       _keys(
         v,
-        {'update', 'text', 'after', 'undoes'},
+        {'update', 'text', 'after', 'undoes', 'takeIn'},
         required: {'update', 'text'},
         what: family,
       );
@@ -1354,6 +1354,9 @@ void validateMediaValue(
       if (v.containsKey('after')) _operationRef(v['after'], '$family.after');
       if (v.containsKey('undoes')) {
         _operationRef(v['undoes'], '$family.undoes');
+      }
+      if (v.containsKey('takeIn') && v['takeIn'] != true) {
+        _invalid('$family.takeIn must be true when present.');
       }
   }
 }

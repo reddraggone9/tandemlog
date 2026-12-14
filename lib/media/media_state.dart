@@ -2711,11 +2711,21 @@ String mediaJoinNotes(String field, List<String> older) => [
 
 /// Notes saves form one chain from the empty field: each names the previous
 /// one (canonical order) as `after`, so each author saw every earlier save
-/// and the newest text is the field.
+/// and the newest text is the field. A save right after a take-in of older
+/// notes (`takeIn`, the first operation of the same save) names what the
+/// take-in names: its author saw the take-in, whose bytes are the same from
+/// every device with that view.
 bool mediaNotesChained(List<MediaRecord> ops) {
   for (var i = 0; i < ops.length; i++) {
     final after = ops[i].value['after'];
-    if (i == 0 ? after != null : after != ops[i - 1].id) return false;
+    if (i == 0) {
+      if (after != null) return false;
+      continue;
+    }
+    final prev = ops[i - 1].value;
+    if (after == ops[i - 1].id) continue;
+    if (prev['takeIn'] == true && after == prev['after']) continue;
+    return false;
   }
   return true;
 }

@@ -66,10 +66,11 @@ String mediaMergeNotes(NativeTextEngine engine, List<MediaRecord> ops) {
 MediaNotesMerge? mediaNotesMerge(NativeTextEngine? engine) =>
     engine == null ? null : (ops) => mediaMergeNotes(engine, ops);
 
-/// The one update that turns the field as [base] leaves it into [next].
+/// The one update that turns the field as [base] (its operations' updates)
+/// leaves it into [next].
 String _updateFrom(
   NativeTextEngine engine,
-  List<MediaRecord> base,
+  Iterable<String> base,
   String next, {
   required String key,
   String? expect,
@@ -80,8 +81,8 @@ String _updateFrom(
     seed: NativeTextUpdate.parse(_emptySeed(engine).encoded),
   );
   try {
-    for (final op in base) {
-      doc.applyRemote(NativeTextUpdate.parse(op.value['update']));
+    for (final update in base) {
+      doc.applyRemote(NativeTextUpdate.parse(update));
     }
     final draft = doc.captureDraft(actorClientId: _actorFor('save\n$key'));
     try {
@@ -140,6 +141,13 @@ class MediaNotesBase {
 /// Save [text] as the whole notes field of an entry ([list] false) or a list.
 /// Empty when nothing changes. Old dated notes or old list notes still shown
 /// are taken into the field: the same action removes them.
+///
+/// Taking them in is its own operation (`takeIn`), made only from what the
+/// view shows (the field's operations and the older notes), so every device
+/// that takes the same older notes in from the same view writes the same
+/// bytes and the merge keeps one copy (review 12-14: a migration beside a
+/// person's edit, or two people's first edits, wrote them twice). The
+/// person's own edit is a second operation on top of it.
 List<MediaChange> mediaNotesChanges(
   NativeTextEngine engine,
   MediaNotesBase base,
@@ -149,31 +157,55 @@ List<MediaChange> mediaNotesChanges(
   _checkText(text);
   if (text == base.text && base.legacy.isEmpty) return const [];
   final family = list ? 'list.notes' : 'entry.notes';
-  final MediaChange? save;
-  if (text == base.field) {
-    save = null;
-  } else {
-    final update = _updateFrom(
-      engine,
-      base.ops,
-      text,
-      key: [
-        family,
-        base.subject,
-        for (final o in base.ops) o.id,
-        text,
-      ].join('\n'),
-      expect: base.field,
-    );
+  final after = base.ops.isEmpty ? null : base.ops.last.id;
+  final updates = [for (final o in base.ops) o.value['update'] as String];
+  final ids = [for (final o in base.ops) o.id];
+  MediaChange op(String update, String saved, {bool takeIn = false}) {
     final value = <String, dynamic>{
       'update': update,
-      'text': text,
-      if (base.ops.isNotEmpty) 'after': base.ops.last.id,
+      'text': saved,
+      'after': ?after,
+      if (takeIn) 'takeIn': true,
     };
     validateMediaValue(family, base.subject, mediaNamespace, value);
-    save = MediaChange(family, base.subject, value);
+    return MediaChange(family, base.subject, value);
   }
+
+  var field = base.field;
+  MediaChange? takeIn;
+  if (base.legacy.isNotEmpty && base.text != base.field) {
+    _checkText(base.text);
+    final update = _updateFrom(
+      engine,
+      updates,
+      base.text,
+      key: ['take-in', family, base.subject, ...ids, base.text].join('\n'),
+      expect: base.field,
+    );
+    takeIn = op(update, base.text, takeIn: true);
+    updates.add(update);
+    field = base.text;
+  }
+  final save = text == field
+      ? null
+      : op(
+          _updateFrom(
+            engine,
+            updates,
+            text,
+            key: [
+              family,
+              base.subject,
+              ...ids,
+              if (takeIn != null) 'take-in',
+              text,
+            ].join('\n'),
+            expect: field,
+          ),
+          text,
+        );
   return [
+    ?takeIn,
     ?save,
     if (list && base.legacy.isNotEmpty)
       listChange(base.subject, values: {'notes': ''}),
