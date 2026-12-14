@@ -1467,5 +1467,31 @@ void main() {
     ]) {
       expect(annotations[write]?['readOnlyHint'], isFalse, reason: write);
     }
+    // Every tool that can delete, remove, clear or replace what a person
+    // entered is destructive (notes set replaces or clears the notes, list
+    // member --remove, auto --clear/--replace, notes migrate drop).
+    final destructive = {
+      'media_edit',
+      'media_notes_set',
+      'media_notes_migrate',
+      'media_owned',
+      'media_playthrough_edit',
+      'media_queue_remove',
+      'media_run_edit',
+      'media_slot_edit',
+      'media_list_edit',
+      'media_list_member',
+      'media_auto',
+      'media_setting_set',
+      'media_undo',
+    };
+    for (final e in annotations.entries) {
+      if (!(e.key as String).startsWith('media_')) continue;
+      expect(
+        e.value['destructiveHint'],
+        destructive.contains(e.key),
+        reason: '${e.key}',
+      );
+    }
   });
 }

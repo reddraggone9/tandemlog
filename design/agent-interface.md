@@ -823,5 +823,9 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
 `genres=["RPG"]`, `hltbMainHours=28.5`, `playHours=12`, `metacritic=87`,
 `objectives={"open":3,"label":"Plan"}`, `lastPlayed="2026-12-01"`,
 `ids.igdb=1036`, `watched.<person>=4`, `owned=[…]`); hours become whole minutes. MCP marks
-`media edit`, `playthrough edit`, `owned`, `queue remove`, `run
-edit`, `list edit`, `setting set` and `media undo` destructive.
+every Media tool that can delete, remove, clear or replace what a person
+entered destructive: `media edit`, `notes set` (replaces or clears the
+notes), `notes migrate` (drop decisions), `playthrough edit`, `owned`,
+`queue remove`, `run edit`, `slot edit`, `list edit`, `list member`
+(`--remove`), `auto` (`--clear`, `--replace`), `setting set` and `media
+undo`.

@@ -1578,6 +1578,7 @@ List<AgentCommand> _entryCommands() => [
       });
       return mediaWriteResult(call, before, 'Notes set on $title.', [subject]);
     },
+    destructive: true,
   ),
   AgentCommand(
     'media notes migrate',
@@ -1656,6 +1657,7 @@ List<AgentCommand> _entryCommands() => [
       );
     },
     requiresPlan: true,
+    destructive: true,
   ),
   AgentCommand(
     'media owned',
@@ -2783,6 +2785,7 @@ List<AgentCommand> _listCommands() => [
         l.id,
       ]);
     },
+    destructive: true,
   ),
 ];
 
@@ -2919,6 +2922,7 @@ List<AgentCommand> _sourceCommands() => [
         [e.id],
       );
     },
+    destructive: true,
   ),
   AgentCommand(
     'media setting set',
