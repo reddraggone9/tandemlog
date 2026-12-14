@@ -548,16 +548,25 @@ class CatalogRefresh implements CatalogPass {
       if (!go()) return;
       if (list.deleted || list.kind == null) continue;
       if (scope.listIds != null && !scope.listIds!.contains(list.id)) continue;
-      // IGDB is a games catalogue: a list with films or shows in it (a
-      // film series, a franchise across media) is left as the person made
-      // it.
-      final notGame = {...list.autoMembers, ...list.manualMembers}.any((id) {
+      // IGDB is a games catalogue. A list mixing media (a franchise with
+      // its films, shows and books) keeps following it for its games; the
+      // other members are the person's and are never added or dropped
+      // here. A list of only films or shows (a film series) is not followed:
+      // IGDB would fill it with games that don't belong.
+      bool isOther(String id) {
         final e = snap.byId[id];
         return e != null && !e.deleted && !e.isGame;
-      });
-      if (notGame) continue;
+      }
+
+      bool isGame(String id) {
+        final e = snap.byId[id];
+        return e != null && !e.deleted && e.isGame;
+      }
+
+      final all = {...list.autoMembers, ...list.manualMembers};
       var source = list.source;
       CatalogListSource? resolved;
+      if (all.any(isOther) && !all.any(isGame)) continue;
       if (source == null) {
         final key = 'resolve:${list.id}:${catalogNorm(list.name)}';
         if (!_due(key, const Duration(days: 30), force: scope.force)) continue;
@@ -659,7 +668,7 @@ class CatalogRefresh implements CatalogPass {
       ];
       final drop = [
         for (final id in list.autoMembers)
-          if (!want.contains(id)) id,
+          if (!want.contains(id) && !isOther(id)) id,
       ]..sort();
       if (resolved != null || add.isNotEmpty || drop.isNotEmpty) {
         r.listsChanged++;

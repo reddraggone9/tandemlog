@@ -397,6 +397,73 @@ void main() {
     expect(http.requests, isEmpty);
   });
 
+  test('a mixed list keeps following IGDB for its games only', () async {
+    // A franchise list with a game and a film: the games come from IGDB,
+    // the film stays where the person put it.
+    store.add('game', 'Starfall', manualLink: 101);
+    store.add('film', 'Starfall: The Movie', type: 'Movie');
+    store.list(
+      'L',
+      'Starfall',
+      CatalogListKind.series,
+      manual: {'game', 'film'},
+    );
+    await refresh().run(store.snapshot());
+    final l = store.lists['L']!;
+    expect(l.source, isNotNull);
+    expect(l.members, contains('game'));
+    expect(l.members, isNot(contains('film')));
+    expect(l.members.length, greaterThan(1)); // other games filled in
+    expect(store.entries['film']!.deleted, isFalse);
+    // A new release still arrives a week later.
+    http.games[120] = game(
+      120,
+      'Starfall IV',
+      status: 2,
+      collections: [9001],
+      released: DateTime.utc(2028, 1, 1).millisecondsSinceEpoch ~/ 1000,
+    );
+    time.now = time.now.add(const Duration(days: 8));
+    await refresh().run(store.snapshot());
+    expect(store.lists['L']!.members, contains(catalogEntryId(120)));
+  });
+
+  test('a followed list never drops a film or show member', () async {
+    store.list('L', 'Starfall', CatalogListKind.series);
+    await refresh().run(store.snapshot());
+    final l = store.lists['L']!;
+    expect(l.source, isNotNull);
+    // A film and a show end up among the automatic members (an import, an
+    // older device): the catalogue never takes them out.
+    store.add('film', 'Starfall: The Movie', type: 'Movie');
+    store.add('show', 'Starfall: The Series', type: 'Show');
+    l.members.addAll(['film', 'show']);
+    time.now = time.now.add(const Duration(days: 8));
+    await refresh().run(store.snapshot());
+    expect(l.members, containsAll(['film', 'show']));
+    for (final w in store.writes) {
+      for (final c in w) {
+        if (c is CatalogListAuto) {
+          expect(c.drop, isNot(contains('film')));
+          expect(c.drop, isNot(contains('show')));
+        }
+      }
+    }
+  });
+
+  test('an already linked list of only films is left alone', () async {
+    store.add('film', 'Starfall: The Movie', type: 'Movie');
+    store.list('L', 'Starfall', CatalogListKind.series, manual: {'film'});
+    store.lists['L']!.source = const CatalogListSource(
+      CatalogListSourceKind.collection,
+      9001,
+    );
+    final r = await refresh().run(store.snapshot());
+    expect(store.lists['L']!.members, isEmpty);
+    expect(r.created, 0);
+    expect(http.igdbRequests, isEmpty);
+  });
+
   test('a developer list fills from developer credits', () async {
     store.list('D', 'Brightmoth Works', CatalogListKind.developer);
     await refresh().run(store.snapshot());

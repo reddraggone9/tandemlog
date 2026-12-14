@@ -101,6 +101,11 @@ app's editors: task Sort-date bounds on `tasks edit`, every schedule field on
 `tasks bulk-edit`, `media queue move --to-queue`, `media owned --owner/--shared`.
 [Evidence](../evidence/prerelease-2026.12.1-rc.6/README.md).
 
+2026.12.1-rc.7 (in development, branch `vex/rc7-mixed-media-lists`): a
+Series list that mixes games with films, shows or books keeps following IGDB
+for its games and never adds or drops the other members; a list of only
+films or shows is still not followed (media.md section 10 "Lists").
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that

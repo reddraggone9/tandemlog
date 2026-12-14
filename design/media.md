@@ -548,9 +548,14 @@ automatic actions: no Undo entry, collapsed in Activity.
 
 **Lists.** A Series list follows one IGDB collection of the same name (else
 the franchise of that name); a Developer list follows the company (games it
-developed). A list with a film or show among its members is not followed
-(IGDB lists games only; a film series or a franchise across media stays as
-the person made it). The `catalog` value `{provider: igdb, kind, id}` is written once
+developed). A list that mixes media (a franchise with its films, shows and
+books; rc.7, request 2026-12-13) keeps following for its games only: the
+catalogue adds and drops game members, and never adds or drops a film, show
+or book, which are the person's to manage (they sort among the games by
+release date like any member). A list whose members are all films, shows or
+books (a film series) is not followed: IGDB lists games only and would fill
+it with games that don't belong (rc.6 skipped every list with a non-game
+member). The `catalog` value `{provider: igdb, kind, id}` is written once
 resolved. Each game of the source becomes an entry with the ID derived from
 its IGDB id (`mediaCatalogEntryId('igdb', id)`), so two devices filling the
 same list create the same entries, and an automatic member of the list. An
