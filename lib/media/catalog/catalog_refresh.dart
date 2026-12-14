@@ -637,8 +637,7 @@ class CatalogRefresh implements CatalogPass {
       // for the original of a re-release it links.
       final removed = {
         ...deletedLinks,
-        for (final link in deletedLinks)
-          if (countsAs[link] case final o?) o,
+        for (final link in deletedLinks) ?countsAs[link],
       };
       final memberIds = <String>[];
       final creates = <int, CatalogGame>{};
