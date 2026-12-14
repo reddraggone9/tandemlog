@@ -468,7 +468,8 @@ class MediaImportAction {
             state.run(target) == null) {
           throw MediaInputFailure('Queue names unknown run ${r['run']}.');
         }
-        if (!seen.add(target) || existing?.positionOf(target) != null) continue;
+        // A row already there, or one a person removed, is left as it is.
+        if (!seen.add(target) || existing?.hasRow(target) == true) continue;
         wire.add({
           'target': target,
           'kind': kind,

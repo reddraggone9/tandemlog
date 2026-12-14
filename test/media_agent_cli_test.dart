@@ -702,6 +702,39 @@ void main() {
     },
   ]);
 
+  test(
+    'import retry leaves a queue row a person removed, and writes nothing',
+    () async {
+      await people();
+      var (_, done) = await runImport(queuedPlan, 'first');
+      expect(done['actions'], hasLength(1), reason: '$done');
+      final removed = await json([
+        'media',
+        'queue',
+        'remove',
+        'Epsilon',
+        '--for',
+        'Kim',
+      ]);
+      expect(removed['exit'], isNull, reason: '$removed');
+      final before = await canonicalBytes();
+      final (dry, retry) = await runImport(queuedPlan, 'retry');
+      expect(
+        (dry['steps'] as List).single['status'],
+        'present',
+        reason: '$dry',
+      );
+      expect((dry['steps'] as List).single['queueRows'], 0, reason: '$dry');
+      expect(retry['actions'], isEmpty, reason: '$retry');
+      expect(await canonicalBytes(), before);
+      final backlog = await json(['media', 'backlog', '--for', 'Kim']);
+      expect(
+        [for (final r in backlog['rows'] as List) r['entry']?['title']],
+        ['Zeta'],
+      );
+    },
+  );
+
   test('import refuses a list, run or slot key used twice', () async {
     await people();
     final entries = [

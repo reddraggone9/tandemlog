@@ -936,7 +936,7 @@ class MediaQueueRow {
 /// A person's Solo queue, or the one Together queue shared by [people]
 /// (design/media.md §3 "Queues").
 class MediaQueue {
-  MediaQueue._(this.id, this.people, this.queue, this.rows);
+  MediaQueue._(this.id, this.people, this.queue, this.rows, this._removed);
   final String id, queue;
 
   /// Who the queue belongs to, sorted: the Solo queue's person, or everyone
@@ -948,6 +948,14 @@ class MediaQueue {
 
   int? positionOf(String target) =>
       rows.where((r) => r.target == target).firstOrNull?.position;
+
+  /// Targets a person removed from this queue (not in [rows]).
+  final Set<String> _removed;
+
+  /// Whether [target] has a row here, shown or removed: an import retry
+  /// leaves either as it is.
+  bool hasRow(String target) =>
+      _removed.contains(target) || positionOf(target) != null;
 }
 
 class MediaSlot {
@@ -2535,6 +2543,10 @@ class MediaProjection {
         List.unmodifiable(q.people),
         q.queue,
         List.unmodifiable(rows),
+        {
+          for (final r in q.rows.entries)
+            if (r.value['removed'] == true) r.key,
+        },
       );
     }
     final slots =
