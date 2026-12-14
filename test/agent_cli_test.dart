@@ -861,6 +861,39 @@ void main() {
     expect(bad['error']['details']['field'], 'due-max-days');
   });
 
+  test(
+    'bulk edit reports an invalid schedule as validation, naming the field',
+    () async {
+      await setUpAgent();
+      await cli(['people', 'add', 'Kim']);
+      final added = await json(['tasks', 'add', 'A', 'B', '--for', 'Kim']);
+      final affected = added['affected'] as List;
+      final ids = [for (final a in affected) a['id'] as String];
+      final revs = [for (final a in affected) '--rev=${a['id']}=${a['rev']}'];
+      for (final (bad, field) in [
+        (['--repeat', 'every fortnight'], 'recurrence'),
+        (['--due-min-days', '9', '--due-max-days', '2'], 'dueMinDays'),
+        (['--due-time', '10:00'], 'dueTime'),
+        (['--zone', 'Mars/Olympus'], 'timeZone'),
+      ]) {
+        final r = await json([
+          'tasks',
+          'bulk-edit',
+          ...ids,
+          ...revs,
+          ...bad,
+          '--dry-run',
+        ]);
+        expect(r['exit'], 2, reason: '$bad $r');
+        expect(r['error']['kind'], 'validation', reason: '$bad $r');
+        final fields = [
+          for (final d in r['error']['details'] as List) d['field'],
+        ];
+        expect(fields, contains(field), reason: '$bad $r');
+      }
+    },
+  );
+
   test('checklist add, check and delete with revisions', () async {
     await setUpAgent();
     await cli(['people', 'add', 'Lee']);

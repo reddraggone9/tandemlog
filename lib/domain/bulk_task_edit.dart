@@ -1,5 +1,7 @@
-import 'event.dart';
-import 'schedule.dart' hide validateSchedule;
+import 'event.dart' hide validateSchedule;
+// The precise validator: an invalid patch is the caller's input error
+// (ScheduleValidationException with fields), not damaged history.
+import 'schedule.dart';
 
 /// Only explicitly supplied schedule fields change; null clears a field.
 class BulkTaskEdit {

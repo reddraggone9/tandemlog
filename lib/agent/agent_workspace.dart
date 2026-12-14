@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../application/workspace_session.dart';
 import '../domain/event.dart' show FormatFailure;
+import '../domain/schedule.dart' show ScheduleValidationException;
 import '../food/food_store.dart';
 import '../media/media_store.dart' show StaleMediaState;
 import '../storage/local_profile_database.dart';
@@ -202,6 +203,16 @@ class AgentWorkspace {
     }
     if (e is FormatFailure || e is FoodHistoryFailure) {
       return AgentFailure('history_damaged', message);
+    }
+    // A refused schedule names its fields, as `tasks edit` does.
+    if (e is ScheduleValidationException) {
+      return AgentFailure(
+        'validation',
+        e.message,
+        details: [
+          for (final f in e.fields) {'field': f, 'error': e.message},
+        ],
+      );
     }
     // Store-level input refusals (Food selection, product planning).
     if (e is FormatException) return AgentFailure('validation', e.message);
