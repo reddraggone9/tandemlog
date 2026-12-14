@@ -831,8 +831,14 @@ class MediaList {
     this.hidden, {
     this.notesField = '',
     this.legacyNotes = '',
+    this.automatic = const {},
   });
   final String id, name, kind;
+
+  /// Entries the catalogue flagged as members, shown or not: also those a
+  /// person removed or that are never shown. The catalogue's own view of
+  /// the list, so a refresh doesn't flag them again (review 12-14).
+  final Set<String> automatic;
 
   /// The notes as shown and edited: the field, then any older notes text.
   final String notes;
@@ -2358,12 +2364,14 @@ class MediaProjection {
   MediaList _buildList(_ListBuilder l) {
     final byRelease = l.kind != 'Other';
     final shown = <_Keyed>[], excluded = <_Keyed>[], hidden = <_Keyed>[];
+    final flagged = <String>{};
     for (final m in l.members.entries) {
       final entry = _builtEntries[m.key];
       if (entry == null || entry.deleted) continue;
       final f = m.value;
       final manualIn = f['in'];
       final automatic = f['auto'] == true;
+      if (automatic) flagged.add(m.key);
       if (manualIn == false || (manualIn != true && !automatic)) continue;
       final manual = manualIn == true;
       final released = byRelease ? entry.released : null;
@@ -2438,6 +2446,7 @@ class MediaProjection {
       List.unmodifiable([for (final k in hidden) k.member]),
       notesField: field,
       legacyNotes: l.notes,
+      automatic: Set.unmodifiable(flagged),
     );
   }
 

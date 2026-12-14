@@ -72,10 +72,9 @@ CatalogSnapshot catalogSnapshotOf(MediaState state) {
           _ => null,
         },
         source: CatalogListSource.fromJson(l.catalog),
-        autoMembers: {
-          for (final m in all)
-            if (m.automatic && !m.addon) m.entry.id,
-        },
+        // Every flagged member, also removed or never-shown ones: what the
+        // records say, so a pass only writes what differs.
+        autoMembers: l.automatic,
         manualMembers: {
           for (final m in all)
             if (m.manual) m.entry.id,

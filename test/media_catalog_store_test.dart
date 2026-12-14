@@ -184,6 +184,32 @@ void main() {
     expect([for (final m in l.members) m.entry.id], isNot(contains(reborn)));
   });
 
+  // Review 12-14: a member a person removed ("Remove from list") was
+  // re-flagged automatic on every weekly pass, one synced record each time.
+  test('a removed member is not written again on later passes', () async {
+    store.write([createListChange(id: list, name: 'Starfall', kind: 'Series')]);
+    await refresh().run(catalogSnapshotOf(store.state));
+    final ii = mediaCatalogEntryId('igdb', '102');
+    store.write([
+      listChange(
+        list,
+        members: [
+          {'entry': ii, 'in': false},
+        ],
+      ),
+    ]);
+    for (var week = 1; week <= 2; week++) {
+      time.now = time.now.add(const Duration(days: 8));
+      final before = store.ops.all.length;
+      await refresh().run(catalogSnapshotOf(store.state));
+      expect(store.ops.all.length, before, reason: 'week $week');
+    }
+    expect(
+      store.state.list(list)!.members.map((m) => m.entry.id),
+      isNot(contains(ii)),
+    );
+  });
+
   test('Add from the catalogue reuses a filled entry', () async {
     store.write([createListChange(id: list, name: 'Starfall', kind: 'Series')]);
     await refresh().run(catalogSnapshotOf(store.state));
