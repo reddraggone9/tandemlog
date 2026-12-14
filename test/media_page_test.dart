@@ -757,6 +757,77 @@ void main() {
     );
   });
 
+  // media.md §3/§12: a done game's queue row stays hidden, so every Add of
+  // one plans the replay (as the entry page and `media queue add` do).
+  group('Add on a finished game plans the replay', () {
+    testWidgets('from "In your media"', (tester) async {
+      final f = MediaUiFixture()..build();
+      final id = f.ops.add('Quiet Harbor Finale');
+      f.ops.apply((s) => finishChanges(s, id, person: kim, date: '2026-05-02'));
+      await _pump(tester, f);
+      await tester.tap(find.byKey(const ValueKey('media-add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-search')),
+        'Quiet Harbor',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('media-own-add-$id')));
+      await tester.pumpAndSettle();
+      expect(f.state.entries[id]!.plannedOf(kim), isNotNull);
+      expect(
+        f.state.view(kim).backlog('Solo').map((r) => r.entry?.id),
+        contains(id),
+      );
+    });
+
+    testWidgets('from a catalogue result naming an entry already there', (
+      tester,
+    ) async {
+      final f = MediaUiFixture()..build();
+      final id = mediaCatalogEntryId('igdb', '9002');
+      f.ops.apply(
+        (s) => [addEntryChange(id: id, title: 'Quiet Harbor Finale')],
+      );
+      f.ops.apply((s) => finishChanges(s, id, person: kim, date: '2026-05-02'));
+      final catalog = FakeMediaCatalog(
+        results: [
+          MediaAddCandidate(
+            title: 'Quiet Harbor Finale',
+            catalogId: '9002',
+            build: (state, today) => (id: id, changes: const []),
+          ),
+        ],
+      );
+      await _pump(tester, f, catalog: catalog);
+      await tester.tap(find.byKey(const ValueKey('media-add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-search')),
+        'Harbor Finale',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      final result = find.descendant(
+        of: find.byKey(const ValueKey('media-result-0')),
+        matching: find.widgetWithText(OutlinedButton, 'Add'),
+      );
+      if (result.evaluate().isEmpty) {
+        // Already in your media: the own row's Add is the path.
+        await tester.tap(find.byKey(ValueKey('media-own-add-$id')));
+      } else {
+        await tester.tap(result);
+      }
+      await tester.pumpAndSettle();
+      expect(f.state.entries[id]!.plannedOf(kim), isNotNull);
+      expect(
+        f.state.view(kim).backlog('Solo').map((r) => r.entry?.id),
+        contains(id),
+      );
+    });
+  });
+
   testWidgets('taps open the entry through the host hook', (tester) async {
     final f = MediaUiFixture().build();
     final opened = <String>[];

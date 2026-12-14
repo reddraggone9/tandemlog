@@ -618,17 +618,28 @@ class MediaPageState extends State<MediaPage> {
     final today = widget.today();
     await _apply('Add ${c.title}', (state) {
       final built = c.build(state, today);
-      final s = state;
+      final have = state.entries[built.id];
       return [
         ...built.changes,
-        queueAddChange(
-          s,
-          person,
-          q,
-          built.id,
-          kind: 'entry',
-          household: widget.people.keys,
-        ),
+        // An entry already there may be a done game: its row would stay
+        // hidden, so the Add plans the replay (as the entry page does).
+        if (have != null && !have.deleted)
+          ...queueEntryChanges(
+            state,
+            person,
+            q,
+            built.id,
+            household: widget.people.keys,
+          )
+        else
+          queueAddChange(
+            state,
+            person,
+            q,
+            built.id,
+            kind: 'entry',
+            household: widget.people.keys,
+          ),
       ];
     });
     _afterAdd(q);
@@ -1380,16 +1391,14 @@ class MediaPageState extends State<MediaPage> {
     final person = widget.person!;
     return _apply(
       'Add ${e.title} to $q backlog',
-      (state) => [
-        queueAddChange(
-          state,
-          person,
-          q,
-          e.id,
-          kind: 'entry',
-          household: widget.people.keys,
-        ),
-      ],
+      // A done game's row would stay hidden: it plans the replay.
+      (state) => queueEntryChanges(
+        state,
+        person,
+        q,
+        e.id,
+        household: widget.people.keys,
+      ),
     );
   }
 

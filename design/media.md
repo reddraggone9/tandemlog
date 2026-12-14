@@ -934,7 +934,9 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   top; for a game already done there (Solo: finished by the person;
   Together: done together by the queue's people) that row would stay
   hidden, so the same action plans the replay (with the person, or with
-  the queue's people). `media queue add` does the same. ⋮ Remove from
+  the queue's people). `media queue add`, Add's "In your media" and a
+  catalogue result that names an entry already there (and Owned's Add to
+  <queue> backlog) do the same. ⋮ Remove from
   <queue>; the Backlog row's long-press has Remove from <queue> too.
 - **Lists from the entry**: ⋮ Add to list… (search; first item New list…),
   long-press a list: Don't count in / Count in <list> again, Remove from
