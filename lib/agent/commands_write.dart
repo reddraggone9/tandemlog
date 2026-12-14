@@ -1113,6 +1113,7 @@ Future<({Map<String, Object?> data, String text})> _plan(
           ..remove('expect-plan'),
         before,
         options,
+        dryRun: true,
       ),
     );
     afterState = _observe(AgentCall(args, before, options));

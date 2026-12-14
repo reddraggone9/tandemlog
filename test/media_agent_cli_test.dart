@@ -612,6 +612,18 @@ void main() {
       expect(refused['exit'], isNot(0));
       final dry = await json(['media', 'import', plan.path, '--dry-run']);
       expect(await canonicalBytes(), before);
+      // A dry run says what would be written, never "written" (review
+      // 12-14: steps showed status written with an action ID).
+      final step = (dry['steps'] as List).single as Map;
+      expect((step['status'], step['action']), ('ready', null));
+      final (_, dryText) = await cli([
+        'media',
+        'import',
+        plan.path,
+        '--dry-run',
+      ]);
+      expect(dryText, isNot(contains('action(s) written')));
+      expect(dryText, contains(': ready'));
       final done = await json([
         'media',
         'import',
@@ -1274,6 +1286,13 @@ void main() {
     );
     final again = await json(['media', 'notes', 'migrate', '--dry-run']);
     expect(again['entries'], 0);
+    final (_, migrateText) = await cli([
+      'media',
+      'notes',
+      'migrate',
+      '--dry-run',
+    ]);
+    expect(migrateText, isNot(contains('action(s) written')));
 
     // Set, append, get; list notes through list edit.
     await json(['media', 'notes', 'set', 'Lantern Road', '--append', 'Co-op.']);

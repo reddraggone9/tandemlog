@@ -85,8 +85,13 @@ class AgentCall {
     this.options, {
     this.profile,
     this.planGuard,
+    this.dryRun = false,
   });
   final Map<String, Object?> args;
+
+  /// Running for a dry run, on a disposable copy: nothing is written, so a
+  /// result must say what would be written, not that it was.
+  final bool dryRun;
   final AgentWorkspace? workspace;
   final AgentOptions options;
   final AgentProfile? profile;

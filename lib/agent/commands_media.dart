@@ -1653,7 +1653,8 @@ List<AgentCommand> _entryCommands() => [
           'undo': [for (final a in actions) 'tandemlog-cli media undo $a'],
         },
         'Notes to move into the field: $entries entries, '
-        '${items.length - entries} lists · ${actions.length} action(s) written',
+        '${items.length - entries} lists · ${actions.length} action(s) '
+        '${call.dryRun ? 'to write' : 'written'}',
       );
     },
     requiresPlan: true,
@@ -3046,7 +3047,7 @@ List<AgentCommand> _sourceCommands() => [
           guard: first ? call.commitGuard(() => true) : () => true,
           provenance: plan.provenance(action.index),
         );
-        if (written.isNotEmpty) {
+        if (written.isNotEmpty && !call.dryRun) {
           report.action =
               '${written.first.writer}:${newRecords(call, before).last.sequence}';
         }
@@ -3062,7 +3063,8 @@ List<AgentCommand> _sourceCommands() => [
           'undo': [for (final a in actions) 'tandemlog-cli media undo $a'],
         },
         [
-          'Media import ${plan.planHash.substring(0, 12)} · ${actions.length} action(s) written',
+          'Media import ${plan.planHash.substring(0, 12)} · '
+              '${actions.length} action(s) ${call.dryRun ? 'to write' : 'written'}',
           for (final r in reports)
             '${r.index + 1}. ${r.label}: ${r.toJson()['status']} · entries +${r.entriesNew.length} (${r.entriesPresent.length} present) · lists +${r.listsNew.length} · runs +${r.runsNew.length} · queue rows ${r.queueRows} · slots +${r.slotsNew.length} · sources ${r.sources.length} · edits ${r.edits.length}',
         ].join('\n'),
