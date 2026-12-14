@@ -316,6 +316,56 @@ void main() {
     expect(r.created, 0);
   });
 
+  // media.md §10: "a person's additions, exclusions and deletions stay".
+  // A deleted hand-added or imported entry is a deletion too: the list must
+  // not create a catalogue entry for the same game in its place.
+  group('a deleted hand-added entry is not replaced by a new one', () {
+    test('linked to the member itself', () async {
+      store.add('hand', 'Starfall II', manualLink: 102);
+      store.list('L', 'Starfall', CatalogListKind.series);
+      await refresh().run(store.snapshot());
+      expect(store.lists['L']!.members, contains('hand'));
+      store.entries['hand']!.deleted = true;
+      time.now = time.now.add(const Duration(days: 8));
+      final r = await refresh().run(
+        store.snapshot(),
+        scope: const CatalogScope(force: true),
+      );
+      expect(store.entries, isNot(contains(catalogEntryId(102))));
+      expect(store.lists['L']!.members, isNot(contains(catalogEntryId(102))));
+      expect(r.created, 0);
+    });
+
+    test('linked to a re-release standing for the original', () async {
+      store.add('old', 'Starfall', manualLink: 151);
+      store.list('L', 'Starfall', CatalogListKind.series);
+      await refresh().run(store.snapshot());
+      expect(store.lists['L']!.members.first, 'old');
+      store.entries['old']!.deleted = true;
+      final r = await refresh().run(
+        store.snapshot(),
+        scope: const CatalogScope(force: true),
+      );
+      expect(store.entries, isNot(contains(catalogEntryId(101))));
+      expect(store.entries, isNot(contains(catalogEntryId(151))));
+      expect(r.created, 0);
+    });
+
+    test('a live entry for the game still counts', () async {
+      store.add('a', 'Starfall II', manualLink: 102);
+      store.add('b', 'Starfall II (copy)', manualLink: 102);
+      store.list('L', 'Starfall', CatalogListKind.series);
+      await refresh().run(store.snapshot());
+      store.entries['a']!.deleted = true;
+      await refresh().run(
+        store.snapshot(),
+        scope: const CatalogScope(force: true),
+      );
+      expect(store.lists['L']!.members, contains('b'));
+      expect(store.entries, isNot(contains(catalogEntryId(102))));
+    });
+  });
+
   test('duplicates are reported, the hand-added entry is used', () async {
     store.list('L', 'Starfall', CatalogListKind.series);
     await refresh().run(store.snapshot());

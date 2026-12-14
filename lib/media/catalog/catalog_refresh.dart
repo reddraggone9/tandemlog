@@ -521,9 +521,16 @@ class CatalogRefresh implements CatalogPass {
   ) async {
     // Entries by displayed link; a hand-added entry beats a fill-created one.
     final byLink = <int, List<CatalogEntryView>>{};
+    // Games someone deleted an entry for: hand-added, imported or
+    // catalogue-made alike, a deletion stays (media.md §10).
+    final deletedLinks = <int>{};
     for (final e in snap.entries) {
       final link = _newLinks[e.id] ?? e.link;
-      if (e.deleted || link == null) continue;
+      if (link == null) continue;
+      if (e.deleted) {
+        deletedLinks.add(link);
+        continue;
+      }
       byLink.putIfAbsent(link, () => []).add(e);
     }
     for (final group in byLink.values) {
@@ -615,6 +622,13 @@ class CatalogRefresh implements CatalogPass {
           viaVersion.putIfAbsent(o, () => byLink[link]!.first);
         }
       }
+      // A deleted entry stood for the game it links and, like a live one,
+      // for the original of a re-release it links.
+      final removed = {
+        ...deletedLinks,
+        for (final link in deletedLinks)
+          if (countsAs[link] case final o?) o,
+      };
       final memberIds = <String>[];
       final creates = <int, CatalogGame>{};
       for (final m in members) {
@@ -636,6 +650,7 @@ class CatalogRefresh implements CatalogPass {
           if (!memberIds.contains(existing.id)) memberIds.add(existing.id);
           continue;
         }
+        if (removed.contains(g.id)) continue; // the person removed it
         final derived = catalogEntryId(g.id);
         final prior = snap.byId[derived];
         if (prior != null && prior.deleted) continue; // the person removed it

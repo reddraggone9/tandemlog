@@ -609,7 +609,10 @@ browser-only games are left out, and so are types the app never shows
 (bundles, packs, mods, updates, forks) even when someone has an entry for
 one (rc.6: such a member was hidden by the projection and written again on
 every pass). Membership changes only the catalogue's own
-member flags; a person's additions, exclusions and deletions stay.
+member flags; a person's additions, exclusions and deletions stay. A
+deleted entry (hand-added, imported or catalogue-made) keeps its game, and
+the original of a re-release it linked, out of the list: no new entry is
+created in its place.
 
 **When.** Only while Media is open: shortly after it opens or after a
 change, then hourly while it stays open. Never at startup, never with Media
