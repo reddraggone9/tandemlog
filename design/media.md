@@ -347,8 +347,12 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   newest date first; same-day notes by first write in canonical order.
 - **Incremental.** A new operation that is the newest of its subject is
   applied in place; an Undo or an earlier peer clock replays only that
-  subject; dependants are rebuilt. A randomized test pins equality with a
-  whole fold.
+  subject; dependants are rebuilt. Source order is compared within a
+  subject only: a replay renumbers it canonically, an in-place operation
+  gets a number above all handed out. Randomized tests
+  (`media_incremental_fold_test.dart`: peers' log prefixes delivered in
+  pieces, an offline device's earlier clocks arriving late) pin equality of
+  the incremental projection with a whole fold.
 
 ## 4. Store and session
 

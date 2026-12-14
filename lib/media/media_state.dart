@@ -2029,16 +2029,21 @@ class MediaProjection {
   }
 
   /// Canonical position of each operation, rebuilt lazily after a replay.
+  /// Orders are compared only within one subject. A replay renumbers its
+  /// subject by canonical position; an operation applied in place is the
+  /// newest of its subject, so it gets a number above every one handed out
+  /// so far, never its canonical index: that can be below what the subject's
+  /// earlier in-place operations got (an offline device's late records),
+  /// and the running app would then pick another source than a restart
+  /// (review 12-14).
   Map<String, int>? _canonicalOrder;
   int _orderOf(MediaRecord op, {bool replaying = false}) {
-    if (!replaying && _canonicalOrder != null) {
-      return _canonicalOrder![op.id] = ++_order;
-    }
     if (_canonicalOrder == null) {
       final all = _known.values.toList()..sort(compareMediaRecords);
       _canonicalOrder = {for (final (i, r) in all.indexed) r.id: i};
-      _order = all.length;
+      if (_order < all.length) _order = all.length;
     }
+    if (!replaying) return _canonicalOrder![op.id] = ++_order;
     return _canonicalOrder![op.id] ??= ++_order;
   }
 
