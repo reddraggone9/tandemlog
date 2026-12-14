@@ -540,7 +540,13 @@ class CatalogRefresh implements CatalogPass {
     }
     for (final group in byLink.values) {
       if (group.length > 1) {
-        group.sort((a, b) => (a.fillCreated ? 1 : 0) - (b.fillCreated ? 1 : 0));
+        // Hand-added first, then by ID: every device picks the same entry
+        // whatever order its entries arrived in (review 12-14: the member
+        // flipped between two devices every week).
+        group.sort((a, b) {
+          final c = (a.fillCreated ? 1 : 0) - (b.fillCreated ? 1 : 0);
+          return c != 0 ? c : a.id.compareTo(b.id);
+        });
         r.duplicates.add([for (final e in group) e.id]);
       }
     }

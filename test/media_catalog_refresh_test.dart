@@ -387,6 +387,34 @@ void main() {
     expect(store.entries['typo']!.auto['ids'], {'igdb': '102'});
   });
 
+  // Review 12-14: two entries for one game (two devices added it offline):
+  // every device must pick the same one as the list member, whatever order
+  // its entries arrived in, or the member flips every week.
+  test('of two entries for one game, every device picks the same', () async {
+    Future<List<String>> members(List<String> order) async {
+      final s = FakeStore();
+      for (final id in order) {
+        s.add(id, 'Starfall II', manualLink: 102);
+      }
+      s.list('L', 'Starfall', CatalogListKind.series);
+      await CatalogRefresh(
+        service,
+        MemoryCatalogLedger(),
+        s,
+        now: time.call,
+      ).run(s.snapshot());
+      return [
+        for (final m in s.lists['L']!.members)
+          if (order.contains(m)) m,
+      ];
+    }
+
+    final a = await members(['zeta', 'alpha']);
+    final b = await members(['alpha', 'zeta']);
+    expect(a, hasLength(1));
+    expect(b, a);
+  });
+
   test('duplicates are reported, the hand-added entry is used', () async {
     store.list('L', 'Starfall', CatalogListKind.series);
     await refresh().run(store.snapshot());
