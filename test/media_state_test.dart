@@ -462,6 +462,86 @@ void main() {
     expect(x.watched[kim], 4);
   });
 
+  test('synced watches: a watched film or episode is done and leaves the '
+      'backlog (rc.8 item 10)', () {
+    final ops = MediaOps();
+    final film = ops.add(
+      'Paper Comet',
+      type: 'Movie',
+      auto: {
+        'watched': {kim: 1, dana: 0},
+      },
+      source: 'jelly',
+    );
+    final ep = ops.add(
+      'Harbor Lights S01E02',
+      type: 'Episode',
+      auto: {
+        'watched': {kim: 1},
+      },
+      source: 'jelly',
+    );
+    final show = ops.add(
+      'Tin Lantern',
+      type: 'Show',
+      auto: {
+        'episodes': 3,
+        'watched': {kim: 3, dana: 3},
+      },
+      source: 'jelly',
+    );
+    final unseen = ops.add('Quiet Atlas', type: 'Movie');
+    for (final e in [film, ep, show, unseen]) {
+      ops.apply((s) => queueEntryChanges(s, kim, 'Solo', e));
+      ops.apply(
+        (s) => queueEntryChanges(s, kim, 'Together', e, household: [kim, dana]),
+      );
+    }
+    var s = ops.state;
+    final f = s.entries[film]!, sh = s.entries[show]!;
+    expect(s.doneFor(f, kim), isTrue, reason: 'Jellyfin watched {kim: 1}');
+    expect(s.doneFor(f, dana), isFalse);
+    expect(s.doneFor(s.entries[ep]!, kim), isTrue);
+    expect(s.doneFor(s.entries[unseen]!, kim), isFalse);
+    expect(
+      s.doneTogetherBy(sh, [kim, dana]),
+      isTrue,
+      reason: 'both watched all',
+    );
+    expect(s.doneTogetherBy(f, [kim, dana]), isFalse);
+    // Adding a done entry plans the replay so its row shows; the rows of
+    // the ones done before they were queued are therefore visible...
+    expect(s.entries[film]!.plannedOf(kim), isNotNull);
+    // ...and a watch synced after queueing takes the row out.
+    final later = ops.add('Brass Meadow', type: 'Movie');
+    ops.apply((s) => queueEntryChanges(s, kim, 'Solo', later));
+    expect(
+      ops.state.view(kim).backlog('Solo').map((r) => r.entry?.title),
+      contains('Brass Meadow'),
+    );
+    ops.apply(
+      (s) => [
+        autoEntryChange(
+          s,
+          later,
+          source: 'jelly',
+          auto: {
+            'watched': {kim: 1},
+          },
+        )!,
+      ],
+    );
+    s = ops.state;
+    expect(
+      s.view(kim).backlog('Solo').map((r) => r.entry?.title),
+      isNot(contains('Brass Meadow')),
+    );
+    expect(
+      s.view(kim).backlog('Solo').map((r) => r.entry?.title),
+      contains('Quiet Atlas'),
+    );
+  });
+
   test('add-ons: offered, undecided, Leave off, included as own entry', () {
     final ops = MediaOps(today: '2026-12-10');
     final g = ops.add(

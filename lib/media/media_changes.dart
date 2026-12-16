@@ -949,13 +949,7 @@ List<MediaChange> queueEntryChanges(
   final done = queue == 'Together'
       ? state.doneTogetherBy(e, people) &&
             !people.any((p) => e.plannedOf(p) != null)
-      : e.plannedOf(person) == null &&
-            e
-                    .playthroughsOf(person)
-                    .where((p) => p.state != 'planned')
-                    .lastOrNull
-                    ?.state ==
-                'finished';
+      : e.doneWithNoReplay(person);
   return [
     queueAddChange(
       state,

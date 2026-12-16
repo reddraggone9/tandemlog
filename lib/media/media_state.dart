@@ -727,9 +727,35 @@ class MediaEntry {
   /// Finished by [person] at least once (watching counts: they saw it).
   bool finishedBy(String person) =>
       playthroughs.any((p) => p.state == 'finished' && p.involves(person)) ||
-      (episodes != null &&
-          episodes! > 0 &&
-          (watched[person] ?? 0) >= episodes!);
+      watchedAllBy(person);
+
+  /// Done by [person] for their Solo queue with no replay planned: their
+  /// last playthrough (not counting a plan) is finished, or they have none
+  /// and their watched count covers every episode (rc.8: a synced watch of
+  /// a film, show or episode takes it out of the backlog; a drop still
+  /// brings the row back).
+  bool doneWithNoReplay(String person) {
+    if (plannedOf(person) != null) return false;
+    final last = playthroughsOf(
+      person,
+    ).where((p) => p.state != 'planned').lastOrNull;
+    return last == null ? watchedAllBy(person) : last.state == 'finished';
+  }
+
+  /// The episodes a watched count covers: a show's or season's episode
+  /// total, 1 for a film or an episode (a source reports those as watched
+  /// 0/1; rc.8: a Jellyfin-watched film never counted, design/media.md §3
+  /// "Done"), else null (nothing to count against).
+  int? get watchTotal => switch (type) {
+    'Movie' || 'Episode' => 1,
+    _ => (episodes ?? 0) > 0 ? episodes : null,
+  };
+
+  /// [person]'s watched count (synced or entered) covers every episode.
+  bool watchedAllBy(String person) {
+    final total = watchTotal;
+    return total != null && (watched[person] ?? 0) >= total;
+  }
 
   /// Latest activity of [person] on this entry: [activityOf] their newest
   /// running run. Notes never count: adding or importing a note doesn't move
@@ -1365,7 +1391,10 @@ class MediaState {
   /// each has a finish done together ([doneTogether]); one finish with all
   /// of them counts for everyone.
   bool doneTogetherBy(MediaEntry entry, List<String> people) =>
-      people.every((p) => doneTogether(entry, p));
+      people.every((p) => doneTogether(entry, p)) ||
+      // Watched by every one of them (synced or entered counts): the app's
+      // reading of "watched together" (sources keep per-person counts only).
+      (people.length >= 2 && people.every(entry.watchedAllBy));
 
   bool _done(
     MediaEntry e,
@@ -1717,10 +1746,7 @@ class MediaPersonView {
           !people.any((p) => e.plannedOf(p) != null);
     }
     if (e.playingFor(person, 'Solo')) return true;
-    final mine = e.playthroughsOf(person);
-    final last = mine.where((p) => p.state != 'planned').lastOrNull;
-    if (last?.state == 'finished' && e.plannedOf(person) == null) return true;
-    return false;
+    return e.doneWithNoReplay(person);
   }
 
   final _backlog = <String, List<MediaBacklogRow>>{};
