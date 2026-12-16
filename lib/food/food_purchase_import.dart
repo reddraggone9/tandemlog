@@ -11,9 +11,15 @@ import 'inventory.dart';
 /// first (design/agent-interface.md, purchase import step 1). A product
 /// qualifies by a shared name word (singular or plural), or, when its name has
 /// no name word ("7 Up", "V8", "M&M's"), by the line containing its whole
-/// name. A shared brand alone never qualifies. More shared name words rank
-/// higher, then a product name the line covers more closely, then a matching
-/// brand, then more containers.
+/// name. Weaker overlaps (a size word after a number, a joining word like
+/// "con" when it is all two names share) still qualify but rank after every
+/// real match: the agent gets the top matches ordered by how much they match,
+/// not a filtered list (rc.8, request 2026-12-14: "give the model the top
+/// results ordered by how much they match rather than using either rule to
+/// filter out partial matches entirely"). A shared brand alone never
+/// qualifies. More shared name words rank higher, then more weak words, then
+/// a product name the line covers more closely, then a matching brand, then
+/// more containers.
 List<FoodProductSummary> likelyFoodProducts(
   FoodState state, {
   required String name,
@@ -43,28 +49,35 @@ List<FoodProductSummary> likelyFoodProducts(
     return best;
   }
 
-  final ranked = <(FoodProductSummary, int, double, bool)>[];
+  final weakLine = _weakWords(tokens);
+  final ranked = <(FoodProductSummary, int, int, double, bool)>[];
   for (final p in state.products.values) {
     final ownTokens = _nameTokens(p.name), own = _nameWords(ownTokens);
     var shared = own.where((w) => has(words, w)).length;
+    var weak = 0;
     // A word joining two others in both names ("Arroz Con Pollo", "CHILE
-    // CON QUESO"), when it is all they share, links different names: no
-    // evidence, whatever the case.
+    // CON QUESO"), when it is all they share, is weak evidence: it ranks
+    // after every real match, whatever the case.
     final joints = _jointWords(tokens), ownJoints = _jointWords(ownTokens);
     if (shared > 0 &&
         own
             .where((w) => has(words, w))
             .every((w) => has(joints, w) && has(ownJoints, w))) {
+      weak += shared;
       shared = 0;
     }
+    // Size words ("Liter" in "2-Liter") and lower-case joining words shared
+    // by both names: weak, too.
+    weak += _weakWords(ownTokens).where((w) => has(weakLine, w)).length;
     // A name without a name word must appear whole in the line, spaced or
     // not: "7 Up 12 pk" and "7up" are 7 Up; "Up" or "12" alone is not.
     final shortMatch = own.isEmpty && _containsName(tokens, ownTokens);
-    if (shared == 0 && !shortMatch) continue;
+    if (shared == 0 && weak == 0 && !shortMatch) continue;
     final brandWords = _foodTokens(p.brand).where((w) => w.length > 2);
     ranked.add((
       p,
       shortMatch ? 1 : shared,
+      weak,
       shortMatch
           ? 1.0
           : own.map(closeness).fold<double>(0, (a, b) => a + b) / own.length,
@@ -75,7 +88,8 @@ List<FoodProductSummary> likelyFoodProducts(
     for (final c in [
       b.$2.compareTo(a.$2),
       b.$3.compareTo(a.$3),
-      (b.$4 ? 1 : 0) - (a.$4 ? 1 : 0),
+      b.$4.compareTo(a.$4),
+      (b.$5 ? 1 : 0) - (a.$5 ? 1 : 0),
       b.$1.containers.compareTo(a.$1.containers),
       a.$1.name.compareTo(b.$1.name),
       a.$1.id.compareTo(b.$1.id),
@@ -184,6 +198,20 @@ List<_NameToken> _nameTokens(String text) {
       ),
   ];
 }
+
+/// Words that are weak evidence on their own: incidental words (a size
+/// after a number, a lower-case word joining capitalized ones) of three or
+/// more characters with a letter (not the "s" of "Reese's"), other than
+/// connectors and pack units.
+Set<String> _weakWords(List<_NameToken> tokens) => {
+  for (final t in tokens)
+    if (t.incidental &&
+        t.word.length >= 3 &&
+        _anyLetter.hasMatch(t.word) &&
+        !_foodConnectors.contains(t.word) &&
+        !_packUnits.contains(t.word))
+      t.word,
+};
 
 /// Words with a word on each side ("con" in "Chile con Queso").
 Set<String> _jointWords(List<_NameToken> tokens) => {

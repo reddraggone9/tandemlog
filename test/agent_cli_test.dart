@@ -3204,14 +3204,15 @@ void main() {
       expect(likely('Peach Halves')?.first, 'Peach');
       expect(likely('Half and Half'), ['Half and Half']);
       // A word right after a number is a size, not a name; elsewhere it is.
-      expect(likely('Sprite 2 Liter'), isNull);
-      expect(likely('Queso 16 Ounce'), ['Chile con Queso']);
-      expect(likely('Butter 1 Pound'), ["Reese's Peanut Butter Cups"]);
-      expect(likely('Donuts 1 Dozen'), isNull);
+      // A shared size word is weak: offered after real matches (rc.8).
+      expect(likely('Sprite 2 Liter'), ['Coke 2 Liter']);
+      expect(likely('Queso 16 Ounce')?.first, 'Chile con Queso');
+      expect(likely('Butter 1 Pound')?.first, "Reese's Peanut Butter Cups");
+      expect(likely('Donuts 1 Dozen'), ['Eggs 1 Dozen']);
       expect(likely('Pound Cake'), ['Pound Cake']);
       expect(likely('2% Milk'), ['Milk']);
-      // A lower-case word between capitalized ones joins a name.
-      expect(likely('Arroz con Pollo'), isNull);
+      // A lower-case word between capitalized ones joins a name: weak.
+      expect(likely('Arroz con Pollo'), ['Chile con Queso']);
     },
   );
 
@@ -3270,15 +3271,17 @@ void main() {
           ],
       };
       List<Object?>? likely(String name) => byLine[names.indexOf(name) + 1];
-      // A word after a number is a size, spaced, hyphenated or joined.
-      expect(likely('Sprite 2-Liter'), isNull);
-      expect(likely('Sprite 2Liter'), isNull);
-      expect(likely('Butter 1-Pound'), isNull);
-      expect(likely('Queso 16-Ounce'), ['CHILE CON QUESO']);
+      // A word after a number is a size, spaced, hyphenated or joined: only
+      // weak evidence, so it is offered but after any real match (rc.8:
+      // ranked, not filtered out).
+      expect(likely('Sprite 2-Liter'), ['Coke 2-Liter']);
+      expect(likely('Sprite 2Liter'), isNull, reason: 'no size word');
+      expect(likely('Butter 1-Pound'), ['Ground Beef 1-Pound']);
+      expect(likely('Queso 16-Ounce')?.first, 'CHILE CON QUESO');
       // A word joining two others in both names, their only shared word,
-      // is no evidence whatever the case.
-      expect(likely('Arroz Con Pollo'), isNull);
-      expect(likely('ARROZ CON POLLO'), isNull);
+      // is weak evidence whatever the case: ranked after real matches.
+      expect(likely('Arroz Con Pollo'), contains('CHILE CON QUESO'));
+      expect(likely('ARROZ CON POLLO'), contains('CHILE CON QUESO'));
       expect(likely('Chili Con Carne With Beans')?.first, 'Chili Con Carne');
       expect(likely('Beef Chili'), contains('Chili Con Carne'));
     },
