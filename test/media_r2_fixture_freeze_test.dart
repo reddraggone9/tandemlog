@@ -396,7 +396,38 @@ List<MediaRecord> matchesFixtureRecords() {
   return ops.all;
 }
 
+/// A link TMDB no longer has (rc.8 item 6): an import link, the TMDB
+/// source's `linkGone` for it.
+List<MediaRecord> linkGoneFixtureRecords() {
+  final ops = MediaOps(today: '2026-12-16');
+  final e = ops.add(
+    'Paper Comet',
+    id: uid(0x921),
+    type: 'Movie',
+    added: '2026-01-02',
+    auto: {
+      'ids': {'tmdb': 'movie:796'},
+    },
+    source: 'import',
+  );
+  ops.apply(
+    (s) => [
+      autoEntryChange(s, e, source: 'tmdb', auto: {'linkGone': 'movie:796'})!,
+    ],
+  );
+  return ops.all;
+}
+
 void main() {
+  test(
+    'freeze the rc.8 linkGone fixture',
+    () => File('$_dir/linkgone-r2.operations').writeAsStringSync(
+      '${linkGoneFixtureRecords().map((r) => r.encode()).join('\n')}\n',
+    ),
+    skip: Platform.environment['TANDEMLOG_FREEZE_MEDIA_LINKGONE'] == '1'
+        ? false
+        : 'Set TANDEMLOG_FREEZE_MEDIA_LINKGONE=1 to write the linkGone fixture.',
+  );
   test(
     'freeze the rc.8 matches fixture',
     () => File('$_dir/matches-r2.operations').writeAsStringSync(

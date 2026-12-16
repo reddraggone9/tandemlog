@@ -423,6 +423,53 @@ void main() {
     expect(s2.state.byCatalog('tmdb', 'tv:501'), isNull);
   });
 
+  test(
+    'a link TMDB no longer has is flagged once, counted with Choose '
+    'match, and cleared by a relink and the next fill (rc.8 item 6)',
+    () async {
+      final store = _Records();
+      store.write([
+        addEntryChange(id: uid(7), title: 'Paper Comet', type: 'Movie'),
+        MediaChange('entry.auto', uid(7), {
+          'source': 'import',
+          'auto': {
+            'ids': {'tmdb': 'movie/796'},
+          },
+        }),
+      ]);
+      final ledger = MemoryCatalogLedger();
+      TmdbRefresh refresh() =>
+          TmdbRefresh(service(), ledger, store, now: time.call);
+      var r = await refresh().run(catalogSnapshotOf(store.state));
+      expect(r.gone, 1);
+      expect(r.toJson()['gone'], 1);
+      var e = store.state.entries[uid(7)]!;
+      expect(e.linkGone, isTrue);
+      expect(store.state.view(kim).counts['chooseMatch'], 1);
+      // Still retried weekly, never written again while it stays gone.
+      time.now = time.now.add(const Duration(days: 8));
+      r = await refresh().run(catalogSnapshotOf(store.state));
+      expect(r.gone, 0);
+      expect(r.changes, isEmpty);
+      // A person relinks: the flag no longer applies, before any fill.
+      store.write([
+        editEntryChange(
+          store.state,
+          uid(7),
+          manual: {
+            'ids': {'tmdb': 'movie:701'},
+          },
+        )!,
+      ]);
+      expect(store.state.entries[uid(7)]!.linkGone, isFalse);
+      expect(store.state.view(kim).counts['chooseMatch'], 0);
+      await refresh().run(catalogSnapshotOf(store.state));
+      e = store.state.entries[uid(7)]!;
+      expect(e.released, '2003-07-19');
+      expect(e.autoBySource['linkGone'], anyOf(isNull, isEmpty));
+    },
+  );
+
   test('seasons get their poster and episodes their still, else the '
       'season\'s then the show\'s poster (rc.8 item 13)', () async {
     final store = _Records();

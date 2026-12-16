@@ -226,6 +226,9 @@ class FileCatalogLedger implements CatalogLedger {
 class CatalogRefreshResult {
   int requests = 0;
   int matched = 0, chooseMatch = 0, unmatched = 0;
+
+  /// Links the catalogue says no longer exist (flagged, rc.8).
+  int gone = 0;
   int filled = 0, created = 0, listsChanged = 0;
   bool offline = false, keyRejected = false, stopped = false;
 
@@ -239,6 +242,7 @@ class CatalogRefreshResult {
     'matched': matched,
     'chooseMatch': chooseMatch,
     'unmatched': unmatched,
+    if (gone > 0) 'gone': gone,
     'filled': filled,
     'created': created,
     'listsChanged': listsChanged,
@@ -306,6 +310,7 @@ class CatalogPasses implements CatalogPass {
         ..matched += r.matched
         ..chooseMatch += r.chooseMatch
         ..unmatched += r.unmatched
+        ..gone += r.gone
         ..filled += r.filled
         ..created += r.created
         ..listsChanged += r.listsChanged

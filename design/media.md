@@ -821,6 +821,15 @@ where do its facts come from?*
   I'm supposed to pick between the identical 2026 entries"; `matches`
   items carry `overview` and `ratings`, which rc.7 refuses with the update
   message); tap links one.
+- **Link gone** (rc.8, Vex finding 2026-12-14: fills of a dead TMDB id
+  were retried silently): when TMDB answers that the linked title doesn't
+  exist, the TMDB source writes automatic `linkGone` = that id (rc.7
+  refuses it with the update message). The entry page says `TMDB no longer
+  has this title` with `Find it` (the relink search), and the entry counts
+  in the Choose match view. Relinking clears it at once; a later
+  successful fill removes it. Still retried on the fill schedule. Old
+  path-form ids (`movie/N`, `tv/N`) are read as `movie:N` / `tv:N` (rc.7)
+  and import plans and the CLI store the canonical form.
 - **Your playthrough** (heading = its state: Playing now / Ongoing):
   Company (`I play, Dana watches`, `Dana plays, I watch`, `Together with
   Dana`, outside people: the same words as the Start chooser and In

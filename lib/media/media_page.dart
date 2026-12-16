@@ -219,7 +219,8 @@ class MediaPageState extends State<MediaPage> {
           e.released,
           widget.state.today,
         ),
-        MediaFilter.chooseMatch => e.needsMatch,
+        // A dead link needs a new match too (rc.8 item 6).
+        MediaFilter.chooseMatch => e.needsMatch || e.linkGone,
         MediaFilter.saved => saved,
       };
 

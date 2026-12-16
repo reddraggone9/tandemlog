@@ -132,3 +132,7 @@ once by `media_r2_fixture_freeze_test.dart` with
   `fa3edb42626380ab5ba54e0b39ae3be56ca7cbd043d6ed0a5fa7480a8723dd6b`.
   An Add and a TMDB `entry.auto` whose `matches` carry `overview` and
   `ratings` (votes) beside a candidate without them (rc.8 Choose match).
+- `linkgone-r2.operations` — SHA-256
+  `e910df2eceff402ea971809987412928cefdbd852aafc3e22b1d887adb9a9773`.
+  An import link `movie:796` and the TMDB source's automatic `linkGone`
+  naming it (rc.8: a link the catalogue no longer has).

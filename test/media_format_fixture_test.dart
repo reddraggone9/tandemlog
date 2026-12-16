@@ -58,6 +58,9 @@ const _rewatch = {
   // TMDB match candidates with overview and votes (rc.8), 2026-12-16.
   'matches-r2.operations':
       'fa3edb42626380ab5ba54e0b39ae3be56ca7cbd043d6ed0a5fa7480a8723dd6b',
+  // A link TMDB no longer has (rc.8), 2026-12-16.
+  'linkgone-r2.operations':
+      'e910df2eceff402ea971809987412928cefdbd852aafc3e22b1d887adb9a9773',
 };
 
 List<String> _lines(String name) =>
@@ -255,6 +258,21 @@ void main() {
     final line = lines.firstWhere((l) => l.contains('"overview"'));
     expect(
       () => MediaRecord.decode(line.replaceFirst('"overview"', '"overviex"')),
+      throwsFormatException,
+    );
+  });
+
+  test('frozen rc.8 linkGone reads as a dead link; rc.7 refuses it', () {
+    final lines = _lines('linkgone-r2.operations');
+    final records = [for (final line in lines) MediaRecord.decode(line)];
+    for (final (i, line) in lines.indexed) {
+      expect(records[i].encode(), line);
+    }
+    final s = MediaState.fold(records, today: '2026-12-16');
+    expect(s.entries.values.single.linkGone, isTrue);
+    final line = lines.firstWhere((l) => l.contains('"linkGone"'));
+    expect(
+      () => MediaRecord.decode(line.replaceFirst('"linkGone"', '"linkGonx"')),
       throwsFormatException,
     );
   });

@@ -224,6 +224,7 @@ String _summary(CatalogRefreshResult r) {
     if (r.matched > 0) 'linked ${r.matched}',
     if (r.chooseMatch > 0) '${r.chooseMatch} to choose a match',
     if (r.unmatched > 0) '${r.unmatched} not found',
+    if (r.gone > 0) '${r.gone} links gone from the catalogue',
     if (r.filled > 0) 'updated ${r.filled}',
     if (r.created > 0) 'added ${r.created} from lists',
     if (r.listsChanged > 0) '${r.listsChanged} lists changed',

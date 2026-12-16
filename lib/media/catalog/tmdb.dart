@@ -21,6 +21,7 @@ final _tmdbApi = Uri.parse('https://api.themoviedb.org/3/');
 /// Automatic fields the TMDB fetch owns (`ids`: only `ids.tmdb`).
 const tmdbOwnedFields = [
   'ids',
+  'linkGone',
   'released',
   'genres',
   'episodes',
@@ -452,7 +453,23 @@ class TmdbRefresh implements CatalogPass {
           if (!go()) break;
           final t = await service.details(ref);
           ledger.mark(key, _now());
-          if (t == null) continue;
+          if (t == null) {
+            // Gone from TMDB (404): flagged in the app (rc.8 item 6), still
+            // retried on the same schedule in case it comes back; a new link
+            // or a later fill clears it.
+            if (e.tmdbAuto['linkGone'] != ref.key) {
+              r.gone++;
+              changes.add(
+                CatalogEntryAuto(
+                  e.id,
+                  {'linkGone': ref.key},
+                  {},
+                  source: tmdbSourceId,
+                ),
+              );
+            }
+            continue;
+          }
           if (ref.isShow && t.posterId != null) {
             fetchedPosters[ref.id] = {'provider': 'tmdb', 'id': t.posterId};
           }

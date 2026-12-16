@@ -1224,6 +1224,59 @@ void main() {
       expect(find.text('2026 · Film'), findsOneWidget);
     });
 
+    testWidgets('a link TMDB no longer has says so on the entry page and '
+        'offers the relink search (rc.8 item 6)', (tester) async {
+      final lib = Library();
+      final e = lib.ops.add(
+        'Paper Comet',
+        type: 'Movie',
+        auto: {
+          'ids': {'tmdb': 'movie:796'},
+        },
+        source: 'import',
+      );
+      lib.ops.apply(
+        (s) => [
+          autoEntryChange(
+            s,
+            e,
+            source: 'tmdb',
+            auto: {'linkGone': 'movie:796'},
+          )!,
+        ],
+      );
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: e,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+          searchCatalog: (q, entry) async => const [
+            MediaCatalogPick(
+              key: 'tmdb',
+              id: 'movie:701',
+              title: 'Paper Comet',
+            ),
+          ],
+        ),
+      );
+      expect(find.text('TMDB no longer has this title'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('media-entry-link-gone-relink')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('media-relink-tmdb-movie:701')),
+      );
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[e]!.ids['tmdb'], 'movie:701');
+      expect(find.text('TMDB no longer has this title'), findsNothing);
+    });
+
     testWidgets('choose match and Wrong game? write a manual link', (
       tester,
     ) async {

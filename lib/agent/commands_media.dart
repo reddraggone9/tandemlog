@@ -277,6 +277,7 @@ Map<String, Object?> entryJson(
     'lists': [for (final l in state.listsOf[e.id] ?? const []) l.name],
     'undecidedAddons': [for (final a in e.undecidedAddons(state.today)) a.name],
     'needsMatch': e.needsMatch,
+    if (e.linkGone) 'linkGone': e.ids['tmdb'],
     if (full) ...{
       'deleted': e.deleted,
       'genres': e.list('genres'),

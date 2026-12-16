@@ -197,6 +197,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           children: [
             _header(e, lists, active),
             if (e.needsMatch) ..._chooseMatch(e),
+            if (e.linkGone) _linkGone(e),
             ..._yourPlaythrough(e, actives),
             if (planned != null &&
                 e.activeWith(me, planned.companyKey(me)!) == null)
@@ -413,6 +414,22 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   String _count(int n) => n.toString().replaceAllMapped(
     RegExp(r'(\d)(?=(\d{3})+$)'),
     (m) => '${m[1]},',
+  );
+
+  /// The linked title is gone from TMDB (rc.8 item 6): say so, and offer
+  /// the relink search when there is one.
+  Widget _linkGone(MediaEntry e) => ListTile(
+    key: const ValueKey('media-entry-link-gone'),
+    leading: Icon(Icons.link_off, color: Theme.of(context).colorScheme.error),
+    title: const Text('TMDB no longer has this title'),
+    subtitle: const Text('Its details and pictures can\'t update.'),
+    trailing: widget.searchCatalog == null
+        ? null
+        : TextButton(
+            key: const ValueKey('media-entry-link-gone-relink'),
+            onPressed: () => _wrongGame(e),
+            child: const Text('Find it'),
+          ),
   );
 
   // --------------------------------------------------- your playthrough

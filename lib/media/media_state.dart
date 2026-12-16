@@ -614,6 +614,14 @@ class MediaEntry {
       if (!addonDecisions.containsKey(a.id)) a,
   ];
 
+  /// The catalogue link is dead: TMDB answered "no such title" for the id
+  /// linked now (rc.8 item 6; a 2026-12-14 sweep found two). Relinking
+  /// clears it at once (the gone id no longer matches), a later fill for good.
+  bool get linkGone {
+    final gone = autoBySource['linkGone']?['tmdb']?.value;
+    return gone is String && gone == mediaTmdbKey(ids['tmdb']);
+  }
+
   /// "Choose match": the catalogue offered several and none is linked (by
   /// any catalogue: IGDB for games, TMDB for shows and films).
   bool get needsMatch =>
@@ -2014,7 +2022,7 @@ class MediaPersonView {
       if (!mediaReleased(e.released, state.today)) unreleased++;
     }
     for (final e in state.visible) {
-      if (e.needsMatch) chooseMatch++;
+      if (e.needsMatch || e.linkGone) chooseMatch++;
     }
     return {
       'solo': backlog('Solo').length,

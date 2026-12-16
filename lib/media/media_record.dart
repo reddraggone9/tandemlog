@@ -135,6 +135,9 @@ const mediaAutoFields = [
   'watched',
   'matches',
   'owned',
+  // rc.8 (item 6): the catalogue id a source found gone (TMDB 404); rc.7
+  // refuses it with the update message.
+  'linkGone',
 ];
 
 /// Automatic-only fields whose sources' values add up instead of the newest
@@ -745,6 +748,8 @@ void validateMediaLayerField(
       );
     case 'lastPlayed':
       _date(value, 'lastPlayed');
+    case 'linkGone':
+      _line(value, 'linkGone', max: 100);
     case 'owned':
       _autoOwned(value);
     case 'objectives':
