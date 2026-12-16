@@ -5,6 +5,7 @@ import '../presentation/row_menu_keys.dart';
 import 'media_catalog_access.dart';
 import 'media_state.dart';
 import 'ui/media_note_markdown.dart';
+import 'ui/media_menu.dart';
 
 // Row text of the Media views (design/media.md §8 "Entry row"). Pure
 // functions so tests check the exact wording.
@@ -308,15 +309,36 @@ class MediaRow extends StatelessWidget {
       opacity: dimmed ? .6 : 1,
       child: ListRowSurface(
         interactive: onTap != null,
-        // The long-press menu opens from the keyboard too, as on Task rows.
-        child: RowMenuKeys(
-          onMenu: onLongPress,
-          child: ListRowBodyInkWell(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 72),
-              child: body,
+        // The menu opens from a long press, a right click or the keyboard,
+        // as on Task and Food rows, anchored where it was asked for (rc.8).
+        child: Builder(
+          builder: (context) => RowMenuKeys(
+            onMenu: onLongPress == null
+                ? null
+                : () {
+                    MediaMenuAnchor.setFrom(context);
+                    onLongPress!();
+                  },
+            child: Listener(
+              onPointerDown: (e) => MediaMenuAnchor.set(e.position),
+              child: GestureDetector(
+                // Right click only; the row's own node keeps the actions.
+                excludeFromSemantics: true,
+                onSecondaryTapUp: onLongPress == null
+                    ? null
+                    : (d) {
+                        MediaMenuAnchor.set(d.globalPosition);
+                        onLongPress!();
+                      },
+                child: ListRowBodyInkWell(
+                  onTap: onTap,
+                  onLongPress: onLongPress,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 72),
+                    child: body,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

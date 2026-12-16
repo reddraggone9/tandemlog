@@ -15,6 +15,7 @@ import 'media_rows.dart';
 import 'media_state.dart';
 import 'media_store.dart';
 import 'ui/media_edit_dialogs.dart';
+import 'ui/media_menu.dart';
 import 'ui/media_ui_common.dart';
 
 /// Writes one action built from the freshly admitted state; [label] names it
@@ -911,26 +912,17 @@ class MediaPageState extends State<MediaPage> {
   );
 
   Future<void> _progressMenu(MediaEntry e) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const ValueKey('media-menu-played'),
-              leading: const Icon(Icons.today_outlined),
-              title: const Text('Played today'),
-              onTap: () => Navigator.of(context).pop('played'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('Open'),
-              onTap: () => Navigator.of(context).pop('open'),
-            ),
-          ],
+    final choice = await showMediaMenu<String>(
+      context,
+      items: [
+        MediaMenuItem(
+          'played',
+          mediaWatchType(e.type) ? 'Watched today' : 'Played today',
+          icon: Icons.today_outlined,
+          key: const ValueKey('media-menu-played'),
         ),
-      ),
+        const MediaMenuItem('open', 'Open', icon: Icons.open_in_new),
+      ],
     );
     if (choice == 'played') await _playedToday(e);
     if (choice == 'open') _open(e);
@@ -948,55 +940,42 @@ class MediaPageState extends State<MediaPage> {
 
   Future<void> _backlogMenu(MediaBacklogRow r) async {
     final person = widget.person!, q = queue, other = _other(queue);
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      // Scrolls when enlarged text makes it taller than the sheet may be.
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // The sheet covers the row: say which one it acts on.
-              MediaSheetTitle(
-                r.run == null ? _rowTitle(r) : '${_rowTitle(r)} · $q run',
-              ),
-              for (final (key, icon, label, sub) in [
-                ('top', Icons.vertical_align_top, 'Move to top', null),
-                ('bottom', Icons.vertical_align_bottom, 'Move to bottom', null),
-                ('after', Icons.low_priority, 'Move after…', null),
-                ('other', Icons.swap_horiz, 'Move to $other', null),
-                if (r.run != null) ('run', Icons.tune, 'Edit run', null),
-                // A run lives in one queue: its row going ends the run, and
-                // the list stays.
-                r.run == null
-                    ? ('remove', Icons.delete_outline, 'Remove from $q', null)
-                    : (
-                        'remove',
-                        Icons.delete_outline,
-                        'Delete run',
-                        '${r.run!.list.name} stays',
-                      ),
-              ])
-                ListTile(
-                  key: ValueKey('media-menu-$key'),
-                  leading: Icon(icon),
-                  title: Text(label),
-                  subtitle: sub == null ? null : Text(sub),
-                  onTap: () => Navigator.of(context).pop(key),
+    final choice = await showMediaMenu<String>(
+      context,
+      items: [
+        for (final (key, icon, label, sub) in [
+          ('top', Icons.vertical_align_top, 'Move to top', null),
+          ('bottom', Icons.vertical_align_bottom, 'Move to bottom', null),
+          ('after', Icons.low_priority, 'Move after…', null),
+          ('other', Icons.swap_horiz, 'Move to $other', null),
+          if (r.run != null) ('run', Icons.tune, 'Edit run', null),
+          // A run lives in one queue: its row going ends the run, and the
+          // list stays.
+          r.run == null
+              ? ('remove', Icons.delete_outline, 'Remove from $q', null)
+              : (
+                  'remove',
+                  Icons.delete_outline,
+                  'Delete run',
+                  '${r.run!.list.name} stays',
                 ),
-              // Saved for watching is a game's; a run row has none.
-              if (q == 'Solo' && r.run == null)
-                CheckboxListTile(
-                  key: const ValueKey('media-menu-saved'),
-                  secondary: const Icon(Icons.visibility_outlined),
-                  title: const Text('Saved for watching'),
-                  value: r.row.saved,
-                  onChanged: (_) => Navigator.of(context).pop('saved'),
-                ),
-            ],
+        ])
+          MediaMenuItem(
+            key,
+            label,
+            icon: icon,
+            subtitle: sub,
+            key: ValueKey('media-menu-$key'),
           ),
-        ),
-      ),
+        // Saved for watching is a game's; a run row has none.
+        if (q == 'Solo' && r.run == null)
+          MediaMenuItem(
+            'saved',
+            'Saved for watching',
+            checked: r.row.saved,
+            key: const ValueKey('media-menu-saved'),
+          ),
+      ],
     );
     switch (choice) {
       case 'top':
@@ -1394,25 +1373,17 @@ class MediaPageState extends State<MediaPage> {
   /// as the entry page's ⋮). The row leaves this view and is at the top of
   /// that queue.
   Future<void> _ownedMenu(MediaEntry e) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              MediaSheetTitle(e.title),
-              for (final q in mediaQueues)
-                ListTile(
-                  key: ValueKey('media-owned-add-${q.toLowerCase()}'),
-                  leading: const Icon(Icons.playlist_add),
-                  title: Text('Add to $q backlog'),
-                  onTap: () => Navigator.of(context).pop(q),
-                ),
-            ],
+    final choice = await showMediaMenu<String>(
+      context,
+      items: [
+        for (final q in mediaQueues)
+          MediaMenuItem(
+            q,
+            'Add to $q backlog',
+            icon: Icons.playlist_add,
+            key: ValueKey('media-owned-add-${q.toLowerCase()}'),
           ),
-        ),
-      ),
+      ],
     );
     if (choice != null) await _addToQueue(e, choice);
   }

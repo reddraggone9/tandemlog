@@ -445,32 +445,6 @@ class MediaChoiceField<T> extends StatelessWidget {
   );
 }
 
-/// A bottom sheet's first line: what the sheet acts on (the row it covers),
-/// in small text, so a person can still see which run or game they pressed.
-class MediaSheetTitle extends StatelessWidget {
-  const MediaSheetTitle(this.text, {super.key});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// How many of the list's own games (add-ons aside) [run] leaves out.
 int mediaRunLeftOut(MediaRun run) {
   final inRun = {for (final m in run.members) m.entry.id};

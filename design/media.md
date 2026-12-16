@@ -520,7 +520,12 @@ group. After the groups, one dimmed row per **empty** slot:
 `<slot> · Open · next: <title>` (just `Open` with no candidate); a filled slot
 has no line of its own, its name is a tag on its game. Rows: see Entry row.
 Empty state: `Nothing in progress`. Next action: tap opens the entry page;
-long-press offers Played today.
+long-press offers Played today (Watched today for a film or show). Every
+Media row menu (In progress, Backlog, Owned, list members, the entry page's
+list and add-on rows) is a popover anchored where it was asked for: long
+press, right click, or the Context Menu / Shift+F10 keys at the row (rc.8,
+request 2026-12-14; it was a bottom sheet, far from the row on a tall
+window; `lib/media/ui/media_menu.dart`).
 
 **Ongoing** view. Question: *which no-finish-line games do I keep up with?*
 Ongoing playthroughs with no open objectives, most recent activity first, as

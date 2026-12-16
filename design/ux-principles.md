@@ -60,3 +60,6 @@ contradicting it. Rules dated 9-30–10-24 come from Lee's earlier decisions wit
 43. One control, one look across sections: a reorder handle is `drag_indicator` (the six dots) in Tasks, checklists and Media alike (12-13).
 44. A menu offers only what applies to what is on screen: a filter with nothing to keep is left out unless it is checked, and a choice that doesn't apply to the chosen kind (Games vs Shows & movies) isn't offered (12-13).
 45. Notes are one undated field per thing, not a journal of dated notes: dates belong on what happened (a playthrough), not on notes (request 12-13: "I was imagining more of a single, undated notes field"). Current method, revisable: one Markdown block, tap to edit, merged like task notes.
+46. A row's menu opens where it was asked for (long press, right click, the row's menu keys) as a popover, in every section; never a bottom sheet that can be far from the row on a tall window (request 12-14). Current method, revisable: `showMediaMenu` in Media, `showMenu` in Tasks and Food.
+47. Buttons in one action row share one height and shape; the main one is filled, the rest outlined (request 12-14: "These buttons look a little wonky").
+48. Actions fit what the thing is: a film or show is watched, not started (Watched, Watched up to…, Just me / With …); words follow (Last watched, Earlier viewings) (request 12-14).

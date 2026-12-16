@@ -244,8 +244,10 @@ void main() {
       await view('media-view-backlog-together');
       await tester.longPress(find.text('Synthetic quest'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
+      // The row menu is a popover anchored at the row (rc.8 item 16).
+      expect(find.byKey(const ValueKey('media-menu-top')), findsOneWidget);
       await leaveAndReturn();
+      expect(find.byKey(const ValueKey('media-menu-top')), findsNothing);
 
       // The Media page's own dialog (Slots…).
       await tester.tap(find.byKey(const ValueKey('media-filter')));

@@ -11,6 +11,7 @@ import '../media_notes.dart';
 import '../media_record.dart';
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
+import 'media_menu.dart';
 import 'media_note_markdown.dart';
 import 'media_ui_common.dart';
 
@@ -484,58 +485,39 @@ class _MediaListPageState extends State<MediaListPage> {
     final listExcluded = list.excluded.any((m) => m.entry.id == e.id);
     final inRun = run?.members.any((m) => m.entry.id == e.id) ?? false;
     final leftOut = run != null && inList && !inRun;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              MediaSheetTitle(e.title),
-              if (run != null && inList)
-                ListTile(
-                  key: const ValueKey('media-member-run'),
-                  leading: Icon(
-                    inRun
-                        ? Icons.remove_circle_outline
-                        : Icons.add_circle_outline,
-                  ),
-                  title: Text(
-                    inRun
-                        ? 'Leave out of ${run.queue} run'
-                        : 'Include in ${run.queue} run',
-                  ),
-                  onTap: () => Navigator.pop(c, 'run'),
-                ),
-              if (!leftOut)
-                ListTile(
-                  key: const ValueKey('media-member-exclude'),
-                  leading: Icon(
-                    listExcluded
-                        ? Icons.playlist_add_check
-                        : Icons.playlist_remove,
-                  ),
-                  title: Text(
-                    listExcluded
-                        ? 'Count in ${list.name} again'
-                        : "Don't count in ${list.name}",
-                  ),
-                  subtitle: listExcluded
-                      ? null
-                      : const Text('Stays listed; no run includes it'),
-                  onTap: () => Navigator.pop(c, 'exclude'),
-                ),
-              ListTile(
-                key: const ValueKey('media-member-remove'),
-                leading: const Icon(Icons.delete_outline),
-                title: Text('Remove from ${list.name}'),
-                onTap: () => Navigator.pop(c, 'remove'),
-              ),
-            ],
+    final choice = await showMediaMenu<String>(
+      context,
+      items: [
+        if (run != null && inList)
+          MediaMenuItem(
+            'run',
+            inRun
+                ? 'Leave out of ${run.queue} run'
+                : 'Include in ${run.queue} run',
+            icon: inRun
+                ? Icons.remove_circle_outline
+                : Icons.add_circle_outline,
+            key: const ValueKey('media-member-run'),
           ),
+        if (!leftOut)
+          MediaMenuItem(
+            'exclude',
+            listExcluded
+                ? 'Count in ${list.name} again'
+                : "Don't count in ${list.name}",
+            icon: listExcluded
+                ? Icons.playlist_add_check
+                : Icons.playlist_remove,
+            subtitle: listExcluded ? null : 'Stays listed; no run includes it',
+            key: const ValueKey('media-member-exclude'),
+          ),
+        MediaMenuItem(
+          'remove',
+          'Remove from ${list.name}',
+          icon: Icons.delete_outline,
+          key: const ValueKey('media-member-remove'),
         ),
-      ),
+      ],
     );
     switch (choice) {
       case 'run':
@@ -800,7 +782,8 @@ class _MemberRow extends StatelessWidget {
     // draggable) long-presses to its menu, to take it back in. The menu
     // opens from the keyboard too, as on Task rows.
     final menu = excluded ? () => ctx.onLongPress(e) : null;
-    final row = InkWell(
+    // A right click opens the menu on any row, anchored there (rc.8).
+    final row0 = InkWell(
       key: ValueKey('media-member-row-${e.id}'),
       onTap: () => ctx.onOpenEntry(e.id),
       onLongPress: menu,
@@ -841,10 +824,32 @@ class _MemberRow extends StatelessWidget {
         ),
       ),
     );
+    final row = Listener(
+      onPointerDown: (p) => MediaMenuAnchor.set(p.position),
+      child: GestureDetector(
+        // Right click only; the row's own node keeps the actions.
+        excludeFromSemantics: true,
+        onSecondaryTapUp: (d) {
+          MediaMenuAnchor.set(d.globalPosition);
+          ctx.onLongPress(e);
+        },
+        child: row0,
+      ),
+    );
     final children = <Widget>[
       Opacity(
         opacity: unreleased ? 0.55 : 1,
-        child: RowMenuKeys(onMenu: menu, child: row),
+        child: Builder(
+          builder: (context) => RowMenuKeys(
+            onMenu: menu == null
+                ? null
+                : () {
+                    MediaMenuAnchor.setFrom(context);
+                    menu();
+                  },
+            child: row,
+          ),
+        ),
       ),
       if (undecided.isNotEmpty)
         InkWell(

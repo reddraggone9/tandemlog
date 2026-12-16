@@ -9,6 +9,7 @@ import '../media_platforms.dart';
 import '../media_record.dart';
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
+import 'media_menu.dart';
 import 'media_note_markdown.dart';
 import 'media_platform_picker.dart';
 import 'media_ui_common.dart';
@@ -187,75 +188,79 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           ),
         ],
       ),
-      body: ListView(
-        key: const ValueKey('media-entry-body'),
-        padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          _header(e, lists, active),
-          if (e.needsMatch) ..._chooseMatch(e),
-          ..._yourPlaythrough(e, actives),
-          if (planned != null &&
-              e.activeWith(me, planned.companyKey(me)!) == null)
-            ..._next(e, planned),
-          if (offered.isNotEmpty) ..._addons(e, offered),
-          // Notes belong to the entry, not a run (rc.8, request 2026-12-14:
-          // a Notes button under the run "seems a little confusing").
-          _heading('Notes'),
-          if (e.notesText.isNotEmpty)
-            MediaNoteTile(
-              key: const ValueKey('media-entry-notes'),
-              text: e.notesText,
-              onTap: () => _note(e),
-              onOpenLink: widget.onOpenLink,
-            )
-          else
-            ListTile(
-              key: const ValueKey('media-entry-note'),
-              leading: const Icon(Icons.note_add_outlined),
-              title: const Text('Add notes'),
-              onTap: () => _note(e),
-            ),
-          if (lists.isNotEmpty) ...[
-            _heading('Lists'),
-            for (final l in lists)
-              () {
-                final p = s.progressFor(l, me);
-                void menu() => _listMenu(e, l);
-                return RowMenuKeys(
-                  onMenu: menu,
-                  child: ListTile(
-                    key: ValueKey('media-entry-list-${l.id}'),
-                    title: Text(l.name),
-                    trailing: Text(
-                      '${p.done} of ${p.total}',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
+      // Menus open where the row was pressed (rc.8: anchored popovers).
+      body: Listener(
+        onPointerDown: (p) => MediaMenuAnchor.set(p.position),
+        child: ListView(
+          key: const ValueKey('media-entry-body'),
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            _header(e, lists, active),
+            if (e.needsMatch) ..._chooseMatch(e),
+            ..._yourPlaythrough(e, actives),
+            if (planned != null &&
+                e.activeWith(me, planned.companyKey(me)!) == null)
+              ..._next(e, planned),
+            if (offered.isNotEmpty) ..._addons(e, offered),
+            // Notes belong to the entry, not a run (rc.8, request 2026-12-14:
+            // a Notes button under the run "seems a little confusing").
+            _heading('Notes'),
+            if (e.notesText.isNotEmpty)
+              MediaNoteTile(
+                key: const ValueKey('media-entry-notes'),
+                text: e.notesText,
+                onTap: () => _note(e),
+                onOpenLink: widget.onOpenLink,
+              )
+            else
+              ListTile(
+                key: const ValueKey('media-entry-note'),
+                leading: const Icon(Icons.note_add_outlined),
+                title: const Text('Add notes'),
+                onTap: () => _note(e),
+              ),
+            if (lists.isNotEmpty) ...[
+              _heading('Lists'),
+              for (final l in lists)
+                () {
+                  final p = s.progressFor(l, me);
+                  void menu() => _listMenu(e, l);
+                  return RowMenuKeys(
+                    onMenu: menu,
+                    child: ListTile(
+                      key: ValueKey('media-entry-list-${l.id}'),
+                      title: Text(l.name),
+                      trailing: Text(
+                        '${p.done} of ${p.total}',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
+                      onTap: () => widget.onOpenList(l.id),
+                      onLongPress: menu,
                     ),
-                    onTap: () => widget.onOpenList(l.id),
-                    onLongPress: menu,
-                  ),
-                );
-              }(),
+                  );
+                }(),
+            ],
+            if (e.ownedCopies.isNotEmpty) ...[
+              _heading('Owned'),
+              for (final o in e.ownedCopies) _ownedRow(e, o),
+            ],
+            if (earlier.isNotEmpty) ...[
+              _heading(
+                mediaWatchType(e.type)
+                    ? 'Earlier viewings'
+                    : 'Earlier playthroughs',
+              ),
+              for (final p in earlier) _earlierRow(e, p),
+            ],
+            ..._details(e),
+            if (outside.isNotEmpty) ...[
+              _heading('Synced from'),
+              for (final k in outside) _SourceCard(s.sources[k]!),
+            ],
           ],
-          if (e.ownedCopies.isNotEmpty) ...[
-            _heading('Owned'),
-            for (final o in e.ownedCopies) _ownedRow(e, o),
-          ],
-          if (earlier.isNotEmpty) ...[
-            _heading(
-              mediaWatchType(e.type)
-                  ? 'Earlier viewings'
-                  : 'Earlier playthroughs',
-            ),
-            for (final p in earlier) _earlierRow(e, p),
-          ],
-          ..._details(e),
-          if (outside.isNotEmpty) ...[
-            _heading('Synced from'),
-            for (final k in outside) _SourceCard(s.sources[k]!),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -972,22 +977,16 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   }
 
   Future<void> _addonMenu(MediaEntry e, MediaCatalogItem a) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            MediaSheetTitle(a.name),
-            ListTile(
-              key: const ValueKey('media-addon-undecide'),
-              leading: const Icon(Icons.undo),
-              title: const Text('Mark not decided'),
-              onTap: () => Navigator.pop(c, 'undecide'),
-            ),
-          ],
+    final choice = await showMediaMenu<String>(
+      context,
+      items: const [
+        MediaMenuItem(
+          'undecide',
+          'Mark not decided',
+          icon: Icons.undo,
+          key: ValueKey('media-addon-undecide'),
         ),
-      ),
+      ],
     );
     if (choice != 'undecide') return;
     await _apply(
@@ -1521,55 +1520,34 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           if (r.people.contains(me)) r,
     ]..sort((a, b) => a.queue.compareTo(b.queue));
     bool inRun(MediaRun r) => r.members.any((m) => m.entry.id == e.id);
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              MediaSheetTitle('${e.title} in ${l.name}'),
-              for (final r in runs)
-                ListTile(
-                  key: ValueKey('media-entry-list-run-${r.queue}'),
-                  leading: Icon(
-                    inRun(r)
-                        ? Icons.remove_circle_outline
-                        : Icons.add_circle_outline,
-                  ),
-                  title: Text(
-                    inRun(r)
-                        ? 'Leave out of ${r.queue} run'
-                        : 'Include in ${r.queue} run',
-                  ),
-                  onTap: () => Navigator.pop(c, 'run:${r.id}'),
-                ),
-              ListTile(
-                key: const ValueKey('media-entry-list-exclude'),
-                leading: Icon(
-                  excluded ? Icons.playlist_add_check : Icons.playlist_remove,
-                ),
-                title: Text(
-                  excluded
-                      ? 'Count in ${l.name} again'
-                      : "Don't count in ${l.name}",
-                ),
-                subtitle: excluded
-                    ? null
-                    : const Text('Stays listed; no run includes it'),
-                onTap: () => Navigator.pop(c, 'exclude'),
-              ),
-              ListTile(
-                key: const ValueKey('media-entry-list-remove'),
-                leading: const Icon(Icons.delete_outline),
-                title: Text('Remove from ${l.name}'),
-                onTap: () => Navigator.pop(c, 'remove'),
-              ),
-            ],
+    final choice = await showMediaMenu<String>(
+      context,
+      items: [
+        for (final r in runs)
+          MediaMenuItem(
+            'run:${r.id}',
+            inRun(r)
+                ? 'Leave out of ${r.queue} run'
+                : 'Include in ${r.queue} run',
+            icon: inRun(r)
+                ? Icons.remove_circle_outline
+                : Icons.add_circle_outline,
+            key: ValueKey('media-entry-list-run-${r.queue}'),
           ),
+        MediaMenuItem(
+          'exclude',
+          excluded ? 'Count in ${l.name} again' : "Don't count in ${l.name}",
+          icon: excluded ? Icons.playlist_add_check : Icons.playlist_remove,
+          subtitle: excluded ? null : 'Stays listed; no run includes it',
+          key: const ValueKey('media-entry-list-exclude'),
         ),
-      ),
+        MediaMenuItem(
+          'remove',
+          'Remove from ${l.name}',
+          icon: Icons.delete_outline,
+          key: const ValueKey('media-entry-list-remove'),
+        ),
+      ],
     );
     if (choice == null) return;
     if (choice.startsWith('run:')) {

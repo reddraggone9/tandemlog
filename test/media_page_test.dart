@@ -3,6 +3,7 @@ import 'dart:ui' show CheckedState, SemanticsRole;
 import 'package:flutter/rendering.dart'
     show CustomSemanticsAction, SemanticsAction, SemanticsData;
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -443,6 +444,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(f.state.run(f.soloRun)!.goal, 'every ending');
     expect(find.textContaining('every ending · '), findsOneWidget);
+  });
+
+  testWidgets('row menus open as a popover at the row, by long press, right '
+      'click or keyboard (rc.8 item 16)', (tester) async {
+    final f = MediaUiFixture().build();
+    await _pump(tester, f);
+    tester.view.physicalSize = const Size(412, 2000);
+    await tester.pumpAndSettle();
+    await _choose(tester, 'media-view-backlog-solo');
+    final row = find.byKey(ValueKey('media-run-${f.soloRun}'));
+    final at = tester.getCenter(row);
+    await tester.longPress(row);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    final item = find.byKey(const ValueKey('media-menu-top'));
+    expect(item, findsOneWidget);
+    expect(
+      (tester.getTopLeft(item).dy - at.dy).abs(),
+      lessThan(200),
+      reason: 'opens where the row was pressed, not at the window bottom',
+    );
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.tapAt(at, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(item, findsOneWidget, reason: 'right click');
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(item, findsNothing);
   });
 
   testWidgets('Backlog: Remove from the queue (an entry, a run)', (
