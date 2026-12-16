@@ -1,0 +1,26 @@
+{
+  "watched": {
+    "00000000-0000-4000-8000-0000000000c1": 8
+  },
+  "playthroughs": [
+    {
+      "id": "00000000-0000-4000-8000-000000000903",
+      "state": "finished",
+      "who": [
+        "00000000-0000-4000-8000-0000000000c1"
+      ],
+      "watchers": [],
+      "with": null,
+      "goal": null,
+      "started": "2026-12-15",
+      "finished": "2026-12-17",
+      "level": "Watched",
+      "verdict": null,
+      "minutes": null,
+      "platform": null,
+      "episodes": 8,
+      "slots": []
+    }
+  ],
+  "runWatched": 8
+}

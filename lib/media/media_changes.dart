@@ -539,6 +539,35 @@ List<MediaChange> watchedUpToChanges(
   String? date,
 }) {
   final e = requireEntry(state, entry);
+  // A rewatch (rc.8): the count is the run's own, and the run goes (a
+  // planned one starts today) or, at the last episode, finishes.
+  final rewatch = state.rewatchOf(e, person);
+  if (rewatch != null) {
+    final total = e.watchTotal;
+    if (total != null && count >= total) {
+      return [
+        playthroughChange(state, entry, {
+          'id': rewatch.id,
+          'state': 'finished',
+          if (rewatch.state == 'planned') 'started': date,
+          'finished': date,
+          'level': 'Watched',
+          'episodes': total,
+        }),
+        ..._twinsOf(state, e, rewatch, person),
+      ];
+    }
+    return [
+      playthroughChange(state, entry, {
+        'id': rewatch.id,
+        if (rewatch.state == 'planned') ...{
+          'state': 'inProgress',
+          'started': date,
+        },
+        'episodes': count,
+      }),
+    ];
+  }
   final people = sortedPeople(who ?? [person]);
   final out = <MediaChange>[
     ?editEntryChange(

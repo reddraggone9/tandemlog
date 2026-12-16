@@ -802,6 +802,7 @@ const _playthroughFields = {
   'platform',
   'platformIgdb',
   'platformReason',
+  'episodes',
   'slots',
   'deleted',
 };
@@ -809,8 +810,14 @@ const _playthroughFields = {
 /// Optional in a complete playthrough: added after r2 shipped in test builds
 /// (rc.4), so records from those builds, which never carry it, stay complete.
 /// An older r2 install refuses a record that carries it with the update
-/// message (closed key set, design/media.md §2).
-const _playthroughOptional = {'deleted', 'platformReason', 'platformIgdb'};
+/// message (closed key set, design/media.md §2). `episodes` (rc.8): a
+/// rewatch's own episode count, which rc.7 and earlier refuse the same way.
+const _playthroughOptional = {
+  'deleted',
+  'platformReason',
+  'platformIgdb',
+  'episodes',
+};
 
 void _playthrough(Object? value, {required bool complete}) {
   _keys(
@@ -848,6 +855,8 @@ void _playthrough(Object? value, {required bool complete}) {
         _choice(e.value, mediaVerdicts, 'playthrough.verdict', nullable: true);
       case 'minutes':
         _int(e.value, 'playthrough.minutes', 0, 10000000);
+      case 'episodes':
+        _int(e.value, 'playthrough.episodes', 0, 100000);
       case 'slots':
         _sortedIds(e.value, 'playthrough.slots', maxItems: maximumMediaSlots);
       case 'deleted':

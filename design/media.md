@@ -794,9 +794,19 @@ of a source's and the person's count shows; All of it; Just me / With X
 sets each person's own count; at the last episode it is also a finished
 viewing). Company is Just me / With X, never "I play, X watches". Words
 follow: Watching now, Next viewing, Earlier viewings, Last watched,
-Plan a rewatch. Left for later in rc.8: a rewatch counting its own
-episodes (needs a stored count per run and per-episode dates from
-sources), and the In progress group names for watch types.
+Plan a rewatch. A **rewatch counts its own episodes**: once a person has
+watched a show through, their planned or running viewing of it is a
+rewatch, and Watched up to… sets that run's own count (optional
+playthrough field `episodes`, written only when set; rc.7 and earlier
+refuse it with the update message) and starts a planned one today. The
+count shown (`This rewatch: N of M episodes`) is the higher of that and
+the Episode entries a source reports watched on or after the run's start
+(sources date an episode by its latest play on any account, so a rewatch
+of a show someone else in the household is also watching can read high;
+the person's own count corrects it upward only). The lifetime counts stay
+as they are. In progress groups made up only of films and shows read in
+watch words: `Just me`, `With Dana`. CLI: `media watched <entry>
+[--who …] [--up-to N]`.
 
 **Entry page.** Question: *where am I with this, what do I do next, and
 where do its facts come from?*

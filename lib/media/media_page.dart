@@ -1204,8 +1204,8 @@ class MediaPageState extends State<MediaPage> {
 
   // ---------------------------------------------------------------- rows
 
-  String _groupTitle(MediaProgressGroup g) =>
-      mediaCompanyLabel(g.company, [...g.others.map(_name)]);
+  String _groupTitle(MediaProgressGroup g, String person) =>
+      g.title(person, _name);
 
   List<String> _slotNames(MediaEntry e, MediaPlaythrough p, String person) {
     final view = widget.state.view(person);
@@ -1262,7 +1262,7 @@ class MediaPageState extends State<MediaPage> {
           if (_kind(r.entry) && _passes(r.entry)) r,
       ];
       if (rows.isEmpty) continue;
-      out.add(MediaHeading(_groupTitle(g)));
+      out.add(MediaHeading(_groupTitle(g, person)));
       for (final r in rows) {
         out.add(_progressRow(r, person));
       }

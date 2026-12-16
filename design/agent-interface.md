@@ -720,7 +720,12 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   planned playthrough starts (unless its company is running), else a solo
   run; `media finish <entry> [--for]
   [--date] [--level] [--verdict] [--hours] [--platform] [--playthrough]`
-  (with none active, records a dated finished one); `media drop <entry>
+  (with none active, records a dated finished one); `media watched <entry>
+  [--for] [--who …] [--up-to N] [--date]` (films and shows have no Start,
+  rc.8: a film or episode is a finished viewing, finishing a planned one;
+  a show or season needs `--up-to N`, the person's own count, during a
+  rewatch the rewatch's own count, and at the last episode also a finished
+  viewing); `media drop <entry>
   [--for] [--date] [--playthrough]`; `media plan <entry> [--for] [--who …]
   [--watcher …] [--with] [--goal] [--slot …] [--platform]
   [--platform-reason]` (the next playthrough: a replay or a first go;

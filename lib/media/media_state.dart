@@ -49,8 +49,15 @@ class MediaPlaythrough {
     this.slots,
     this.order, {
     this.platformIgdb,
+    this.episodes,
     this.derived = false,
   });
+
+  /// Episodes this viewing has covered when a person said so ("Watched up
+  /// to…" during a rewatch; rc.8): the run's own count, apart from the
+  /// lifetime count sources report. Null: not entered (see
+  /// [MediaState.runWatched]).
+  final int? episodes;
 
   /// Not stored: [MediaEntry.watchingOf], a show watched partway with no
   /// run (rc.8). Never edited by id; Finish and Drop write a new one.
@@ -109,6 +116,7 @@ class MediaPlaythrough {
     // before.
     'platformIgdb': ?platformIgdb,
     'platformReason': ?platformReason,
+    'episodes': ?episodes,
     'slots': [...slots]..sort(),
   };
 }
@@ -1511,6 +1519,72 @@ class MediaState {
     return (done: done, total: members.length, next: next);
   }
 
+  /// The rewatch of show or season [e] that [person] has going or planned
+  /// (rc.8, approved proposal 2026-12-14: "rewatch counts episodes since its
+  /// start"): their running run, else their planned viewing, when they have
+  /// watched it through before (a finished viewing or a full count). Null:
+  /// a first viewing, which counts with the lifetime watched count.
+  MediaPlaythrough? rewatchOf(MediaEntry e, String person) {
+    if (e.type != 'Show' && e.type != 'Season') return null;
+    final run =
+        e.activesOf(person).where((p) => !p.derived).firstOrNull ??
+        e.plannedOf(person);
+    if (run == null) return null;
+    final before =
+        e.watchedAllBy(person) ||
+        e
+            .playthroughsOf(person)
+            .any((p) => p.id != run.id && p.state == 'finished');
+    return before ? run : null;
+  }
+
+  /// The Episode entries of show or season [e], by their TMDB episode path
+  /// (`tv/N/season/S/episode/E`; sources mark them by that, rc.8 item 10).
+  List<MediaEntry> episodeEntriesOf(MediaEntry e) {
+    final id = e.ids['tmdb'];
+    if (id == null) return const [];
+    final show = mediaTmdbKey(id);
+    final prefix = show != null && show.startsWith('tv:')
+        ? 'tv/${show.substring(3)}/season/'
+        : RegExp(r'^tv/[0-9]+/season/[0-9]+$').hasMatch(id)
+        ? '$id/episode/'
+        : null;
+    if (prefix == null) return const [];
+    return [
+      for (final x in entries.values)
+        if (x.type == 'Episode' &&
+            !x.deleted &&
+            (x.ids['tmdb'] ?? '').startsWith(prefix) &&
+            (x.ids['tmdb'] ?? '').contains('/episode/'))
+          x,
+    ];
+  }
+
+  /// How many episodes of [e] [person] has watched for what they are
+  /// watching now: during a rewatch ([rewatchOf]) the run's own count, the
+  /// higher of what they entered ([MediaPlaythrough.episodes]) and the
+  /// Episode entries a source reports watched on or after the run's start
+  /// (a planned rewatch has no start: only what they entered); otherwise
+  /// the lifetime watched count.
+  int? runWatched(MediaEntry e, String person) {
+    final run = rewatchOf(e, person);
+    if (run == null) return e.watched[person];
+    var synced = 0;
+    final start = run.state == 'planned' ? null : run.started;
+    if (start != null) {
+      for (final x in episodeEntriesOf(e)) {
+        final last = x.lastPlayed;
+        if ((x.watched[person] ?? 0) >= 1 &&
+            last != null &&
+            last.compareTo(start) >= 0) {
+          synced++;
+        }
+      }
+    }
+    final own = run.episodes ?? 0;
+    return own > synced ? own : synced;
+  }
+
   final _runProgress = <String, ({int done, int total, MediaEntry? next})>{};
 
   /// "N of M" and Next of [run] for its people. A Together run counts a
@@ -1587,6 +1661,24 @@ class MediaProgressGroup {
   /// or players ([MediaCompany.watching]); empty for solo and together.
   final List<String> others;
   final List<MediaProgressRow> rows;
+
+  /// Every row is a film, show, season or episode: the group reads in watch
+  /// words (rc.8: "With Dana", not "Together with Dana").
+  bool get watchOnly => rows.every((r) => mediaWatchType(r.entry.type));
+
+  /// The group's heading for [person], people named by [name]. Films and shows watched
+  /// together name who with ("With Dana"); games keep "Together".
+  String title(String person, String Function(String) name) {
+    if (watchOnly && company == MediaCompany.together) {
+      final others = <String>{
+        for (final r in rows)
+          for (final w in r.playthrough.who)
+            if (w != person) w,
+      }.toList()..sort();
+      return mediaCompanyLabel(company, [...others.map(name)], watch: true);
+    }
+    return mediaCompanyLabel(company, [...others.map(name)], watch: watchOnly);
+  }
 }
 
 /// An empty slot of the viewing person and the app's model-free suggestion.
@@ -2408,6 +2500,7 @@ class MediaProjection {
           Set.unmodifiable(((f['slots'] as List?) ?? const []).cast<String>()),
           b.playOrder[p.key] ?? 0,
           platformIgdb: _pairedIgdb(f),
+          episodes: f['episodes'] as int?,
         ),
       );
     }
@@ -2787,8 +2880,19 @@ int _byPlaythroughDate(MediaPlaythrough a, MediaPlaythrough b) {
 /// entry page, the Start and Plan a replay choosers, the CLI): the verb on
 /// each side so two runs with the same person can't read alike.
 /// [others] are the other people's names (household, then outside).
-String mediaCompanyLabel(MediaCompany company, List<String> others) {
+///
+/// [watch]: for films and shows (rc.8, approved proposal 2026-12-14),
+/// where watching together is symmetric: Just me and With X.
+String mediaCompanyLabel(
+  MediaCompany company,
+  List<String> others, {
+  bool watch = false,
+}) {
   final names = mediaNames(others);
+  if (watch && company == MediaCompany.solo) return 'Just me';
+  if (watch && company == MediaCompany.together && names.isNotEmpty) {
+    return 'With $names';
+  }
   return switch (company) {
     MediaCompany.solo => 'Solo',
     MediaCompany.together =>

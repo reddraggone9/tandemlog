@@ -824,8 +824,11 @@ Map<String, Object?> _progressRowJson(
   'activity': r.activity,
 };
 
-String _groupTitle(MediaProgressGroup g, Map<String, String> names) =>
-    mediaCompanyLabel(g.company, [for (final o in g.others) _name(names, o)]);
+String _groupTitle(
+  MediaProgressGroup g,
+  String person,
+  Map<String, String> names,
+) => g.title(person, (o) => _name(names, o));
 
 Map<String, Object?> _backlogRowJson(
   MediaState state,
@@ -873,7 +876,7 @@ List<AgentCommand> _readCommands() => [
             for (final g in view.inProgress)
               {
                 'company': g.company.name,
-                'title': _groupTitle(g, names),
+                'title': _groupTitle(g, person, names),
                 'others': g.others,
                 'rows': [
                   for (final r in g.rows)
@@ -902,7 +905,7 @@ List<AgentCommand> _readCommands() => [
         () => [
           if (view.inProgress.isEmpty) 'Nothing in progress.',
           for (final g in view.inProgress) ...[
-            _groupTitle(g, names),
+            _groupTitle(g, person, names),
             ..._rowsText(state, g.rows, person),
           ],
           for (final s in view.openSlots)
@@ -1869,6 +1872,95 @@ List<AgentCommand> _playCommands() => [
         guard: guard,
       );
       return mediaWriteResult(call, before, 'Finished ${e.title}.', [e.id]);
+    },
+  ),
+  AgentCommand(
+    'media watched',
+    'A film or episode watched (a finished viewing; finishes a planned one), '
+        'or with --up-to N a show or season watched up to episode N (the '
+        "person's own count; during a rewatch the rewatch's own count; at the "
+        'last episode also a finished viewing). Films and shows have no Start '
+        '(rc.8). Default: everyone in --who, else the person.',
+    CommandKind.write,
+    [
+      _entryArg,
+      _forArg,
+      const AgentArg(
+        'who',
+        'string',
+        'Who watched (default: the person); repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'up-to',
+        'integer',
+        'Show or season: episodes watched (the number of the last one).',
+      ),
+      const AgentArg('date', 'string', 'Date (default today).'),
+      _ifRev,
+    ],
+    (call) async {
+      final e = resolveEntry(call, call.require('entry'));
+      final guard = _entryGuard(call, e);
+      final person = mediaPerson(call);
+      final who = _persons(call, 'who');
+      final date = _date(call, 'date', todayDefault: true, partial: true);
+      final upTo = call.integer('up-to');
+      final show = e.type == 'Show' || e.type == 'Season';
+      if (!mediaWatchType(e.type)) {
+        throw const AgentFailure(
+          'validation',
+          'media watched is for films and shows; use media start/finish for '
+              'a game or book.',
+        );
+      }
+      if (show && upTo == null) {
+        throw const AgentFailure(
+          'validation',
+          'A show or season needs --up-to N (episodes watched).',
+        );
+      }
+      if (!show && upTo != null) {
+        throw const AgentFailure(
+          'validation',
+          '--up-to is for a show or season.',
+        );
+      }
+      if (upTo != null && (upTo < 0 || upTo > 100000)) {
+        throw const AgentFailure(
+          'validation',
+          '--up-to must be a whole number from 0 to 100000.',
+        );
+      }
+      final before = ownHead(call);
+      await _apply(
+        call,
+        (state) => show
+            ? watchedUpToChanges(
+                state,
+                e.id,
+                person: person,
+                count: upTo!,
+                who: who.isEmpty ? null : who,
+                date: date,
+              )
+            : watchedChanges(
+                state,
+                e.id,
+                person: person,
+                who: who.isEmpty ? null : who,
+                date: date,
+              ),
+        guard: guard,
+      );
+      return mediaWriteResult(
+        call,
+        before,
+        show
+            ? 'Watched ${e.title} up to episode $upTo.'
+            : 'Watched ${e.title}.',
+        [e.id],
+      );
     },
   ),
   AgentCommand(

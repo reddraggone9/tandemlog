@@ -305,7 +305,87 @@ String notesProjectionOf(Iterable<MediaRecord> records) {
   })}\n';
 }
 
+/// A rewatch's own episode count (rc.8, playthrough `episodes`): a show
+/// watched through, a rewatch planned, Watched up to 3 (starts it with its
+/// own count), an Episode entry synced after its start, then the last
+/// episode (finishes it).
+List<MediaRecord> rewatchFixtureRecords() {
+  final ops = MediaOps(today: '2026-12-16');
+  final show = ops.add(
+    'Tin Lantern',
+    id: uid(0x901),
+    type: 'Show',
+    added: '2026-01-02',
+    auto: {
+      'episodes': 8,
+      'watched': {kim: 8},
+      'ids': {'tmdb': 'tv:41'},
+    },
+    source: 'jelly',
+  );
+  final ep = ops.add(
+    'Tin Lantern S01E01',
+    id: uid(0x902),
+    type: 'Episode',
+    added: '2026-01-02',
+    auto: {
+      'ids': {'tmdb': 'tv/41/season/1/episode/1'},
+    },
+    source: 'jelly',
+  );
+  ops.apply(
+    (s) => [planChange(s, show, person: kim, playthroughId: uid(0x903))],
+  );
+  ops.apply(
+    (s) =>
+        watchedUpToChanges(s, show, person: kim, count: 3, date: '2026-12-15'),
+  );
+  ops.apply(
+    (s) => [
+      autoEntryChange(
+        s,
+        ep,
+        source: 'jelly',
+        auto: {
+          'watched': {kim: 1},
+          'lastPlayed': '2026-12-16',
+        },
+      )!,
+    ],
+  );
+  ops.apply(
+    (s) =>
+        watchedUpToChanges(s, show, person: kim, count: 8, date: '2026-12-17'),
+  );
+  return ops.all;
+}
+
+String rewatchProjectionOf(Iterable<MediaRecord> records) {
+  final s = MediaState.fold(records, today: '2026-12-16');
+  final e = s.entries[uid(0x901)]!;
+  return '${const JsonEncoder.withIndent('  ').convert({
+    'watched': e.watched,
+    'playthroughs': [for (final p in e.playthroughs) p.toJson()],
+    'runWatched': s.runWatched(e, kim),
+  })}\n';
+}
+
 void main() {
+  test(
+    'freeze the rc.8 rewatch fixtures',
+    () {
+      final records = rewatchFixtureRecords();
+      File(
+        '$_dir/rewatch-r2.operations',
+      ).writeAsStringSync('${records.map((r) => r.encode()).join('\n')}\n');
+      File(
+        '$_dir/rewatch-r2.projection.json',
+      ).writeAsStringSync(rewatchProjectionOf(records));
+    },
+    skip: Platform.environment['TANDEMLOG_FREEZE_MEDIA_REWATCH'] == '1'
+        ? false
+        : 'Set TANDEMLOG_FREEZE_MEDIA_REWATCH=1 to write the rewatch fixtures.',
+  );
   final freeze = Platform.environment['TANDEMLOG_FREEZE_MEDIA_R2'] == '1';
   test(
     'freeze the r2 Media fixtures',

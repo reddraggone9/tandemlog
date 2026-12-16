@@ -8,7 +8,8 @@ import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 
-import 'media_r2_fixture_freeze_test.dart' show notesProjectionOf, projectionOf;
+import 'media_r2_fixture_freeze_test.dart'
+    show notesProjectionOf, projectionOf, rewatchProjectionOf;
 
 const _dir = 'test/fixtures/media';
 
@@ -48,6 +49,14 @@ const _notes = {
       'c669366c1c16040ce14104489aa150e87f3427aa21cb8996967ecd01fd5568ce',
 };
 
+/// A rewatch's own episode count (rc.8), frozen 2026-12-16 (README.md).
+const _rewatch = {
+  'rewatch-r2.operations':
+      'b8e2f9678debcd34b755600a652e0da2f760724582a8e383f984dcfc46c9be7d',
+  'rewatch-r2.projection.json':
+      '327e2c48ccc846b78300a6d826a422aa678bb16aca4c07e4c677befb152095c0',
+};
+
 List<String> _lines(String name) =>
     const LineSplitter().convert(File('$_dir/$name').readAsStringSync());
 
@@ -57,6 +66,7 @@ void main() {
       ..._r1,
       ..._r2,
       ..._notes,
+      ..._rewatch,
     }.entries) {
       expect(
         sha256.convert(File('$_dir/$name').readAsBytesSync()).toString(),
@@ -189,6 +199,37 @@ void main() {
     expect(
       MediaState.fold([b], today: '2026-12-10').entries.values.single.title,
       'Lantern Road',
+    );
+  });
+
+  test('frozen rc.8 rewatch saves re-encode and replay in any order', () {
+    final lines = _lines('rewatch-r2.operations');
+    final records = [for (final line in lines) MediaRecord.decode(line)];
+    for (final (i, line) in lines.indexed) {
+      expect(records[i].encode(), line);
+    }
+    final expected = File(
+      '$_dir/rewatch-r2.projection.json',
+    ).readAsStringSync();
+    expect(rewatchProjectionOf(records), expected);
+    for (var seed = 0; seed < 5; seed++) {
+      expect(
+        rewatchProjectionOf([...records]..shuffle(Random(seed))),
+        expected,
+      );
+    }
+  });
+
+  test('an install that does not know playthrough episodes refuses it whole '
+      '(closed key set: rc.7 shows the Update screen and writes nothing)', () {
+    final line = _lines(
+      'rewatch-r2.operations',
+    ).firstWhere((l) => l.contains('"episodes":3'));
+    // Today's reader with the field unknown stands in for rc.7's.
+    expect(
+      () =>
+          MediaRecord.decode(line.replaceFirst('"episodes":3', '"episodez":3')),
+      throwsFormatException,
     );
   });
 }

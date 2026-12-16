@@ -1513,4 +1513,79 @@ void main() {
       );
     }
   });
+
+  test(
+    'media watched: films and shows are watched, not started (rc.8)',
+    () async {
+      await people();
+      final film = await add('Paper Comet', [
+        '--type',
+        'Movie',
+        '--for',
+        'Kim',
+      ]);
+      final show = await add('Tin Lantern', ['--type', 'Show', '--for', 'Kim']);
+      final game = await add('Lantern Road', ['--for', 'Kim']);
+      expect(
+        (await json([
+          'media',
+          'auto',
+          show,
+          '--source',
+          'tracker',
+          '--set',
+          'episodes=4',
+        ]))['actions'],
+        hasLength(1),
+      );
+      expect(
+        (await json(['media', 'watched', game, '--for', 'Kim']))['exit'],
+        isNot(0),
+      );
+      expect(
+        (await json(['media', 'watched', show, '--for', 'Kim']))['exit'],
+        isNot(0),
+      );
+      expect(
+        (await json([
+          'media',
+          'watched',
+          film,
+          '--for',
+          'Kim',
+          '--up-to',
+          '1',
+        ]))['exit'],
+        isNot(0),
+      );
+      await json(['media', 'watched', show, '--for', 'Kim', '--up-to', '2']);
+      var shown = await json(['media', 'show', show, '--for', 'Kim']);
+      expect(shown['watched'], {'Kim': 2});
+      final kim = await json(['media', 'inprogress', '--for', 'Kim']);
+      expect([for (final g in kim['groups'] as List) g['title']], ['Just me']);
+      await json(['media', 'watched', show, '--for', 'Kim', '--up-to', '4']);
+      shown = await json(['media', 'show', show, '--for', 'Kim']);
+      expect(
+        [for (final p in shown['playthroughs'] as List) (p as Map)['state']],
+        ['finished'],
+      );
+      final r = await json([
+        'media',
+        'watched',
+        film,
+        '--for',
+        'Kim',
+        '--who',
+        'Kim',
+        '--who',
+        'Dana',
+      ]);
+      expect(r['actions'], hasLength(1), reason: '$r');
+      shown = await json(['media', 'show', film, '--for', 'Dana']);
+      expect(
+        [for (final p in shown['playthroughs'] as List) (p as Map)['state']],
+        ['finished'],
+      );
+    },
+  );
 }

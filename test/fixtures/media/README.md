@@ -116,3 +116,15 @@ once by `media_r2_fixture_freeze_test.dart` with
   `c669366c1c16040ce14104489aa150e87f3427aa21cb8996967ecd01fd5568ce`.
   Each entry's and list's shown notes, field and remaining older notes, the
   concurrent pair merged natively.
+
+## rc.8: a rewatch's own count (2026-12-16)
+
+- `rewatch-r2.operations` — SHA-256
+  `b8e2f9678debcd34b755600a652e0da2f760724582a8e383f984dcfc46c9be7d`.
+  Eight r2 effects: a show watched through by sync (`tv:41`), an Episode
+  entry by its TMDB path, a planned rewatch, Watched up to 3 (the plan
+  starts with playthrough `episodes` 3), the episode synced after the
+  start, the last episode (finished, `episodes` 8).
+- `rewatch-r2.projection.json` — SHA-256
+  `327e2c48ccc846b78300a6d826a422aa678bb16aca4c07e4c677befb152095c0`.
+  Lifetime count unchanged (8), the finished rewatch with its own count.

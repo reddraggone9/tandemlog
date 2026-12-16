@@ -464,6 +464,16 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           source: _sourceLine(e, 'playMinutes'),
           onTap: () => _editField(e, 'Hours', 'playMinutes'),
         ),
+      // A rewatch counts its own episodes (rc.8): the lifetime counts stay
+      // below it.
+      if ((shows ? s.rewatchOf(e, me) : null) case final run?
+          when run.active)
+        _Line(
+          key: const ValueKey('media-entry-rewatch-count'),
+          label: 'This rewatch',
+          value: '${s.runWatched(e, me) ?? 0} of ${e.episodes} episodes',
+          source: run.episodes == null ? 'automatic' : null,
+        ),
       if (shows)
         for (final p in [me, ...widget.people.keys.where((k) => k != me)])
           if (e.watched[p] != null)
@@ -548,7 +558,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       builder: (d) => _WatchedUpToDialog(
         title: e.title,
         total: e.watchTotal,
-        start: e.watched[me] ?? 0,
+        start: s.runWatched(e, me) ?? 0,
         companies: e.plannedOf(me) != null || e.activeOf(me) != null
             ? [
                 _Company('Just me', [me], const []),
