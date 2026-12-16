@@ -1915,14 +1915,36 @@ class _NotSet extends StatelessWidget {
   }
 }
 
+/// A row of an entry page's actions: one height and shape for every button
+/// in it (rc.8, request 2026-12-14: "These buttons look a little wonky,
+/// no?": the filled one took the app's 48 dp touch height, the outlined
+/// ones Material's 40), the first one filled.
 class _Actions extends StatelessWidget {
   const _Actions(this.buttons);
   final List<Widget> buttons;
+
+  static const _size = WidgetStatePropertyAll(Size(64, 48));
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-    child: Wrap(spacing: 8, runSpacing: 8, children: buttons),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: (theme.outlinedButtonTheme.style ?? const ButtonStyle())
+              .copyWith(minimumSize: _size),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: (theme.filledButtonTheme.style ?? const ButtonStyle())
+              .copyWith(minimumSize: _size),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Wrap(spacing: 8, runSpacing: 8, children: buttons),
+      ),
+    );
+  }
 }
 
 /// An outside source's record, verbatim.

@@ -1280,6 +1280,16 @@ void main() {
       expect(p.level, 'Watched');
       expect(lib.state.doneFor(lib.state.entries[film]!, dana), isTrue);
       expect(find.text('Plan a rewatch'), findsOneWidget);
+      // One height for the whole row (rc.8 item 8).
+      final heights = {
+        for (final k in [
+          'media-entry-watched',
+          'media-entry-plan-replay',
+          'media-entry-note',
+        ])
+          tester.getSize(find.byKey(ValueKey(k))).height,
+      };
+      expect(heights, hasLength(1));
       expect(find.text('Earlier viewings'), findsOneWidget);
       expect(find.text('Last watched'), findsOneWidget);
     });
