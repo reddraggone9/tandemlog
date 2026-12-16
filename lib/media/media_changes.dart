@@ -366,7 +366,11 @@ List<MediaChange> finishChanges(
   if (p == null) {
     return [
       playthroughChange(state, entry, {
-        'id': playthroughId ?? newMediaId(),
+        // A show watched partway with no run (MediaEntry.watchingOf) is
+        // never stored: finishing it writes a new playthrough.
+        'id': playthroughId == e.watchingOf(person)?.id
+            ? newMediaId()
+            : playthroughId ?? newMediaId(),
         'state': 'finished',
         'who': [person],
         'watchers': <String>[],
@@ -410,6 +414,42 @@ List<MediaChange> dropChanges(
   Iterable<String> household = const [],
 }) {
   final e = requireEntry(state, entry);
+  final watching = e.watchingOf(person);
+  if (watching != null &&
+      (playthroughId == null || playthroughId == watching.id) &&
+      e.activesOf(person).isEmpty) {
+    // Stop watching a show watched partway with no run: a dropped
+    // playthrough of theirs (it was never stored), so it leaves In progress
+    // and its row comes back.
+    return [
+      playthroughChange(state, entry, {
+        'id': newMediaId(),
+        'state': 'dropped',
+        'who': [person],
+        'watchers': <String>[],
+        'with': null,
+        'goal': null,
+        'started': null,
+        'finished': date,
+        'level': 'unknown',
+        'verdict': null,
+        'minutes': null,
+        'platform': null,
+        'slots': <String>[],
+      }),
+      if (!mediaQueues.any(
+        (q) => state.queue(person, q)?.positionOf(entry) != null,
+      ))
+        queueAddChange(
+          state,
+          person,
+          'Solo',
+          entry,
+          kind: 'entry',
+          household: household,
+        ),
+    ];
+  }
   final p = playthroughId == null
       ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;

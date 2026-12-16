@@ -542,6 +542,87 @@ void main() {
     );
   });
 
+  test('a show watched partway is In progress by itself; Drop stops it, '
+      'Finish records it (rc.8 item 9)', () {
+    final ops = MediaOps();
+    final show = ops.add(
+      'Tin Lantern',
+      type: 'Show',
+      auto: {
+        'episodes': 8,
+        'watched': {kim: 3},
+      },
+      source: 'jelly',
+    );
+    final film = ops.add('Paper Comet', type: 'Movie');
+    ops.apply((s) => queueEntryChanges(s, kim, 'Solo', show));
+    ops.apply(
+      (s) =>
+          queueEntryChanges(s, kim, 'Together', show, household: [kim, dana]),
+    );
+    var s = ops.state;
+    final row = s.view(kim).inProgress.single.rows.single;
+    expect(s.view(kim).inProgress.single.company, MediaCompany.solo);
+    expect(row.entry.id, show);
+    expect(row.playthrough.derived, isTrue);
+    expect(s.entries[show]!.playthroughs, isEmpty, reason: 'never stored');
+    expect(s.view(dana).inProgress, isEmpty);
+    expect(s.view(kim).backlog('Solo'), isEmpty, reason: 'it is going');
+    expect(
+      s.view(kim).backlog('Together'),
+      hasLength(1),
+      reason: 'Dana has not started it',
+    );
+    expect(s.entries[film]!.watchingOf(kim), isNull);
+    // Drop: a dropped playthrough, out of In progress, row back.
+    ops.apply((s) => dropChanges(s, show, person: kim, date: '2026-12-15'));
+    s = ops.state;
+    expect(s.view(kim).inProgress, isEmpty);
+    expect(s.entries[show]!.playthroughs.single.state, 'dropped');
+    expect(s.entries[show]!.playthroughs.single.who, [kim]);
+    expect(s.view(kim).backlog('Solo'), hasLength(1));
+    // More episodes synced after a drop don't restart it by themselves.
+    ops.apply(
+      (s) => [
+        autoEntryChange(
+          s,
+          show,
+          source: 'jelly',
+          auto: {
+            'watched': {kim: 5},
+          },
+        )!,
+      ],
+    );
+    expect(ops.state.view(kim).inProgress, isEmpty);
+    // Finish of a partway show with no run records a new playthrough.
+    final other = ops.add(
+      'Glass Harbor',
+      type: 'Season',
+      auto: {
+        'episodes': 4,
+        'watched': {kim: 2},
+      },
+      source: 'jelly',
+    );
+    final derived = ops.state.entries[other]!.watchingOf(kim)!;
+    ops.apply(
+      (s) => finishChanges(
+        s,
+        other,
+        person: kim,
+        date: '2026-12-15',
+        playthroughId: derived.id,
+      ),
+    );
+    final done = ops.state.entries[other]!;
+    expect(done.playthroughs.single.state, 'finished');
+    expect(done.playthroughs.single.id, isNot(derived.id));
+    expect(ops.state.doneFor(done, kim), isTrue);
+    expect(done.watchingOf(kim), isNull, reason: 'Finish ends it');
+    expect(ops.state.view(kim).inProgress, isEmpty);
+  });
+
   test('add-ons: offered, undecided, Leave off, included as own entry', () {
     final ops = MediaOps(today: '2026-12-10');
     final g = ops.add(

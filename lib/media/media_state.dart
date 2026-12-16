@@ -42,7 +42,12 @@ class MediaPlaythrough {
     this.slots,
     this.order, {
     this.platformIgdb,
+    this.derived = false,
   });
+
+  /// Not stored: [MediaEntry.watchingOf], a show watched partway with no
+  /// run (rc.8). Never edited by id; Finish and Drop write a new one.
+  final bool derived;
   final String id, state, level;
   final List<String> who, watchers;
   final String? withText, goal, started, finished, verdict, platform;
@@ -714,11 +719,51 @@ class MediaEntry {
   /// that game"). Solo: a run they play without another household player
   /// (solo or watched), so a Together run or watching someone else's doesn't
   /// hide their own Solo row, and the solo run can start beside it.
-  bool playingFor(String person, String queue) => activesOf(person).any((p) {
-    if (queue == 'Together') return true;
-    final c = mediaCompany(p, person);
-    return c == MediaCompany.solo || c == MediaCompany.watched;
-  });
+  /// A show [person] watches partway without a run ([watchingOf]) counts for
+  /// their Solo queue; for the Together queue only when every one of its
+  /// people watches it partway ([MediaPersonView.hidden]).
+  bool playingFor(String person, String queue) =>
+      activesOf(person).any((p) {
+        if (queue == 'Together') return true;
+        final c = mediaCompany(p, person);
+        return c == MediaCompany.solo || c == MediaCompany.watched;
+      }) ||
+      (queue != 'Together' && watchingOf(person) != null);
+
+  /// [person] is watching this show or season without a run (rc.8, request
+  /// 2026-12-14: "it would be cool if I could start something that's
+  /// already had a few episodes synced in"): some but not all episodes
+  /// watched (synced or entered), no run of theirs going, and no finished or
+  /// dropped playthrough of theirs (Finish and Drop end it; a rewatch is a
+  /// run of its own). In progress shows it as Solo; it is never stored.
+  MediaPlaythrough? watchingOf(String person) {
+    if (type != 'Show' && type != 'Season') return null;
+    final total = watchTotal, seen = watched[person] ?? 0;
+    if (total == null || seen <= 0 || seen >= total) return null;
+    if (activesOf(person).isNotEmpty) return null;
+    final last = playthroughsOf(
+      person,
+    ).where((p) => p.state != 'planned').lastOrNull;
+    if (last != null) return null;
+    return MediaPlaythrough._(
+      mediaDerivedId('media-playthrough', '$id\nwatching\n$person'),
+      'inProgress',
+      [person],
+      const [],
+      null,
+      null,
+      null,
+      null,
+      'unknown',
+      null,
+      null,
+      null,
+      null,
+      const {},
+      -1,
+      derived: true,
+    );
+  }
 
   MediaPlaythrough? plannedOf(String person) => playthroughs
       .where((p) => p.state == 'planned' && p.involves(person))
@@ -1577,7 +1622,7 @@ class MediaPersonView {
     final groups =
         <String, (MediaCompany, List<String>, List<MediaProgressRow>)>{};
     for (final e in state.visible) {
-      for (final p in e.activesOf(person)) {
+      for (final p in [...e.activesOf(person), ?e.watchingOf(person)]) {
         if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0) continue;
         final company = mediaCompany(p, person)!;
         final others = switch (company) {
@@ -1742,6 +1787,7 @@ class MediaPersonView {
     if (queue.queue == 'Together') {
       final people = queue.people;
       if (people.any((p) => e.playingFor(p, 'Together'))) return true;
+      if (people.every((p) => e.watchingOf(p) != null)) return true;
       return state.doneTogetherBy(e, people) &&
           !people.any((p) => e.plannedOf(p) != null);
     }
