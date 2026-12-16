@@ -504,6 +504,27 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('every view in the menu has its count (rc.8 item 12)', (
+    tester,
+  ) async {
+    await _pump(tester, MediaUiFixture().build());
+    await tester.tap(find.byKey(const ValueKey('media-filter')));
+    await tester.pumpAndSettle();
+    String? count(String key) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((t) => t.data)
+        .where((d) => d != null && RegExp(r'^[0-9]+$').hasMatch(d))
+        .firstOrNull;
+    expect(count('media-view-inProgress'), isNotNull);
+    expect(count('media-view-finished'), isNotNull);
+    expect(count('media-view-backlog-solo'), isNotNull);
+  });
+
   testWidgets('filter menu: radio marks for one-of groups, boxes for filters', (
     tester,
   ) async {

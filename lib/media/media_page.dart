@@ -344,6 +344,18 @@ class MediaPageState extends State<MediaPage> {
     final together = _backlogOf(v, 'Together').length;
     final ongoing = _ongoingOf(v).length;
     final owned = _ownedOf(v).length;
+    // Every view says how many rows it has (rc.8, request 2026-12-14: "Why
+    // don't 'In progress' and 'Finished' have counts?"); Finished counts its
+    // finished rows, not the dropped ones collapsed under them.
+    final going = [
+      for (final g in v.inProgress)
+        for (final r in g.rows)
+          if (_kind(r.entry)) r,
+    ].length;
+    final finished = [
+      for (final r in v.finished)
+        if (_kind(r.entry)) r,
+    ].length;
     // A filter with nothing to keep is left out unless it is checked (rc.6;
     // ux-principles 24), so the menu follows the view and the kind.
     final shownFilters = [
@@ -359,6 +371,7 @@ class MediaPageState extends State<MediaPage> {
         key: const ValueKey('media-view-inProgress'),
         checked: view == MediaView.inProgress,
         radio: true,
+        trailing: _count(going),
       ),
       for (final q in const ['Solo', 'Together'])
         _menuItem(
@@ -376,6 +389,7 @@ class MediaPageState extends State<MediaPage> {
         key: const ValueKey('media-view-finished'),
         checked: view == MediaView.finished,
         radio: true,
+        trailing: _count(finished),
       ),
       // Views with a count show while they have rows for this kind (or are
       // the current view).
