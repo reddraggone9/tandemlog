@@ -866,7 +866,10 @@ where do its facts come from?*
   Notes button under a run; request 2026-12-14). Tapping a link opens it in
   the browser; tapping anywhere else opens the notes editor: the raw
   Markdown, Cancel, Save (one Undo; clearing the text empties the field).
-  Before rc.7 each note was a dated row with its own editor.
+  A link pasted into entry or list notes loses its tracking parameters
+  (`utm_*`, click ids like `fbclid`/`gclid`, YouTube/Spotify `si`; rc.8,
+  `lib/presentation/tracking_links.dart`); typing and text already there
+  are left alone. Before rc.7 each note was a dated row with its own editor.
 - **Lists**: each list with `N of M`, the same count as the list page:
   the person's first run of it (Solo before Together) when they have one,
   else the list's (`MediaState.progressFor`; the lists chooser too, and

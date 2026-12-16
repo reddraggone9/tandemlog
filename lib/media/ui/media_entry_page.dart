@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../presentation/row_menu_keys.dart';
+import '../../presentation/tracking_links.dart';
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
 import '../media_notes.dart';
@@ -2029,6 +2030,8 @@ class _NoteDialogState extends State<_NoteDialog> {
       minLines: 3,
       maxLines: 12,
       keyboardType: TextInputType.multiline,
+      // Pasted links lose their tracking parameters (rc.8).
+      inputFormatters: const [TrackingLinkFormatter()],
       decoration: const InputDecoration(labelText: 'Notes'),
       onChanged: (_) => setState(() {}),
     ),

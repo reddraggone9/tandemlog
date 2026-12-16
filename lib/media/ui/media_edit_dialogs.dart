@@ -1,3 +1,4 @@
+import '../../presentation/tracking_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1102,6 +1103,8 @@ class _MediaListDialogState extends State<MediaListDialog> {
             minLines: 2,
             maxLines: 8,
             keyboardType: TextInputType.multiline,
+            // Pasted links lose their tracking parameters (rc.8).
+            inputFormatters: const [TrackingLinkFormatter()],
             decoration: const InputDecoration(labelText: 'Notes'),
             onChanged: (_) => setState(() {}),
           ),
