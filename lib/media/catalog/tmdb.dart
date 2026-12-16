@@ -256,7 +256,61 @@ class TmdbService {
     final j = await client.get('${ref.kind}/${ref.id}');
     return j.isEmpty ? null : TmdbTitle.parse(j, kind: ref.kind);
   }
+
+  /// One season of show [show] with its episodes (one request): the
+  /// season's poster and air date, each episode's still and air date.
+  /// Null when TMDB has no such season.
+  Future<TmdbSeason?> season(int show, int season) async {
+    final j = await client.get('tv/$show/season/$season');
+    if (j.isEmpty) return null;
+    return TmdbSeason(
+      released: _date(j['air_date']),
+      posterId: tmdbImageId(j['poster_path']),
+      episodes: {
+        for (final e in (j['episodes'] as List?) ?? const [])
+          if (e is Map && e['episode_number'] is int)
+            e['episode_number'] as int: (
+              released: _date(e['air_date']),
+              stillId: tmdbImageId(e['still_path']),
+            ),
+      },
+    );
+  }
 }
+
+String? _date(Object? v) =>
+    v is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v) ? v : null;
+
+/// TMDB image path (`/abc.jpg`) as a cover id (no slash, no `.jpg`); posters
+/// and episode stills come from the same image host.
+String? tmdbImageId(Object? path) => path is String
+    ? RegExp(r'^/([A-Za-z0-9]{1,64})\.jpg$').firstMatch(path)?.group(1)
+    : null;
+
+/// A season from TMDB: its poster, air date and episodes by number.
+class TmdbSeason {
+  const TmdbSeason({this.released, this.posterId, this.episodes = const {}});
+  final String? released, posterId;
+  final Map<int, ({String? released, String? stillId})> episodes;
+}
+
+/// A season or episode linked by its TMDB path (`tv/1429/season/3`,
+/// `tv/1429/season/3/episode/5`; `:` separators read too).
+({int show, int season, int? episode})? tmdbSeasonPath(Object? v) {
+  if (v is! String) return null;
+  final m = RegExp(
+    r'^tv[:/]([0-9]{1,12})[:/]season[:/]([0-9]{1,4})(?:[:/]episode[:/]([0-9]{1,5}))?$',
+  ).firstMatch(v.trim().toLowerCase());
+  if (m == null) return null;
+  return (
+    show: int.parse(m[1]!),
+    season: int.parse(m[2]!),
+    episode: m[3] == null ? null : int.parse(m[3]!),
+  );
+}
+
+/// Fields the season/episode fill writes (source `tmdb`).
+const tmdbSeasonFields = ['released', 'episodes', 'cover'];
 
 /// The TMDB part of a catalogue pass: unlinked Shows/Movies are matched
 /// weekly; linked ones filled once, then films within a year of release
@@ -307,6 +361,8 @@ class TmdbRefresh implements CatalogPass {
     try {
       final links = <String, TmdbRef>{};
       final changes = <CatalogChange>[];
+      // Show posters read in this pass (the episode fallback, below).
+      final fetchedPosters = <int, Object?>{};
       if (scope.match) {
         for (final e in watch) {
           if (e.tmdbLink != null || e.tmdbAuto['matches'] is List) continue;
@@ -372,6 +428,9 @@ class TmdbRefresh implements CatalogPass {
           final t = await service.details(ref);
           ledger.mark(key, _now());
           if (t == null) continue;
+          if (ref.isShow && t.posterId != null) {
+            fetchedPosters[ref.id] = {'provider': 'tmdb', 'id': t.posterId};
+          }
           final diff = catalogAutoDiff(
             e.tmdbAuto,
             t.toAuto(),
@@ -384,6 +443,9 @@ class TmdbRefresh implements CatalogPass {
             CatalogEntryAuto(e.id, diff.set, diff.remove, source: tmdbSourceId),
           );
         }
+      }
+      if (scope.fill) {
+        await _seasons(snap, scope, changes, r, go, fetchedPosters);
       }
       if (changes.isNotEmpty) {
         r.changes.addAll(changes);
@@ -398,6 +460,71 @@ class TmdbRefresh implements CatalogPass {
       await ledger.save();
     }
     return r;
+  }
+
+  /// Season posters and episode stills (rc.8, request 2026-12-14: "all of
+  /// these Pokémon episodes don't have pictures? A lot of seasons are
+  /// missing pictures as well"): Season and Episode entries linked by their
+  /// TMDB path, one request per season, re-read monthly like shows. An
+  /// episode with no still gets the season's poster, then the show's.
+  Future<void> _seasons(
+    CatalogSnapshot snap,
+    CatalogScope scope,
+    List<CatalogChange> changes,
+    CatalogRefreshResult r,
+    bool Function() go,
+    Map<int, Object?> fetchedPosters,
+  ) async {
+    final groups = <(int, int), List<(CatalogEntryView, int?)>>{};
+    final showPoster = <int, Object?>{};
+    for (final e in snap.entries) {
+      if (e.deleted) continue;
+      if (e.type == 'Show') {
+        final ref = TmdbRef.parse(e.tmdbLink);
+        if (ref != null) {
+          showPoster[ref.id] = fetchedPosters[ref.id] ?? e.tmdbAuto['cover'];
+        }
+      }
+      if (e.type != 'Season' && e.type != 'Episode') continue;
+      if (scope.entries != null && !scope.entries!.contains(e.id)) continue;
+      final p = tmdbSeasonPath(e.tmdbLink);
+      if (p == null || (e.type == 'Episode') != (p.episode != null)) continue;
+      (groups[(p.show, p.season)] ??= []).add((e, p.episode));
+    }
+    for (final MapEntry(key: (show, season), value: members)
+        in groups.entries) {
+      final key = 'tmdb-season:$show/$season';
+      if (!_due(key, const Duration(days: 30), scope.force)) continue;
+      if (!go()) break;
+      final t = await service.season(show, season);
+      ledger.mark(key, _now());
+      if (t == null) continue;
+      final poster = t.posterId == null
+          ? showPoster[show]
+          : {'provider': 'tmdb', 'id': t.posterId};
+      for (final (e, episode) in members) {
+        final ep = episode == null ? null : t.episodes[episode];
+        if (episode != null && ep == null) continue;
+        final auto = <String, Object?>{
+          'released': ?(ep == null ? t.released : ep.released),
+          if (ep == null && t.episodes.isNotEmpty)
+            'episodes': t.episodes.length,
+          'cover': ?(ep?.stillId == null
+              ? poster
+              : {'provider': 'tmdb', 'id': ep!.stillId}),
+        };
+        final diff = catalogAutoDiff(
+          e.tmdbAuto,
+          auto,
+          fields: tmdbSeasonFields,
+        );
+        if (diff.isEmpty) continue;
+        r.filled++;
+        changes.add(
+          CatalogEntryAuto(e.id, diff.set, diff.remove, source: tmdbSourceId),
+        );
+      }
+    }
   }
 
   bool _recent(Object? released) {

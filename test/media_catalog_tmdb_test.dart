@@ -66,6 +66,7 @@ void main() {
   late FakeCatalogHttp http;
   late Map<String, Map<String, Object?>> titles;
   late List<String> paths;
+  late Map<String, Map<String, Object?>> seasons;
   var episodes = 10;
   const token = 'invented-read-token';
 
@@ -74,6 +75,26 @@ void main() {
     http = FakeCatalogHttp(const [], clock: time.call);
     paths = [];
     episodes = 10;
+    seasons = {
+      '501/2': {
+        'air_date': '2020-04-01',
+        'poster_path': '/HbLs2.jpg',
+        'episodes': [
+          {
+            'episode_number': 1,
+            'air_date': '2020-04-01',
+            'still_path': '/HbLe1.jpg',
+          },
+          {'episode_number': 2, 'air_date': '2020-04-08'},
+        ],
+      },
+      '501/3': {
+        'air_date': '2021-04-01',
+        'episodes': [
+          {'episode_number': 1, 'air_date': '2021-04-01'},
+        ],
+      },
+    };
     titles = {
       'tv:501': _show(
         501,
@@ -106,6 +127,12 @@ void main() {
       if (path == 'search/multi') body = {'results': found(null)};
       if (path == 'search/tv') body = {'results': found('tv')};
       if (path == 'search/movie') body = {'results': found('movie')};
+      final sm = RegExp(r'^tv/(\d+)/season/(\d+)$').firstMatch(path);
+      if (sm != null) {
+        final t = seasons['${sm[1]}/${sm[2]}'];
+        if (t == null) return const CatalogHttpResponse(404, []);
+        body = t;
+      }
       final m = RegExp(r'^(tv|movie)/(\d+)$').firstMatch(path);
       if (m != null) {
         final t = titles['${m[1]}:${m[2]}'];
@@ -344,7 +371,7 @@ void main() {
       store,
       now: time.call,
     ).run(catalogSnapshotOf(store.state));
-    expect(r.filled, 2);
+    expect(r.filled, 3, reason: 'the season too (rc.8)');
     expect(paths.where((p) => p.contains('search')), isEmpty);
     expect(store.state.entries[uid(7)]!.released, '2003-07-19');
     expect(store.state.entries[uid(8)]!.released, '2019-03-01');
@@ -364,6 +391,61 @@ void main() {
       }),
     ]);
     expect(s2.state.byCatalog('tmdb', 'tv:501'), isNull);
+  });
+
+  test('seasons get their poster and episodes their still, else the '
+      'season\'s then the show\'s poster (rc.8 item 13)', () async {
+    final store = _Records();
+    store.write([
+      addEntryChange(id: uid(8), title: 'Harbor Lights', type: 'Show'),
+      addEntryChange(id: uid(9), title: 'Harbor Lights S2', type: 'Season'),
+      addEntryChange(id: uid(10), title: 'Harbor Lights S2E1', type: 'Episode'),
+      addEntryChange(id: uid(11), title: 'Harbor Lights S2E2', type: 'Episode'),
+      addEntryChange(id: uid(12), title: 'Harbor Lights S3E1', type: 'Episode'),
+      addEntryChange(id: uid(13), title: 'Harbor Lights S2E9', type: 'Episode'),
+    ]);
+    store.write([
+      for (final (id, tmdb) in [
+        (uid(8), 'tv:501'),
+        (uid(9), 'tv/501/season/2'),
+        (uid(10), 'tv/501/season/2/episode/1'),
+        (uid(11), 'tv/501/season/2/episode/2'),
+        (uid(12), 'tv/501/season/3/episode/1'),
+        (uid(13), 'tv/501/season/2/episode/9'),
+      ])
+        MediaChange('entry.auto', id, {
+          'source': 'import',
+          'auto': {
+            'ids': {'tmdb': tmdb},
+          },
+        }),
+    ]);
+    final ledger = MemoryCatalogLedger();
+    TmdbRefresh refresh() =>
+        TmdbRefresh(service(), ledger, store, now: time.call);
+    await refresh().run(catalogSnapshotOf(store.state));
+    String? cover(int n) =>
+        store.state.entries[uid(n)]!.cover?['id'] as String?;
+    expect(cover(8), 'HbL501x');
+    expect(cover(9), 'HbLs2');
+    expect(store.state.entries[uid(9)]!.released, '2020-04-01');
+    expect(store.state.entries[uid(9)]!.episodes, 2);
+    expect(cover(10), 'HbLe1', reason: 'its own still');
+    expect(store.state.entries[uid(10)]!.released, '2020-04-01');
+    expect(cover(11), 'HbLs2', reason: 'no still: the season poster');
+    expect(cover(12), 'HbL501x', reason: 'no season poster: the show\'s');
+    expect(cover(13), isNull, reason: 'not on TMDB: nothing written');
+    expect(paths.where((p) => p.contains('/season/')).toSet(), {
+      '/3/tv/501/season/2',
+      '/3/tv/501/season/3',
+    }, reason: 'one request per season');
+    // Quiet until the monthly re-read.
+    final before = paths.length;
+    await refresh().run(catalogSnapshotOf(store.state));
+    expect(
+      paths.where((p) => p.contains('/season/')).length,
+      paths.sublist(0, before).where((p) => p.contains('/season/')).length,
+    );
   });
 
   test('posters come keyless from TMDB\'s image host', () {
