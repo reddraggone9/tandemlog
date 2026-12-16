@@ -813,8 +813,9 @@ where do its facts come from?*
   `Played` / `Watched`. The heading's ✎ opens the playthrough editor (§12);
   tapping Last played or Hours sets a person's value. Each automatic value has `<source> ·
   automatic` under it; Last played says where it comes from (§3 Last
-  played: `playthrough finished` when a finish is later than the sources). Actions: Finish, Drop, Notes (the notes editor; its dialog also has
-  Played today); Ongoing: Set a goal, Notes; nothing active: Start, and
+  played: `playthrough finished` when a finish is later than the sources). Actions: Finish, Drop, Played today (rc.8: moved here from the notes
+  editor, request 2026-12-14 "Move it out"; Watched today for a film or
+  show); Ongoing: Set a goal, Played today; nothing active: Start, and
   **Plan a replay** on a game the person has done (asks the company like
   Start; the plan shows as Next playthrough).
   Opened from an In progress, Ongoing or slot row, the page scrolls to that
@@ -860,11 +861,12 @@ where do its facts come from?*
   Mark not decided (to a screen reader the switch's own long press, labelled
   `Mark not decided`). No caption.
 - **Notes** (rc.7: one undated field, §2 "Notes"): the text across the
-  full width, formatted as Markdown ("Notes as Markdown" below); hidden
-  when empty (the Notes button adds them). Tapping a link opens it in the
-  browser; tapping anywhere else opens the notes editor: the raw Markdown,
-  Played today, Cancel, Save (one Undo; clearing the text empties the
-  field). Before rc.7 each note was a dated row with its own editor.
+  full width, formatted as Markdown ("Notes as Markdown" below); when
+  empty an "Add notes" row (rc.8: notes belong to the entry, so there is no
+  Notes button under a run; request 2026-12-14). Tapping a link opens it in
+  the browser; tapping anywhere else opens the notes editor: the raw
+  Markdown, Cancel, Save (one Undo; clearing the text empties the field).
+  Before rc.7 each note was a dated row with its own editor.
 - **Lists**: each list with `N of M`, the same count as the list page:
   the person's first run of it (Solo before Together) when they have one,
   else the list's (`MediaState.progressFor`; the lists chooser too, and

@@ -877,11 +877,25 @@ void main() {
         ),
         height: 2000,
       );
-      await tester.tap(find.byKey(const ValueKey('media-entry-note')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('media-played-today')));
+      // Played today is the run's action, not the notes editor's (rc.8
+      // item 1); notes open from the entry's Notes section (item 2).
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('media-note-text')),
+          matching: find.text('Played today'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('media-entry-played-today')));
       await tester.pumpAndSettle();
       expect(lib.state.entries[lib.fifth]!.manual['lastPlayed'], '2026-12-10');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('media-entry-body')),
+          matching: find.widgetWithText(OutlinedButton, 'Notes'),
+        ),
+        findsNothing,
+      );
       await tester.tap(find.byKey(const ValueKey('media-entry-finish')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('media-verdict-Loved it')));
@@ -1282,11 +1296,7 @@ void main() {
       expect(find.text('Plan a rewatch'), findsOneWidget);
       // One height for the whole row (rc.8 item 8).
       final heights = {
-        for (final k in [
-          'media-entry-watched',
-          'media-entry-plan-replay',
-          'media-entry-note',
-        ])
+        for (final k in ['media-entry-watched', 'media-entry-plan-replay'])
           tester.getSize(find.byKey(ValueKey(k))).height,
       };
       expect(heights, hasLength(1));

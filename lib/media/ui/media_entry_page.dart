@@ -197,15 +197,23 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               e.activeWith(me, planned.companyKey(me)!) == null)
             ..._next(e, planned),
           if (offered.isNotEmpty) ..._addons(e, offered),
-          if (e.notesText.isNotEmpty) ...[
-            _heading('Notes'),
+          // Notes belong to the entry, not a run (rc.8, request 2026-12-14:
+          // a Notes button under the run "seems a little confusing").
+          _heading('Notes'),
+          if (e.notesText.isNotEmpty)
             MediaNoteTile(
               key: const ValueKey('media-entry-notes'),
               text: e.notesText,
               onTap: () => _note(e),
               onOpenLink: widget.onOpenLink,
+            )
+          else
+            ListTile(
+              key: const ValueKey('media-entry-note'),
+              leading: const Icon(Icons.note_add_outlined),
+              title: const Text('Add notes'),
+              onTap: () => _note(e),
             ),
-          ],
           if (lists.isNotEmpty) ...[
             _heading('Lists'),
             for (final l in lists)
@@ -675,11 +683,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               onPressed: () => _planReplay(e),
               child: Text(s.doneFor(e, me) ? 'Plan a rewatch' : 'Plan'),
             ),
-          OutlinedButton(
-            key: const ValueKey('media-entry-note'),
-            onPressed: () => _note(e),
-            child: const Text('Notes'),
-          ),
         ]),
       ];
     }
@@ -706,11 +709,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               onPressed: () => _planReplay(e),
               child: Text(s.doneFor(e, me) ? 'Plan a replay' : 'Plan'),
             ),
-          OutlinedButton(
-            key: const ValueKey('media-entry-note'),
-            onPressed: () => _note(e),
-            child: const Text('Notes'),
-          ),
         ]),
       ];
     }
@@ -837,10 +835,17 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             child: const Text('Drop'),
           ),
         ],
+        // A run's action (rc.8, request 2026-12-14 "Move it out" of the
+        // notes editor): a manual last-played date of today.
         OutlinedButton(
-          key: ValueKey('media-entry-note$suffix'),
-          onPressed: () => _note(e),
-          child: const Text('Notes'),
+          key: ValueKey('media-entry-played-today$suffix'),
+          onPressed: () => _apply(
+            '${mediaWatchType(e.type) ? 'Watched' : 'Played'} ${e.title} today',
+            (st) => [?playedTodayChange(st, e.id, today)],
+          ),
+          child: Text(
+            mediaWatchType(e.type) ? 'Watched today' : 'Played today',
+          ),
         ),
       ]),
     ];
@@ -1644,26 +1649,22 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   }
 
   /// The entry's one notes field (request 2026-12-13: "a single, undated notes
-  /// field"); the dialog also has Played today. The save builds on the notes
-  /// as the dialog opened them, so edits arriving meanwhile are kept.
+  /// field"), opened from the entry's Notes section (rc.8: not from a run,
+  /// and Played today moved to the run's actions). The save builds on the
+  /// notes as the dialog opened them, so edits arriving meanwhile are kept.
   Future<void> _note(MediaEntry e) async {
     final base = MediaNotesBase.entry(s, e.id);
-    final result = await showDialog<(String, bool)>(
+    final text = await showDialog<String>(
       context: context,
       builder: (c) => _NoteDialog(title: e.title, text: base.text),
     );
-    if (result == null) return;
-    final (text, played) = result;
-    final changed = text != base.text || base.legacy.isNotEmpty;
-    if (!changed && !played) return;
+    if (text == null) return;
+    if (text == base.text && base.legacy.isEmpty) return;
     final engine = widget.textEngine;
-    if (changed && engine == null) return;
+    if (engine == null) return;
     await _apply(
-      changed ? 'Notes on ${e.title}' : 'Played ${e.title}',
-      (st) => [
-        if (changed) ...mediaNotesChanges(engine!, base, text, list: false),
-        if (played) ?playedTodayChange(st, e.id, today),
-      ],
+      'Notes on ${e.title}',
+      (st) => mediaNotesChanges(engine, base, text, list: false),
     );
   }
 
@@ -2033,18 +2034,13 @@ class _NoteDialogState extends State<_NoteDialog> {
     ),
     actions: [
       MediaDialogActions(
-        start: mediaButton(
-          'Played today',
-          () => Navigator.pop(context, (_value, true)),
-          key: const ValueKey('media-played-today'),
-        ),
         end: [
           mediaButton('Cancel', () => Navigator.pop(context)),
           mediaButton(
             'Save',
             _value == widget.text || _value.length > maximumMediaNote
                 ? null
-                : () => Navigator.pop(context, (_value, false)),
+                : () => Navigator.pop(context, _value),
             key: const ValueKey('media-note-save'),
             filled: true,
           ),
