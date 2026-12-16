@@ -128,3 +128,7 @@ once by `media_r2_fixture_freeze_test.dart` with
 - `rewatch-r2.projection.json` — SHA-256
   `327e2c48ccc846b78300a6d826a422aa678bb16aca4c07e4c677befb152095c0`.
   Lifetime count unchanged (8), the finished rewatch with its own count.
+- `matches-r2.operations` — SHA-256
+  `fa3edb42626380ab5ba54e0b39ae3be56ca7cbd043d6ed0a5fa7480a8723dd6b`.
+  An Add and a TMDB `entry.auto` whose `matches` carry `overview` and
+  `ratings` (votes) beside a candidate without them (rc.8 Choose match).

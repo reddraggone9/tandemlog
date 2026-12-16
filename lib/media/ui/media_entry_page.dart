@@ -354,17 +354,36 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final key = e.sourcesOf('matches').firstOrNull == 'tmdb' ? 'tmdb' : 'igdb';
     return [
       _heading('Choose match'),
+      // Poster, year · film or show · votes, one line of overview, most
+      // voted first (rc.8: namesakes looked identical by name and year).
       for (final m in e.matches)
         ListTile(
           key: ValueKey('media-match-${m.id}'),
+          leading: key == 'tmdb' || m.cover != null
+              ? MediaCover.of(
+                  title: m.name,
+                  cover: m.cover,
+                  coverImage: widget.coverImage,
+                )
+              : null,
           title: Text(m.name),
           subtitle: Text(
             [
-              if (m.released != null) m.released!.substring(0, 4),
-              ?(m.label ?? _typeLabel(m.gameType)),
-              if (m.platforms.isNotEmpty) m.platforms.take(3).join(', '),
-            ].join(' · '),
+              [
+                if (m.released != null) m.released!.substring(0, 4),
+                ?(m.label ??
+                    _typeLabel(m.gameType) ??
+                    _tmdbKind(key == 'tmdb' ? m.id : null)),
+                if (m.platforms.isNotEmpty) m.platforms.take(3).join(', '),
+                if (key == 'tmdb' && m.ratings != null)
+                  m.ratings == 1 ? '1 vote' : '${_count(m.ratings!)} votes',
+              ].join(' · '),
+              ?m.overview,
+            ].join('\n'),
+            maxLines: m.overview == null ? null : 2,
+            overflow: TextOverflow.ellipsis,
           ),
+          isThreeLine: m.overview != null,
           onTap: () => _apply(
             'Link ${e.title}',
             (st) => [
@@ -380,6 +399,21 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         ),
     ];
   }
+
+  /// `Film` / `Show` from a TMDB id (`movie:…` / `tv:…`).
+  String? _tmdbKind(String? id) => id == null
+      ? null
+      : id.startsWith('movie')
+      ? 'Film'
+      : id.startsWith('tv')
+      ? 'Show'
+      : null;
+
+  /// 6065 → `6,065`.
+  String _count(int n) => n.toString().replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+$)'),
+    (m) => '${m[1]},',
+  );
 
   // --------------------------------------------------- your playthrough
 
@@ -466,8 +500,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         ),
       // A rewatch counts its own episodes (rc.8): the lifetime counts stay
       // below it.
-      if ((shows ? s.rewatchOf(e, me) : null) case final run?
-          when run.active)
+      if ((shows ? s.rewatchOf(e, me) : null) case final run? when run.active)
         _Line(
           key: const ValueKey('media-entry-rewatch-count'),
           label: 'This rewatch',

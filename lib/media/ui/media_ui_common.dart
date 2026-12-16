@@ -91,14 +91,25 @@ String mediaInitial(String text) {
 
 /// A cover thumbnail: the cached image, else the title's initial.
 class MediaCover extends StatelessWidget {
-  const MediaCover({
+  MediaCover({
     super.key,
-    required this.entry,
+    required MediaEntry entry,
     this.coverImage,
     this.width = 36,
     this.large = false,
-  });
-  final MediaEntry entry;
+  }) : title = entry.title,
+       cover = entry.cover;
+
+  /// A cover that isn't an entry's (a Choose match candidate).
+  const MediaCover.of({
+    super.key,
+    required this.title,
+    required this.cover,
+    this.coverImage,
+    this.width = 36,
+  }) : large = false;
+  final String title;
+  final Map? cover;
   final MediaCoverImage? coverImage;
   final double width;
   final bool large;
@@ -106,7 +117,7 @@ class MediaCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final cover = entry.cover;
+    final cover = this.cover;
     final image = cover == null ? null : coverImage?.call(cover, large: large);
     final height = width * 4 / 3;
     return ClipRRect(
@@ -120,7 +131,7 @@ class MediaCover extends StatelessWidget {
                 color: scheme.surfaceContainerHighest,
                 child: Center(
                   child: Text(
-                    mediaInitial(entry.title),
+                    mediaInitial(title),
                     style: TextStyle(
                       color: scheme.onSurfaceVariant,
                       fontSize: width * 0.45,

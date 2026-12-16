@@ -213,6 +213,36 @@ void main() {
     expect(shows.choices, hasLength(2));
   });
 
+  test('Choose match candidates carry votes and a line of overview, most '
+      'voted first (rc.8 item 11)', () async {
+    titles['movie:703'] = {
+      ..._movie(703, 'Paper Comet', '2003-02-01'),
+      'vote_count': 6065,
+      'overview': '  A courier   crosses the\nnight sky. ${'Long ' * 80}',
+    };
+    titles['movie:701'] = {
+      ..._movie(701, 'Paper Comet', '2003-07-19'),
+      'vote_count': 900,
+    };
+    final m = await service().match('Paper Comet', 'movie', year: 2003);
+    expect(m.link, isNull, reason: '6065 is not ten times 900');
+    expect([for (final t in m.choices) t.ref.key], ['movie:703', 'movie:701']);
+    final first = m.choices.first.match();
+    expect(first['ratings'], 6065);
+    final overview = first['overview'] as String;
+    expect(overview, startsWith('A courier crosses the night sky. Long'));
+    expect(overview.length, lessThanOrEqualTo(maximumMatchOverview));
+    expect(overview, endsWith('…'));
+    // What it writes is valid in the matches field.
+    validateMediaLayerField('matches', [first], manual: false);
+    expect(
+      () => validateMediaLayerField('matches', [
+        {...first, 'overview': 'x' * (maximumMatchOverview + 1)},
+      ], manual: false),
+      throwsFormatException,
+    );
+  });
+
   test('a person\'s link is filled; a wrong key stops the pass', () async {
     final store = _Records();
     store.write([

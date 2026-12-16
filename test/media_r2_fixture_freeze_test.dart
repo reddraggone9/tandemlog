@@ -370,7 +370,42 @@ String rewatchProjectionOf(Iterable<MediaRecord> records) {
   })}\n';
 }
 
+/// TMDB Choose match candidates with overview and votes (rc.8 item 11).
+List<MediaRecord> matchesFixtureRecords() {
+  final ops = MediaOps(today: '2026-12-16');
+  ops.add(
+    'Wine Dark Sea',
+    id: uid(0x911),
+    type: 'Movie',
+    added: '2026-01-02',
+    auto: {
+      'matches': [
+        {
+          'id': 'movie:12',
+          'name': 'Wine Dark Sea',
+          'released': '2026-07-17',
+          'cover': {'provider': 'tmdb', 'id': 'abc123'},
+          'overview': 'A king sails home from a long war.',
+          'ratings': 6065,
+        },
+        {'id': 'tv:13', 'name': 'Wine Dark Sea', 'released': '2026'},
+      ],
+    },
+    source: 'tmdb',
+  );
+  return ops.all;
+}
+
 void main() {
+  test(
+    'freeze the rc.8 matches fixture',
+    () => File('$_dir/matches-r2.operations').writeAsStringSync(
+      '${matchesFixtureRecords().map((r) => r.encode()).join('\n')}\n',
+    ),
+    skip: Platform.environment['TANDEMLOG_FREEZE_MEDIA_MATCHES'] == '1'
+        ? false
+        : 'Set TANDEMLOG_FREEZE_MEDIA_MATCHES=1 to write the matches fixture.',
+  );
   test(
     'freeze the rc.8 rewatch fixtures',
     () {

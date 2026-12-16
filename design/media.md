@@ -816,7 +816,11 @@ where do its facts come from?*
 - Header: cover, then year · platforms, developer, genres, the first list
   as a link, `Ongoing` for a no-finish-line game.
 - **Choose match** (only while the catalogue found several): candidates
-  with year and type; tap links one.
+  with poster, year · type (Film/Show for TMDB) · votes, and one line of
+  overview, most voted first (rc.8, request 2026-12-14: "I'm not sure how
+  I'm supposed to pick between the identical 2026 entries"; `matches`
+  items carry `overview` and `ratings`, which rc.7 refuses with the update
+  message); tap links one.
 - **Your playthrough** (heading = its state: Playing now / Ongoing):
   Company (`I play, Dana watches`, `Dana plays, I watch`, `Together with
   Dana`, outside people: the same words as the Start chooser and In

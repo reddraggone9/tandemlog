@@ -55,6 +55,9 @@ const _rewatch = {
       'b8e2f9678debcd34b755600a652e0da2f760724582a8e383f984dcfc46c9be7d',
   'rewatch-r2.projection.json':
       '327e2c48ccc846b78300a6d826a422aa678bb16aca4c07e4c677befb152095c0',
+  // TMDB match candidates with overview and votes (rc.8), 2026-12-16.
+  'matches-r2.operations':
+      'fa3edb42626380ab5ba54e0b39ae3be56ca7cbd043d6ed0a5fa7480a8723dd6b',
 };
 
 List<String> _lines(String name) =>
@@ -229,6 +232,29 @@ void main() {
     expect(
       () =>
           MediaRecord.decode(line.replaceFirst('"episodes":3', '"episodez":3')),
+      throwsFormatException,
+    );
+  });
+
+  test('frozen rc.8 match candidates read with overview and votes', () {
+    final lines = _lines('matches-r2.operations');
+    final records = [for (final line in lines) MediaRecord.decode(line)];
+    for (final (i, line) in lines.indexed) {
+      expect(records[i].encode(), line);
+    }
+    final s = MediaState.fold(records, today: '2026-12-16');
+    final m = s.entries.values.single.matches;
+    expect(
+      [for (final x in m) (x.id, x.ratings, x.overview)],
+      [
+        ('movie:12', 6065, 'A king sails home from a long war.'),
+        ('tv:13', null, null),
+      ],
+    );
+    // A reader without the keys (rc.7) refuses the record whole.
+    final line = lines.firstWhere((l) => l.contains('"overview"'));
+    expect(
+      () => MediaRecord.decode(line.replaceFirst('"overview"', '"overviex"')),
       throwsFormatException,
     );
   });

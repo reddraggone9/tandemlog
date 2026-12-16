@@ -9,7 +9,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import '../media_record.dart' show mediaTmdbKey;
+import '../media_record.dart' show maximumMatchOverview, mediaTmdbKey;
 import 'catalog_facts.dart';
 import 'catalog_http.dart';
 import 'catalog_refresh.dart';
@@ -63,8 +63,13 @@ class TmdbTitle {
     this.votes = 0,
     this.genres = const [],
     this.episodes,
+    this.overview,
   });
   final TmdbRef ref;
+
+  /// TMDB's overview on one line, at most [maximumMatchOverview] characters
+  /// (a Choose match row shows one line of it; rc.8 item 11).
+  final String? overview;
   final String name;
 
   /// First air date / release date, `YYYY-MM-DD`.
@@ -107,6 +112,7 @@ class TmdbTitle {
             if (g is Map && g['name'] is String) g['name'] as String,
       ],
       episodes: k == 'tv' ? (j['number_of_episodes'] as num?)?.toInt() : null,
+      overview: _oneLine(j['overview']),
     );
   }
 
@@ -119,13 +125,30 @@ class TmdbTitle {
     if (posterId != null) 'cover': {'provider': 'tmdb', 'id': posterId},
   };
 
-  /// A "Choose match" candidate.
+  /// A "Choose match" candidate: with what tells namesakes apart (rc.8,
+  /// request 2026-12-14: "I'm not sure how I'm supposed to pick between the
+  /// identical 2026 entries"): poster, film or show (the id), a line of
+  /// overview and the vote count the rows sort by.
   Map<String, Object?> match() => {
     'id': ref.key,
     'name': name,
     'released': ?released,
     if (posterId != null) 'cover': {'provider': 'tmdb', 'id': posterId},
+    'overview': ?overview,
+    if (votes > 0) 'ratings': votes,
   };
+}
+
+/// [value] as one line of at most [maximumMatchOverview] characters (cut at
+/// a word, with an ellipsis), or null when empty.
+String? _oneLine(Object? value) {
+  if (value is! String) return null;
+  final text = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty) return null;
+  if (text.length <= maximumMatchOverview) return text;
+  final cut = text.substring(0, maximumMatchOverview - 1);
+  final space = cut.lastIndexOf(' ');
+  return '${(space > 40 ? cut.substring(0, space) : cut).trimRight()}…';
 }
 
 /// TMDB v3 over [CatalogHttp]: bearer token, gentle pacing, 429/5xx
@@ -248,7 +271,9 @@ class TmdbService {
     if (pick.length == 1) {
       return (link: pick.single, choices: const <TmdbTitle>[]);
     }
-    return (link: null, choices: pick.take(8).toList());
+    // Most-voted first: the famous one is usually the one meant.
+    final ranked = [...pick]..sort((a, b) => b.votes.compareTo(a.votes));
+    return (link: null, choices: ranked.take(8).toList());
   }
 
   /// Details for [ref] (released, genres, episodes, poster).

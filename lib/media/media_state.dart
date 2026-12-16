@@ -272,9 +272,15 @@ class MediaCatalogItem {
       ratings = raw['ratings'] as int?,
       gameType = raw['gameType'] as String?,
       cover = raw['cover'] as Map?,
+      overview = raw['overview'] as String?,
       platforms = ((raw['platforms'] as List?) ?? const []).cast<String>();
   final String id, name;
   final String? label, released, gameType;
+
+  /// One line of what it is (matches from TMDB, rc.8).
+  final String? overview;
+
+  /// Ratings (add-ons) or votes (TMDB matches): popularity.
   final int? ratings;
   final List<String> platforms;
 
@@ -289,6 +295,7 @@ class MediaCatalogItem {
     'gameType': ?gameType,
     if (platforms.isNotEmpty) 'platforms': platforms,
     'cover': ?cover,
+    'overview': ?overview,
   };
 }
 
@@ -572,7 +579,16 @@ class MediaEntry {
   ];
   late final List<MediaCatalogItem> versions = _items('versions');
   late final List<MediaCatalogItem> addons = _items('addons');
-  late final List<MediaCatalogItem> matches = _items('matches');
+
+  /// Most-voted first (rc.8); matches without votes keep their order.
+  late final List<MediaCatalogItem> matches = () {
+    final items = [..._items('matches').indexed]
+      ..sort((a, b) {
+        final c = (b.$2.ratings ?? 0).compareTo(a.$2.ratings ?? 0);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    return List<MediaCatalogItem>.unmodifiable(items.map((x) => x.$2));
+  }();
 
   /// The picked version, else none (rows then show no chip).
   MediaCatalogItem? get versionPick =>

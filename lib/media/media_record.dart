@@ -186,6 +186,7 @@ const maximumMediaTitle = 500,
     maximumMediaText = 200,
     maximumMediaNote = 20000,
     maximumMediaPlatformReason = 1000,
+    maximumMatchOverview = 200,
     maximumMediaSecret = 500,
     maximumMediaEntries = 200000,
     maximumMediaLists = 10000,
@@ -641,6 +642,8 @@ void _catalogItems(
       switch (e.key) {
         case 'label':
           _line(e.value, '$what.label', max: 40);
+        case 'overview':
+          _line(e.value, '$what.overview', max: maximumMatchOverview);
         case 'released':
           _date(e.value, '$what.released', partial: true);
         case 'platforms':
@@ -726,7 +729,18 @@ void validateMediaLayerField(
       _catalogItems(
         value,
         'matches',
-        fields: {'id', 'name', 'released', 'platforms', 'gameType', 'cover'},
+        // overview and ratings: rc.8 (TMDB namesakes); rc.7 refuses them
+        // with the update message (closed key set).
+        fields: {
+          'id',
+          'name',
+          'released',
+          'platforms',
+          'gameType',
+          'cover',
+          'overview',
+          'ratings',
+        },
         maxItems: 20,
       );
     case 'lastPlayed':

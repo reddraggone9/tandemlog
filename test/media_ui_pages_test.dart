@@ -1167,6 +1167,63 @@ void main() {
       expect(find.textContaining('Watched together'), findsNothing);
     });
 
+    testWidgets('TMDB match rows: poster, film or show, votes, overview, '
+        'most voted first (rc.8 item 11)', (tester) async {
+      final lib = Library();
+      final e = lib.ops.add(
+        'Wine Dark Sea',
+        type: 'Movie',
+        auto: {
+          'matches': [
+            {'id': 'movie:12', 'name': 'Wine Dark Sea', 'released': '2026'},
+            {
+              'id': 'tv:13',
+              'name': 'Wine Dark Sea',
+              'released': '2026',
+              'ratings': 3,
+              'overview': 'Behind the scenes of the film.',
+            },
+            {
+              'id': 'movie:11',
+              'name': 'Wine Dark Sea',
+              'released': '2026',
+              'ratings': 6065,
+              'overview': 'A king sails home from a long war.',
+            },
+          ],
+        },
+        source: 'tmdb',
+      );
+      await pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: e,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+      );
+      final ys = [
+        for (final id in ['movie:11', 'tv:13', 'movie:12'])
+          tester.getTopLeft(find.byKey(ValueKey('media-match-$id'))).dy,
+      ];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(
+        find.text(
+          '2026 · Film · 6,065 votes\nA king sails home from a long war.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('2026 · Show · 3 votes\nBehind the scenes of the film.'),
+        findsOneWidget,
+      );
+      expect(find.text('2026 · Film'), findsOneWidget);
+    });
+
     testWidgets('choose match and Wrong game? write a manual link', (
       tester,
     ) async {
