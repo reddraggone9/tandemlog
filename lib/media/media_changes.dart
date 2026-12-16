@@ -483,6 +483,98 @@ List<MediaChange> dropChanges(
   return out;
 }
 
+/// A film or episode watched on [date] by [who] (rc.8: "Watched" replaces
+/// Start for films and shows): [person]'s planned viewing is finished, else
+/// a finished one is recorded (level Watched).
+List<MediaChange> watchedChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  List<String>? who,
+  String? date,
+}) {
+  final e = requireEntry(state, entry);
+  final planned = e.plannedOf(person);
+  if (planned != null) {
+    return finishChanges(
+      state,
+      entry,
+      person: person,
+      date: date,
+      level: 'Watched',
+      playthroughId: planned.id,
+    );
+  }
+  return [
+    playthroughChange(state, entry, {
+      'id': newMediaId(),
+      'state': 'finished',
+      'who': sortedPeople(who ?? [person]),
+      'watchers': <String>[],
+      'with': null,
+      'goal': null,
+      'started': null,
+      'finished': date,
+      'level': 'Watched',
+      'verdict': null,
+      'minutes': null,
+      'platform': null,
+      'slots': <String>[],
+    }),
+  ];
+}
+
+/// "Watched up to…" a show or season (rc.8; request 2026-12-14: "mark it as
+/// watched (or however many episodes of a show I just watched and queue the
+/// rest for watching)"): [count] episodes watched by each of [who] (the
+/// person's own count beside what sources report; the higher shows). At
+/// the last episode it is also a finished viewing on [date] (once: not when
+/// each of them already has one and no viewing is planned or going).
+List<MediaChange> watchedUpToChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  required int count,
+  List<String>? who,
+  String? date,
+}) {
+  final e = requireEntry(state, entry);
+  final people = sortedPeople(who ?? [person]);
+  final out = <MediaChange>[
+    ?editEntryChange(
+      state,
+      entry,
+      manual: {
+        'watched': {for (final p in people) p: count},
+      },
+    ),
+  ];
+  final total = e.watchTotal;
+  if (total == null || count < total) return out;
+  final active = e.activesOf(person).firstOrNull;
+  if (active != null) {
+    return [
+      ...out,
+      ...finishChanges(
+        state,
+        entry,
+        person: person,
+        date: date,
+        level: 'Watched',
+        playthroughId: active.id,
+      ),
+    ];
+  }
+  final finished = people.every(
+    (p) => e.playthroughs.any((x) => x.state == 'finished' && x.involves(p)),
+  );
+  if (finished && e.plannedOf(person) == null) return out;
+  return [
+    ...out,
+    ...watchedChanges(state, entry, person: person, who: people, date: date),
+  ];
+}
+
 /// Plan a next playthrough (a replay, or a goal for later). An entry has at
 /// most one planned playthrough per person; planning again edits it.
 MediaChange planChange(

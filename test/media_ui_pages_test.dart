@@ -1248,4 +1248,82 @@ void main() {
       expect(host.labels, ['IGDB key changed', 'IGDB key changed']);
     });
   });
+
+  group('Films and shows are watched, not started (rc.8 item 9)', () {
+    Widget page(MediaState s, MediaWrite w, String id) => MediaEntryPage(
+      state: s,
+      entryId: id,
+      person: kim,
+      people: people,
+      onApply: w,
+      onOpenList: (_, {runId}) {},
+      searchCatalog: (q, e) async => const [],
+    );
+
+    testWidgets('a film: Watched, asked who with, then a rewatch', (
+      tester,
+    ) async {
+      final lib = Library();
+      final film = lib.ops.add('Paper Comet', type: 'Movie');
+      await pump(tester, lib, (s, w) => page(s, w, film), height: 1400);
+      expect(find.text('Start'), findsNothing);
+      expect(find.text('Plan'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-entry-watched')));
+      await tester.pumpAndSettle();
+      expect(find.text('Just me'), findsOneWidget);
+      expect(find.text('I play, Dana watches'), findsNothing);
+      await tester.tap(find.text('With Dana'));
+      await tester.pumpAndSettle();
+      final p = lib.state.entries[film]!.playthroughs.single;
+      expect(p.state, 'finished');
+      expect(p.who, [kim, dana]..sort());
+      expect(p.level, 'Watched');
+      expect(lib.state.doneFor(lib.state.entries[film]!, dana), isTrue);
+      expect(find.text('Plan a rewatch'), findsOneWidget);
+      expect(find.text('Earlier viewings'), findsOneWidget);
+      expect(find.text('Last watched'), findsOneWidget);
+    });
+
+    testWidgets('a show: Watched up to… counts episodes; partway it is '
+        'Watching now; at the end it is a finished viewing', (tester) async {
+      final lib = Library();
+      final show = lib.ops.add(
+        'Tin Lantern',
+        type: 'Show',
+        auto: {'episodes': 4},
+        source: 'shelf',
+      );
+      await pump(tester, lib, (s, w) => page(s, w, show), height: 1400);
+      expect(find.text('Start'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('media-entry-watched-up-to')));
+      await tester.pumpAndSettle();
+      expect(find.text('Episode 1 of 4'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-watched-up-to-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(lib.state.entries[show]!.watched[kim], 2);
+      expect(lib.state.entries[show]!.watched[dana], isNull);
+      expect(find.text('Watching now'), findsOneWidget);
+      expect(find.text('Drop'), findsOneWidget);
+      expect([
+        for (final g in lib.state.view(kim).inProgress)
+          for (final r in g.rows) r.entry.id,
+      ], contains(show));
+      await tester.tap(find.byKey(const ValueKey('media-entry-watched-up-to')));
+      await tester.pumpAndSettle();
+      expect(find.text('Episode 3 of 4'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('media-watched-up-to-all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final e = lib.state.entries[show]!;
+      expect(e.watched[kim], 4);
+      expect(e.playthroughs.single.state, 'finished');
+      expect([
+        for (final g in lib.state.view(kim).inProgress)
+          for (final r in g.rows) r.entry.id,
+      ], isNot(contains(show)));
+    });
+  });
 }

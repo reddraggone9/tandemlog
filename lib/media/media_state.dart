@@ -24,6 +24,13 @@ const mediaHiddenRatings = 20;
 /// Catalogue types never shown as list members (unless a person added them).
 const mediaNeverShownTypes = {'bundle', 'pack', 'mod', 'update', 'fork'};
 
+/// Entry types that are watched, not played (rc.8, request 2026-12-14:
+/// "Does 'Start' make sense for a movie? Or a show…?"): their page offers
+/// Watched / Watched up to… instead of Start, "Just me" / "With …" for
+/// company, and says watched where games say played.
+bool mediaWatchType(String type) =>
+    const {'Movie', 'Show', 'Season', 'Episode'}.contains(type);
+
 class MediaPlaythrough {
   MediaPlaythrough._(
     this.id,

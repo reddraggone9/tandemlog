@@ -234,7 +234,11 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             for (final o in e.ownedCopies) _ownedRow(e, o),
           ],
           if (earlier.isNotEmpty) ...[
-            _heading('Earlier playthroughs'),
+            _heading(
+              mediaWatchType(e.type)
+                  ? 'Earlier viewings'
+                  : 'Earlier playthroughs',
+            ),
             for (final p in earlier) _earlierRow(e, p),
           ],
           ..._details(e),
@@ -418,15 +422,22 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       if (e.lastPlayedOf(me) case final played?)
         _Line(
           key: const ValueKey('media-entry-field-lastPlayed'),
-          label: 'Last played',
+          label: mediaWatchType(e.type) ? 'Last watched' : 'Last played',
           value: mediaDate(played.date, today: today),
           source: switch (played.from) {
             MediaPlayedFrom.source =>
               '${played.sources.map((k) => mediaSourceName(s, k)).join(' + ')}'
                   ' · automatic',
-            MediaPlayedFrom.finished => 'playthrough finished',
-            MediaPlayedFrom.dropped => 'playthrough dropped',
-            MediaPlayedFrom.started => 'playthrough started',
+            MediaPlayedFrom.finished =>
+              mediaWatchType(e.type) ? 'watched' : 'playthrough finished',
+            MediaPlayedFrom.dropped =>
+              mediaWatchType(e.type)
+                  ? 'stopped watching'
+                  : 'playthrough dropped',
+            MediaPlayedFrom.started =>
+              mediaWatchType(e.type)
+                  ? 'started watching'
+                  : 'playthrough started',
             MediaPlayedFrom.person => null,
           },
           onTap: () => _editField(e, 'Last played', 'lastPlayed'),
@@ -494,6 +505,71 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     ];
   }
 
+  /// Who a film or show is watched with (rc.8: watching is symmetric, so
+  /// "I play, X watches" means nothing there): Just me, or With X.
+  List<_Company> _watchCompanies() => [
+    _Company('Just me', [me], const []),
+    for (final id in widget.people.keys)
+      if (id != me) _Company('With ${_name(id)}', [me, id], const []),
+  ];
+
+  /// Watched (a film or an episode): one step, asking who with.
+  Future<void> _watched(MediaEntry e) async {
+    final planned = e.plannedOf(me);
+    final c = planned != null
+        ? null
+        : await _chooseCompany('Watched ${e.title}', _watchCompanies());
+    if (planned == null && c == null) return;
+    if (!mounted) return;
+    await _apply(
+      'Watched ${e.title}',
+      (st) => watchedChanges(st, e.id, person: me, who: c?.who, date: today),
+    );
+  }
+
+  /// Watched up to… (a show or season): how many episodes, and who with.
+  Future<void> _watchedUpTo(MediaEntry e) async {
+    final r = await showDialog<(int, _Company)>(
+      context: context,
+      builder: (d) => _WatchedUpToDialog(
+        title: e.title,
+        total: e.watchTotal,
+        start: e.watched[me] ?? 0,
+        companies: e.plannedOf(me) != null || e.activeOf(me) != null
+            ? [
+                _Company('Just me', [me], const []),
+              ]
+            : _watchCompanies(),
+      ),
+    );
+    if (r == null || !mounted) return;
+    await _apply(
+      'Watched up to episode ${r.$1} of ${e.title}',
+      (st) => watchedUpToChanges(
+        st,
+        e.id,
+        person: me,
+        count: r.$1,
+        who: r.$2.who,
+        date: today,
+      ),
+    );
+  }
+
+  /// The one action that records watching, by type.
+  Widget _watchButton(MediaEntry e, {String suffix = ''}) =>
+      e.type == 'Show' || e.type == 'Season'
+      ? FilledButton(
+          key: ValueKey('media-entry-watched-up-to$suffix'),
+          onPressed: () => _watchedUpTo(e),
+          child: const Text('Watched up to…'),
+        )
+      : FilledButton(
+          key: ValueKey('media-entry-watched$suffix'),
+          onPressed: () => _watched(e),
+          child: const Text('Watched'),
+        );
+
   /// Who a run is with, asked when the household has anyone else.
   Future<_Company?> _chooseCompany(String title, List<_Company> choices) async {
     if (choices.isEmpty) return null;
@@ -529,10 +605,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   /// Plan a replay of a game [me] has done: a Next playthrough, with the
   /// company asked like Start (as `media plan`).
   Future<void> _planReplay(MediaEntry e) async {
-    final what = s.doneFor(e, me) ? 'Plan a replay of' : 'Plan';
+    final watch = mediaWatchType(e.type);
+    final what = s.doneFor(e, me)
+        ? (watch ? 'Plan a rewatch of' : 'Plan a replay of')
+        : 'Plan';
     final c = await _chooseCompany(
       '$what ${e.title}',
-      _companies(e, evenGoing: true),
+      watch ? _watchCompanies() : _companies(e, evenGoing: true),
     );
     if (c == null || !mounted) return;
     await _apply(
@@ -563,6 +642,47 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
 
   List<Widget> _yourPlaythrough(MediaEntry e, List<MediaPlaythrough> runs) {
     final rows = _sourceRows(e);
+    if (runs.isEmpty && mediaWatchType(e.type)) {
+      // No Start for films and shows (rc.8): record what was watched; a
+      // show watched partway is going by itself (MediaEntry.watchingOf).
+      final planned = e.plannedOf(me);
+      final watching = e.watchingOf(me);
+      return [
+        if (watching != null || rows.isNotEmpty) ...[
+          _heading(watching != null ? 'Watching now' : 'Watched'),
+          ...rows,
+        ],
+        _Actions([
+          if (planned == null) _watchButton(e),
+          if (watching != null)
+            OutlinedButton(
+              key: const ValueKey('media-entry-drop'),
+              onPressed: () => _apply(
+                'Stop watching ${e.title}',
+                (st) => dropChanges(
+                  st,
+                  e.id,
+                  person: me,
+                  date: today,
+                  household: widget.people.keys,
+                ),
+              ),
+              child: const Text('Drop'),
+            ),
+          if (planned == null && watching == null)
+            OutlinedButton(
+              key: const ValueKey('media-entry-plan-replay'),
+              onPressed: () => _planReplay(e),
+              child: Text(s.doneFor(e, me) ? 'Plan a rewatch' : 'Plan'),
+            ),
+          OutlinedButton(
+            key: const ValueKey('media-entry-note'),
+            onPressed: () => _note(e),
+            child: const Text('Notes'),
+          ),
+        ]),
+      ];
+    }
     if (runs.isEmpty) {
       final planned = e.plannedOf(me);
       return [
@@ -659,7 +779,11 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         )
       else ...[
         _heading(
-          ongoing ? 'Ongoing' : 'Playing now',
+          ongoing
+              ? 'Ongoing'
+              : mediaWatchType(e.type)
+              ? 'Watching now'
+              : 'Playing now',
           trailing: _editButton(e, p),
         ),
         if (withText != 'Solo') _Line(label: 'Company', value: withText),
@@ -740,20 +864,26 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   );
 
   List<Widget> _next(MediaEntry e, MediaPlaythrough p) => [
-    _heading('Next playthrough', trailing: _editButton(e, p)),
+    _heading(
+      mediaWatchType(e.type) ? 'Next viewing' : 'Next playthrough',
+      trailing: _editButton(e, p),
+    ),
     _Line(label: 'Company', value: _withText(p)),
     if (p.platform != null || p.platformReason != null)
       _platformLine(e, p, suffix: '-next'),
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
     _Actions([
-      FilledButton(
-        key: const ValueKey('media-entry-start-next'),
-        onPressed: () => _apply(
-          'Start ${e.title}',
-          (st) => startChanges(st, e.id, person: me, started: today),
+      if (mediaWatchType(e.type))
+        _watchButton(e, suffix: '-next')
+      else
+        FilledButton(
+          key: const ValueKey('media-entry-start-next'),
+          onPressed: () => _apply(
+            'Start ${e.title}',
+            (st) => startChanges(st, e.id, person: me, started: today),
+          ),
+          child: const Text('Start'),
         ),
-        child: const Text('Start'),
-      ),
       OutlinedButton(
         key: const ValueKey('media-entry-remove-next'),
         onPressed: () => _apply(
@@ -2062,5 +2192,107 @@ class _Company {
     if (other == null) return 'solo';
     if (who.length >= 2) return 'together-$other';
     return who.contains(me) ? 'watched-$other' : 'watching-$other';
+  }
+}
+
+/// Watched up to… (rc.8): how many episodes of a show or season, and who
+/// with. The count can't go below what was already recorded (the higher of
+/// a source's and the person's count shows).
+class _WatchedUpToDialog extends StatefulWidget {
+  const _WatchedUpToDialog({
+    required this.title,
+    required this.total,
+    required this.start,
+    required this.companies,
+  });
+  final String title;
+  final int? total;
+  final int start;
+  final List<_Company> companies;
+
+  @override
+  State<_WatchedUpToDialog> createState() => _WatchedUpToDialogState();
+}
+
+class _WatchedUpToDialogState extends State<_WatchedUpToDialog> {
+  late int count = widget.total == null
+      ? widget.start + 1
+      : (widget.start + 1).clamp(widget.start, widget.total!);
+  late _Company company = widget.companies.first;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.total;
+    final max = total ?? 10000;
+    return AlertDialog(
+      key: const ValueKey('media-watched-up-to'),
+      title: MediaDialogTitle('Watched up to… ${widget.title}'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                key: const ValueKey('media-watched-up-to-less'),
+                tooltip: 'One episode fewer',
+                onPressed: count > widget.start
+                    ? () => setState(() => count--)
+                    : null,
+                icon: const Icon(Icons.remove),
+              ),
+              Expanded(
+                child: Text(
+                  total == null ? 'Episode $count' : 'Episode $count of $total',
+                  key: const ValueKey('media-watched-up-to-count'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('media-watched-up-to-more'),
+                tooltip: 'One episode more',
+                onPressed: count < max ? () => setState(() => count++) : null,
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+          if (total != null && count < max)
+            Align(
+              child: TextButton(
+                key: const ValueKey('media-watched-up-to-all'),
+                onPressed: () => setState(() => count = total),
+                child: const Text('All of it'),
+              ),
+            ),
+          if (widget.companies.length > 1) ...[
+            const SizedBox(height: 8),
+            MediaChoiceField<int>(
+              label: 'With',
+              keyPrefix: 'media-watched-up-to-with',
+              value: widget.companies.indexOf(company),
+              choices: [
+                for (final (i, c) in widget.companies.indexed)
+                  (i, c.label, null),
+              ],
+              onChanged: (i) => setState(() => company = widget.companies[i]),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        MediaDialogActions(
+          end: [
+            mediaButton('Cancel', () => Navigator.pop(context)),
+            mediaButton(
+              'Save',
+              () => Navigator.pop(context, (count, company)),
+              filled: true,
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
