@@ -628,7 +628,11 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           widget.profilePath ??
           Platform.environment['TANDEMLOG_PROFILE'] ??
           (await getApplicationSupportDirectory()).path;
-      profileDatabase ??= await LocalProfileDatabase.open(privateRoot!);
+      profileDatabase ??= await LocalProfileDatabase.open(
+        privateRoot!,
+        // WAL checkpoints when the app is idle, not inside a save (rc.8).
+        idleCheckpoint: const Duration(seconds: 2),
+      );
       privateRoot = profileDatabase!.root;
       await LocalSettings.initialize(profileDatabase!);
       if (!mounted) return;

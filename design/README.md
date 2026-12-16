@@ -49,7 +49,7 @@ Each subject below has one source of truth; link to it rather than repeating it.
 
 ## Decisions
 
-[decisions/README.md](decisions/README.md) indexes ADR 0001–0037 with the release
+[decisions/README.md](decisions/README.md) indexes ADR 0001–0038 with the release
 that shipped each. An ADR records a decision and its reasons; where a later ADR
 changed it, its Status line points there.
 

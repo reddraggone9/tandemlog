@@ -45,3 +45,4 @@ supersedes, and the earlier one gets a one-line pointer.
 - [0035 — Exact completion instants and viewer-local history](0035-exact-completion-instants.md)
 - [0036 — Agent interface shipped with the GUI](0036-agent-interface.md)
 - [0037 — Android Food bulk-editor Cancel exits selection](0037-food-bulk-cancel.md)
+- [0038 — Local database WAL checkpoints when the app is idle](0038-idle-wal-checkpoints.md)

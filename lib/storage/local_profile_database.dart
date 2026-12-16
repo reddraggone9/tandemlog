@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 
@@ -32,7 +33,49 @@ class LocalProfileDatabase {
     this._database, {
     this.scratch = false,
     this.snapshot = false,
+    this.idleCheckpoint,
   }) : _scratchDatabase = scratch ? ScratchDatabase(_database) : null;
+
+  /// WAL pages SQLite may gather before it checkpoints by itself when
+  /// [idleCheckpoint] is on: a backstop (about 40 MB at 4 KiB pages) for a
+  /// profile that is never idle long enough.
+  static const idleCheckpointBackstopPages = 10000;
+
+  /// Checkpoint the WAL once no transaction has committed for this long
+  /// (rc.8, request 2026-12-14, option D; design/decisions/0038): SQLite's own
+  /// checkpoint, every ~1000 pages, otherwise lands inside whichever save
+  /// crosses the line. Null: SQLite's default (tools, tests).
+  final Duration? idleCheckpoint;
+  Timer? _idleTimer;
+
+  /// Idle checkpoints run so far (diagnostics and tests).
+  int idleCheckpoints = 0;
+
+  void _armIdleCheckpoint() {
+    final delay = idleCheckpoint;
+    if (delay == null || _closed || _closing != null) return;
+    _idleTimer?.cancel();
+    _idleTimer = Timer(delay, _runIdleCheckpoint);
+  }
+
+  void _runIdleCheckpoint() {
+    _idleTimer = null;
+    if (_closed || _closing != null || _poisoned) return;
+    // Between transactions only: work in flight re-arms it on commit.
+    if (!_database.autocommit) return _armIdleCheckpoint();
+    try {
+      _executeControl(
+        _database,
+        'PRAGMA wal_checkpoint(PASSIVE)',
+        'sqlite.idleCheckpoint',
+      );
+      idleCheckpoints++;
+    } on SqliteException {
+      // Best effort: the backstop and the next idle moment try again; the
+      // WAL itself is durable (synchronous=FULL).
+    }
+  }
+
   static const fileName = 'local.sqlite';
   static const _applicationId =
       0x544c4442; // TLDB; local, not canonical format.
@@ -159,6 +202,10 @@ class LocalProfileDatabase {
       return work();
     });
     _queue = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    // Queued work may commit outside [transaction] (store-owned SQL).
+    if (idleCheckpoint != null && !scratch) {
+      _queue.whenComplete(_armIdleCheckpoint);
+    }
     return result;
   }
 
@@ -210,6 +257,7 @@ class LocalProfileDatabase {
     String root, {
     LocalDurability? durability,
     bool scratch = false,
+    Duration? idleCheckpoint,
   }) async {
     final barriers = durability ?? LocalDurability.shared;
     final Directory directory;
@@ -272,8 +320,15 @@ class LocalProfileDatabase {
         throw const LocalDatabaseFailure('Durable WAL mode is unavailable.');
       }
       db.execute('PRAGMA synchronous=FULL');
+      if (idleCheckpoint != null) {
+        db.execute('PRAGMA wal_autocheckpoint=$idleCheckpointBackstopPages');
+      }
       await barriers.syncParentAfterCreate(file);
-      return LocalProfileDatabase._(canonicalRoot, db);
+      return LocalProfileDatabase._(
+        canonicalRoot,
+        db,
+        idleCheckpoint: idleCheckpoint,
+      );
     } catch (error, stack) {
       Object? cleanupFailure;
       try {
@@ -527,6 +582,7 @@ class LocalProfileDatabase {
         throw ArgumentError('Local database transactions must be synchronous.');
       }
       _executeControl(db, 'COMMIT', 'sqlite.commit');
+      if (identical(db, _database) && !scratch) _armIdleCheckpoint();
       return result;
     } catch (error, stack) {
       // SQLITE_FULL and some I/O failures can already roll back a transaction.
@@ -562,6 +618,8 @@ class LocalProfileDatabase {
         StateError('Close workspace handles before their profile.'),
       );
     }
+    _idleTimer?.cancel();
+    _idleTimer = null;
     return _closing ??= _queue.then((_) {
       try {
         // Closing would roll back as well; do it explicitly first.

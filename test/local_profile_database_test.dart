@@ -19,6 +19,62 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test('idle checkpoints: after a quiet spell, never inside a transaction, '
+      'none after close (rc.8)', () async {
+    final profile = await LocalProfileDatabase.open(
+      root.path,
+      idleCheckpoint: const Duration(milliseconds: 50),
+    );
+    expect(
+      profile.database.select('PRAGMA wal_autocheckpoint').single.values.single,
+      LocalProfileDatabase.idleCheckpointBackstopPages,
+    );
+    profile.transaction(
+      () => profile.database.execute('CREATE TABLE idle_probe (v TEXT)'),
+    );
+    for (var i = 0; i < 20; i++) {
+      profile.transaction(
+        () => profile.database.execute('INSERT INTO idle_probe VALUES (?)', [
+          'x' * 4000,
+        ]),
+      );
+    }
+    final wal = File('${profile.root}/${LocalProfileDatabase.fileName}-wal');
+    expect(wal.lengthSync(), greaterThan(0));
+    expect(profile.idleCheckpoints, 0, reason: 'not while writing');
+    // Writes keep pushing it back.
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    profile.transaction(
+      () => profile.database.execute("INSERT INTO idle_probe VALUES ('y')"),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(profile.idleCheckpoints, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(profile.idleCheckpoints, 1);
+    // Everything is in the main file: a PASSIVE checkpoint now has nothing
+    // left to copy.
+    final r = profile.database
+        .select('PRAGMA wal_checkpoint(PASSIVE)')
+        .single
+        .values;
+    expect(r[1], r[2], reason: 'all frames checkpointed');
+    profile.transaction(
+      () => profile.database.execute("INSERT INTO idle_probe VALUES ('z')"),
+    );
+    await profile.close();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(profile.idleCheckpoints, 1, reason: 'cancelled by close');
+  });
+
+  test('without idle checkpoints SQLite keeps its default', () async {
+    final profile = await LocalProfileDatabase.open(root.path);
+    expect(
+      profile.database.select('PRAGMA wal_autocheckpoint').single.values.single,
+      1000,
+    );
+    await profile.close();
+  });
+
   test('a scratch open sees its own changes and persists nothing', () async {
     profile = await LocalProfileDatabase.open(root.path);
     profile!.transaction(
