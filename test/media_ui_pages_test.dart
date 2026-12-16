@@ -655,7 +655,7 @@ void main() {
     // never cut at large text: the title and version chip give way
     // (q:ux:media-list-row-trailing-overflow).
     for (final width in [360.0, 384.0, 412.0]) {
-      for (final scale in [1.5, 2.0]) {
+      for (final scale in [1.0, 1.5, 2.0]) {
         testWidgets('list rows keep their trailing values at $width dp, '
             '${(scale * 100).toInt()}% text', (tester) async {
           final lib = Library();
@@ -720,6 +720,22 @@ void main() {
               );
               final r = tester.getRect(find.text(v));
               expect(r.right, lessThanOrEqualTo(width), reason: v);
+            }
+            // rc.8 item 5: where the owner columns would leave the title a
+            // few letters, the title takes the row and wraps; year and
+            // progress go on the line below.
+            if (list == lib.path) {
+              final stacked = find.byWidgetPredicate(
+                (w) =>
+                    w.key is ValueKey<String> &&
+                    (w.key as ValueKey<String>).value.startsWith(
+                      'media-member-stacked-',
+                    ),
+              );
+              if (scale >= 2 && width <= 390) {
+                expect(stacked, findsWidgets);
+              }
+              if (scale == 1) expect(stacked, findsNothing);
             }
           }
         });

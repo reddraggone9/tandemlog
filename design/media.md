@@ -775,7 +775,12 @@ Question: *what's in this list, in order, where am I and what's next?*
 - **Shared list** (two or more owners): instead of one mark, each owner's
   progress on the right: initial badge with ✓, or `24/33` episodes for a
   show, each owner in a column as wide as its widest mark at the current
-  text size. No source header, no per-row source lines.
+  text size. No source header, no per-row source lines. Where those
+  columns would leave the title under about eight characters (large text
+  on a phone), the title takes the row's width and wraps (up to three
+  lines) and the type/year line shares the line below with the progress
+  (rc.8, request 2026-12-14: "Neither seems great. Is there no better
+  option?").
 - Left out: the list's kind, sources, any caption. A shared list of
   shows and films keeps each item's type on line 2 (`Movie · 2025`).
 - Rows in those groups keep list order, carry no mark and are not dimmed.

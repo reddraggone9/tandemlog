@@ -798,28 +798,74 @@ class _MemberRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    e.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                  if (line2.isNotEmpty)
-                    DefaultTextStyle.merge(
-                      style: small,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      child: _InOrderLine(items: line2),
-                    ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // A shared list's owner columns beside a large-text title
+                  // leave it a few letters (rc.8 item 5, request 2026-12-14:
+                  // "Neither seems great. Is there no better option?"): the
+                  // title then takes the whole width and wraps, and year and
+                  // progress share the line below it.
+                  final scaler = MediaQuery.textScalerOf(context);
+                  final markSpace = ctx.list.shared && mark != null
+                      ? 12 + ctx.list.owners.length * ctx.markWidth
+                      : 0.0;
+                  final stacked =
+                      markSpace > 0 &&
+                      box.maxWidth - markSpace < scaler.scale(14) * 8;
+                  final details = line2.isEmpty
+                      ? null
+                      : DefaultTextStyle.merge(
+                          style: small,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          child: _InOrderLine(items: line2),
+                        );
+                  if (stacked) {
+                    return Column(
+                      key: ValueKey('media-member-stacked-${e.id}'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          e.title,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                        Row(
+                          children: [
+                            Expanded(child: details ?? const SizedBox()),
+                            const SizedBox(width: 12),
+                            mark!,
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              e.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                            ?details,
+                          ],
+                        ),
+                      ),
+                      if (mark != null) ...[const SizedBox(width: 12), mark],
+                    ],
+                  );
+                },
               ),
             ),
-            if (mark != null) ...[const SizedBox(width: 12), mark],
           ],
         ),
       ),
