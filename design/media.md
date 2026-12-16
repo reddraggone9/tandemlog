@@ -299,9 +299,25 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   was; a dropped game with no row goes to the top of the queue that fits its
   company. "Saved for watching" is a flag on a Solo row.
 - **Done** for P: a finished playthrough involving P, all episodes watched by
-  P, or a remake marked "Counts for" it finished. On a **shared list**
+  P (a film or an episode counts as one episode, so a source's watched 1
+  makes it done: rc.8, a Jellyfin-watched film stayed in backlogs), or a
+  remake marked "Counts for" it finished. On a **shared list**
   (two or more owners) a member is done when finished together or by each
-  owner.
+  owner. A Together queue also counts a title done together when every
+  one of its people has watched all of it (sources keep per-person counts
+  only). A Solo row hides once P's last playthrough is finished, or P has
+  none and has watched all of it, with no replay planned (rc.7's Solo rule
+  read only playthroughs, so fully watched shows stayed in the backlog).
+- **Watching without a run** (rc.8, request 2026-12-14: "I would expect
+  almost all of my plays to sync in automatically, so it would be cool if I
+  could start something that's already had a few episodes synced in"): a
+  show or season P has watched partway (some, not all episodes; synced or
+  entered), with no run going and no finished or dropped playthrough of
+  P's, is In progress for P by itself, in the Solo group. It is derived,
+  never stored (`MediaEntry.watchingOf`), so there is nothing to start; it
+  hides P's Solo row, and a Together row only when every person of the
+  queue watches partway. Drop writes a dropped playthrough of P's (it
+  leaves In progress, the row comes back); Finish writes a finished one.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
   additions (`in: true`) − removals (`in: false`); excluded members form a
   group at the end. Series and Developer lists sort by displayed release
@@ -696,7 +712,17 @@ with at least 100 votes and ten times the next wins over obscure namesakes;
 otherwise `matches` (Choose match). Films are re-read weekly within a year
 of release, shows every 30 days (episode counts grow). Add's Shows & movies
 search is one request. Entries added from TMDB get the ID derived from
-`tmdb:<kind>:<id>`. Seasons and episodes are not fetched. The TMDB credit
+`tmdb:<kind>:<id>`. **Seasons and episodes** (rc.8, request 2026-12-14:
+"all of these … episodes don't have pictures? A lot of seasons are missing
+pictures as well"): a Season or Episode entry linked by its TMDB path
+(`tv/<id>/season/<n>[/episode/<m>]`) is filled from one request per season
+(`tv/<id>/season/<n>`), every 30 days like shows: a season gets its poster,
+air date and episode count, an episode its still and air date; an episode
+with no still gets the season's poster, then the show's (`cover` written by
+`tmdb`, so the row and page need no lookup). Entries with no TMDB path get
+nothing (link them first). Moving a dropped row (reorder) holds the dropped
+order until the store shows the move, so the row never snaps back (rc.8;
+`lib/presentation/pending_order.dart`). The TMDB credit
 shows next to the key setting, only while the key is set (request,
 2026-12-10).
 
@@ -750,6 +776,22 @@ Question: *what's in this list, in order, where am I and what's next?*
 - Rows in those groups keep list order, carry no mark and are not dimmed.
 - Empty states: `No members yet`; search with no match: `No match`.
 - Next action: open an entry (tap), the add-ons link, drag.
+
+**Films and shows** (rc.8, request 2026-12-14, approved proposal: "I
+would either queue something up in the backlog to start watching later or
+mark it as watched (or however many episodes of a show I just watched and
+queue the rest for watching)"). Movie, Show, Season and Episode entries
+(`mediaWatchType`) have no Start: a film or episode has **Watched** (asks
+Just me / With X, records a finished viewing today, level Watched; with a
+viewing planned it finishes that one), a show or season **Watched up to…**
+(Episode N of M from the current count, never below it since the higher
+of a source's and the person's count shows; All of it; Just me / With X
+sets each person's own count; at the last episode it is also a finished
+viewing). Company is Just me / With X, never "I play, X watches". Words
+follow: Watching now, Next viewing, Earlier viewings, Last watched,
+Plan a rewatch. Left for later in rc.8: a rewatch counting its own
+episodes (needs a stored count per run and per-episode dates from
+sources), and the In progress group names for watch types.
 
 **Entry page.** Question: *where am I with this, what do I do next, and
 where do its facts come from?*
