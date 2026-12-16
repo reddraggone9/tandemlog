@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
 
 import '../presentation/failure_message.dart';
+import '../presentation/pending_order.dart';
 import '../presentation/section_content.dart';
 import '../presentation/task_toolbar.dart';
 import '../presentation/toolbar_action.dart';
@@ -1194,7 +1195,18 @@ class MediaPageState extends State<MediaPage> {
     final place = to == 0
         ? MediaQueueBefore(rest.first.row.target) as MediaQueuePlace
         : MediaQueueAfter(rest[to - 1].row.target);
-    return _move(moving, place);
+    // The dropped order shows until the store does (no snap back, rc.8).
+    return _pendingOrder.hold(
+      [for (final r in rest..insert(to, moving)) r.row.target],
+      _move(moving, place),
+      _refresh,
+    );
+  }
+
+  final _pendingOrder = PendingOrder<String>();
+
+  void _refresh(VoidCallback fn) {
+    if (mounted) setState(fn);
   }
 
   // ---------------------------------------------------------------- rows
@@ -1523,7 +1535,7 @@ class MediaPageState extends State<MediaPage> {
   }
 
   Widget _backlog(MediaPersonView v, String person) {
-    final rows = _shownBacklog(v);
+    final rows = _pendingOrder.show(_shownBacklog(v), (r) => r.row.target);
     if (rows.isEmpty) {
       return ListView(
         key: const ValueKey('media-rows'),

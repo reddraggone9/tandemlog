@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../presentation/pending_order.dart';
 import '../../presentation/row_menu_keys.dart';
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
@@ -139,7 +140,7 @@ class _MediaListPageState extends State<MediaListPage> {
     final q = _query.text.trim().toLowerCase();
     bool matches(MediaMember m) => m.entry.title.toLowerCase().contains(q);
     final shown = q.isEmpty
-        ? blocks
+        ? _pendingOrder.show(blocks, (b) => b.member.entry.id)
         : [
             for (final b in blocks)
               if (matches(b.member) || b.addons.any(matches)) b,
@@ -400,11 +401,20 @@ class _MediaListPageState extends State<MediaListPage> {
     // Anchor after the last row of the block above (its game).
     final after = before?.member.entry.id;
     final entry = moved.member.entry;
-    await widget.onApply(
-      'Move ${entry.title}',
-      (s) => [placeMemberChange(s, list.id, entry.id, after: after)],
+    // The dropped order shows until the store does (no snap back, rc.8).
+    await _pendingOrder.hold(
+      [for (final b in order) b.member.entry.id],
+      widget.onApply(
+        'Move ${entry.title}',
+        (s) => [placeMemberChange(s, list.id, entry.id, after: after)],
+      ),
+      (fn) {
+        if (mounted) setState(fn);
+      },
     );
   }
+
+  final _pendingOrder = PendingOrder<String>();
 
   /// Name, kind, notes and who shares the list (one action).
   Future<void> _editList(MediaList list) async {

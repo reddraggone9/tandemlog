@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -407,11 +409,15 @@ class _Host extends StatefulWidget {
 
 class _HostState extends State<_Host> {
   final labels = <String>[];
+
+  /// When set, writes wait for it (a write still being admitted).
+  Completer<void>? hold;
   Future<void> write(
     String label,
     List<MediaChange> Function(MediaState) plan,
   ) async {
     labels.add(label);
+    await hold?.future;
     setState(() => widget.lib.ops.apply(plan));
   }
 
@@ -562,6 +568,50 @@ void main() {
         for (final m in lib.state.list(lib.series)!.members) m.entry.id,
       ];
       expect(order.indexOf(lib.second), lessThan(order.indexOf(lib.first)));
+    });
+
+    testWidgets('a dropped row stays where it was dropped while the move is '
+        'written (no snap back, rc.8 item 15)', (tester) async {
+      final lib = Library();
+      await pump(tester, lib, (s, w) {
+        return MediaListPage(
+          state: s,
+          listId: lib.series,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenEntry: (_, {section}) {},
+        );
+      });
+      final host = tester.state<_HostState>(find.byType(_Host));
+      host.hold = Completer<void>();
+      double y(String id) =>
+          tester.getTopLeft(find.byKey(ValueKey('media-member-row-$id'))).dy;
+      expect(y(lib.second), greaterThan(y(lib.first)));
+      final gesture = await tester.startGesture(
+        tester.getCenter(
+          find.byKey(ValueKey('media-member-row-${lib.second}')),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.moveBy(const Offset(0, -60));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump();
+      await gesture.up();
+      // Every frame after the drop: the row is already in its new place.
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(y(lib.second), lessThan(y(lib.first)), reason: 'frame $i');
+      }
+      host.hold!.complete();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(y(lib.second), lessThan(y(lib.first)), reason: 'after $i');
+      }
+      await tester.pumpAndSettle();
+      expect(host.labels, ['Move Starfall Saga II']);
+      expect(y(lib.second), lessThan(y(lib.first)));
     });
 
     testWidgets('shared list: each owner’s progress, no source lines', (
