@@ -1091,6 +1091,83 @@ List<MediaChange> moveQueueRowChanges(
   ];
 }
 
+/// Move several rows of [person]'s [queue] together as one action (a
+/// multi-row drag, rc.8): [block] lands at [place], relative to the rows not
+/// in it, in the given order. Rows between the block's neighbours get spaced
+/// positions when there is room; otherwise the queue is renumbered.
+List<MediaChange> moveQueueBlockChanges(
+  MediaState state,
+  String person,
+  String queue,
+  List<String> block,
+  MediaQueuePlace place,
+) {
+  if (block.length == 1) {
+    return moveQueueRowChanges(state, person, queue, block.single, place);
+  }
+  final q = state.queue(person, queue);
+  final rows = q?.rows ?? const <MediaQueueRow>[];
+  final present = {for (final r in rows) r.target};
+  if (block.isEmpty ||
+      block.toSet().length != block.length ||
+      !block.every(present.contains)) {
+    throw const MediaInputFailure('Not in that queue.');
+  }
+  final moving = block.toSet();
+  final order = [
+    for (final r in rows)
+      if (!moving.contains(r.target)) r.target,
+  ];
+  final int at;
+  switch (place) {
+    case MediaQueueTop():
+      at = 0;
+    case MediaQueueBottom():
+      at = order.length;
+    case MediaQueueAfter(:final target):
+      final i = order.indexOf(target);
+      if (i < 0) throw const MediaInputFailure('No such row to move after.');
+      at = i + 1;
+    case MediaQueueBefore(:final target):
+      final i = order.indexOf(target);
+      if (i < 0) throw const MediaInputFailure('No such row to move before.');
+      at = i;
+  }
+  order.insertAll(at, block);
+  final positions = {for (final r in rows) r.target: r.position};
+  final kinds = {for (final r in rows) r.target: r.kind};
+  final n = block.length;
+  final before = at == 0 ? null : positions[order[at - 1]];
+  final after = at + n == order.length ? null : positions[order[at + n]];
+  List<int>? slots;
+  if (before == null && after != null) {
+    slots = [for (var i = 0; i < n; i++) after - (n - i) * _gap];
+  } else if (after == null && before != null) {
+    slots = [for (var i = 0; i < n; i++) before + (i + 1) * _gap];
+  } else if (before != null && after != null && after - before > n) {
+    final step = (after - before) ~/ (n + 1);
+    slots = [for (var i = 0; i < n; i++) before + step * (i + 1)];
+  }
+  if (slots != null) {
+    final changed = [
+      for (var i = 0; i < n; i++)
+        if (positions[block[i]] != slots[i])
+          {'target': block[i], 'kind': kinds[block[i]], 'position': slots[i]},
+    ];
+    return changed.isEmpty
+        ? const []
+        : [queueChange(q!.people, queue, changed)];
+  }
+  final renumbered = [
+    for (var i = 0; i < order.length; i++)
+      if (positions[order[i]] != i * _gap)
+        {'target': order[i], 'kind': kinds[order[i]], 'position': i * _gap},
+  ];
+  return renumbered.isEmpty
+      ? const []
+      : [queueChange(q!.people, queue, renumbered)];
+}
+
 /// Put [entry] in [person]'s [queue] (the entry page's "Add to Solo" /
 /// "Add to Together", `media queue add`) as one action. A row of a game already done there
 /// would stay hidden (design/media.md §3 "Queues"), so adding one also

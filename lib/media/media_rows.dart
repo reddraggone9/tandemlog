@@ -222,6 +222,7 @@ class MediaRow extends StatelessWidget {
     this.dimmed = false,
     this.replay = false,
     this.indent = 0,
+    this.selected = false,
   });
   final String title;
   final Map? cover;
@@ -231,6 +232,9 @@ class MediaRow extends StatelessWidget {
   final VoidCallback? onTap, onLongPress;
   final bool dimmed, replay;
   final double indent;
+
+  /// In a backlog multi-selection (rc.8): the Tasks/Food selected colour.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -305,37 +309,41 @@ class MediaRow extends StatelessWidget {
         ],
       ),
     );
-    return Opacity(
-      opacity: dimmed ? .6 : 1,
-      child: ListRowSurface(
-        interactive: onTap != null,
-        // The menu opens from a long press, a right click or the keyboard,
-        // as on Task and Food rows, anchored where it was asked for (rc.8).
-        child: Builder(
-          builder: (context) => RowMenuKeys(
-            onMenu: onLongPress == null
-                ? null
-                : () {
-                    MediaMenuAnchor.setFrom(context);
-                    onLongPress!();
-                  },
-            child: Listener(
-              onPointerDown: (e) => MediaMenuAnchor.set(e.position),
-              child: GestureDetector(
-                // Right click only; the row's own node keeps the actions.
-                excludeFromSemantics: true,
-                onSecondaryTapUp: onLongPress == null
-                    ? null
-                    : (d) {
-                        MediaMenuAnchor.set(d.globalPosition);
-                        onLongPress!();
-                      },
-                child: ListRowBodyInkWell(
-                  onTap: onTap,
-                  onLongPress: onLongPress,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 72),
-                    child: body,
+    return Semantics(
+      selected: selected ? true : null,
+      child: Opacity(
+        opacity: dimmed ? .6 : 1,
+        child: ListRowSurface(
+          interactive: onTap != null,
+          color: selected ? colors.primaryContainer : null,
+          // The menu opens from a long press, a right click or the keyboard,
+          // as on Task and Food rows, anchored where it was asked for (rc.8).
+          child: Builder(
+            builder: (context) => RowMenuKeys(
+              onMenu: onLongPress == null
+                  ? null
+                  : () {
+                      MediaMenuAnchor.setFrom(context);
+                      onLongPress!();
+                    },
+              child: Listener(
+                onPointerDown: (e) => MediaMenuAnchor.set(e.position),
+                child: GestureDetector(
+                  // Right click only; the row's own node keeps the actions.
+                  excludeFromSemantics: true,
+                  onSecondaryTapUp: onLongPress == null
+                      ? null
+                      : (d) {
+                          MediaMenuAnchor.set(d.globalPosition);
+                          onLongPress!();
+                        },
+                  child: ListRowBodyInkWell(
+                    onTap: onTap,
+                    onLongPress: onLongPress,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 72),
+                      child: body,
+                    ),
                   ),
                 ),
               ),

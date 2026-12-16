@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+
 import '../presentation/failure_message.dart';
+import '../presentation/list_reorder.dart';
+import '../presentation/list_selection.dart';
 import '../presentation/pending_order.dart';
 import '../presentation/section_content.dart';
 import '../presentation/task_toolbar.dart';
@@ -945,6 +950,7 @@ class MediaPageState extends State<MediaPage> {
       context,
       items: [
         for (final (key, icon, label, sub) in [
+          if (!_selecting) ('select', Icons.check_box_outlined, 'Select', null),
           ('top', Icons.vertical_align_top, 'Move to top', null),
           ('bottom', Icons.vertical_align_bottom, 'Move to bottom', null),
           ('after', Icons.low_priority, 'Move after…', null),
@@ -979,6 +985,12 @@ class MediaPageState extends State<MediaPage> {
       ],
     );
     switch (choice) {
+      case 'select':
+        _tapBacklog(
+          r,
+          _shownBacklog(widget.state.view(person)),
+          gesture: SelectionGesture.longPress,
+        );
       case 'top':
         await _move(r, const MediaQueueTop());
       case 'bottom':
@@ -1181,23 +1193,128 @@ class MediaPageState extends State<MediaPage> {
     );
   }
 
-  /// [to] is the index after removing [from] (onReorderItem).
+  /// [to] is the index after removing [from] (onReorderItem). A selected
+  /// row carries the selection: the block lands where it was dropped.
   Future<void> _onReorder(List<MediaBacklogRow> rows, int from, int to) {
-    if (to == from) return Future.value();
+    final carried = _carried;
     final moving = rows[from];
-    final rest = [...rows]..removeAt(from);
-    final place = to == 0
-        ? MediaQueueBefore(rest.first.row.target) as MediaQueuePlace
-        : MediaQueueAfter(rest[to - 1].row.target);
+    final order = [for (final r in rows) r.row.target];
+    final next = reorderBlock(order, moving.row.target, to, carried);
+    void unfold() {
+      _carried = const {};
+      _dragging = null;
+    }
+
+    if (listEquals(next, order)) {
+      _refresh(unfold);
+      return Future.value();
+    }
+    final inBlock = carried.length > 1 ? carried : {moving.row.target};
+    final block = [
+      for (final t in next)
+        if (inBlock.contains(t)) t,
+    ];
+    final first = next.indexOf(block.first);
+    final place = first == 0
+        ? MediaQueueBefore(next[block.length]) as MediaQueuePlace
+        : MediaQueueAfter(next[first - 1]);
+    final person = widget.person!, q = queue;
+    final write = block.length == 1
+        ? _move(moving, place)
+        : _apply(
+            'Move ${block.length} rows',
+            (s) => moveQueueBlockChanges(s, person, q, block, place),
+          );
     // The dropped order shows until the store does (no snap back, rc.8).
-    return _pendingOrder.hold(
-      [for (final r in rest..insert(to, moving)) r.row.target],
-      _move(moving, place),
-      _refresh,
-    );
+    return _pendingOrder.hold(next, write, (fn) {
+      _refresh(() {
+        fn();
+        unfold();
+      });
+    });
   }
 
   final _pendingOrder = PendingOrder<String>();
+
+  // --------------------------------------------------- backlog selection
+
+  /// Backlog multi-selection by row target, with the Tasks/Food rules
+  /// (Ctrl/Cmd-click toggles, Shift-click selects a range, the row menu's
+  /// Select starts it on touch). Dragging a selected row carries them all
+  /// (rc.8 item 14).
+  final _selected = <String>{};
+  bool _selecting = false;
+  String? _anchor;
+
+  /// Rows folded away while a selected row is dragged, and that row.
+  Set<String> _carried = const {};
+  String? _dragging;
+
+  /// The selection among [rows] (the rest are filtered out or gone).
+  Set<String> _selectedIn(List<MediaBacklogRow> rows) => {
+    for (final r in rows)
+      if (_selected.contains(r.row.target)) r.row.target,
+  };
+
+  void _clearSelection() => setState(() {
+    _selected.clear();
+    _selecting = false;
+    _anchor = null;
+  });
+
+  /// A tap opens the row; with a modifier, or while selecting, it selects.
+  void _tapBacklog(
+    MediaBacklogRow r,
+    List<MediaBacklogRow> rows, {
+    SelectionGesture? gesture,
+  }) {
+    final g = gesture ?? pointerSelectionGesture();
+    if (g == SelectionGesture.plain && !_selecting) {
+      final run = r.run;
+      run != null ? _openRun(run) : _open(r.entry!);
+      return;
+    }
+    final next = nextListSelection<String>(
+      selected: _selectedIn(rows),
+      selecting: _selecting,
+      anchor: _anchor,
+      target: r.row.target,
+      order: [for (final r in rows) r.row.target],
+      members: (k) => [k],
+      gesture: g,
+    );
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(next.selected);
+      _selecting = next.selecting;
+      _anchor = next.anchor;
+    });
+  }
+
+  void _reorderStart(List<MediaBacklogRow> rows, int i) {
+    final t = rows[i].row.target, selected = _selectedIn(rows);
+    if (!_selecting || !selected.contains(t) || selected.length < 2) return;
+    setState(() {
+      _dragging = t;
+      _carried = selected;
+    });
+  }
+
+  /// The drop lands after onReorderEnd: the carried rows stay folded until
+  /// the held order shows them in place, or unfold when nothing moved.
+  void _reorderEnd() {
+    final carried = _carried;
+    if (carried.isEmpty) return;
+    Future.delayed(reorderDuration + const Duration(milliseconds: 50), () {
+      if (mounted && identical(_carried, carried)) {
+        setState(() {
+          _carried = const {};
+          _dragging = null;
+        });
+      }
+    });
+  }
 
   void _refresh(VoidCallback fn) {
     if (mounted) setState(fn);
@@ -1460,9 +1577,17 @@ class MediaPageState extends State<MediaPage> {
     return out;
   }
 
-  Widget _backlogRow(MediaBacklogRow r, int index, String person, bool drag) {
+  Widget _backlogRow(
+    MediaBacklogRow r,
+    List<MediaBacklogRow> rows,
+    int index,
+    String person,
+    bool drag,
+  ) {
     final theme = Theme.of(context);
-    final handle = drag
+    // While selecting, only a selected row drags (it carries the others),
+    // as in Tasks.
+    final handle = drag && (!_selecting || _selected.contains(r.row.target))
         ? ReorderableDragStartListener(
             index: index,
             child: Padding(
@@ -1490,6 +1615,8 @@ class MediaPageState extends State<MediaPage> {
         ? null
         : Row(mainAxisSize: MainAxisSize.min, children: [?saved, ?handle]);
     final menu = widget.busy ? null : () => _backlogMenu(r);
+    final tap = widget.busy ? null : () => _tapBacklog(r, rows);
+    final selected = _selecting && _selected.contains(r.row.target);
     final run = r.run;
     if (run != null) {
       final p = widget.state.runProgress(run);
@@ -1500,7 +1627,8 @@ class MediaPageState extends State<MediaPage> {
         catalog: widget.catalog,
         line2: mediaRunLine(run, p),
         trailing: trailing,
-        onTap: widget.busy ? null : () => _openRun(run),
+        selected: selected,
+        onTap: tap,
         onLongPress: menu,
       );
     }
@@ -1515,7 +1643,8 @@ class MediaPageState extends State<MediaPage> {
       line2: mediaBacklogLine(e, person: person),
       line3: mediaLatestNote(e),
       trailing: trailing,
-      onTap: widget.busy ? null : () => _open(e),
+      selected: selected,
+      onTap: tap,
       onLongPress: menu,
     );
   }
@@ -1535,14 +1664,60 @@ class MediaPageState extends State<MediaPage> {
       );
     }
     final drag = _applied.isEmpty && _query.isEmpty && !widget.busy;
-    return ReorderableListView.builder(
+    final selected = _selectedIn(rows);
+    final list = ReorderableListView.builder(
       key: const ValueKey('media-rows'),
       buildDefaultDragHandles: false,
       itemCount: rows.length,
+      onReorderStart: (i) => _reorderStart(rows, i),
+      onReorderEnd: (_) => _reorderEnd(),
       onReorderItem: (from, to) => _onReorder(rows, from, to),
-      itemBuilder: (context, i) => KeyedSubtree(
-        key: ValueKey('media-q-${rows[i].row.target}'),
-        child: _backlogRow(rows[i], i, person, drag),
+      proxyDecorator: (child, i, animation) => reorderLift(
+        context,
+        child,
+        animation: animation,
+        count: _carried.length > 1 ? _carried.length : 1,
+      ),
+      itemBuilder: (context, i) {
+        final t = rows[i].row.target;
+        return KeyedSubtree(
+          key: ValueKey('media-q-$t'),
+          child: ReorderFold(
+            folded: _carried.contains(t) && t != _dragging,
+            child: _backlogRow(rows[i], rows, i, person, drag),
+          ),
+        );
+      },
+    );
+    if (!_selecting) return list;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): _clearSelection,
+      },
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+            child: Row(
+              key: const ValueKey('media-selection-bar'),
+              children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text('${selected.length} selected'),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('media-clear-selection'),
+                  tooltip: 'Clear Selection',
+                  onPressed: _clearSelection,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: list),
+        ],
       ),
     );
   }
