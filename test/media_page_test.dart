@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show CheckedState, SemanticsRole;
 
 import 'package:flutter/rendering.dart'
@@ -13,6 +14,7 @@ import 'package:tandemlog/media/media_page.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/presentation/list_reorder.dart';
 import 'package:tandemlog/presentation/list_row_surface.dart';
 
 import 'support/media_ops.dart';
@@ -32,6 +34,9 @@ class _Host extends StatefulWidget {
 
 class _HostState extends State<_Host> {
   final labels = <String>[];
+
+  /// While set, a write waits for it (a slow save).
+  Completer<void>? hold;
   @override
   Widget build(BuildContext context) => MaterialApp(
     theme: ThemeData(brightness: Brightness.dark),
@@ -51,6 +56,7 @@ class _HostState extends State<_Host> {
               ),
         onApply: (label, plan) async {
           labels.add(label);
+          await hold?.future;
           widget.fixture.ops.apply(plan);
           setState(() {});
         },
@@ -473,6 +479,188 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(item, findsNothing);
+  });
+
+  // Item 14 (request 2026-12-14): the backlog selects like Tasks and Food,
+  // and dragging a selected row carries the selection, one Undo.
+  group('Backlog selection and multi-row drag (rc.8 item 14)', () {
+    List<String> solo(MediaUiFixture f) => [
+      for (final r in f.state.view(kim).backlog('Solo'))
+        r.entry?.title ?? r.run!.list.name,
+    ];
+    Finder rowOf(MediaUiFixture f, String title) =>
+        find.byKey(ValueKey('media-row-${f.ids[title]}'));
+    // Rows on screen (the view hides some kinds).
+    List<String> shown(MediaUiFixture f) => [
+      for (final t in solo(f))
+        if (f.ids.containsKey(t) && rowOf(f, t).evaluate().isNotEmpty) t,
+    ];
+    Future<void> ctrlTap(WidgetTester tester, Finder row) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tap(row);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    Future<_HostState> backlog(WidgetTester tester, MediaUiFixture f) async {
+      final opened = <String>[];
+      await _pump(tester, f, opened: opened);
+      tester.view.physicalSize = const Size(412, 2000);
+      await tester.pumpAndSettle();
+      await _choose(tester, 'media-view-backlog-solo');
+      return tester.state<_HostState>(find.byType(_Host));
+    }
+
+    testWidgets('Ctrl-click selects instead of opening; Shift-click a range; '
+        'Esc and Clear end it', (tester) async {
+      final f = MediaUiFixture().build();
+      final opened = <String>[];
+      await _pump(tester, f, opened: opened);
+      tester.view.physicalSize = const Size(412, 2000);
+      await tester.pumpAndSettle();
+      await _choose(tester, 'media-view-backlog-solo');
+      final t = shown(f);
+      expect(find.byKey(const ValueKey('media-selection-bar')), findsNothing);
+
+      await ctrlTap(tester, rowOf(f, t[0]));
+      expect(opened, isEmpty, reason: 'Ctrl-click selects, does not open');
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: rowOf(f, t[1]),
+          matching: find.byIcon(Icons.drag_indicator),
+        ),
+        findsNothing,
+        reason: 'while selecting only selected rows drag, as in Tasks',
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(rowOf(f, t[2]));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+
+      // A plain tap while selecting toggles, as in Tasks.
+      await tester.tap(rowOf(f, t[1]));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(opened, isEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('media-clear-selection')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('media-selection-bar')), findsNothing);
+
+      await tester.tap(rowOf(f, t[0]));
+      await tester.pumpAndSettle();
+      expect(opened, [f.ids[t[0]]], reason: 'a plain tap opens again');
+    });
+
+    testWidgets('the row menu has Select (touch)', (tester) async {
+      final f = MediaUiFixture().build();
+      await backlog(tester, f);
+      final t = shown(f);
+      await tester.longPress(rowOf(f, t[1]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-menu-select')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.longPress(rowOf(f, t[1]));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('media-menu-select')),
+        findsNothing,
+        reason: 'already selecting',
+      );
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('dragging a selected row carries the selection: one action, '
+        'one Undo, lands together, no snap back', (tester) async {
+      final f = MediaUiFixture().build();
+      final host = await backlog(tester, f);
+      final before = solo(f);
+      final t = shown(f);
+      // Select rows 0 and 2, drag row 2 below row 4.
+      await ctrlTap(tester, rowOf(f, t[0]));
+      await ctrlTap(tester, rowOf(f, t[2]));
+      expect(find.text('2 selected'), findsOneWidget);
+      host.hold = Completer<void>();
+      final handle = find.descendant(
+        of: rowOf(f, t[2]),
+        matching: find.byIcon(Icons.drag_indicator),
+      );
+      final target = tester.getBottomLeft(rowOf(f, t[4])).dy;
+      final start = tester.getCenter(handle);
+      final g = await tester.startGesture(start);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        find.byKey(const ValueKey('reorder-count')),
+        findsNothing,
+        reason: 'not lifted yet',
+      );
+      final steps = 12, dy = (target - start.dy - 4) / steps;
+      for (var i = 0; i < steps; i++) {
+        await g.moveBy(Offset(0, dy));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(
+        find.byKey(const ValueKey('reorder-count')),
+        findsOneWidget,
+        reason: 'the lifted row says 2 are moving',
+      );
+      await tester.pump(reorderDuration);
+      await g.up();
+      double y(String title) => tester.getTopLeft(rowOf(f, title)).dy;
+      // While the save is still running the rows already sit in the new
+      // order, every frame (no snap back).
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        // The carried row is folded away or already in its new place;
+        // the dragged row never goes back above the row it was dropped
+        // below.
+        // (A folded row has no height, so the finder counts it offstage.)
+        final carried = find.byKey(
+          ValueKey('media-row-${f.ids[t[0]]}'),
+          skipOffstage: false,
+        );
+        final fold = find.ancestor(
+          of: carried,
+          matching: find.byType(ReorderFold, skipOffstage: false),
+        );
+        expect(
+          tester.getSize(fold.first).height < 1 ||
+              tester.getTopLeft(carried).dy > y(t[4]),
+          isTrue,
+          reason: 'frame $i: carried row seen at its old place',
+        );
+        expect(y(t[2]), greaterThan(y(t[4])), reason: 'frame $i');
+      }
+      host.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(host.labels, ['Move 2 rows'], reason: 'one action: one Undo');
+      final after = solo(f);
+      final i = after.indexOf(t[0]);
+      expect(after[i + 1], t[2], reason: 'they land together, in order');
+      expect(after.indexOf(t[4]), lessThan(i));
+      expect(
+        [
+          for (final x in after)
+            if (x != t[0] && x != t[2]) x,
+        ],
+        [
+          for (final x in before)
+            if (x != t[0] && x != t[2]) x,
+        ],
+        reason: 'the other rows keep their order',
+      );
+      expect(
+        tester.getTopLeft(rowOf(f, t[2])).dy,
+        greaterThan(tester.getTopLeft(rowOf(f, t[0])).dy),
+      );
+    });
   });
 
   testWidgets('Backlog: Remove from the queue (an entry, a run)', (
