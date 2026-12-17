@@ -1,7 +1,9 @@
 import 'profile_fixture.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -16,6 +18,38 @@ import 'package:uuid/uuid.dart';
 
 import 'native_text_fixtures.dart';
 import 'task_flow_test.dart' show waitForUi, filterChoice;
+
+/// The app's folder, able to hold a save's append so the frames between
+/// letting go and the save landing can be checked.
+class _HeldSaveFolder implements LogFolder, BoundedLogFolder {
+  _HeldSaveFolder(this.inner);
+  final LocalLogFolder inner;
+  Completer<void>? appendStarted, releaseAppend;
+  @override
+  String get location => inner.location;
+  @override
+  Future<List<LogFileInfo>> list() => inner.list();
+  @override
+  Future<Uint8List> readBounded(String name, int maximumBytes) =>
+      inner.readBounded(name, maximumBytes);
+  @override
+  Future<Uint8List> read(String name) => inner.read(name);
+  @override
+  Future<void> create(String name, Uint8List bytes) async {
+    appendStarted?.complete();
+    appendStarted = null;
+    await releaseAppend?.future;
+    await inner.create(name, bytes);
+  }
+
+  @override
+  Future<void> append(String name, Uint8List bytes) async {
+    appendStarted?.complete();
+    appendStarted = null;
+    await releaseAppend?.future;
+    await inner.append(name, bytes);
+  }
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +67,7 @@ void registerContinuousDragTests() {
         );
         final data = await Directory('${root.path}/data').create();
         final profile = await Directory('${root.path}/profile').create();
+        final appFolder = _HeldSaveFolder(LocalLogFolder(data.path));
         final peer = await openNativeFixtureStore(
           LocalLogFolder(data.path),
           '${root.path}/peer',
@@ -94,7 +129,10 @@ void registerContinuousDragTests() {
           await tester.pumpWidget(
             RepaintBoundary(
               key: const ValueKey('continuous-scene'),
-              child: TandemlogApp(profilePath: profile.path),
+              child: TandemlogApp(
+                profilePath: profile.path,
+                folderFactory: (_) => appFolder,
+              ),
             ),
           );
           Finder row(int index) => find.byKey(
@@ -288,8 +326,60 @@ void registerContinuousDragTests() {
             );
             await tester.pump(const Duration(milliseconds: 16));
             await measure('releaseAfterUpper:$dropAfterUpper', dropAfterUpper);
+            //No snap back (rc.8 item 15): the save is held, and from the
+            //release until it has shown, frame by frame, the source is never
+            //drawn back at its old place above the upper row.
+            final saveStarted = appFolder.appendStarted = Completer<void>();
+            final release = appFolder.releaseAppend = Completer<void>();
             await gesture.up();
+            //Sample every frame while the save is held for several
+            //animation lengths, then for a while after it lands.
+            final hold = 3 * (reorderDuration.inMilliseconds ~/ 16);
+            var savingFrames = 0, afterFrames = 0;
+            for (var frame = 0; frame < 600 && afterFrames < 30; frame++) {
+              await tester.pump(const Duration(milliseconds: 16));
+              if (release.isCompleted) {
+                afterFrames++;
+              } else if (saveStarted.isCompleted && ++savingFrames >= hold) {
+                release.complete();
+              }
+              final fold = find
+                  .ancestor(
+                    of: row(0),
+                    matching: find.byType(ReorderFold, skipOffstage: false),
+                  )
+                  .first;
+              final shade = find
+                  .ancestor(
+                    of: row(0),
+                    matching: find.byType(Opacity, skipOffstage: false),
+                  )
+                  .first;
+              final drawnAtHome =
+                  tester.getSize(fold).height > 1 &&
+                  tester.widget<Opacity>(shade).opacity > 0 &&
+                  tester.getTopLeft(row(0)).dy < tester.getTopLeft(row(1)).dy;
+              expect(
+                drawnAtHome,
+                isFalse,
+                reason: 'frame $frame after release: the row snapped back',
+              );
+            }
+            expect(
+              saveStarted.isCompleted,
+              isTrue,
+              reason: 'The move was saved through the held folder.',
+            );
+            appFolder.releaseAppend = null;
+            debugPrint(
+              'CONTINUOUS_RELEASE_FRAMES=${jsonEncode({'hiddenKind': hiddenKind, 'afterUpper': dropAfterUpper, 'savingFrames': savingFrames, 'afterFrames': afterFrames})}',
+            );
             await tester.pumpAndSettle();
+            expect(
+              tester.getTopLeft(row(0)).dy,
+              greaterThan(tester.getTopLeft(row(1)).dy),
+              reason: 'Settled at the new place.',
+            );
             await waitForUi(
               tester,
               () => find
