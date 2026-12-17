@@ -16,9 +16,12 @@ import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/presentation/list_reorder.dart';
 import 'package:tandemlog/presentation/list_row_surface.dart';
+import 'package:tandemlog/presentation/tandemlog_theme.dart';
 
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
 import 'support/media_ops.dart';
 import 'support/media_ui_fixture.dart';
+import 'support/ux_capture.dart';
 
 // The r2 Media views (design/media.md §8) on invented data.
 
@@ -38,28 +41,33 @@ class _HostState extends State<_Host> {
   /// While set, a write waits for it (a slow save).
   Completer<void>? hold;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    theme: ThemeData(brightness: Brightness.dark),
-    home: Scaffold(
-      body: MediaPage(
-        state: widget.fixture.state,
-        today: () => widget.fixture.ops.today,
-        person: widget.person,
-        people: const {kim: 'Kim', dana: 'Dana'},
-        userName: widget.person == kim ? 'Kim' : 'Dana',
-        catalog: widget.catalog,
-        // Records `entry` or `entry@playthrough` (a row of one run).
-        onOpenEntry: widget.opened == null
-            ? null
-            : (id, {playthrough}) => widget.opened!.add(
-                playthrough == null ? id : '$id@$playthrough',
-              ),
-        onApply: (label, plan) async {
-          labels.add(label);
-          await hold?.future;
-          widget.fixture.ops.apply(plan);
-          setState(() {});
-        },
+  Widget build(BuildContext context) => RepaintBoundary(
+    key: const ValueKey('ux-root'),
+    child: MaterialApp(
+      theme: tandemlogTheme(uxBrightness),
+      debugShowCheckedModeBanner: false,
+      builder: uxBuilder,
+      home: Scaffold(
+        body: MediaPage(
+          state: widget.fixture.state,
+          today: () => widget.fixture.ops.today,
+          person: widget.person,
+          people: const {kim: 'Kim', dana: 'Dana'},
+          userName: widget.person == kim ? 'Kim' : 'Dana',
+          catalog: widget.catalog,
+          // Records `entry` or `entry@playthrough` (a row of one run).
+          onOpenEntry: widget.opened == null
+              ? null
+              : (id, {playthrough}) => widget.opened!.add(
+                  playthrough == null ? id : '$id@$playthrough',
+                ),
+          onApply: (label, plan) async {
+            labels.add(label);
+            await hold?.future;
+            widget.fixture.ops.apply(plan);
+            setState(() {});
+          },
+        ),
       ),
     ),
   );
@@ -95,6 +103,10 @@ Future<void> _choose(WidgetTester tester, String key) async {
 }
 
 void main() {
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
   test('row text: dates, hours, lines with only existing values', () {
     expect(mediaShortDate('2026-06-13', '2026-12-10'), 'Jun 13');
     expect(mediaShortDate('2025-03-02', '2026-12-10'), 'Mar 2025');
@@ -463,6 +475,7 @@ void main() {
     final at = tester.getCenter(row);
     await tester.longPress(row);
     await tester.pumpAndSettle();
+    await captureUx(tester, 'rc8-row-menu');
     expect(find.byType(BottomSheet), findsNothing);
     final item = find.byKey(const ValueKey('media-menu-top'));
     expect(item, findsOneWidget);
@@ -544,6 +557,7 @@ void main() {
       await tester.tap(rowOf(f, t[1]));
       await tester.pumpAndSettle();
       expect(find.text('2 selected'), findsOneWidget);
+      await captureUx(tester, 'rc8-backlog-selected');
       expect(opened, isEmpty);
 
       await tester.tap(find.byKey(const ValueKey('media-clear-selection')));
@@ -611,6 +625,7 @@ void main() {
         findsOneWidget,
         reason: 'the lifted row says 2 are moving',
       );
+      await captureUx(tester, 'rc8-backlog-drag-two');
       await tester.pump(reorderDuration);
       await g.up();
       double y(String title) => tester.getTopLeft(rowOf(f, title)).dy;
@@ -728,6 +743,7 @@ void main() {
     await _pump(tester, MediaUiFixture().build());
     await tester.tap(find.byKey(const ValueKey('media-filter')));
     await tester.pumpAndSettle();
+    await captureUx(tester, 'rc8-view-menu');
     String? count(String key) => tester
         .widgetList<Text>(
           find.descendant(

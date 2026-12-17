@@ -441,8 +441,9 @@ Future<void> pump(
     RepaintBoundary(
       key: const ValueKey('ux-root'),
       child: MaterialApp(
-        theme: tandemlogTheme(Brightness.dark),
+        theme: tandemlogTheme(uxBrightness),
         debugShowCheckedModeBanner: false,
+        builder: uxBuilder,
         home: _Host(lib, page),
       ),
     ),
@@ -893,6 +894,7 @@ void main() {
         ),
         height: 2000,
       );
+      await captureUx(tester, 'rc8-entry-run-card');
       // Played today is the run's action, not the notes editor's (rc.8
       // item 1); notes open from the entry's Notes section (item 2).
       expect(
@@ -1091,6 +1093,7 @@ void main() {
         ),
         height: 2000,
       );
+      await captureUx(tester, 'rc8-entry-notes');
       final row = find.byKey(const ValueKey('media-entry-notes'));
       await tester.tap(row);
       await tester.pumpAndSettle();
@@ -1222,6 +1225,7 @@ void main() {
           onOpenList: (_, {runId}) {},
         ),
       );
+      await captureUx(tester, 'rc8-choose-match');
       final ys = [
         for (final id in ['movie:11', 'tv:13', 'movie:12'])
           tester.getTopLeft(find.byKey(ValueKey('media-match-$id'))).dy,
@@ -1280,6 +1284,7 @@ void main() {
           ],
         ),
       );
+      await captureUx(tester, 'rc8-link-gone');
       expect(find.text('TMDB no longer has this title'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('media-entry-link-gone-relink')),
@@ -1406,10 +1411,12 @@ void main() {
       final lib = Library();
       final film = lib.ops.add('Paper Comet', type: 'Movie');
       await pump(tester, lib, (s, w) => page(s, w, film), height: 1400);
+      await captureUx(tester, 'rc8-entry-film');
       expect(find.text('Start'), findsNothing);
       expect(find.text('Plan'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('media-entry-watched')));
       await tester.pumpAndSettle();
+      await captureUx(tester, 'rc8-film-who-with');
       expect(find.text('Just me'), findsOneWidget);
       expect(find.text('I play, Dana watches'), findsNothing);
       await tester.tap(find.text('With Dana'));
@@ -1426,6 +1433,7 @@ void main() {
           tester.getSize(find.byKey(ValueKey(k))).height,
       };
       expect(heights, hasLength(1));
+      await captureUx(tester, 'rc8-entry-film-watched');
       expect(find.text('Earlier viewings'), findsOneWidget);
       expect(find.text('Last watched'), findsOneWidget);
     });
@@ -1443,6 +1451,7 @@ void main() {
       expect(find.text('Start'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('media-entry-watched-up-to')));
       await tester.pumpAndSettle();
+      await captureUx(tester, 'rc8-watched-up-to');
       expect(find.text('Episode 1 of 4'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('media-watched-up-to-more')));
       await tester.pumpAndSettle();
@@ -1450,6 +1459,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(lib.state.entries[show]!.watched[kim], 2);
       expect(lib.state.entries[show]!.watched[dana], isNull);
+      await captureUx(tester, 'rc8-entry-show-watching');
       expect(find.text('Watching now'), findsOneWidget);
       expect(find.text('Drop'), findsOneWidget);
       expect([

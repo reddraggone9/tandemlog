@@ -6,7 +6,27 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/presentation/tandemlog_theme.dart';
 
+/// Review-capture variant, from TANDEMLOG_UX_VARIANT: contains `light` for
+/// the light theme and/or `200` for 200% text (e.g. `light`, `200`,
+/// `light-200`). Unset: dark, 100%, and capture names unchanged.
+final uxVariant = Platform.environment['TANDEMLOG_UX_VARIANT'] ?? '';
+Brightness get uxBrightness =>
+    uxVariant.contains('light') ? Brightness.light : Brightness.dark;
+
+/// MaterialApp `builder` applying the variant's text size to every route
+/// (pages, dialogs and popovers alike).
+Widget uxBuilder(BuildContext context, Widget? child) =>
+    !uxVariant.contains('200')
+    ? child!
+    : MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: const TextScaler.linear(2)),
+        child: child!,
+      );
+
 Future<void> captureUx(WidgetTester tester, String name) async {
+  if (uxVariant.isNotEmpty) name = '$name-$uxVariant';
   // Check even without PNG output, so ordinary test runs catch theme drift.
   final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
   expect(
