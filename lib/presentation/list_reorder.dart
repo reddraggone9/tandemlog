@@ -78,15 +78,27 @@ class ReorderCount extends StatelessWidget {
 /// The space a lifted row will land in: [height] while [open], else none;
 /// the size change slides the rows around it.
 class ReorderGap extends StatelessWidget {
-  const ReorderGap({super.key, required this.open, required this.height});
+  const ReorderGap({
+    super.key,
+    required this.open,
+    required this.height,
+    this.child,
+  });
   final bool open;
   final double height;
+
+  /// Shown in the open gap (the dropped row while its move saves).
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
     duration: reorderDuration,
     curve: reorderCurve,
     height: open ? height : 0,
+    alignment: Alignment.topCenter,
+    clipBehavior: Clip.hardEdge,
+    decoration: const BoxDecoration(),
+    child: open ? child : null,
   );
 }
 

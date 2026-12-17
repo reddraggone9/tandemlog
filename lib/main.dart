@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/semantics.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
@@ -307,6 +309,25 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
 
   /// The dragged row's height: the gap it opens where it will land.
   double taskDragHeight = 0;
+
+  /// Each row's paint, so the lifted copy is the row itself (rc.8 review:
+  /// the same full row as Media's, not a bare title bar).
+  final taskShotKeys = <String, GlobalKey>{};
+
+  /// The dragged row as it looked when grabbed; dropped with the drag.
+  ui.Image? taskDragShot;
+
+  /// [taskDragShot] after a drop: drawn in the landing gap until the move
+  /// has saved, so the gap is never empty (rc.8 review).
+  ui.Image? taskLandingShot;
+
+  void _clearLandingShot() {
+    final shot = taskLandingShot;
+    taskLandingShot = null;
+    if (shot != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => shot.dispose());
+    }
+  }
 
   /// After a drop the gap and the folded rows stay until the move is saved,
   /// so the row does not snap back (rc.8 item 15).
@@ -4267,6 +4288,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           above: gap.above,
           height: taskDragHeight,
         );
+        _clearLandingShot();
+        taskLandingShot = taskDragShot;
+        taskDragShot = null;
       }
       final landing = taskLanding;
       _dropTask(source, target.target, target.after).whenComplete(() {
@@ -4275,6 +4299,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && identical(taskLanding, landing)) {
             setState(() => taskLanding = null);
+            _clearLandingShot();
           }
         });
         WidgetsBinding.instance.scheduleFrame();
@@ -4340,6 +4365,14 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         final source = drag?.id == id;
         final folded = carried.contains(id) && (!source || gap != null);
         final home = source && gap == null;
+        final shot = landing != null ? taskLandingShot : null;
+        final landed = shot == null
+            ? null
+            : RawImage(
+                key: const ValueKey('task-landing-row'),
+                image: shot,
+                fit: BoxFit.fill,
+              );
         return Column(
           key: ValueKey('task-block-$id'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4349,6 +4382,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
               key: ValueKey('task-gap-above-$id'),
               open: gap != null && gap.id == id && gap.above,
               height: height,
+              child: landed,
             ),
             ReorderFold(
               folded: folded,
@@ -4360,6 +4394,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
               key: ValueKey('task-gap-below-$id'),
               open: gap != null && gap.id == id && !gap.above,
               height: height,
+              child: landed,
             ),
           ],
         );
@@ -4377,6 +4412,21 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         ? selectedTasks.length
         : 1;
     final theme = Theme.of(context);
+    if (taskDragShot case final shot?) {
+      return reorderLift(
+        context,
+        ColoredBox(
+          key: const ValueKey('task-drag-feedback'),
+          color: theme.colorScheme.surface,
+          child: SizedBox(
+            width: size.width,
+            height: size.height,
+            child: RawImage(image: shot, fit: BoxFit.fill),
+          ),
+        ),
+        count: count,
+      );
+    }
     return reorderLift(
       context,
       Container(
@@ -4409,9 +4459,34 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
 
   /// The lifted row keeps the spot under the pointer where it was grabbed.
   Offset _taskDragAnchor(String id, Offset position) {
+    _takeTaskDragShot(id);
     final box = attachedTaskDropBox(dropKeys[id]?.currentContext);
     if (box == null || !box.hasSize) return taskDragGrab = Offset.zero;
     return taskDragGrab = box.globalToLocal(position);
+  }
+
+  /// Paints the grabbed row into [taskDragShot] (before it folds away);
+  /// without it the lifted copy falls back to title and handle.
+  void _takeTaskDragShot(String id) {
+    _dropTaskDragShot();
+    final object = taskShotKeys[id]?.currentContext?.findRenderObject();
+    if (object is! RenderRepaintBoundary || !object.hasSize) return;
+    try {
+      taskDragShot = object.toImageSync(
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      );
+    } catch (_) {
+      taskDragShot = null;
+    }
+  }
+
+  void _dropTaskDragShot() {
+    final shot = taskDragShot;
+    taskDragShot = null;
+    if (shot != null) {
+      // The overlay may still paint it this frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => shot.dispose());
+    }
   }
 
   Widget _reorderableTask(Map<String, dynamic> task, Widget tile) {
@@ -4474,7 +4549,16 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                           )
                         : null,
                   ),
-                  child: Material(type: MaterialType.transparency, child: tile),
+                  child: RepaintBoundary(
+                    key: taskShotKeys.putIfAbsent(
+                      task['id'] as String,
+                      GlobalKey.new,
+                    ),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: tile,
+                    ),
+                  ),
                 ),
               ),
             );
@@ -6963,6 +7047,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                             movable(task, false))
                                           Draggable<String>(
                                             data: task['id'],
+                                            // The lifted row stays in line
+                                            // with the list, as Media's.
+                                            axis: Axis.vertical,
                                             maxSimultaneousDrags:
                                                 completed ||
                                                     busy ||
@@ -6979,8 +7066,12 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                                       position,
                                                     ),
                                             onDragStarted: () {
+                                              // No hover tips over the
+                                              // lifted row (rc.8 review).
+                                              Tooltip.dismissAllToolTips();
                                               dragReleased = false;
                                               taskLanding = null;
+                                              _clearLandingShot();
                                               taskDragHeight =
                                                   attachedTaskDropBox(
                                                     dropKeys[id]
@@ -7027,43 +7118,49 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                                 );
                                               }
                                               _stopDragScroll();
+                                              _dropTaskDragShot();
                                               setState(() => taskDrag = null);
                                             },
                                             feedback: Builder(
                                               builder: (_) =>
                                                   _taskDragFeedback(task),
                                             ),
-                                            child: Tooltip(
-                                              triggerMode:
-                                                  TooltipTriggerMode.manual,
-                                              message:
-                                                  'Drag to reorder within this group, date and time',
-                                              child: Semantics(
-                                                customSemanticsActions: {
-                                                  if (!selecting &&
-                                                      movable(task, true))
-                                                    const CustomSemanticsAction(
-                                                      label: 'Move up',
-                                                    ): () => _keyboardMove(
-                                                      task,
-                                                      true,
+                                            child: TooltipVisibility(
+                                              visible:
+                                                  taskDrag == null &&
+                                                  taskLanding == null,
+                                              child: Tooltip(
+                                                triggerMode:
+                                                    TooltipTriggerMode.manual,
+                                                message:
+                                                    'Drag to reorder within this group, date and time',
+                                                child: Semantics(
+                                                  customSemanticsActions: {
+                                                    if (!selecting &&
+                                                        movable(task, true))
+                                                      const CustomSemanticsAction(
+                                                        label: 'Move up',
+                                                      ): () => _keyboardMove(
+                                                        task,
+                                                        true,
+                                                      ),
+                                                    if (!selecting &&
+                                                        movable(task, false))
+                                                      const CustomSemanticsAction(
+                                                        label: 'Move down',
+                                                      ): () => _keyboardMove(
+                                                        task,
+                                                        false,
+                                                      ),
+                                                  },
+                                                  label:
+                                                      'Drag ${task['title']} to reorder. Drag within the same group, date and time.',
+                                                  child: const SizedBox(
+                                                    width: 48,
+                                                    height: 48,
+                                                    child: Icon(
+                                                      Icons.drag_indicator,
                                                     ),
-                                                  if (!selecting &&
-                                                      movable(task, false))
-                                                    const CustomSemanticsAction(
-                                                      label: 'Move down',
-                                                    ): () => _keyboardMove(
-                                                      task,
-                                                      false,
-                                                    ),
-                                                },
-                                                label:
-                                                    'Drag ${task['title']} to reorder. Drag within the same group, date and time.',
-                                                child: const SizedBox(
-                                                  width: 48,
-                                                  height: 48,
-                                                  child: Icon(
-                                                    Icons.drag_indicator,
                                                   ),
                                                 ),
                                               ),

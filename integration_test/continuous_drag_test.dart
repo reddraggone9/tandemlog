@@ -243,10 +243,34 @@ void registerContinuousDragTests() {
             );
             await gesture.moveBy(const Offset(-24, 0));
             await tester.pump();
+            // The lifted copy is a picture of the row (rc.8 review: the
+            // full row, as in Media), so look for it by key.
             expect(
-              find.text('Synthetic source'),
-              findsNWidgets(2),
+              find.byKey(const ValueKey('task-drag-feedback')),
+              findsOneWidget,
               reason: 'A real handle drag has started.',
+            );
+            expect(
+              find.descendant(
+                of: find.byKey(const ValueKey('task-drag-feedback')),
+                matching: find.byType(RawImage),
+              ),
+              findsOneWidget,
+              reason: 'The lifted copy is the row itself, not a title bar.',
+            );
+            expect(
+              find
+                  .byType(Tooltip)
+                  .hitTestable()
+                  .evaluate()
+                  .where(
+                    (e) =>
+                        (e.findAncestorWidgetOfExactType<TooltipVisibility>())
+                            ?.visible ==
+                        true,
+                  ),
+              isEmpty,
+              reason: 'No hover tips on the handles while dragging.',
             );
             //Peak, not final: the source folds away while a gap shows, so the
             //upper row's bottom sits inside this short viewport's top edge
@@ -343,6 +367,13 @@ void registerContinuousDragTests() {
               } else if (saveStarted.isCompleted && ++savingFrames >= hold) {
                 release.complete();
               }
+              if (savingFrames == 4 && !release.isCompleted) {
+                //Mid-save evidence for review: the row sits at its new place.
+                await _captureContinuousFrame(
+                  tester,
+                  'continuous-hidden-$hiddenKind-saving-afterUpper-$dropAfterUpper',
+                );
+              }
               final fold = find
                   .ancestor(
                     of: row(0),
@@ -379,6 +410,10 @@ void registerContinuousDragTests() {
               tester.getTopLeft(row(0)).dy,
               greaterThan(tester.getTopLeft(row(1)).dy),
               reason: 'Settled at the new place.',
+            );
+            await _captureContinuousFrame(
+              tester,
+              'continuous-hidden-$hiddenKind-settled-afterUpper-$dropAfterUpper',
             );
             await waitForUi(
               tester,
