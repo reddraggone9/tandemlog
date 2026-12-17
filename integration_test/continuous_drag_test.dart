@@ -214,8 +214,7 @@ void registerContinuousDragTests() {
             //upper row's bottom sits inside this short viewport's top edge
             //zone and later steps correctly scroll back up a little; where
             //that settles depends on row layout, not on whether autoscroll
-            //ran. The source's crossing is read on the same frames whose
-            //single gap `measure` checks.
+            //ran. Both are read on the frame each step's pointer first lands.
             var peakScroll = scroll.pixels;
             var highestSourceTop = tester.getTopLeft(row(0)).dy;
             for (var step = 0; step < 8; step++) {
@@ -231,19 +230,34 @@ void registerContinuousDragTests() {
                 }
               }
               final afterUpper = step.isEven;
-              final target = tester.getRect(row(afterUpper ? 1 : 2));
-              await gesture.moveTo(
-                Offset(
-                  target.right - 48,
-                  afterUpper ? target.bottom - 4 : target.top + 4,
-                ),
-              );
-              await tester.pump(const Duration(milliseconds: 16));
+              Future<void> aim() async {
+                final target = tester.getRect(row(afterUpper ? 1 : 2));
+                await gesture.moveTo(
+                  Offset(
+                    target.right - 48,
+                    afterUpper ? target.bottom - 4 : target.top + 4,
+                  ),
+                );
+                await tester.pump(const Duration(milliseconds: 16));
+              }
+
+              await aim();
               peakScroll = math.max(peakScroll, scroll.pixels);
               highestSourceTop = math.min(
                 highestSourceTop,
                 tester.getTopLeft(row(0)).dy,
               );
+              //Rows still moving (the source folding, the edge scroll) can
+              //slide the aimed half out from under the pointer, as they do
+              //under a hand; like a hand, follow the row once they settle.
+              for (
+                var t = Duration.zero;
+                t < reorderDuration;
+                t += const Duration(milliseconds: 16)
+              ) {
+                await tester.pump(const Duration(milliseconds: 16));
+              }
+              await aim();
               await measure(
                 'dropAfterUpper:$dropAfterUpper step:$step afterUpper:$afterUpper',
                 afterUpper,
