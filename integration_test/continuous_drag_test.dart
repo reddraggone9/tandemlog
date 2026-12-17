@@ -1,6 +1,7 @@
 import 'profile_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -209,6 +210,14 @@ void registerContinuousDragTests() {
               findsNWidgets(2),
               reason: 'A real handle drag has started.',
             );
+            //Peak, not final: the source folds away while a gap shows, so the
+            //upper row's bottom sits inside this short viewport's top edge
+            //zone and later steps correctly scroll back up a little; where
+            //that settles depends on row layout, not on whether autoscroll
+            //ran. The source's crossing is read on the same frames whose
+            //single gap `measure` checks.
+            var peakScroll = scroll.pixels;
+            var highestSourceTop = tester.getTopLeft(row(0)).dy;
             for (var step = 0; step < 8; step++) {
               //One unbroken gesture alternates between both halves of the same gap.
               if (step == 2) {
@@ -218,6 +227,7 @@ void registerContinuousDragTests() {
                 );
                 for (var tick = 0; tick < 2; tick++) {
                   await tester.pump(const Duration(milliseconds: 16));
+                  peakScroll = math.max(peakScroll, scroll.pixels);
                 }
               }
               final afterUpper = step.isEven;
@@ -229,6 +239,11 @@ void registerContinuousDragTests() {
                 ),
               );
               await tester.pump(const Duration(milliseconds: 16));
+              peakScroll = math.max(peakScroll, scroll.pixels);
+              highestSourceTop = math.min(
+                highestSourceTop,
+                tester.getTopLeft(row(0)).dy,
+              );
               await measure(
                 'dropAfterUpper:$dropAfterUpper step:$step afterUpper:$afterUpper',
                 afterUpper,
@@ -241,12 +256,12 @@ void registerContinuousDragTests() {
               }
             }
             expect(
-              scroll.pixels,
+              peakScroll,
               greaterThan(20),
               reason: 'Exercise actual autoscroll, not a fixed viewport.',
             );
             expect(
-              tester.getTopLeft(row(0)).dy,
+              highestSourceTop,
               lessThan(viewport.top + 28),
               reason: 'The source crosses under the sticky date heading.',
             );
