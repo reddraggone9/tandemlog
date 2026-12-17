@@ -33,6 +33,7 @@ import 'presentation/section_menu.dart';
 import 'presentation/section_content.dart';
 import 'presentation/list_row_surface.dart';
 import 'presentation/list_selection.dart';
+import 'presentation/list_reorder.dart';
 import 'presentation/task_drop_indicator.dart';
 import 'presentation/sticky_task_group.dart';
 import 'domain/task_view.dart';
@@ -298,6 +299,21 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   bool dragReleased = false;
   final dragScrollTick = ValueNotifier<int>(0);
   final dropKeys = <String, GlobalKey>{};
+
+  /// Each task's whole block (its gaps, row and checklist): the pointer over
+  /// a gap counts for the row the gap belongs to, so an opening gap never
+  /// moves the drop target (rc.8 item 14).
+  final dropBlockKeys = <String, GlobalKey>{};
+
+  /// The dragged row's height: the gap it opens where it will land.
+  double taskDragHeight = 0;
+
+  /// After a drop the gap and the folded rows stay until the move is saved,
+  /// so the row does not snap back (rc.8 item 15).
+  ({Set<String> folded, String id, bool above, double height})? taskLanding;
+  int? _gapTick;
+  Object? _gapDrag;
+  ({String id, bool above})? _gapMemo;
   final groupHeadingKeys = <String, GlobalKey>{};
   final taskMenuKeys = <String, GlobalKey>{};
   final checklistAddFocus = <String, FocusNode>{};
@@ -4201,14 +4217,30 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         )) {
       return null;
     }
+    // Carried rows are folded away (still laid out under the others).
+    final carried = taskDrag?.selected ?? const <String>{};
     for (final entry in dropKeys.entries) {
-      if (entry.key == source) continue;
+      if (entry.key == source || carried.contains(entry.key)) continue;
       final box = attachedTaskDropBox(entry.value.currentContext);
       if (box == null || !box.attached || !box.hasSize) continue;
       final local = box.globalToLocal(pointer);
-      if ((Offset.zero & box.size).contains(local)) {
-        return (target: entry.key, after: local.dy >= box.size.height / 2);
-      }
+      final block = attachedTaskDropBox(
+        dropBlockKeys[entry.key]?.currentContext,
+      );
+      final inBlock =
+          block != null &&
+          block.attached &&
+          block.hasSize &&
+          (Offset.zero & block.size).contains(block.globalToLocal(pointer));
+      if (!inBlock && !(Offset.zero & box.size).contains(local)) continue;
+      // Over the row: its nearer half. Over its gap or checklist: the side
+      // they are on, so an opening gap keeps the same target.
+      return (
+        target: entry.key,
+        after: local.dy < 0
+            ? false
+            : local.dy > box.size.height || local.dy >= box.size.height / 2,
+      );
     }
     return null;
   }
@@ -4216,47 +4248,161 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   void _dropAtPointer(String source, Offset pointer) {
     final target = _dropTargetAtPointer(source, pointer);
     if (target == null) {
+      // Let go where it started: nothing moves, nothing to explain.
+      if (_pointerOverCarried(pointer)) return;
       _cancelDrag();
     } else {
-      _dropTask(source, target.target, target.after);
+      final gap = _taskGap(), drag = taskDrag;
+      if (gap != null && drag != null) {
+        taskLanding = (
+          folded: Set.of(drag.selected),
+          id: gap.id,
+          above: gap.above,
+          height: taskDragHeight,
+        );
+      }
+      final landing = taskLanding;
+      _dropTask(source, target.target, target.after).whenComplete(() {
+        // One frame later: the saved order shows in the same frame the gap
+        // closes, so the row never shows at its old place in between.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(taskLanding, landing)) {
+            setState(() => taskLanding = null);
+          }
+        });
+        WidgetsBinding.instance.scheduleFrame();
+      });
     }
   }
 
-  Rect? _taskInsertionRect() {
+  bool _pointerOverCarried(Offset pointer) {
+    for (final id in taskDrag?.selected ?? const <String>{}) {
+      final box = attachedTaskDropBox(dropBlockKeys[id]?.currentContext);
+      if (box != null &&
+          box.attached &&
+          box.hasSize &&
+          (Offset.zero & box.size).contains(box.globalToLocal(pointer))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Where the dragged rows will land: above or below a visible row, from
+  /// the same plan the drop saves; null while not over a valid place.
+  /// Worked out once per pointer move, not once per row.
+  ({String id, bool above})? _taskGap() {
+    final tick = dragScrollTick.value;
+    if (_gapTick == tick && identical(_gapDrag, taskDrag)) return _gapMemo;
+    _gapTick = tick;
+    _gapDrag = taskDrag;
     final drag = taskDrag, pointer = dragPointer;
-    if (drag == null || pointer == null || !_dragIsCurrent()) return null;
+    if (drag == null || pointer == null || !_dragIsCurrent()) {
+      return _gapMemo = null;
+    }
     final target = _dropTargetAtPointer(drag.id, pointer);
-    if (target == null || !_canDropTask(drag.id, target.target)) return null;
+    if (target == null || !_canDropTask(drag.id, target.target)) {
+      return _gapMemo = null;
+    }
     final plan = _taskDropPlan(target.target, target.after, drag.selected);
-    if (plan == null) return null;
-    final before = plan.visibleBefore;
-    RenderBox? boxFor(String id) =>
-        attachedTaskDropBox(dropKeys[id]?.currentContext);
-    final viewport = attachedTaskDropBox(taskViewport.currentContext);
-    if (viewport == null || !viewport.attached || !viewport.hasSize) {
-      return null;
-    }
-    var anchor = before == null ? null : boxFor(before);
-    final candidateTop = anchor != null && anchor.attached && anchor.hasSize
-        ? viewport.globalToLocal(anchor.localToGlobal(Offset.zero))
+    final before = plan?.visibleBefore, after = plan?.visibleAfter;
+    return _gapMemo = before != null
+        ? (id: before, above: true)
+        : after != null
+        ? (id: after, above: false)
         : null;
-    final visibleTop =
-        candidateTop != null &&
-        candidateTop.dy >= 0 &&
-        candidateTop.dy + 2 <= viewport.size.height &&
-        _canDropTask(drag.id, before!);
-    if (!visibleTop) {
-      final earlier = plan.visibleAfter;
-      anchor = earlier == null ? null : boxFor(earlier);
-    }
-    if (anchor == null || !anchor.attached || !anchor.hasSize) return null;
-    // The visible edge comes from the same plan as the saved destination.
-    // Hidden global successors at bucket end never become paint anchors.
-    final top = visibleTop;
-    final origin = viewport.globalToLocal(
-      anchor.localToGlobal(Offset(0, top ? 0 : anchor.size.height - 2)),
+  }
+
+  /// One task's block while a drag runs: the landing gap above or below it,
+  /// the row folded away when carried (or, for the dragged row, kept as an
+  /// empty space at home until it is over a place it can land).
+  Widget _taskBlock(String id, Widget row, Widget? checklist) {
+    return ValueListenableBuilder<int>(
+      valueListenable: dragScrollTick,
+      builder: (context, _, _) {
+        final drag = taskDrag, landing = drag == null ? taskLanding : null;
+        final gap = drag != null
+            ? _taskGap()
+            : landing == null
+            ? null
+            : (id: landing.id, above: landing.above);
+        final height = drag != null ? taskDragHeight : landing?.height ?? 0;
+        final carried = drag?.selected ?? landing?.folded ?? const {};
+        final source = drag?.id == id;
+        final folded = carried.contains(id) && (!source || gap != null);
+        final home = source && gap == null;
+        return Column(
+          key: ValueKey('task-block-$id'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ReorderGap(
+              key: ValueKey('task-gap-above-$id'),
+              open: gap != null && gap.id == id && gap.above,
+              height: height,
+            ),
+            ReorderFold(
+              folded: folded,
+              child: Opacity(opacity: home ? 0 : 1, child: row),
+            ),
+            if (checklist != null)
+              ReorderFold(folded: carried.contains(id), child: checklist),
+            ReorderGap(
+              key: ValueKey('task-gap-below-$id'),
+              open: gap != null && gap.id == id && !gap.above,
+              height: height,
+            ),
+          ],
+        );
+      },
     );
-    return Rect.fromLTWH(origin.dx, origin.dy, anchor.size.width, 2);
+  }
+
+  /// The lifted copy of a task row under the pointer: the row's width and
+  /// height, its title and handle, and how many rows move with it.
+  Widget _taskDragFeedback(Map<String, dynamic> task) {
+    final id = task['id'] as String;
+    final box = attachedTaskDropBox(dropKeys[id]?.currentContext);
+    final size = box != null && box.hasSize ? box.size : const Size(320, 56);
+    final count = selecting && selectedTasks.contains(id)
+        ? selectedTasks.length
+        : 1;
+    final theme = Theme.of(context);
+    return reorderLift(
+      context,
+      Container(
+        key: const ValueKey('task-drag-feedback'),
+        width: size.width,
+        height: size.height,
+        color: theme.colorScheme.surfaceContainerHigh,
+        padding: const EdgeInsets.only(left: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                task['title'] as String,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge,
+              ),
+            ),
+            const SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(Icons.drag_indicator),
+            ),
+          ],
+        ),
+      ),
+      count: count,
+    );
+  }
+
+  /// The lifted row keeps the spot under the pointer where it was grabbed.
+  Offset _taskDragAnchor(String id, Offset position) {
+    final box = attachedTaskDropBox(dropKeys[id]?.currentContext);
+    if (box == null || !box.hasSize) return Offset.zero;
+    return box.globalToLocal(position);
   }
 
   Widget _reorderableTask(Map<String, dynamic> task, Widget tile) {
@@ -6818,9 +6964,20 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                                 ? 0
                                                 : 1,
                                             dragAnchorStrategy:
-                                                pointerDragAnchorStrategy,
+                                                (_, _, position) =>
+                                                    _taskDragAnchor(
+                                                      id,
+                                                      position,
+                                                    ),
                                             onDragStarted: () {
                                               dragReleased = false;
+                                              taskLanding = null;
+                                              taskDragHeight =
+                                                  attachedTaskDropBox(
+                                                    dropKeys[id]
+                                                        ?.currentContext,
+                                                  )?.size.height ??
+                                                  0;
                                               setState(
                                                 () => taskDrag = (
                                                   id: task['id'] as String,
@@ -6860,24 +7017,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                               _stopDragScroll();
                                               setState(() => taskDrag = null);
                                             },
-                                            feedback: Material(
-                                              elevation: 4,
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(
-                                                  12,
-                                                ),
-                                                child: SizedBox(
-                                                  width: 220,
-                                                  child: Text(
-                                                    task['title'],
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                              ),
+                                            feedback: Builder(
+                                              builder: (_) =>
+                                                  _taskDragFeedback(task),
                                             ),
                                             child: Tooltip(
                                               triggerMode:
@@ -6925,11 +7067,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                 ),
                               ),
                             );
-                            return Column(
-                              key: ValueKey('task-block-$id'),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
+                            return KeyedSubtree(
+                              key: dropBlockKeys.putIfAbsent(id, GlobalKey.new),
+                              child: _taskBlock(
+                                id,
                                 KeyedSubtree(
                                   key: ValueKey('task-drop-$id'),
                                   child: _TaskDragLifetime(
@@ -6950,9 +7091,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
-                                if (expandedChecklists.contains(id))
-                                  _inlineChecklist(origin, task),
-                              ],
+                                expandedChecklists.contains(id)
+                                    ? _inlineChecklist(origin, task)
+                                    : null,
+                              ),
                             );
                           },
                         ),
@@ -6971,26 +7113,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       children: [
         _entryArea(),
         Expanded(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              list,
-              IgnorePointer(
-                child: ExcludeSemantics(
-                  child: ClipRect(
-                    child: CustomPaint(
-                      key: const ValueKey('task-insertion-boundary'),
-                      painter: TaskDropIndicatorPainter(
-                        boundary: _taskInsertionRect,
-                        color: Theme.of(context).colorScheme.primary,
-                        repaint: Listenable.merge([dragScrollTick, taskScroll]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: Stack(fit: StackFit.expand, children: [list]),
         ),
       ],
     );

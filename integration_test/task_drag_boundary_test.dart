@@ -1,12 +1,11 @@
 import 'profile_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
-import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tandemlog/main.dart';
+import 'package:tandemlog/presentation/list_reorder.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:uuid/uuid.dart';
@@ -106,7 +105,8 @@ void registerTaskDragBoundaryTests() {
             tester.getSize(row(ids[0])).height,
             greaterThan(tester.getSize(row(ids[1])).height),
           );
-          final lines = <double>[];
+          final lines = <String>[];
+          final sourceHeight = tester.getSize(row(ids.last)).height;
           final orders = <List<String>>[];
           for (final afterUpper in [true, false]) {
             final handle = find.descendant(
@@ -141,61 +141,20 @@ void registerTaskDragBoundaryTests() {
               ),
             );
             await tester.pump(const Duration(milliseconds: 32));
-            final primary = Theme.of(
-              tester.element(row(ids[0])),
-            ).colorScheme.primary;
-            final viewport = tester.getRect(row(ids[0]));
-            final firstY = viewport.top.floor();
-            final lastY = tester.getRect(row(ids.last)).bottom.ceil();
-            final boundary = tester.renderObject<RenderRepaintBoundary>(
-              find.byKey(const ValueKey('drag-scene')),
+            // The rows part where the task will land (rc.8 item 14: the
+            // Media backlog's animation), by the dragged row's height.
+            await tester.pump(reorderDuration);
+            final open = _openGaps();
+            expect(open, hasLength(1), reason: 'One place opens.');
+            expect(
+              tester
+                  .getSize(
+                    find.byKey(ValueKey(open.single), skipOffstage: false),
+                  )
+                  .height,
+              closeTo(sourceHeight, 1),
             );
-            final lineY = await tester.runAsync(() async {
-              final image = await boundary.toImage(pixelRatio: 1);
-              try {
-                final bytes = (await image.toByteData(
-                  format: ui.ImageByteFormat.rawRgba,
-                ))!;
-                final argb = primary.toARGB32();
-                final red = (argb >> 16) & 255,
-                    green = (argb >> 8) & 255,
-                    blue = argb & 255;
-                final ys = <int>[];
-                final left = viewport.left.ceil() + 4,
-                    right = viewport.right.floor() - 12;
-                for (
-                  var y = firstY.clamp(0, image.height);
-                  y < lastY.clamp(0, image.height);
-                  y++
-                ) {
-                  var matching = 0;
-                  for (var x = left; x < right; x++) {
-                    final i = (y * image.width + x) * 4;
-                    if (bytes.getUint8(i) == red &&
-                        bytes.getUint8(i + 1) == green &&
-                        bytes.getUint8(i + 2) == blue) {
-                      matching++;
-                    }
-                  }
-                  if (matching >= (right - left) * .9) ys.add(y);
-                }
-                expect(
-                  ys,
-                  isNotEmpty,
-                  reason:
-                      'A visible full-width insertion line must be painted.',
-                );
-                expect(
-                  ys.last - ys.first,
-                  lessThanOrEqualTo(2),
-                  reason: 'Paint exactly one thin boundary.',
-                );
-                return ys.reduce((a, b) => a + b) / ys.length;
-              } finally {
-                image.dispose();
-              }
-            });
-            lines.add(lineY!);
+            lines.add(open.single);
             await captureNativeFixtureUi(
               tester,
               'drag-gap-hidden-$hidden-scale-$scale-${afterUpper ? 'upper' : 'lower'}',
@@ -227,7 +186,7 @@ void registerTaskDragBoundaryTests() {
             expect(await order(), initial);
           }
           debugPrint(
-            'DRAG_BOUNDARY_REPRO=${jsonEncode({'lineY': lines, 'equivalentOrders': orders[0].toString() == orders[1].toString(), 'upperOrder': orders[0], 'lowerOrder': orders[1]})}',
+            'DRAG_BOUNDARY_REPRO=${jsonEncode({'gaps': lines, 'equivalentOrders': orders[0].toString() == orders[1].toString(), 'upperOrder': orders[0], 'lowerOrder': orders[1]})}',
           );
           if (hidden) {
             expect(
@@ -236,18 +195,16 @@ void registerTaskDragBoundaryTests() {
               reason: 'Both halves resolve before the same later visible task.',
             );
             expect(
-              lines[0],
-              closeTo(lines[1], 0.01),
-              reason:
-                  'One visible gap paints one boundary and saves one destination.',
+              lines,
+              everyElement('task-gap-above-${ids[1]}'),
+              reason: 'One visible gap opens and saves one destination.',
             );
           } else {
             expect(orders[0], orders[1]);
             expect(
-              lines[0],
-              closeTo(lines[1], 0.01),
-              reason:
-                  'Equivalent actual destinations paint the same stable boundary.',
+              lines,
+              everyElement('task-gap-above-${ids[1]}'),
+              reason: 'Equivalent actual destinations open the same gap.',
             );
           }
         } finally {
@@ -264,40 +221,13 @@ void registerTaskDragBoundaryTests() {
   }
 }
 
-/// Scan rendered pixels rather than inspecting the painter's implementation.
-Future<List<int>> _visibleInsertionPixels(
-  WidgetTester tester,
-  Color color,
-) async {
-  final scene = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const ValueKey('edge-scene')),
-  );
-  return (await tester.runAsync(() async {
-    final image = await scene.toImage(pixelRatio: 1);
-    try {
-      final data = (await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
-      final argb = color.toARGB32();
-      final ys = <int>[];
-      for (var y = 0; y < image.height; y++) {
-        var count = 0;
-        for (var x = 20; x < image.width - 24; x++) {
-          final offset = (y * image.width + x) * 4;
-          if (data.getUint8(offset) == ((argb >> 16) & 255) &&
-              data.getUint8(offset + 1) == ((argb >> 8) & 255) &&
-              data.getUint8(offset + 2) == (argb & 255)) {
-            count++;
-          }
-        }
-        if (count >= (image.width - 44) * .9) ys.add(y);
-      }
-      return ys;
-    } finally {
-      image.dispose();
-    }
-  }))!;
-}
+/// The landing gaps open now (keys `task-gap-above-<id>` /
+/// `task-gap-below-<id>`).
+List<String> _openGaps() => [
+  for (final e in find.byType(ReorderGap, skipOffstage: false).evaluate())
+    if ((e.widget as ReorderGap).open)
+      (e.widget.key! as ValueKey<String>).value,
+];
 
 void _registerDragBoundaryEdgeTests() {
   for (final cached in [false, true]) {
@@ -399,9 +329,6 @@ void _registerDragBoundaryEdgeTests() {
           expect(viewport.contains(tester.getCenter(handle)), isTrue);
           final destination = Offset(target.right - 8, target.bottom - 4);
           expect(viewport.contains(destination), isTrue);
-          final color = Theme.of(
-            tester.element(row(upper)),
-          ).colorScheme.primary;
           Future<TestGesture> start(Offset destination) async {
             await waitForUi(
               tester,
@@ -417,8 +344,8 @@ void _registerDragBoundaryEdgeTests() {
             await gesture.moveTo(destination);
             await tester.pump(const Duration(milliseconds: 32));
             expect(
-              find.text('Row S'),
-              findsNWidgets(2),
+              find.byKey(const ValueKey('task-drag-feedback')),
+              findsOneWidget,
               reason: 'The native handle must start a real active drag.',
             );
             return gesture;
@@ -435,18 +362,16 @@ void _registerDragBoundaryEdgeTests() {
                   'The next anchor remains cached offscreen during the actual drag frame.',
             );
           }
-          final line = await _visibleInsertionPixels(tester, color);
+          await tester.pump(reorderDuration);
+          // After upper: below it (its checklist included), or, the same
+          // place, above the next row of its bucket.
+          final landing = [
+            cached ? 'task-gap-above-$lower' : 'task-gap-below-$upper',
+          ];
           expect(
-            line,
-            isNotEmpty,
-            reason: 'A valid visible target keeps a visible insertion line.',
-          );
-          expect(line.last - line.first, lessThanOrEqualTo(2));
-          expect(
-            line.first.toDouble(),
-            closeTo(target.bottom - 2, 1),
-            reason:
-                'Neither a foreign group nor an offscreen cached anchor can own this visible line.',
+            _openGaps(),
+            landing,
+            reason: 'Neither a foreign group nor a cached row moves the gap.',
           );
           await captureNativeFixtureUi(
             tester,
@@ -458,13 +383,13 @@ void _registerDragBoundaryEdgeTests() {
             );
             await tester.pump(const Duration(milliseconds: 32));
             expect(
-              await _visibleInsertionPixels(tester, color),
+              _openGaps(),
               isEmpty,
               reason: 'A group heading is not an insertion destination.',
             );
             await gesture.moveTo(destination);
             await tester.pump(const Duration(milliseconds: 32));
-            expect(await _visibleInsertionPixels(tester, color), line);
+            expect(_openGaps(), landing);
           }
           await gesture.up();
           await tester.pumpAndSettle();
@@ -485,11 +410,7 @@ void _registerDragBoundaryEdgeTests() {
                 .toList(),
             [upper, source, lower],
           );
-          expect(
-            await _visibleInsertionPixels(tester, color),
-            isEmpty,
-            reason: 'Release clears the insertion line.',
-          );
+          expect(_openGaps(), isEmpty, reason: 'Release closes the gap.');
           await tester.tap(find.byKey(const ValueKey('undo-task-action')));
           await tester.pumpAndSettle();
           await waitForUi(
@@ -523,9 +444,9 @@ void _registerDragBoundaryEdgeTests() {
               tester.getTopRight(row(lower)) + const Offset(-8, 4),
             );
             expect(
-              await _visibleInsertionPixels(tester, color),
+              _openGaps(),
               isEmpty,
-              reason: 'A different order bucket cannot advertise insertion.',
+              reason: 'A different order bucket cannot open a gap.',
             );
             await invalid.up();
             await tester.pumpAndSettle();
@@ -541,9 +462,9 @@ void _registerDragBoundaryEdgeTests() {
             await canceled.cancel();
             await tester.pumpAndSettle();
             expect(
-              await _visibleInsertionPixels(tester, color),
+              _openGaps(),
               isEmpty,
-              reason: 'Pointer cancellation clears cached feedback.',
+              reason: 'Pointer cancellation closes the gap.',
             );
           }
           expect(tester.takeException(), isNull);
