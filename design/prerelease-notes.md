@@ -1,33 +1,27 @@
-# 2026.12.1-rc.7
+# 2026.12.1-rc.8
 
-- A Series list with films, shows or books in it keeps getting new games from IGDB; the films, shows and books stay as you put them.
-- Every game, film, show or book now has one notes field instead of dated notes, like a task's notes. Your older notes show below it and move into it when you next save, and two people editing it at once both keep their changes.
-- List notes merge changes made at the same time on two devices, as task notes do.
-- Imported shows and films with a TMDB link now get their release date, genres and poster filled, and Add from TMDB recognises them instead of adding them again.
-- A run's progress count no longer counts a finished game or show that someone in the run plans to play or watch again.
-- Deleting a game you added yourself or imported no longer makes a followed list add it back as a new entry.
-- Adding a game you already finished, from Add or from Owned, plans a replay of it instead of doing nothing.
-- Backlog no longer hides rows, or turns off drag-to-reorder, because of a filter that isn't offered for what you're looking at (such as Saved, ticked while on Games).
-- Finishing or dropping a run that was started twice while offline now ends both copies.
-- When a list has two entries for the same game, every device now shows the same one in the list.
-- A platform whose name contains a slash, such as Genesis / Mega Drive, is now recognised by either name.
-- The owned-copy and catalogue-link dialogs scroll when the keyboard is up.
-- List rows keep their progress count whole at large text sizes.
-- Media rows open their menu with the Menu key or Shift+F10, as task rows do.
-- Screen readers now name the Add button and the long-press action on a decided add-on.
-- Leaving Media closes any menu or dialog that was open there.
-- Earlier playthroughs show their goal, such as a difficulty or challenge.
-- Covers show sooner when Media first opens.
-- Food no longer suggests two foods as the same when all they share is a joining word in the middle, such as "con", in any capitalisation.
-- Food treats a hyphenated size such as "2-Liter" as a size, not part of the food's name.
-- Loose Markdown task lists in notes keep their checkboxes.
-- Agent `tandemlog-cli media list --full` gives every member with its ids, notes and playthroughs, as `media show` does.
-- Agent `tandemlog-cli media notes get` and `media notes set` read and write the notes field, and `media notes migrate` moves older dated notes into it. They replace `media note add` and `media note edit`.
-- Agent `media import` and `media notes migrate` dry runs now say what they would write instead of reporting "written".
-- Agent `ids.tmdb` accepts more forms, such as Movie/123, TV:45 or a TMDB link, and refuses a bare number with a list of the forms it accepts.
-- Running an agent import again no longer brings back a queue row or entry that someone removed or deleted in the meantime.
-- Agent import refuses a plan that uses the same list, run or slot key twice.
-- Agent `tasks bulk-edit` reports an invalid schedule as a validation error naming its fields.
-- MCP marks media notes set, notes migrate, list member and auto as destructive, so agent apps can ask before running them.
-- Agent tools over MCP answer much faster on a large history.
-- Agent `tandemlog-cli` commands start faster on a large history.
+- Films and shows are watched, not started: a film or episode has Watched, and a show or season has Watched up to…, where you pick the last episode you saw.
+- Films and shows ask and show who you watched with as Just me or With and the other person's name, instead of who plays and who watches.
+- Film and show pages use watch words, such as Watching now, Viewings, Last watched and Plan a rewatch.
+- A show or season you have watched partway, synced or entered, is In progress by itself until you Drop or Finish it.
+- A rewatch counts its own episodes, from the episodes you enter or the ones Jellyfin played since it started.
+- A film or episode that Jellyfin reports as watched now counts as done and leaves your backlog.
+- A show you have watched all of, synced or entered, now leaves your Solo backlog.
+- A film or show that everyone in a Together queue has watched all of now counts as done for that queue.
+- Seasons and episodes linked to TMDB show their poster or picture, and an episode without one shows the season's or show's poster.
+- Choose match shows each result's poster, whether it is a film or a show, its vote count and a line of its overview, most voted first.
+- An entry whose TMDB link no longer exists says so on its page, with Find it to link it again.
+- In progress and Finished show their counts in the view menu, like the other views.
+- Buttons in a row on an entry page all have the same height and shape.
+- Played today is on the playthrough card, beside Finish and Drop, instead of in the notes editor.
+- Notes open from the entry's Notes section, with Add notes when there are none, instead of from a playthrough.
+- Links pasted into notes lose their tracking parameters, such as utm_source.
+- Shared list rows at large text sizes give the title the whole width and put type, year and progress on the line below.
+- Media row menus open where you long-press, right-click or press the Menu key, as in Tasks and Food, instead of at the bottom of the window.
+- The Media backlog can select several rows with Ctrl-click, Shift-click or Select in the row menu, and dragging one of them moves them all together, with one Undo.
+- Dragging tasks now looks like the Media backlog: the whole row lifts and follows the pointer while the list opens a space where it will land.
+- A dragged row no longer jumps back to where it was for a moment after you let go, in Tasks or Media.
+- Food purchase suggestions list foods that only share a size or a joining word after the real matches, instead of leaving them out.
+- Saving rarely pauses any more: the app does its database upkeep while it is idle.
+- Agent `tandemlog-cli media watched` marks a film or episode watched, or a show or season watched up to an episode.
+- Agent `media fetch` reports titles whose TMDB link no longer exists, and entry output marks them with `linkGone`.

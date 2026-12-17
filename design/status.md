@@ -121,6 +121,20 @@ MCP keeps the decoded history between calls (history-store.md "Repeated
 opens in one process").
 [Evidence](../evidence/prerelease-2026.12.1-rc.7/README.md).
 
+2026.12.1-rc.8 (build 137, branch `vex/rc8`): the owner's 2026-12-14 UI
+round. Films and shows are watched, not started (Watched / Watched up to…,
+Just me / With X; a show watched partway is in progress by itself; a rewatch
+counts its own episodes; CLI `media watched`); Played today on the run card
+and notes at entry level; tracking parameters stripped from pasted links;
+Food suggestions ranked by match instead of filtered; TMDB season/episode
+pictures, Choose match with poster, kind, votes and overview, a gone TMDB
+link flagged on the entry (auto `linkGone`); view-menu counts for In progress
+and Finished; one height for action rows; stacked shared-list rows at large
+text; popover row menus; Media backlog selection and multi-row drag; Tasks
+drag opens a gap and lifts the whole row, with no snap back after a drop in
+Tasks or Media (`presentation/list_reorder.dart`); SQLite WAL checkpoints
+while the app is idle (ADR 0038).
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
