@@ -366,21 +366,31 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                 )
               : null,
           title: Text(m.name),
-          subtitle: Text(
-            [
-              [
-                if (m.released != null) m.released!.substring(0, 4),
-                ?(m.label ??
-                    _typeLabel(m.gameType) ??
-                    _tmdbKind(key == 'tmdb' ? m.id : null)),
-                if (m.platforms.isNotEmpty) m.platforms.take(3).join(', '),
-                if (key == 'tmdb' && m.ratings != null)
-                  m.ratings == 1 ? '1 vote' : '${_count(m.ratings!)} votes',
-              ].join(' · '),
-              ?m.overview,
-            ].join('\n'),
-            maxLines: m.overview == null ? null : 2,
-            overflow: TextOverflow.ellipsis,
+          // The facts wrap as they need; the overview always keeps a line
+          // of its own (rc.8 review: at 200% wrapped votes pushed it out).
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                [
+                  if (m.released != null) m.released!.substring(0, 4),
+                  ?(m.label ??
+                      _typeLabel(m.gameType) ??
+                      _tmdbKind(key == 'tmdb' ? m.id : null)),
+                  if (m.platforms.isNotEmpty) m.platforms.take(3).join(', '),
+                  if (key == 'tmdb' && m.ratings != null)
+                    m.ratings == 1 ? '1 vote' : '${_count(m.ratings!)} votes',
+                ].join(' · '),
+              ),
+              if (m.overview case final o?)
+                Text(
+                  o,
+                  key: ValueKey('media-match-overview-${m.id}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
           ),
           isThreeLine: m.overview != null,
           onTap: () => _apply(
@@ -416,19 +426,40 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
 
   /// The linked title is gone from TMDB (rc.8 item 6): say so, and offer
   /// the relink search when there is one.
-  Widget _linkGone(MediaEntry e) => ListTile(
-    key: const ValueKey('media-entry-link-gone'),
-    leading: Icon(Icons.link_off, color: Theme.of(context).colorScheme.error),
-    title: const Text('TMDB no longer has this title'),
-    subtitle: const Text('Its details and pictures can\'t update.'),
-    trailing: widget.searchCatalog == null
+  /// With large text "Find it" drops below the message so the message
+  /// keeps the width (rc.8 review).
+  Widget _linkGone(MediaEntry e) {
+    final find = widget.searchCatalog == null
         ? null
         : TextButton(
             key: const ValueKey('media-entry-link-gone-relink'),
             onPressed: () => _wrongGame(e),
             child: const Text('Find it'),
+          );
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final tile = ListTile(
+      key: const ValueKey('media-entry-link-gone'),
+      leading: Icon(Icons.link_off, color: Theme.of(context).colorScheme.error),
+      title: const Text('TMDB no longer has this title'),
+      subtitle: const Text('Its details and pictures can\'t update.'),
+      trailing: large ? null : find,
+    );
+    if (!large || find == null) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        tile,
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 56, end: 16),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: find,
           ),
-  );
+        ),
+      ],
+    );
+  }
 
   // --------------------------------------------------- your playthrough
 

@@ -833,12 +833,14 @@ class _MemberRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyLarge,
                         ),
-                        Row(
-                          children: [
-                            Expanded(child: details ?? const SizedBox()),
-                            const SizedBox(width: 12),
-                            mark!,
-                          ],
+                        // Type, year and progress get the full width (rc.8
+                        // review: beside the marks the year was cut off),
+                        // the people's marks under them, at the row's end
+                        // so they line up row to row.
+                        ?details,
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: mark!,
                         ),
                       ],
                     );

@@ -534,9 +534,24 @@ void main() {
       await _choose(tester, 'media-view-backlog-solo');
       final t = shown(f);
       expect(find.byKey(const ValueKey('media-selection-bar')), findsNothing);
+      final before = {
+        for (final x in t.take(3)) x: tester.getRect(rowOf(f, x)),
+      };
 
       await ctrlTap(tester, rowOf(f, t[0]));
       expect(opened, isEmpty, reason: 'Ctrl-click selects, does not open');
+      // Selecting moves nothing (rc.8 review): the bar takes the search
+      // field's place, and unselected rows keep their handle's space.
+      for (final x in t.take(3)) {
+        expect(tester.getRect(rowOf(f, x)), before[x], reason: x);
+      }
+      expect(
+        find.descendant(
+          of: rowOf(f, t[1]),
+          matching: find.byKey(const ValueKey('media-handle-space')),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('1 selected'), findsOneWidget);
       expect(
         find.descendant(
@@ -625,6 +640,10 @@ void main() {
         findsOneWidget,
         reason: 'the lifted row says 2 are moving',
       );
+      // Let the gap animation settle (250 ms) with the pointer still down:
+      // the capture shows where the rows will land (rc.8 review).
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 16));
       await captureUx(tester, 'rc8-backlog-drag-two');
       await tester.pump(reorderDuration);
       await g.up();

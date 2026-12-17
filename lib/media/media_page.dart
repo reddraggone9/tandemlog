@@ -1587,7 +1587,15 @@ class MediaPageState extends State<MediaPage> {
     final theme = Theme.of(context);
     // While selecting, only a selected row drags (it carries the others),
     // as in Tasks.
-    final handle = drag && (!_selecting || _selected.contains(r.row.target))
+    // An unselected row keeps the handle's space so nothing beside it moves
+    // when selecting starts (rc.8 review).
+    final handle = drag && _selecting && !_selected.contains(r.row.target)
+        ? const SizedBox(
+            key: ValueKey('media-handle-space'),
+            width: 48,
+            height: 48,
+          )
+        : drag
         ? ReorderableDragStartListener(
             index: index,
             child: Padding(
@@ -1664,7 +1672,6 @@ class MediaPageState extends State<MediaPage> {
       );
     }
     final drag = _applied.isEmpty && _query.isEmpty && !widget.busy;
-    final selected = _selectedIn(rows);
     final list = ReorderableListView.builder(
       key: const ValueKey('media-rows'),
       buildDefaultDragHandles: false,
@@ -1694,9 +1701,27 @@ class MediaPageState extends State<MediaPage> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _clearSelection,
       },
-      child: Column(
-        children: [
-          Padding(
+      child: list,
+    );
+  }
+
+  /// While selecting, "N selected" and Clear take the search field's place,
+  /// at its exact size, so the rows below don't move (rc.8 review; Tasks
+  /// swaps them into its capture slot the same way).
+  Widget _searchSlot() {
+    final search = _searchField();
+    if (!_selecting) return search;
+    return Stack(
+      children: [
+        Visibility(
+          visible: false,
+          maintainSize: true,
+          maintainState: true,
+          maintainAnimation: true,
+          child: ExcludeFocus(child: search),
+        ),
+        Positioned.fill(
+          child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
             child: Row(
               key: const ValueKey('media-selection-bar'),
@@ -1704,7 +1729,7 @@ class MediaPageState extends State<MediaPage> {
                 Expanded(
                   child: Semantics(
                     liveRegion: true,
-                    child: Text('${selected.length} selected'),
+                    child: Text('${_selected.length} selected'),
                   ),
                 ),
                 IconButton(
@@ -1716,9 +1741,8 @@ class MediaPageState extends State<MediaPage> {
               ],
             ),
           ),
-          Expanded(child: list),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1807,7 +1831,7 @@ class MediaPageState extends State<MediaPage> {
                     ),
                   ),
                 ),
-              if (person != null) _searchField(),
+              if (person != null) _searchSlot(),
               Expanded(
                 child: person == null
                     ? const Center(child: Text('Choose a person'))

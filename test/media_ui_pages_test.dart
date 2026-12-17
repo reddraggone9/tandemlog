@@ -1231,16 +1231,10 @@ void main() {
           tester.getTopLeft(find.byKey(ValueKey('media-match-$id'))).dy,
       ];
       expect(ys, orderedEquals([...ys]..sort()));
-      expect(
-        find.text(
-          '2026 · Film · 6,065 votes\nA king sails home from a long war.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text('2026 · Show · 3 votes\nBehind the scenes of the film.'),
-        findsOneWidget,
-      );
+      expect(find.text('2026 · Film · 6,065 votes'), findsOneWidget);
+      expect(find.text('A king sails home from a long war.'), findsOneWidget);
+      expect(find.text('2026 · Show · 3 votes'), findsOneWidget);
+      expect(find.text('Behind the scenes of the film.'), findsOneWidget);
       expect(find.text('2026 · Film'), findsOneWidget);
     });
 
