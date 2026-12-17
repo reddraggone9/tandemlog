@@ -258,24 +258,34 @@ void registerContinuousDragTests() {
               findsOneWidget,
               reason: 'The lifted copy is the row itself, not a title bar.',
             );
-            // No hover tips on the handles while dragging: rest the pointer
-            // on another row's handle well past the hover delay.
-            await gesture.moveTo(
-              tester.getCenter(
-                find.descendant(
-                  of: row(2),
-                  matching: find.byType(Draggable<String>),
-                ),
-              ),
-            );
-            for (var tick = 0; tick < 40; tick++) {
-              await tester.pump(const Duration(milliseconds: 16));
+            // No hover tips on the handles while a row is lifted or landing
+            // (rc.8 review): every handle tip is held back by a long hover
+            // delay, and gets its normal delay back once the drop settles.
+            void expectHandleTipsHeld(bool held, String when) {
+              final tips = tester
+                  .widgetList<Tooltip>(
+                    find.byWidgetPredicate(
+                      (widget) =>
+                          widget is Tooltip &&
+                          widget.message ==
+                              'Drag to reorder within this group, date and time',
+                    ),
+                  )
+                  .toList();
+              expect(tips, isNotEmpty, reason: 'Handles have tips ($when).');
+              for (final tip in tips) {
+                expect(
+                  (tip.waitDuration ?? Duration.zero) >=
+                      const Duration(hours: 1),
+                  held,
+                  reason: held
+                      ? 'No hover tips on the handles $when.'
+                      : 'Handle tips come back $when.',
+                );
+              }
             }
-            expect(
-              find.text('Drag to reorder within this group, date and time'),
-              findsNothing,
-              reason: 'No hover tips on the handles while dragging.',
-            );
+
+            expectHandleTipsHeld(true, 'while dragging');
             //Peak, not final: the source folds away while a gap shows, so the
             //upper row's bottom sits inside this short viewport's top edge
             //zone and later steps correctly scroll back up a little; where
@@ -372,6 +382,7 @@ void registerContinuousDragTests() {
                 release.complete();
               }
               if (savingFrames == 4 && !release.isCompleted) {
+                expectHandleTipsHeld(true, 'while the row lands');
                 //Mid-save evidence for review: the row sits at its new place.
                 await _captureContinuousFrame(
                   tester,
@@ -415,6 +426,7 @@ void registerContinuousDragTests() {
               greaterThan(tester.getTopLeft(row(1)).dy),
               reason: 'Settled at the new place.',
             );
+            expectHandleTipsHeld(false, 'after the drop settles');
             await _captureContinuousFrame(
               tester,
               'continuous-hidden-$hiddenKind-settled-afterUpper-$dropAfterUpper',
