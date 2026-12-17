@@ -1179,7 +1179,7 @@ void main() {
         height: 900,
       );
       await captureUx(tester, 'entry-show');
-      expect(find.text('24 of 33 episodes'), findsOneWidget);
+      expect(find.text('24 of 33'), findsOneWidget);
       expect(find.text('33 of 33 episodes'), findsOneWidget);
       expect(find.text('Media shelf · automatic'), findsNWidgets(2));
       expect(find.byKey(const ValueKey('media-source-shelf')), findsOneWidget);
@@ -1419,7 +1419,11 @@ void main() {
       await captureUx(tester, 'rc8-film-who-with');
       expect(find.text('Just me'), findsOneWidget);
       expect(find.text('I play, Dana watches'), findsNothing);
+      // One look with Watched up to… (rc.8 review): radios + Save.
+      expect(find.text('Who with'), findsOneWidget);
       await tester.tap(find.text('With Dana'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       final p = lib.state.entries[film]!.playthroughs.single;
       expect(p.state, 'finished');
@@ -1434,8 +1438,12 @@ void main() {
       };
       expect(heights, hasLength(1));
       await captureUx(tester, 'rc8-entry-film-watched');
-      expect(find.text('Earlier viewings'), findsOneWidget);
-      expect(find.text('Last watched'), findsOneWidget);
+      // The viewing is listed once, with its date and who with in the
+      // dialog's words (rc.8 review).
+      expect(find.text('Viewings'), findsOneWidget);
+      expect(find.text('Last watched'), findsNothing);
+      expect(find.textContaining('With Dana'), findsOneWidget);
+      expect(find.textContaining('Together'), findsNothing);
     });
 
     testWidgets('a show: Watched up to… counts episodes; partway it is '
@@ -1461,6 +1469,9 @@ void main() {
       expect(lib.state.entries[show]!.watched[dana], isNull);
       await captureUx(tester, 'rc8-entry-show-watching');
       expect(find.text('Watching now'), findsOneWidget);
+      // My own count is labelled as what it is, not with my name.
+      expect(find.text('Progress'), findsOneWidget);
+      expect(find.text('Kim'), findsNothing);
       expect(find.text('Drop'), findsOneWidget);
       expect([
         for (final g in lib.state.view(kim).inProgress)
