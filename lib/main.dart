@@ -311,9 +311,13 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   /// After a drop the gap and the folded rows stay until the move is saved,
   /// so the row does not snap back (rc.8 item 15).
   ({Set<String> folded, String id, bool above, double height})? taskLanding;
+
+  /// Where the lifted row was grabbed, from its top-left corner.
+  Offset taskDragGrab = Offset.zero;
   int? _gapTick;
   Object? _gapDrag;
   ({String id, bool above})? _gapMemo;
+  ({String target, bool after})? _gapTarget;
   final groupHeadingKeys = <String, GlobalKey>{};
   final taskMenuKeys = <String, GlobalKey>{};
   final checklistAddFocus = <String, FocusNode>{};
@@ -4246,7 +4250,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   }
 
   void _dropAtPointer(String source, Offset pointer) {
-    final target = _dropTargetAtPointer(source, pointer);
+    // Land where the gap shows. Rows that fold away under a still pointer
+    // must not move the drop somewhere the person did not see.
+    final shown = _taskGap() != null ? _gapTarget : null;
+    final target = shown ?? _dropTargetAtPointer(source, pointer);
     if (target == null) {
       // Let go where it started: nothing moves, nothing to explain.
       if (_pointerOverCarried(pointer)) return;
@@ -4296,6 +4303,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     if (_gapTick == tick && identical(_gapDrag, taskDrag)) return _gapMemo;
     _gapTick = tick;
     _gapDrag = taskDrag;
+    _gapTarget = null;
     final drag = taskDrag, pointer = dragPointer;
     if (drag == null || pointer == null || !_dragIsCurrent()) {
       return _gapMemo = null;
@@ -4306,6 +4314,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     }
     final plan = _taskDropPlan(target.target, target.after, drag.selected);
     final before = plan?.visibleBefore, after = plan?.visibleAfter;
+    _gapTarget = target;
     return _gapMemo = before != null
         ? (id: before, above: true)
         : after != null
@@ -4401,8 +4410,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   /// The lifted row keeps the spot under the pointer where it was grabbed.
   Offset _taskDragAnchor(String id, Offset position) {
     final box = attachedTaskDropBox(dropKeys[id]?.currentContext);
-    if (box == null || !box.hasSize) return Offset.zero;
-    return box.globalToLocal(position);
+    if (box == null || !box.hasSize) return taskDragGrab = Offset.zero;
+    return taskDragGrab = box.globalToLocal(position);
   }
 
   Widget _reorderableTask(Map<String, dynamic> task, Widget tile) {
@@ -7009,9 +7018,12 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                             onDragEnd: (details) {
                                               if (dragReleased &&
                                                   taskDrag != null) {
+                                                // details.offset is the lifted
+                                                // row's corner; add back where
+                                                // it was grabbed: the pointer.
                                                 _dropAtPointer(
                                                   task['id'] as String,
-                                                  details.offset,
+                                                  details.offset + taskDragGrab,
                                                 );
                                               }
                                               _stopDragScroll();
