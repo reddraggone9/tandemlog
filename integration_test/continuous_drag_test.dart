@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tandemlog/main.dart';
+import 'package:tandemlog/presentation/list_reorder.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:uuid/uuid.dart';
 
@@ -115,7 +116,7 @@ void registerContinuousDragTests() {
                 .ancestor(of: row(1), matching: find.byType(CustomScrollView))
                 .first,
           );
-          final color = Theme.of(tester.element(row(1))).colorScheme.primary;
+          final gapKeys = <String>[];
           final measurements = <Map<String, Object?>>[];
           Future<List<String>> order() async {
             await peer.refresh();
@@ -129,45 +130,18 @@ void registerContinuousDragTests() {
             await tester.pump();
             final upper = tester.getRect(row(1)),
                 lower = tester.getRect(row(2));
-            final scene = tester.renderObject<RenderRepaintBoundary>(
-              find.byKey(const ValueKey('continuous-scene')),
-            );
-            final ys = (await tester.runAsync(() async {
-              final image = await scene.toImage(pixelRatio: 1);
-              try {
-                final pixels = (await image.toByteData(
-                  format: ui.ImageByteFormat.rawRgba,
-                ))!;
-                final argb = color.toARGB32();
-                //The real mouse tooltip composites above the right part of the line.
-                //Measure its unobscured96px leading span; the separate boundary
-                //suite still checks full-width paint in unobscured touch scenes.
-                final result = <int>[];
-                for (
-                  var y = viewport.top.ceil();
-                  y < viewport.bottom.floor();
-                  y++
-                ) {
-                  var count = 0;
-                  for (
-                    var x = upper.left.ceil() + 4;
-                    x < upper.left.floor() + 100;
-                    x++
-                  ) {
-                    final offset = (y * image.width + x) * 4;
-                    if (pixels.getUint8(offset) == ((argb >> 16) & 255) &&
-                        pixels.getUint8(offset + 1) == ((argb >> 8) & 255) &&
-                        pixels.getUint8(offset + 2) == (argb & 255)) {
-                      count++;
-                    }
-                  }
-                  if (count > 96 * .9) result.add(y);
-                }
-                return result;
-              } finally {
-                image.dispose();
-              }
-            }))!;
+            // One gap opens, always the same one, between the two rows.
+            final open = [
+              for (final e
+                  in find.byType(ReorderGap, skipOffstage: false).evaluate())
+                if ((e.widget as ReorderGap).open)
+                  (e.widget.key! as ValueKey<String>).value,
+            ];
+            final gap = open.length == 1
+                ? tester.getRect(
+                    find.byKey(ValueKey(open.single), skipOffstage: false),
+                  )
+                : null;
             final sample = <String, Object?>{
               'phase': phase,
               'hidden': hidden,
@@ -177,7 +151,9 @@ void registerContinuousDragTests() {
               'upperTop': upper.top,
               'upperBottom': upper.bottom,
               'lowerTop': lower.top,
-              'lineYs': ys,
+              'gaps': open,
+              'gapTop': gap?.top,
+              'gapBottom': gap?.bottom,
               'sourceTop': tester.getTopLeft(row(0)).dy,
             };
             measurements.add(sample);
@@ -187,17 +163,19 @@ void registerContinuousDragTests() {
               'continuous-hidden-$hiddenKind-${phase.replaceAll(RegExp('[^a-zA-Z0-9-]'), '-')}',
             );
             expect(
-              ys,
-              isNotEmpty,
-              reason: 'A visible valid gap keeps a painted line: $sample',
+              open,
+              hasLength(1),
+              reason: 'A visible valid place keeps one open gap: $sample',
             );
-            expect(ys.last - ys.first, lessThanOrEqualTo(2));
+            gapKeys.add(open.single);
             expect(
-              ys.first.toDouble(),
-              closeTo(lower.top, 1),
+              gapKeys.toSet(),
+              hasLength(1),
               reason:
-                  'The marker remains on the same adjacent-row boundary while scrolling: $sample',
+                  'The gap stays at the same row boundary while scrolling: $sample',
             );
+            expect(gap!.top, greaterThanOrEqualTo(upper.bottom - 1));
+            expect(gap.bottom, lessThanOrEqualTo(lower.top + 1));
             expect(
               await order(),
               initial,
