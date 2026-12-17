@@ -7125,42 +7125,49 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                               builder: (_) =>
                                                   _taskDragFeedback(task),
                                             ),
-                                            child: TooltipVisibility(
-                                              visible:
+                                            child: Tooltip(
+                                              // No hover tips while a row is
+                                              // lifted or landing (rc.8
+                                              // review). A delay, not
+                                              // TooltipVisibility: the handles
+                                              // keep their shape, so drag
+                                              // start and landing don't
+                                              // rebuild them (frame cost).
+                                              waitDuration:
                                                   taskDrag == null &&
-                                                  taskLanding == null,
-                                              child: Tooltip(
-                                                triggerMode:
-                                                    TooltipTriggerMode.manual,
-                                                message:
-                                                    'Drag to reorder within this group, date and time',
-                                                child: Semantics(
-                                                  customSemanticsActions: {
-                                                    if (!selecting &&
-                                                        movable(task, true))
-                                                      const CustomSemanticsAction(
-                                                        label: 'Move up',
-                                                      ): () => _keyboardMove(
-                                                        task,
-                                                        true,
-                                                      ),
-                                                    if (!selecting &&
-                                                        movable(task, false))
-                                                      const CustomSemanticsAction(
-                                                        label: 'Move down',
-                                                      ): () => _keyboardMove(
-                                                        task,
-                                                        false,
-                                                      ),
-                                                  },
-                                                  label:
-                                                      'Drag ${task['title']} to reorder. Drag within the same group, date and time.',
-                                                  child: const SizedBox(
-                                                    width: 48,
-                                                    height: 48,
-                                                    child: Icon(
-                                                      Icons.drag_indicator,
+                                                      taskLanding == null
+                                                  ? null
+                                                  : const Duration(days: 1),
+                                              triggerMode:
+                                                  TooltipTriggerMode.manual,
+                                              message:
+                                                  'Drag to reorder within this group, date and time',
+                                              child: Semantics(
+                                                customSemanticsActions: {
+                                                  if (!selecting &&
+                                                      movable(task, true))
+                                                    const CustomSemanticsAction(
+                                                      label: 'Move up',
+                                                    ): () => _keyboardMove(
+                                                      task,
+                                                      true,
                                                     ),
+                                                  if (!selecting &&
+                                                      movable(task, false))
+                                                    const CustomSemanticsAction(
+                                                      label: 'Move down',
+                                                    ): () => _keyboardMove(
+                                                      task,
+                                                      false,
+                                                    ),
+                                                },
+                                                label:
+                                                    'Drag ${task['title']} to reorder. Drag within the same group, date and time.',
+                                                child: const SizedBox(
+                                                  width: 48,
+                                                  height: 48,
+                                                  child: Icon(
+                                                    Icons.drag_indicator,
                                                   ),
                                                 ),
                                               ),

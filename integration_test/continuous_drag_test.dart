@@ -258,18 +258,22 @@ void registerContinuousDragTests() {
               findsOneWidget,
               reason: 'The lifted copy is the row itself, not a title bar.',
             );
+            // No hover tips on the handles while dragging: rest the pointer
+            // on another row's handle well past the hover delay.
+            await gesture.moveTo(
+              tester.getCenter(
+                find.descendant(
+                  of: row(2),
+                  matching: find.byType(Draggable<String>),
+                ),
+              ),
+            );
+            for (var tick = 0; tick < 40; tick++) {
+              await tester.pump(const Duration(milliseconds: 16));
+            }
             expect(
-              find
-                  .byType(Tooltip)
-                  .hitTestable()
-                  .evaluate()
-                  .where(
-                    (e) =>
-                        (e.findAncestorWidgetOfExactType<TooltipVisibility>())
-                            ?.visible ==
-                        true,
-                  ),
-              isEmpty,
+              find.text('Drag to reorder within this group, date and time'),
+              findsNothing,
               reason: 'No hover tips on the handles while dragging.',
             );
             //Peak, not final: the source folds away while a gap shows, so the
