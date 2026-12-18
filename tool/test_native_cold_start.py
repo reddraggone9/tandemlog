@@ -135,6 +135,20 @@ class NativeColdStartTest(unittest.TestCase):
             with self.assertRaises((gate.GateError, ValueError)):
                 gate.verify(REPO, file)
 
+    def test_measure_creates_the_workspace_parent_before_fingerprinting_it(self):
+        class Stop(Exception):
+            pass
+        seen = []
+
+        def fingerprint(path):
+            seen.append(Path(path).is_dir())
+            raise Stop
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(gate, 'fingerprint', side_effect=fingerprint):
+            with self.assertRaises(Stop):
+                gate.measure(REPO, Path(tmp) / 'new-parent' / 'workspace', Path(tmp) / 'result.json', 'xdotool')
+        self.assertEqual(seen, [True])
+
 
 if __name__ == '__main__':
     unittest.main()

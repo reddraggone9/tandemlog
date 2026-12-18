@@ -131,6 +131,9 @@ def measure(repo, workspace, output, xdotool):
     from measure_startup import inspect_stopped_witness, launch, seed_fixture, verify_loaded
     repo, root = Path(repo).resolve(), Path(workspace).resolve()
     budget = read_budget(repo)
+    # The host fingerprint reads the measurement filesystem from the workspace's parent,
+    # so that parent has to exist before it is fingerprinted.
+    root.parent.mkdir(parents=True, exist_ok=True)
     host = fingerprint(root.parent)
     check_environment(host, profile(repo))
     dirty = subprocess.check_output(['git', '-C', str(repo), 'status', '--porcelain', '--untracked-files=no'],
