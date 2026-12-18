@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "f78c5d8613c9741d654caaf81157437e",
-  "issuedAtUTC": "2026-12-14T22:13:17.841649+00:00",
-  "sourceRevision": "0abd8cd71d5c398a34b403c072601a0ce7760341",
+  "requestId": "3b1f1d990b46a1dffef6a443849ce5f8",
+  "issuedAtUTC": "2026-12-18T02:14:45.999192+00:00",
+  "sourceRevision": "746d0831b304ba97c0cb3711366c78bc4b73eee5",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "a7e757f0bc2f18842d28e910dc3e47b2f84239f402877f09f74972b06ca1d3df",
+    "sha256": "b596f3b5f723256e5db39154afaf00999a72179bb2299bdf65820a5723876a90",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -25,11 +25,11 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "bf09600b0b0404fd2e2a2e1ddb9d2e95e84cbeaea227074a8ce0910cd4d64b31",
+        "sha256": "f41d52e6813839a4d3bad927b56f1ef0ffba57f7ee410896af7f7a8a874b4ec7",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
-        "sha256": "2b576840bbc342ad78af4a44799adaa5b571471dfd5d97860c90f2426c1c2e3a",
+        "sha256": "af2fca7906f2b704d82d8776b6591d3d9cab9af50537772dd03382466525da0a",
         "mode": "100644"
       },
       "lib/agent/commands_media_owned.dart": {
@@ -205,7 +205,7 @@
         "mode": "100644"
       },
       "lib/food/food_purchase_import.dart": {
-        "sha256": "179eb537bcb5035cd754db29d9de138218774a2150c3b6c953573430c0d96cba",
+        "sha256": "eb4a185a01d7c4006d3f4b8ba8fca5244e138cd826df890c7958592af078f8cf",
         "mode": "100644"
       },
       "lib/food/food_record.dart": {
@@ -245,7 +245,7 @@
         "mode": "100644"
       },
       "lib/media/catalog/catalog_refresh.dart": {
-        "sha256": "9aaa5f97ede6d22e1bbadccfec04a1079421ceeeaf534998fe8792da656f2bf4",
+        "sha256": "8f11471a70b260a0a5d1dac9969a0a12b39e7edd7828b5b7e5f58349beaa9d6a",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_rules.dart": {
@@ -269,11 +269,11 @@
         "mode": "100644"
       },
       "lib/media/catalog/tmdb.dart": {
-        "sha256": "b86038ae4f3bed29dbd0756727da3759624b937ae39b98bf7855e29219eeb56c",
+        "sha256": "0a77c0d15203abe336d9a4b3eb37a63fb0f7dd88b69a0dea7e11da41784ac9c3",
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "9af098689889bc2af85d9ac79bbeec6a2c5aeef90e28f7443c421903351ce855",
+        "sha256": "7b8c214ecc14bd3e4d6ec99278b376174f1ff9771d33e6ad085daf9474df8bf4",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
@@ -297,11 +297,11 @@
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
-        "sha256": "c41d0e3bd54f9aae0fb619417f46dd24ebd0ef6b78ffe4d941c7e30e964ccc03",
+        "sha256": "570a641713934063e4e3fe145cc57e71a510623b15b5db278d36a5a9f22434a7",
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "15635d7ad601fc09e0946efa7017e4b679dbb285b681a4f151221139238204f0",
+        "sha256": "e147417061e0568d5fac8c526db2e9a609f86bd37567ca51c2594cfd71809d10",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
@@ -337,7 +337,7 @@
         "mode": "100644"
       },
       "lib/storage/local_profile_database.dart": {
-        "sha256": "ecb58588a1c41f766b5099cca262f8fdf012faa4a375a1323a165dcbebac9b3d",
+        "sha256": "2f352e5290cd2ab5bdf70d70920263eb884e173a4069cac7508bf4900f52d79a",
         "mode": "100644"
       },
       "lib/storage/local_settings.dart": {
