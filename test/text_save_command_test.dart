@@ -9,9 +9,9 @@ import 'package:tandemlog/application/text_save_command.dart';
 import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:uuid/uuid.dart';
+import 'support/v6_history.dart';
 
 final _libraryPath = Platform.environment['TANDEMLOG_TEXT_LIBRARY'];
 
@@ -115,14 +115,12 @@ void main() {
             expect(result.currentRow!['title'], 'AX');
             expect(result.currentRow!['schedule'], {'dueDate': '2026-10-07'});
             expect(result.currentRow!['tags'], ['new']);
-            final lines = const LineSplitter().convert(
-              utf8.decode(
-                await fixture.folder.read('${fixture.store.writer}.applog'),
-              ),
+            final records = await readAppLog(
+              fixture.folder,
+              fixture.store.writer,
             );
             expect(
-              lines
-                  .map(UnifiedRecord.decode)
+              records
                   .where((r) => r.effect.task?.id == receipt.id)
                   .map((r) => r.effect.raw),
               [receipt.raw],

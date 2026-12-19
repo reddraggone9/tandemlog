@@ -5,11 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crypto/crypto.dart';
 import 'package:tandemlog/domain/event.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
+import 'support/v6_history.dart';
 
 const _writer = '00000000-0000-4000-8000-000000000001';
 
@@ -91,9 +91,11 @@ void main() {
       store = await open();
       expect(store!.sharedTextInitialized, isTrue);
       final bytes = await folder.read('$_writer.applog');
-      final event = UnifiedRecord.decode(
-        utf8.decode(bytes).trim(),
-      ).effect.task!;
+      final event = decodeAppLog(
+        store!.unified!.manifest,
+        _writer,
+        bytes,
+      ).single.effect.task!;
       expect(event.type, 'text.baselineInitialized');
       expect(event.entity, store!.space);
       expect(event.data['frontiers'], isEmpty);
@@ -325,7 +327,7 @@ void main() {
         );
         expect(records, hasLength(1));
         expect(
-          UnifiedRecord.decode(records.single).effects.single.task!.type,
+          (await readAppLog(folder, _writer)).single.effects.single.task!.type,
           'text.baselineInitialized',
         );
         if (complete) expect(await folder.read('$_writer.applog'), partial);

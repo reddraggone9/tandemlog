@@ -6,8 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
+import 'support/v6_history.dart';
 
 void main() {
   for (final installer in [false, true]) {
@@ -112,10 +112,11 @@ void main() {
           final effects = [
             for (final file in await folder.list())
               if (file.name.endsWith('.applog'))
-                for (final line in const LineSplitter().convert(
-                  utf8.decode(await folder.read(file.name)),
+                for (final record in await readAppLog(
+                  folder,
+                  file.name.substring(0, file.name.length - 7),
                 ))
-                  ...UnifiedRecord.decode(line).effects,
+                  ...record.effects,
           ];
           expect(
             effects.where((e) => e.task?.type == 'task.created'),

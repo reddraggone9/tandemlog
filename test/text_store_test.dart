@@ -705,7 +705,7 @@ void main() {
             final remote = LogEvent(
               store.space,
               remoteWriter,
-              2,
+              1,
               EventClock(creation.clock.value + BigInt.from(10)),
               task,
               'task.textEdited',
@@ -846,7 +846,7 @@ void main() {
             final remote = LogEvent(
               store.space,
               remoteWriter,
-              2,
+              1,
               EventClock(latest.clock.value + BigInt.from(10)),
               task,
               'task.textEdited',
@@ -1286,7 +1286,7 @@ void main() {
             final ea = LogEvent(
               store.space,
               wa,
-              2,
+              1,
               EventClock(creation.clock.value + BigInt.from(10)),
               task,
               'task.textEdited',
@@ -1297,7 +1297,7 @@ void main() {
             final eb = LogEvent(
               store.space,
               wb,
-              2,
+              1,
               EventClock(creation.clock.value + BigInt.from(20)),
               task,
               'task.textEdited',
@@ -1432,7 +1432,7 @@ void main() {
             final second = LogEvent(
               c.space,
               competitor,
-              2,
+              1,
               EventClock(baseline.clock.value + BigInt.from(100)),
               c.space,
               'text.baselineInitialized',

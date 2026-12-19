@@ -136,3 +136,20 @@ once by `media_r2_fixture_freeze_test.dart` with
   `e910df2eceff402ea971809987412928cefdbd852aafc3e22b1d887adb9a9773`.
   An import link `movie:796` and the TMDB source's automatic `linkGone`
   naming it (rc.8: a link the catalogue no longer has).
+
+Added with history format v6 (2026-12-19, ADR0039; the files above are
+unchanged). `tool/normalization/media_fixtures_v6.py` re-expresses each
+frozen v5 action as record 1 of a converted (sealed) v6 prefix of the same
+space, epoch and writer:
+
+- `import-action-v1.v6.applog` — SHA-256
+  `71bdd55ffe79efd16d73ab397510b88b29e5bbc6b4b9dd0089ff4753fa0addd8`.
+  The r1 import action; refused whole with the r1 message. Person names in
+  its value are the neutral test names.
+- `import-families-v1.v6.applog` — SHA-256
+  `35f9449e6e5d45f2ace502d4d6be90b49eee01ffc5fbf1e366cc69b47372033c`.
+  The four-effect r1 import action; refused whole with the r1 message.
+- `import-action-r2.v6.applog` — SHA-256
+  `29a40d5da755882856ed9839287455f5190d2b109c23459b3f61fe752b228318`.
+  The r2 import action with `media.import` provenance; its operation is
+  byte-identical to the one in `import-action-r2.applog`.

@@ -140,7 +140,9 @@ class AppendOnlyFolder implements LogFolder, BoundedLogFolder {
   Future<Uint8List> read(String name) => inner.read(name);
   @override
   Future<Uint8List> readBounded(String name, int maximumBytes) {
-    if (maximumBytes > 32 * 1024 * 1024) {
+    // Format v6: no per-file cap; the platform reads a file in bounded
+    // chunks below this call, which is bounded by the workspace.
+    if (maximumBytes > maximumUnifiedWorkspaceBytes) {
       throw ArgumentError('Native read ceiling exceeded');
     }
     return inner.readBounded(name, maximumBytes);
@@ -182,6 +184,30 @@ UnifiedEffectBuilder foodBuilder() =>
       ).encode(),
     );
 
+/// Chains after known records (by full hash), so the next action of each
+/// writer is built in its chain context (format v6).
+final _chainAfter = <String, UnifiedChain>{};
+
+/// The chain of an app-written file after its record [head] (set by main).
+UnifiedChain Function(String writer, String head)? _resolveChain;
+
+UnifiedChain _copy(UnifiedChain c) => UnifiedChain.resume(
+  c.space,
+  c.epoch,
+  c.writer,
+  sealedCount: c.sealedCount,
+  sequence: c.sequence,
+  head: c.head,
+  observed: c.observed,
+  logical: c.logical,
+  clock: c.clock,
+);
+
+/// The writer's next action after [head] (format v6: ids continue the
+/// writer's own sequence, op i clocks ms*10^6+i). [time] was an ns clock with
+/// small offsets: whole ms plus the offset keeps every intended order.
+/// [observed] adds to the writer's previous frontier (its own entry is
+/// implicit and dropped).
 UnifiedRecord actionRecord(
   String writer,
   int sequence,
@@ -189,29 +215,27 @@ UnifiedRecord actionRecord(
   String head,
   List<UnifiedEffectBuilder> builders, {
   Map<String, UnifiedFrontier>? observed,
-  int? logicalStart,
 }) {
-  final effects = <UnifiedEffect>[];
-  var predecessor = head;
-  for (var i = 0; i < builders.length; i++) {
-    final effect = builders[i](
-      (logicalStart ?? sequence) + i,
-      EventClock(BigInt.from(time + i)),
-      predecessor,
-    );
-    effects.add(effect);
-    if (effect.isData) predecessor = effect.integrityHash;
-  }
-  return UnifiedRecord(
-    space: space,
-    epoch: _actionEpoch,
-    writer: writer,
-    sequence: sequence,
-    clock: EventClock(BigInt.from(time + builders.length - 1)),
-    previousHash: head,
-    effects: effects,
-    observed: observed ?? {writer: UnifiedFrontier(sequence - 1, head)},
+  final chain = _copy(
+    _chainAfter[head] ??
+        (head == unifiedGenesis(space, _actionEpoch, writer)
+            ? UnifiedChain(space, _actionEpoch, writer)
+            : _resolveChain!(writer, head)),
   );
+  final record = chain.nextLive(
+    builders,
+    ms: time ~/ 1000000 + time % 1000000,
+    observed: {
+      ...chain.observed,
+      for (final e in (observed ?? const {}).entries)
+        if (e.key != writer) e.key: e.value,
+    },
+  );
+  expect(record.sequence, sequence);
+  final decoded = chain.decode(record.encode());
+  chain.advance(decoded);
+  _chainAfter[decoded.hash] = chain;
+  return decoded;
 }
 
 late String _actionEpoch;
@@ -244,6 +268,17 @@ void main() {
       writer: owner,
       now: () => DateTime.utc(2026, 10, 17),
     );
+    _resolveChain = (writer, head) {
+      final h = history!;
+      final records = h.snapshot.recordsByWriter[writer]!;
+      return UnifiedChain.after(
+        space,
+        h.manifest.epoch,
+        writer,
+        records.take(records.indexWhere((r) => r.hash == head) + 1),
+        sealedCount: h.manifest.convertedCount(writer),
+      );
+    };
   }
 
   Future<void> openAfterClosingProfile() async {
@@ -741,13 +776,13 @@ void main() {
           sequence: seq,
           clock: clock,
           previousHash: head,
-          createdWith: {first: '$peer:2', second: '$peer:2'},
+          createdWith: {first: '$peer:1', second: '$peer:1'},
           operation: FoodOperation(
             id: '$peer:$seq',
             order: clock.value.toInt(),
             action: FoodAction.restore,
             targets: [first, second],
-            observedDeletes: ['$other:2'],
+            observedDeletes: ['$other:1'],
           ),
         ).encode(),
       ),
@@ -759,7 +794,7 @@ void main() {
     );
     await h.refresh();
     expect(h.fullFoodAdmissionRuns, greaterThan(beforePending));
-    expect(h.snapshot.foodAdmission.readyIds, isNot(contains('$peer:3')));
+    expect(h.snapshot.foodAdmission.readyIds, isNot(contains('$peer:2')));
     oracle();
     final otherJoined = actionRecord(
       other,
@@ -777,7 +812,7 @@ void main() {
           sequence: seq,
           clock: clock,
           previousHash: head,
-          createdWith: {first: '$peer:2', second: '$peer:2'},
+          createdWith: {first: '$peer:1', second: '$peer:1'},
           operation: FoodOperation(
             id: '$other:$seq',
             order: clock.value.toInt(),
@@ -796,7 +831,7 @@ void main() {
     await h.refresh();
     expect(
       h.snapshot.foodAdmission.readyIds,
-      containsAll(['$other:2', '$peer:3']),
+      containsAll(['$other:1', '$peer:2']),
     );
     oracle();
     expect(
@@ -821,7 +856,7 @@ void main() {
     );
     await h.refresh();
     expect(h.semanticTaskSortRuns, greaterThan(beforeTaskSorts));
-    expect(h.snapshot.readyTaskIds, contains('$peer:4'));
+    expect(h.snapshot.readyTaskIds, contains('$peer:3'));
     expect(h.snapshot.tasks.any((event) => event.entity == newUser), isTrue);
     oracle();
   });
@@ -847,14 +882,7 @@ void main() {
           time + 10,
           history!.commonHead,
           [taskBuilder(newTask)],
-          logicalStart: history!.logicalSequence + 1,
-          observed: {
-            owner: UnifiedFrontier(
-              history!.physicalSequence,
-              history!.commonHead,
-            ),
-            peer: UnifiedFrontier(1, joined.hash),
-          },
+          observed: {peer: const UnifiedFrontier(1)},
         );
         await folder.append(
           unifiedLogName(owner),
@@ -1659,9 +1687,7 @@ void main() {
           ],
         );
         final observed = {
-          owner: UnifiedFrontier(5, history!.commonHead),
-          if (observeMissingPeer)
-            fixture.peer: UnifiedFrontier(1, prerequisite.hash),
+          if (observeMissingPeer) fixture.peer: const UnifiedFrontier(1),
         };
         final mixed = actionRecord(
           owner,
@@ -1917,13 +1943,7 @@ void main() {
                   ).encode(),
                 ),
             ],
-            observed: {
-              author: UnifiedFrontier(start - 1, head),
-              dependency: UnifiedFrontier(
-                requiredAction.sequence,
-                requiredAction.hash,
-              ),
-            },
+            observed: {dependency: UnifiedFrontier(requiredAction.sequence)},
           );
           final later = actionRecord(author, start + 1, time + 2, mixed.hash, [
             (seq, clock, previous) => UnifiedEffect.named('Same label'),

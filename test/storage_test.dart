@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import '../tool/qa_projection_cache.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
+import 'support/v6_history.dart';
 
 Future<void> editTags(TaskStore store, String entity, List<String> tags) async {
   final state = store.rows.firstWhere((row) => row['id'] == entity);
@@ -73,68 +74,45 @@ void main() {
   Map<String, dynamic> state(TaskStore store, String id) =>
       store.rows.firstWhere((r) => r['id'] == id);
 
+  /// The line(s) that deliver [event] in its writer's file (format v6): an
+  /// installation header for a new peer, then the event rebuilt as the
+  /// writer's next live op. Its id must be the one the file gives it.
   String encodeEvent(LogEvent event) {
-    final manifest =
-        jsonDecode(
-              File(
-                '${aFolder.location}/tandemlog-space.json',
-              ).readAsStringSync(),
-            )
-            as Map;
-    final epoch = manifest['epoch'] as String;
+    final manifest = folderManifest(aFolder.location);
     final local = File('${aFolder.location}/${event.writer}.applog');
     final peer = File('${bFolder.location}/${event.writer}.applog');
+    List<UnifiedRecord> decode(File f) =>
+        decodeAppLog(manifest, event.writer, f.readAsBytesSync());
     List<UnifiedRecord> existing = [];
     if (local.existsSync()) {
-      existing = local
-          .readAsLinesSync()
-          .where((l) => l.isNotEmpty)
-          .map(UnifiedRecord.decode)
-          .toList();
+      existing = decode(local);
     } else if (peer.existsSync()) {
-      final candidate = peer
-          .readAsLinesSync()
-          .where((l) => l.isNotEmpty)
-          .map(UnifiedRecord.decode)
-          .toList();
+      final candidate = decode(peer);
       if (candidate.length > 1) existing = candidate;
     }
     final newPeer =
-        existing.isEmpty &&
-        !((manifest['owners'] as Map).containsKey(event.writer));
-    final prefix = <UnifiedRecord>[];
-    if (newPeer) {
-      final genesis = unifiedGenesis(event.space, epoch, event.writer);
-      prefix.add(
-        UnifiedRecord(
-          space: event.space,
-          epoch: epoch,
-          writer: event.writer,
-          sequence: 1,
-          clock: EventClock(BigInt.zero),
-          previousHash: genesis,
-          effect: UnifiedEffect.joined(),
-          observed: {event.writer: UnifiedFrontier(0, genesis)},
-        ),
-      );
-    } else if (!local.existsSync()) {
-      prefix.addAll(existing);
-    }
-    final previous = [...existing, ...prefix].lastOrNull;
-    final head =
-        previous?.hash ?? unifiedGenesis(event.space, epoch, event.writer);
-    final physicalSequence = (previous?.sequence ?? 0) + 1;
-    final record = UnifiedRecord(
-      space: event.space,
-      epoch: epoch,
-      writer: event.writer,
-      sequence: physicalSequence,
-      clock: event.clock,
-      previousHash: head,
-      effect: UnifiedEffect('task', event.encode(previousHash: head)),
-      observed: {event.writer: UnifiedFrontier(physicalSequence - 1, head)},
+        existing.isEmpty && !manifest.owners.containsKey(event.writer);
+    final log = AppLogBuilder.after(
+      manifest.space,
+      manifest.epoch,
+      event.writer,
+      existing,
+      sealedCount: manifest.convertedCount(event.writer),
     );
-    return [...prefix, record].map((r) => r.encode()).join('\n');
+    final out = <UnifiedRecord>[];
+    if (newPeer) {
+      final ms = fixtureMs(event.clock);
+      out.add(log.joined(ms: ms > 0 ? ms - 1 : 0));
+    } else if (!local.existsSync()) {
+      out.addAll(existing);
+    }
+    if (event.sequence != log.chain.logical + 1) {
+      throw ArgumentError(
+        'Event ${event.id} would be op ${log.chain.logical + 1} of its file.',
+      );
+    }
+    out.add(log.task(event));
+    return out.map((r) => r.encode()).join('\n');
   }
 
   test(
@@ -715,7 +693,10 @@ void main() {
       await a!.command(id, 'task.edited', {
         'schedule': {'dueDate': '2026-10-02', 'dueMinDays': 4, 'dueMaxDays': 8},
       });
-      testNow = testNow.add(const Duration(milliseconds: 1));
+      // Format v6: each local write takes a ms after every clock seen, so
+      // a burst of writes runs a few ms ahead of the wall clock. B writes
+      // clearly later.
+      testNow = testNow.add(const Duration(seconds: 1));
       await b!.command(id, 'task.edited', {
         'schedule': {'dueDate': '2026-10-03', 'dueMinDays': 2, 'dueMaxDays': 2},
       });
@@ -2031,7 +2012,7 @@ void main() {
         'title': 'Causal later',
       });
       expect(local.clock > remote.clock, isTrue);
-      expect(local.clock.value, remote.clock.value + BigInt.one);
+      expect(local.clock.value, afterSeen(remote.clock));
       final expected = a!.rows;
       await a!.close();
       a = null;
@@ -2061,7 +2042,8 @@ void main() {
         a!.space,
         b!.writer,
         1,
-        testClock(testNow.millisecondsSinceEpoch + 3600000, 123),
+        // Format v6: a live record's clock is a whole ms (op i adds i ns).
+        testClock(testNow.millisecondsSinceEpoch + 3600000, 0),
         id,
         'task.edited',
         {'title': 'Future record'},
@@ -2074,7 +2056,7 @@ void main() {
       final later = await a!.command(id, 'task.edited', {
         'title': 'Continued edit',
       });
-      expect(later.clock.value, future.clock.value + BigInt.one);
+      expect(later.clock.value, afterSeen(future.clock));
       expect(state(a!, id)['title'], 'Continued edit');
       expect(await aFolder.read('${b!.writer}.applog'), bytes);
       final expected = a!.rows;
@@ -2095,7 +2077,7 @@ void main() {
       final restarted = await a!.command(id, 'task.edited', {
         'description': 'Still writable',
       });
-      expect(restarted.clock.value, later.clock.value + BigInt.one);
+      expect(restarted.clock.value, afterSeen(later.clock));
       testNow = testNow.add(const Duration(hours: 2));
       await a!.refresh();
       expect(a!.clockWarning, isNull);
@@ -2125,7 +2107,7 @@ void main() {
         'title': 'Continued despite rollback',
       });
       expect(a!.clockWarning, isNotNull);
-      expect(changed.clock.value, previous.clock.value + BigInt.one);
+      expect(changed.clock.value, afterSeen(previous.clock));
       expect(state(a!, id)['title'], 'Continued despite rollback');
       testNow = testNow.add(const Duration(minutes: 6));
       await a!.refresh();
@@ -2136,7 +2118,11 @@ void main() {
     'SQLite and canonical clock retain exact signed-64-bit nanoseconds',
     () async {
       final id = await task();
-      final exact = EventClock(EventClock.maximum - BigInt.from(2));
+      // Format v6 clocks are ms (op i adds i ns): the last representable
+      // record ms is maximum ~/ 10^6. A peer writes the one before it.
+      final million = BigInt.from(1000000);
+      final last = EventClock.maximum ~/ million;
+      final exact = EventClock((last - BigInt.one) * million);
       final remote = LogEvent(
         a!.space,
         b!.writer,
@@ -2164,10 +2150,10 @@ void main() {
       final changed = await a!.command(id, 'task.edited', {
         'description': 'Continued',
       });
-      expect(changed.clock.value, exact.value + BigInt.one);
+      expect(changed.clock.value, last * million);
       expect(
         jsonDecode(changed.encode())['clock'],
-        (exact.value + BigInt.one).toString(),
+        (last * million).toString(),
       );
       await a!.close();
       a = null;
@@ -2177,14 +2163,11 @@ void main() {
         now: () => testNow,
       );
       expect(state(a!, id)['description'], 'Continued');
-      final finalInRange = await a!.command(id, 'task.edited', {
-        'description': 'Last representable clock',
-      });
-      expect(finalInRange.clock.value, EventClock.maximum);
       final bytes = await aFolder.read('${a!.writer}.applog');
       await expectLater(
         a!.command(id, 'task.edited', {'description': 'Overflow'}),
-        throwsFormatException,
+        // v6 refuses in the append path (FormatFailure), before any clock.
+        throwsA(anyOf(isA<FormatException>(), isA<FormatFailure>())),
       );
       expect(await aFolder.read('${a!.writer}.applog'), bytes);
     },
@@ -2282,7 +2265,9 @@ void main() {
       await copy(aFolder, bFolder);
       await b!.refresh();
       await a!.moveBefore(monthly, null);
-      testNow = testNow.add(const Duration(milliseconds: 1));
+      // Format v6: local writes in a burst run a few ms ahead of the wall
+      // clock (each takes a ms after every clock seen). B completes later.
+      testNow = testNow.add(const Duration(seconds: 1));
       await b!.complete(
         monthly,
         localZoneId: 'UTC',
@@ -2391,6 +2376,11 @@ class _FailAfterAppendFolder implements LogFolder, BoundedLogFolder {
     }
   }
 }
+
+/// The clock of the next local write after [seen] (format v6: the ms after
+/// every clock seen, when the wall clock is not later).
+BigInt afterSeen(EventClock seen) =>
+    (seen.value ~/ BigInt.from(1000000) + BigInt.one) * BigInt.from(1000000);
 
 EventClock testClock(int wallMs, int increment) => EventClock(
   BigInt.from(wallMs) * BigInt.from(1000000) + BigInt.from(increment),

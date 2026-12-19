@@ -8,6 +8,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/unified_history.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 import 'unified_conversion_test.dart' as fixture;
+import 'support/v6_history.dart';
 
 const newcomer = '77777777-7777-4777-8777-777777777777';
 const another = '88888888-8888-4888-8888-888888888888';
@@ -171,7 +172,7 @@ void main() {
         final bytes = await folder.read(unifiedLogName(newcomer));
         expect(const LineSplitter().convert(utf8.decode(bytes)), hasLength(1));
         expect(
-          UnifiedRecord.decode(utf8.decode(bytes).trim()).effects.single.kind,
+          decodeAppLog(h.manifest, newcomer, bytes).single.effects.single.kind,
           'writer.joined',
         );
         if (complete) expect(bytes, partial);
@@ -206,17 +207,9 @@ void main() {
 
   test('unlisted writer must start with a standalone joined header', () async {
     final original = await open(fixture.owner), m = original.manifest;
-    final genesis = unifiedGenesis(fixture.space, m.epoch, newcomer);
-    final r = UnifiedRecord(
-      space: fixture.space,
-      epoch: m.epoch,
-      writer: newcomer,
-      sequence: 1,
-      clock: EventClock(BigInt.from(1000000000000000000)),
-      previousHash: genesis,
-      effect: UnifiedEffect.named('Unproven installation'),
-      observed: {newcomer: UnifiedFrontier(0, genesis)},
-    );
+    final r = UnifiedChain(fixture.space, m.epoch, newcomer).nextLive([
+      (s, c, h) => UnifiedEffect.named('Unproven installation'),
+    ], ms: 1000000000000);
     await folder.create(
       unifiedLogName(newcomer),
       Uint8List.fromList(utf8.encode('${r.encode()}\n')),
