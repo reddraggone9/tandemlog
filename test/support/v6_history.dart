@@ -6,6 +6,7 @@ import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/inventory.dart';
 import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/unified_manifest.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 
@@ -50,6 +51,23 @@ List<UnifiedRecord> decodeAppLines(
   return out;
 }
 
+/// The chain after every complete line of one writer file of [manifest]:
+/// what the next record of that writer needs.
+UnifiedChain chainAfter(
+  UnifiedManifest manifest,
+  String writer,
+  List<int> bytes,
+) => UnifiedChain.after(
+  manifest.space,
+  manifest.epoch,
+  writer,
+  decodeAppLog(manifest, writer, bytes),
+  sealedCount: manifest.convertedCount(writer),
+);
+
+/// The ms part of [clock].
+int msOf(EventClock clock) => (clock.value ~/ BigInt.from(1000000)).toInt();
+
 /// The LF-terminated lines of [bytes] (an unterminated tail is dropped).
 List<String> completeLines(List<int> bytes) {
   final text = utf8.decode(bytes);
@@ -71,27 +89,54 @@ List<UnifiedRecord> decodeFolderLog(String folder, String writer) =>
       File('$folder/${unifiedLogName(writer)}').readAsBytesSync(),
     );
 
+/// Decodes `<writer>.applog` of an app folder with its manifest.
+Future<List<UnifiedRecord>> readAppLog(LogFolder folder, String writer) async =>
+    decodeAppLog(
+      UnifiedManifest.decode(
+        utf8.decode(await folder.read('tandemlog-space.json')),
+      ),
+      writer,
+      await folder.read(unifiedLogName(writer)),
+    );
+
 /// The ms value whose first op clock is not before [clock] (format v6 stores
 /// milliseconds; op i of a record is ms*10^6 + i ns).
 int msAtOrAfter(EventClock clock) {
   final million = BigInt.from(1000000);
   final ms = clock.value ~/ million;
-  return (clock.value % million == BigInt.zero ? ms : ms + BigInt.one)
-      .toInt();
+  return (clock.value % million == BigInt.zero ? ms : ms + BigInt.one).toInt();
 }
 
 /// Builds one writer file the way the app appends: each record gets the next
 /// own op ids, ms clocks (op i = ms*10^6 + i) and chained predecessors.
 class AppLogBuilder {
-  AppLogBuilder(String space, String epoch, String writer, {int sealedCount = 0})
-    : chain = UnifiedChain(space, epoch, writer, sealedCount: sealedCount);
+  AppLogBuilder(
+    String space,
+    String epoch,
+    String writer, {
+    int sealedCount = 0,
+  }) : chain = UnifiedChain(space, epoch, writer, sealedCount: sealedCount);
 
   /// A builder for an existing app folder's manifest.
   AppLogBuilder.forManifest(UnifiedManifest m, String writer)
     : this(m.space, m.epoch, writer);
 
-  final UnifiedChain chain;
+  UnifiedChain chain;
   final records = <UnifiedRecord>[];
+
+  /// Drops the last record (to replace it with a different one).
+  UnifiedRecord dropLast() {
+    final last = records.removeLast();
+    chain = UnifiedChain.after(
+      chain.space,
+      chain.epoch,
+      chain.writer,
+      records,
+      sealedCount: chain.sealedCount,
+    );
+    return last;
+  }
+
   String get writer => chain.writer;
   String get space => chain.space;
 

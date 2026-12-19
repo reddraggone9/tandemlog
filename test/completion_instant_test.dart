@@ -63,7 +63,17 @@ void main() {
       expect(op.revision, 3);
       expect(op.encode(), raw);
       expect(LogEvent.decode(raw).encode(), raw);
-      expect(UnifiedRecord.decode(actionRaw).encode(), actionRaw);
+      // Record 1 of a converted (sealed) prefix (format v6; the op clock is
+      // not a whole millisecond, so it keeps its clock anchor).
+      expect(
+        UnifiedChain(
+          op.space,
+          '55555555-5555-4555-8555-555555555555',
+          op.author,
+          sealedCount: 1,
+        ).decode(actionRaw).encode(),
+        actionRaw,
+      );
       expect(
         () => frozen.CurrentOperation.decode(raw, module: 'tasks'),
         throwsFormatException,

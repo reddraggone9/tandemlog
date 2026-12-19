@@ -25,6 +25,8 @@ import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
+import 'support/v6_history.dart';
+
 /// In-process agent CLI against private synthetic workspaces; the packaged
 /// executable gets the same calls in the process smoke test.
 void main() {
@@ -163,11 +165,17 @@ void main() {
       ]);
       expect(completed['error'], isNull, reason: '$completed');
       final actions = <UnifiedRecord>[];
+      final manifest = folderManifest('${root.path}/ws');
       await for (final file in Directory('${root.path}/ws').list()) {
         if (file is File && file.path.endsWith('.applog')) {
-          for (final line in await file.readAsLines()) {
-            if (line.isNotEmpty) actions.add(UnifiedRecord.decode(line));
-          }
+          final name = file.uri.pathSegments.last;
+          actions.addAll(
+            decodeAppLog(
+              manifest,
+              name.substring(0, name.length - 7),
+              await file.readAsBytes(),
+            ),
+          );
         }
       }
       final events = actions

@@ -7,9 +7,9 @@ import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/domain/timed_view.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:uuid/uuid.dart';
 import '../integration_test/native_text_fixtures.dart';
+import 'support/v6_history.dart';
 
 class _FaultCompletionFolder extends LocalLogFolder {
   _FaultCompletionFolder(super.location);
@@ -115,9 +115,7 @@ void main() {
               final saved = await store.retryTextOperation(receipt!);
               expect(saved.encode(), raw);
               expect(samples, 1);
-              final actions = LineSplitter.split(
-                utf8.decode(await folder.read('${store.writer}.applog')),
-              ).map(UnifiedRecord.decode);
+              final actions = await readAppLog(folder, store.writer);
               final completions = actions
                   .expand((a) => a.effects)
                   .map((e) => e.task)

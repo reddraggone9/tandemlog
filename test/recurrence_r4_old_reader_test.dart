@@ -8,12 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:uuid/uuid.dart';
 import '../integration_test/native_text_fixtures.dart';
 import 'support/frozen_recurrence_r3/current_operation.dart' as frozen;
 import 'support/historical_reader_dependencies.dart';
+import 'support/v6_history.dart';
 
 // Real bytes from the current writer against the real RC109 reader. The frozen
 // operation decoder alone cannot show what an old device does with a whole
@@ -354,7 +354,10 @@ void main() {
         // Exactly one complete outer action carrying exactly this operation.
         final lines = LineSplitter.split(utf8.decode(delivered)).toList();
         expect(lines, hasLength(1));
-        final record = UnifiedRecord.decode(lines.single);
+        final record = decodeFolderLog(
+          shared,
+          seed['peerWriter'] as String,
+        ).last;
         expect(record.effects.single.task!.encode(), event.canonicalRaw);
 
         Future<void> restore() async {
