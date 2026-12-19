@@ -358,27 +358,25 @@ void main() {
             ),
           beans(),
         ]);
-        final j = jsonDecode(r.records.single.encode()) as Map<String, dynamic>;
-        final op =
-            jsonDecode(((j['effects'] as List)[1] as Map)['raw'])
-                as Map<String, dynamic>;
-        (op['operation'] as Map)['revision'] = 99;
-        final body = Map<String, dynamic>.of(op)
-          ..remove('contentHash')
-          ..remove('referenceHash');
-        op['contentHash'] = sha256
-            .convert(
-              utf8.encode('tandemlog:operation:v1\n${canonicalDataJson(body)}'),
-            )
-            .toString();
-        op['referenceHash'] = op['contentHash'];
-        ((j['effects'] as List)[1] as Map)['raw'] = canonicalDataJson(op);
+        // Format v6: the wire op names its revision in `type`; the line's
+        // hash chains from the previous record.
+        final prepared = r.records.single;
+        final j = jsonDecode(prepared.encode()) as Map<String, dynamic>;
+        final op = (j['ops'] as List)[1] as Map<String, dynamic>;
+        op['type'] = (op['type'] as String).replaceFirst(
+          RegExp(r'/[0-9]+$'),
+          '/99',
+        );
         j.remove('hash');
         j['hash'] = sha256
             .convert(
-              utf8.encode('tandemlog:app-action:v5\n${canonicalDataJson(j)}'),
+              utf8.encode(
+                'tandemlog:app-action:v6\n${prepared.previousHash}\n'
+                '${canonicalDataJson(j)}',
+              ),
             )
-            .toString();
+            .toString()
+            .substring(0, 32);
         await folder.append(
           unifiedLogName(writer),
           Uint8List.fromList(utf8.encode('${canonicalDataJson(j)}\n')),

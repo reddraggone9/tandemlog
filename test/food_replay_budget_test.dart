@@ -11,6 +11,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/unified_history.dart';
 import 'package:tandemlog/storage/unified_manifest.dart';
 import 'package:tandemlog/storage/unified_record.dart';
+import 'support/v6_history.dart';
 
 void main() {
   test(
@@ -70,6 +71,9 @@ void main() {
             clock: clock,
             previousHash: head,
             effect: UnifiedEffect('history.food', food.encode()),
+            // Historical ops form a converted (sealed) prefix (format v6).
+            sealed: true,
+            previousLogical: seq - 1,
           );
           anchor = food.hash;
           head = r.hash;
@@ -120,6 +124,8 @@ void main() {
             },
           },
           {writer: writer},
+          sourceEpoch: '00000000-0000-4000-8000-0000000000f6',
+          converted: {writer: convertedPrefix(lines.length, head)},
         );
         await folder.create(unifiedLogName(writer), bytes);
         await folder.create(

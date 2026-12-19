@@ -14,6 +14,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:tandemlog/text/recurring_text.dart';
+import 'support/v6_history.dart';
 
 List<LogEvent> unrelatedHistory(
   String space, {
@@ -98,6 +99,8 @@ Future<void> seedHistorical(
   final writer = events.first.writer;
   var head = unifiedGenesis(space, epoch, writer);
   final text = StringBuffer();
+  // Historical ops form a converted (sealed) prefix (format v6).
+  var logical = 0;
   for (final event in events) {
     final record = UnifiedRecord(
       space: space,
@@ -107,7 +110,12 @@ Future<void> seedHistorical(
       clock: event.clock,
       previousHash: head,
       effect: UnifiedEffect('history.task', event.canonicalRaw!),
+      sealed: true,
+      previousLogical: logical,
     );
+    if (event.writer == writer && event.sequence > logical) {
+      logical = event.sequence;
+    }
     text.writeln(record.encode());
     head = record.hash;
   }
@@ -124,6 +132,8 @@ Future<void> seedHistorical(
       },
     },
     {writer: writer},
+    sourceEpoch: '00000000-0000-4000-8000-000000000069',
+    converted: {writer: convertedPrefix(events.length, head)},
   );
   await File(
     '${shared.path}/${unifiedLogName(writer)}',
