@@ -41,9 +41,15 @@ final class ValidatedActionCache {
     final result = <ValidatedCachedAction>[];
     for (var index = 0; index < rows.length; index++) {
       final (raw, typedJson) = rows[index];
-      final value = _freeze(jsonDecode(raw)) as Map<String, dynamic>;
+      // The typed column holds the expanded record and the typed effect
+      // fields; [raw] is the record's line (checked by the open's fast check).
+      final stored = _freeze(jsonDecode(typedJson)) as List;
+      if (stored.length != 2) {
+        throw const FormatException('Invalid stored record mapping.');
+      }
+      final value = stored[0] as Map<String, dynamic>;
       final wire = value['effects'] as List;
-      final typed = _freeze(jsonDecode(typedJson)) as List;
+      final typed = stored[1] as List;
       if (wire.isEmpty || wire.length > 10000 || typed.length != wire.length) {
         throw const FormatException('Invalid stored effect mapping.');
       }

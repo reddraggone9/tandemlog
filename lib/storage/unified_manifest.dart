@@ -26,11 +26,14 @@ class UnifiedManifest {
     this.epoch,
     this.sourceDigest,
     Map<String, Map<String, dynamic>> owners,
-    Map<String, String> referenceAuthors,
-  ) : owners = Map.unmodifiable(
-        owners.map((k, v) => MapEntry(k, Map<String, dynamic>.unmodifiable(v))),
-      ),
-      referenceAuthors = Map.unmodifiable(referenceAuthors) {
+    Map<String, String> referenceAuthors, {
+    this.sourceEpoch,
+  }) : owners = Map.unmodifiable(
+         owners.map(
+           (k, v) => MapEntry(k, Map<String, dynamic>.unmodifiable(v)),
+         ),
+       ),
+       referenceAuthors = Map.unmodifiable(referenceAuthors) {
     if (!isCanonicalId(space) ||
         !isCanonicalId(epoch) ||
         !isEventHash(sourceDigest) ||
@@ -40,12 +43,21 @@ class UnifiedManifest {
         referenceAuthors.length > 512 ||
         referenceAuthors.entries.any(
           (e) => !isCanonicalId(e.key) || !owners.containsKey(e.value),
-        )) {
+        ) ||
+        sourceEpoch != null &&
+            (!isCanonicalId(sourceEpoch) || sourceEpoch == epoch)) {
       throw FormatFailure('Invalid normalized workspace manifest.');
     }
     for (final entry in owners.entries) {
       final p = entry.value;
-      if (p.length != 3 ||
+      final converted = p['converted'];
+      // v6: a writer converted from older history records its converted
+      // prefix (count, head) and the source it came from (count, head), for
+      // the adoption check on each device's first open.
+      if (converted != null && !_validConverted(converted, p['count'])) {
+        throw FormatFailure('Invalid converted history seal.');
+      }
+      if (p.length != (converted == null ? 3 : 4) ||
           p['count'] is! int ||
           p['count'] < 0 ||
           p['count'] > 9007199254740991 ||
@@ -58,7 +70,25 @@ class UnifiedManifest {
       }
     }
   }
+  static bool _validConverted(Object? c, Object? historical) {
+    if (c is! Map || c.length != 3) return false;
+    final count = c['count'], source = c['source'];
+    return count is int &&
+        count >= 1 &&
+        historical is int &&
+        count >= historical &&
+        isEventHash(c['head']) &&
+        source is Map &&
+        source.length == 2 &&
+        source['count'] is int &&
+        (source['count'] as int) >= 0 &&
+        isEventHash(source['head']);
+  }
+
   final String space, epoch, sourceDigest;
+
+  /// The epoch of the history this workspace was converted from (v6).
+  final String? sourceEpoch;
   final Map<String, Map<String, dynamic>> owners;
   final Map<String, String> referenceAuthors;
   TimeZoneNamePolicy get timeZonePolicy => TimeZoneNamePolicy.additional2026eV1;
@@ -73,6 +103,7 @@ class UnifiedManifest {
     'sourceDigest': sourceDigest,
     'owners': owners,
     'referenceAuthors': referenceAuthors,
+    if (sourceEpoch != null) 'sourceEpoch': sourceEpoch,
   };
   String encode() => canonicalDataJson(toJson());
   factory UnifiedManifest.empty(String space, String writer) {
@@ -94,7 +125,8 @@ class UnifiedManifest {
   factory UnifiedManifest.decode(String raw) {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      if (j.length != 6 || j['v'] != unifiedProtocol) {
+      if (!(j.length == 6 || j.length == 7 && j.containsKey('sourceEpoch')) ||
+          j['v'] != unifiedProtocol) {
         throw FormatFailure(
           'Unsupported workspace. Use the coordinated offline conversion before opening it.',
         );
@@ -107,6 +139,7 @@ class UnifiedManifest {
           (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
         ),
         Map<String, String>.from(j['referenceAuthors'] as Map),
+        sourceEpoch: j['sourceEpoch'] as String?,
       );
       if (m.encode() != raw) {
         throw FormatFailure('Noncanonical workspace manifest.');

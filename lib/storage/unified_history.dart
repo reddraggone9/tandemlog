@@ -812,14 +812,20 @@ final class UnifiedHistory {
     return result;
   }
 
-  UnifiedRecord _decodeRecord(String raw, {bool force = false}) {
+  UnifiedRecord _decodeRecord(
+    String line,
+    UnifiedChain chain, {
+    bool force = false,
+  }) {
+    // A line decodes against its chain position; the head commits to it.
+    final raw = chain.keyOf(line);
     final remembered = _decodedRecords.remove(raw);
     if (remembered != null && !force) {
       _decodedRecords[raw] = remembered;
       return remembered;
     }
     if (remembered != null) _decodedRecordBytes -= raw.length * 4;
-    final record = UnifiedRecord.decode(raw);
+    final record = chain.decode(line);
     decodedRecords++;
     final cost = raw.length * 4;
     if (cost <= _decodedRecordBudget) {
@@ -867,7 +873,8 @@ final class UnifiedHistory {
   String get _lease => 'app5:${folder.location}';
   String get _locationKey =>
       'app5.location.${bytesDigest(utf8.encode(folder.location))}';
-  static const maximumFileBytes = maximumUnifiedFileBytes;
+  // No per-file cap in v6; one file can never exceed the workspace bound.
+  static const maximumFileBytes = maximumUnifiedWorkspaceBytes;
   static const maximumTotalBytes = maximumUnifiedWorkspaceBytes;
 
   static Future<UnifiedHistory> open(
@@ -1046,12 +1053,19 @@ final class UnifiedHistory {
     var start = 0, sequence = 0;
     var head = unifiedGenesis(m.space, m.epoch, owner);
     EventClock? clock;
+    final chain = UnifiedChain(
+      m.space,
+      m.epoch,
+      owner,
+      sealedCount: _sealedCount(m, owner),
+    );
     try {
       for (var i = 0; i < end; i++) {
         if (bytes[i] != 10) continue;
-        final r = UnifiedRecord.decode(
+        final r = chain.decode(
           utf8.decode(Uint8List.sublistView(bytes, start, i)),
         );
+        chain.advance(r);
         if (r.space != m.space ||
             r.epoch != m.epoch ||
             r.writer != owner ||
@@ -1426,6 +1440,13 @@ final class UnifiedHistory {
       var completeSequence = 0;
       var migrationEnd = 0;
       final historicalCount = current.owners[owner]?['count'] as int? ?? 0;
+      final sealedCount = _sealedCount(current, owner);
+      var chain = UnifiedChain(
+        current.space,
+        current.epoch,
+        owner,
+        sealedCount: sealedCount,
+      );
       final prefix = stored?[owner];
       final oldBytes = prefix?.bytes ?? previous?.physical[owner];
       final oldRecords =
@@ -1483,6 +1504,19 @@ final class UnifiedHistory {
           head = oldRecords.last.hash;
           clock = oldRecords.last.clock;
           completeSequence = sequence;
+          chain = UnifiedChain.resume(
+            current.space,
+            current.epoch,
+            owner,
+            sealedCount: sealedCount,
+            sequence: sequence,
+            head: head,
+            observed: oldRecords.last.historical
+                ? const {}
+                : oldRecords.last.observed,
+            logical: semanticSequence,
+            clock: clock,
+          );
         }
         start = oldEnd;
         if (protectedSequence == sequence) {
@@ -1528,7 +1562,7 @@ final class UnifiedHistory {
         final recordNumber = sequence + 1;
         try {
           final raw = utf8.decode(Uint8List.sublistView(bytes, start, i));
-          final r = _decodeRecord(raw, force: forceFullAudit);
+          final r = _decodeRecord(raw, chain, force: forceFullAudit);
           for (final e in r.effects) {
             final task = e.task;
             if (task != null) {
@@ -1569,6 +1603,11 @@ final class UnifiedHistory {
               'Unexpected late legacy event in the active writer chain.',
             );
           }
+          if (r.sequence == sealedCount &&
+              r.hash != _sealedHead(current, owner)) {
+            throw FormatFailure('Converted history head differs.');
+          }
+          chain.advance(r);
           includeRecord(r);
           (parsedOffsets[owner] ??= {})[r.sequence] = (
             start: start,
@@ -1827,18 +1866,12 @@ final class UnifiedHistory {
     }
 
     for (final action in actions) {
+      // v6 frontiers are counts: the observed writer's own chained hashes
+      // fix what those records are. An observer must still be later.
       for (final entry in action.observed.entries) {
-        final f = entry.value;
-        if (f.sequence == 0) {
-          if (f.hash != unifiedGenesis(m.space, m.epoch, entry.key)) {
-            throw FormatFailure('App action observes a different genesis.');
-          }
-        } else {
-          final target = physicalAt(entry.key, f.sequence);
-          if (target != null &&
-              (target.hash != f.hash || target.clock >= action.firstClock)) {
-            throw FormatFailure('App action observes an invalid frontier.');
-          }
+        final target = physicalAt(entry.key, entry.value.sequence);
+        if (target != null && target.clock >= action.firstClock) {
+          throw FormatFailure('App action observes an invalid frontier.');
         }
       }
     }
@@ -2319,9 +2352,10 @@ final class UnifiedHistory {
     if (bytes.isEmpty || bytes.last != 10) {
       throw FormatFailure('Invalid in-memory action bytes.');
     }
-    final r = UnifiedRecord.decode(
-      utf8.decode(bytes.sublist(0, bytes.length - 1)),
-    );
+    final r = _ownChainAt(
+      m,
+      p['base_sequence'] as int,
+    ).decode(utf8.decode(bytes.sublist(0, bytes.length - 1)));
     if (r.space != m.space ||
         r.epoch != m.epoch ||
         r.writer != writer ||
@@ -2349,13 +2383,28 @@ final class UnifiedHistory {
   EventClock? get maximumClock => snapshot.maximumClock;
   Map<String, UnifiedFrontier> get _observedFrontier => {
     for (final e in snapshot.published.entries)
-      e.key: UnifiedFrontier(
-        e.value,
-        e.value == 0
-            ? unifiedGenesis(manifest.space, manifest.epoch, e.key)
-            : snapshot.recordsByWriter[e.key]![e.value - 1].hash,
-      ),
+      if (e.key != writer && e.value > 0) e.key: UnifiedFrontier(e.value),
   };
+
+  static int _sealedCount(UnifiedManifest m, String owner) =>
+      (m.owners[owner]?['converted'] as Map?)?['count'] as int? ?? 0;
+  static String? _sealedHead(UnifiedManifest m, String owner) =>
+      (m.owners[owner]?['converted'] as Map?)?['head'] as String?;
+
+  /// This writer's chain after its own record [sequence] in the snapshot.
+  UnifiedChain _ownChainAt(UnifiedManifest m, int sequence) {
+    final own = snapshot.recordsByWriter[writer] ?? const <UnifiedRecord>[];
+    if (sequence < 0 || sequence > own.length) {
+      throw FormatFailure('In-memory action identity differs.');
+    }
+    return UnifiedChain.after(
+      m.space,
+      m.epoch,
+      writer,
+      own.take(sequence),
+      sealedCount: _sealedCount(m, writer),
+    );
+  }
 
   /// Reserve final canonical bytes before native receipts/onPrepared callbacks.
   Future<UnifiedReservation> prepareInProfileQueue(
@@ -2455,13 +2504,38 @@ final class UnifiedHistory {
     final effects = <UnifiedEffect>[];
     var effectBytes = 0;
     var semanticSequence = logicalSequence;
-    var semanticHead = commonHead;
-    EventClock? clock = maximumClock;
-    for (final build in builders) {
-      clock = EventClock.next(
-        BigInt.from(now().microsecondsSinceEpoch) * BigInt.from(1000),
-        clock,
+    final ownRecords =
+        snapshot.recordsByWriter[writer] ?? const <UnifiedRecord>[];
+    final ownChain = UnifiedChain.after(
+      manifest.space,
+      manifest.epoch,
+      writer,
+      ownRecords,
+      sealedCount: _sealedCount(manifest, writer),
+    );
+    if (ownChain.logical != semanticSequence) {
+      // Ids of live ops are derived from this file alone (format v6).
+      throw FormatFailure(
+        'Operation ids of this installation appear in another history.',
       );
+    }
+    var semanticHead = commonHead;
+    // Millisecond clocks (format v6): op i of this action is ms*10^6 + i,
+    // after every clock seen so far.
+    final million = BigInt.from(1000000);
+    final seen = maximumClock;
+    var ms = BigInt.from(now().millisecondsSinceEpoch);
+    if (seen != null && ms <= seen.value ~/ million) {
+      ms = seen.value ~/ million + BigInt.one;
+    }
+    if (ms.isNegative ||
+        ms * million + BigInt.from(builders.length) > EventClock.maximum) {
+      throw FormatFailure('System clock is outside the supported range.');
+    }
+    EventClock? clock;
+    var opIndex = 0;
+    for (final build in builders) {
+      clock = EventClock(ms * million + BigInt.from(opIndex++));
       final e = build(++semanticSequence, clock, semanticHead);
       if (e.historical) {
         throw FormatFailure('Historical effects require offline conversion.');
@@ -2494,6 +2568,9 @@ final class UnifiedHistory {
       previousHash: commonHead,
       effects: effects,
       observed: _observedFrontier,
+      previousObserved: ownChain.observed,
+      previousLogical: logicalSequence,
+      sealed: false,
       provenance: provenance,
     );
     final records = [record];
