@@ -197,7 +197,7 @@ class CurrentOperation {
         !(revision == 4 &&
             module == 'tasks' &&
             _zoneFamilies.contains(family)) &&
-        !((revision == 3 || revision == 5) &&
+        !((revision == 3 || revision == 5 || revision == 6) &&
             module == 'tasks' &&
             family == 'task.complete') &&
         !((revision == 2 || revision == 3) &&
@@ -229,10 +229,12 @@ class CurrentOperation {
       // Revision 5 stores the successor's computed dates (`next`) instead of
       // its snapshot; the rest is rebuilt from the parent's history inside
       // the completion's own frontier (design/schema.md "Derived successor").
-      if ((revision == 5) !=
+      // Revision 6 is revision 5 with lean proofs (ADR0039 addendum).
+      final derived = revision == 5 || revision == 6;
+      if (derived !=
               (values.containsKey('next') &&
                   !values.containsKey('successor')) ||
-          revision == 5 && !{'text', 'checklist'}.contains(value['mode'])) {
+          derived && !{'text', 'checklist'}.contains(value['mode'])) {
         throw const FormatException(
           'Completion fields do not match required revision.',
         );
@@ -504,7 +506,7 @@ TaskOperationPayload normalizeTaskAction(
         ),
       };
       final values = Map<String, dynamic>.from(d['values'] as Map);
-      if (op.revision == 5) {
+      if (op.revision == 5 || op.revision == 6) {
         values['successor'] = {'id': const Uuid().v5(op.subject, 'successor')};
       }
       return (type, values);

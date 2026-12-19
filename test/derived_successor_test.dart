@@ -7,6 +7,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:uuid/uuid.dart';
 import '../integration_test/native_text_fixtures.dart';
+import 'support/v6_history.dart';
 
 final _library = Platform.environment['TANDEMLOG_TEXT_LIBRARY'];
 
@@ -98,13 +99,13 @@ void main() {
       final before = _shape(store.visibleTaskRow(parent));
       final done = await complete(store, parent, 14);
       expect(done.type, 'task.completedWithText');
-      expect(done.operationRevision, 5);
+      expect(done.operationRevision, 6);
       expect(done.data['successor'], {'id': _successorId(parent)});
       expect(done.data['next'], {
         'dueDate': '2030-05-15',
         'startDate': '2030-05-15',
       });
-      final op = _lineOps(shared, store.writer, 'tasks.task.complete/5').single;
+      final op = _lineOps(shared, store.writer, 'tasks.task.complete/6').single;
       final values = (op['value'] as Map)['values'] as Map;
       expect(values.containsKey('successor'), isFalse);
       expect(values['next'], done.data['next']);
@@ -131,12 +132,160 @@ void main() {
     skip: skip,
   );
 
+  group('lean proofs (revision 6)', () {
+    Map<String, dynamic> copy(Object? v) =>
+        jsonDecode(jsonEncode(v)) as Map<String, dynamic>;
+    LogEvent taskEvent(String id) => decodeFolderLog(shared, store.writer)
+        .expand((r) => r.effects)
+        .map((e) => e.task)
+        .firstWhere((e) => e?.id == id)!;
+
+    test('the line holds sequences and history hashes only', () async {
+      final parent = await chore(store);
+      final done = await complete(store, parent, 14);
+      expect(done.operationRevision, 6);
+      final op = _lineOps(shared, store.writer, 'tasks.task.complete/6').single;
+      final proof =
+          ((op['value'] as Map)['values'] as Map)['inheritance'] as Map;
+      expect((proof['frontiers'] as Map).values, everyElement(isA<int>()));
+      expect(proof['fields'], {
+        for (final field in ['title', 'description'])
+          field: {'historyHash': matches(RegExp(r'^[0-9a-f]{64}$'))},
+      });
+      // A reader rebuilds the full proof the writer would have stored.
+      final full = expandCompletionProof(
+        copy(proof),
+        parent: parent,
+        hashOf: (id) => taskEvent(id).hash!,
+        contextOf: (entity, field) => ('c$entity$field', 's$entity$field'),
+      );
+      expect(
+        (full['frontiers'] as Map).values,
+        everyElement(containsPair('hash', isA<String>())),
+      );
+      expect(leanCompletionProof(full), proof);
+    }, skip: skip);
+
+    test('one spelling per revision', () async {
+      final parent = await chore(store);
+      final done = await complete(store, parent, 14);
+      final lean = done.data;
+      String raw(Map<String, dynamic> data, int revision) => LogEvent(
+        done.space,
+        done.writer,
+        done.sequence,
+        done.clock,
+        done.entity,
+        done.type,
+        data,
+        operationRevision: revision,
+      ).encode(previousHash: '0' * 64);
+      expect(LogEvent.decode(raw(lean, 6)).operationRevision, 6);
+      final inheritance = lean['inheritance'] as Map<String, dynamic>;
+      final full = expandCompletionProof(
+        copy(inheritance),
+        parent: parent,
+        hashOf: (id) => taskEvent(id).hash!,
+        contextOf: (entity, field) => ('a' * 64, 'b' * 64),
+      );
+      final invalid = <String, Map<String, dynamic>>{
+        'full proof at revision 6': {...lean, 'inheritance': full},
+        'zero sequence': {
+          ...lean,
+          'inheritance': {
+            ...inheritance,
+            'frontiers': {
+              ...(inheritance['frontiers'] as Map<String, dynamic>),
+              const Uuid().v4(): 0,
+            },
+          },
+        },
+        'context kept in a lean field': {
+          ...lean,
+          'inheritance': {
+            ...inheritance,
+            'fields': {
+              ...(inheritance['fields'] as Map<String, dynamic>),
+              'title': {
+                ...((inheritance['fields'] as Map)['title'] as Map),
+                'seedHash': 'b' * 64,
+              },
+            },
+          },
+        },
+      };
+      for (final MapEntry(:key, :value) in invalid.entries) {
+        expect(
+          () => LogEvent.decode(raw(value, 6)),
+          throwsA(isA<FormatFailure>()),
+          reason: key,
+        );
+      }
+      expect(
+        () => LogEvent.decode(raw(lean, 5)),
+        throwsA(isA<FormatFailure>()),
+        reason: 'lean proof at revision 5',
+      );
+    }, skip: skip);
+
+    test('a lean proof with another history hash is refused', () async {
+      final parent = await chore(store);
+      final done = await complete(store, parent, 14);
+      final records = decodeFolderLog(shared, store.writer);
+      final last = records.last;
+      final builder = AppLogBuilder.after(
+        last.space,
+        last.epoch,
+        store.writer,
+        records.sublist(0, records.length - 1),
+      );
+      final data = copy(done.data);
+      ((data['inheritance'] as Map)['fields'] as Map)['title'] = {
+        'historyHash': 'f' * 64,
+      };
+      builder.task(
+        LogEvent(
+          done.space,
+          done.writer,
+          done.sequence,
+          done.clock,
+          done.entity,
+          done.type,
+          data,
+          operationRevision: 6,
+        ),
+        ms: msOf(last.clock),
+        observed: last.observed,
+      );
+      final folder = await Directory('${root.path}/tampered').create();
+      for (final f in Directory(shared).listSync().whereType<File>()) {
+        f.copySync('${folder.path}/${f.uri.pathSegments.last}');
+      }
+      File(
+        '${folder.path}/${store.writer}.applog',
+      ).writeAsBytesSync(builder.bytes);
+      Object? error;
+      TaskStore? reader;
+      try {
+        reader = await open(folder.path, 'reader');
+        await reader.verifyHistory();
+      } catch (e) {
+        error = e;
+      }
+      // Either the open or the full audit stops on the proof itself.
+      expect('$error', contains('Observed parent text proof differs'));
+      if (reader != null) {
+        expect(reader.visibleTaskRow(_successorId(parent)), isNull);
+      }
+    }, skip: skip);
+  });
+
   test('a chain of derived successors reads back after a fresh open', () async {
     var id = await chore(store);
     final ids = [id];
     for (var day = 14; day < 18; day++) {
       final done = await complete(store, id, day);
-      expect(done.operationRevision, 5, reason: 'day $day');
+      expect(done.operationRevision, 6, reason: 'day $day');
       id = _successorId(id);
       ids.add(id);
     }
@@ -160,7 +309,7 @@ void main() {
       var id = await chore(store);
       final ids = [id];
       for (var day = 14; day < 26; day++) {
-        expect((await complete(store, id, day)).operationRevision, 5);
+        expect((await complete(store, id, day)).operationRevision, 6);
         id = _successorId(id);
         ids.add(id);
       }
@@ -169,7 +318,7 @@ void main() {
       // needs its seed, and so on back to the first completion.
       store.forgetDerivedSuccessors();
       final done = await complete(store, ids.last, 26);
-      expect(done.operationRevision, 5);
+      expect(done.operationRevision, 6);
       expect(
         (_shape(store.visibleTaskRow(_successorId(ids.last)))['schedule']
             as Map)['dueDate'],
@@ -194,12 +343,12 @@ void main() {
       final parent = await chore(store);
       final child = _successorId(parent);
       final first = await complete(store, parent, 14);
-      expect(first.operationRevision, 5);
+      expect(first.operationRevision, 6);
       expect((await store.undoOperations([first.id])).error, isNull);
       expect(store.visibleTaskRow(child), isNull);
       expect(store.visibleTaskRow(parent)!['completed'], isNot(true));
       final again = await complete(store, parent, 15);
-      expect(again.operationRevision, 5);
+      expect(again.operationRevision, 6);
       final row = _shape(store.visibleTaskRow(child));
       // "every day" counts from the due date, not the completion day.
       expect((row['schedule'] as Map)['dueDate'], '2030-05-15');
@@ -253,7 +402,7 @@ void main() {
       // Its successor's plain title is that text again: the next one derives.
       expect(
         (await complete(store, _successorId(parent), 15)).operationRevision,
-        5,
+        6,
       );
     },
     skip: skip,
@@ -276,7 +425,7 @@ void main() {
       // A completes later without having seen B's edit.
       await Future<void>.delayed(const Duration(milliseconds: 5));
       final done = await complete(store, parent, 14);
-      expect(done.operationRevision, 5);
+      expect(done.operationRevision, 6);
       File(
         '$offline/${b.writer}.applog',
       ).copySync('$shared/${b.writer}.applog');
@@ -330,7 +479,7 @@ void main() {
       expect(store.visibleTaskRow(parent)!['assignee'], other);
       beforeCompletion = files(shared);
       final done = await complete(store, parent, 14);
-      expect(done.operationRevision, 5);
+      expect(done.operationRevision, 6);
       expected = _shape(store.visibleTaskRow(_successorId(parent)));
       expect(expected['assignee'], other);
       all = files(shared);

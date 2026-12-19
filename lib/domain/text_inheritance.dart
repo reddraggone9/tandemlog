@@ -145,15 +145,15 @@ class TextInheritanceIndex {
     final frontiers = descriptor['frontiers'] as Map<String, dynamic>;
     final missing = <String>{};
     for (final entry in frontiers.entries) {
-      final frontier = entry.value as Map<String, dynamic>;
-      final seq = frontier['seq'] as int;
+      final seq = proofFrontierSeq(entry.value);
+      final stored = proofFrontierHash(entry.value);
       if (entry.key == completion.writer && seq >= completion.sequence) {
         throw FormatFailure(
           'Text inheritance cannot reference a forward operation.',
         );
       }
       if (seq == 0) {
-        if (frontier['hash'] != eventGenesisHash(completion.space, entry.key)) {
+        if (stored != eventGenesisHash(completion.space, entry.key)) {
           throw FormatFailure('Text inheritance genesis hash mismatch.');
         }
         continue;
@@ -164,7 +164,8 @@ class TextInheritanceIndex {
         missing.add(id);
         continue;
       }
-      if (head.hash != frontier['hash']) {
+      // A lean (revision 6) entry names the reader's own admitted operation.
+      if (stored != null && head.hash != stored) {
         throw FormatFailure('Text inheritance frontier hash mismatch.');
       }
       if (head.clock >= completion.clock) {
@@ -174,8 +175,8 @@ class TextInheritanceIndex {
       }
     }
     final prefix = ordered.where((event) {
-      final frontier = frontiers[event.writer] as Map<String, dynamic>?;
-      return frontier != null && event.sequence <= (frontier['seq'] as int);
+      final frontier = frontiers[event.writer];
+      return frontier != null && event.sequence <= proofFrontierSeq(frontier);
     }).toList();
     for (final event in prefix) {
       if (event.clock >= completion.clock) {
@@ -193,7 +194,7 @@ class TextInheritanceIndex {
           completion.space,
           Map.unmodifiable(
             frontiers.map(
-              (writer, value) => MapEntry(writer, (value as Map)['seq'] as int),
+              (writer, value) => MapEntry(writer, proofFrontierSeq(value)),
             ),
           ),
           key.length * 2 + prefix.length * 16 + frontiers.length * 128 + 256,
@@ -403,8 +404,8 @@ final class SelectedTextInheritanceIndex {
     final frontiers = descriptor['frontiers'] as Map<String, dynamic>;
     final bounds = <String, int>{}, missing = <String>{};
     for (final entry in frontiers.entries) {
-      final frontier = entry.value as Map<String, dynamic>;
-      final seq = frontier['seq'] as int;
+      final seq = proofFrontierSeq(entry.value);
+      final stored = proofFrontierHash(entry.value);
       bounds[entry.key] = seq;
       if (entry.key == completion.writer && seq >= completion.sequence) {
         throw FormatFailure(
@@ -412,7 +413,7 @@ final class SelectedTextInheritanceIndex {
         );
       }
       if (seq == 0) {
-        if (frontier['hash'] != eventGenesisHash(completion.space, entry.key)) {
+        if (stored != eventGenesisHash(completion.space, entry.key)) {
           throw FormatFailure('Text inheritance genesis hash mismatch.');
         }
         continue;
@@ -440,7 +441,7 @@ final class SelectedTextInheritanceIndex {
       }
       if (head.space != completion.space ||
           head.id != id ||
-          head.hash != frontier['hash']) {
+          stored != null && head.hash != stored) {
         throw FormatFailure('Text inheritance frontier hash mismatch.');
       }
       if (head.clock >= completion.clock) {

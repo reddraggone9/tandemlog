@@ -1,4 +1,3 @@
-
 import '../domain/event_chain.dart' show canonicalDataJson;
 
 /// Lossless value-level spelling of history v6 lines (design/schema.md

@@ -47,13 +47,9 @@ void validateChecklistCopy(Object? value, String successor) {
     throw FormatFailure('Invalid checklist inheritance descriptor.');
   }
   final seen = <String>{};
+  final lean = isLeanCompletionProof(value);
   // Validate frontiers even for a legitimately empty observed checklist.
-  validateTextBaseline({
-    'codec': value['codec'],
-    'adapter': 1,
-    'frontiers': value['frontiers'],
-    'seedDigest': '0' * 64,
-  });
+  validateProofFrontiers(value['frontiers'], lean: lean);
   if ((value['frontiers'] as Map).isEmpty) {
     throw FormatFailure('Checklist inheritance requires observed history.');
   }
@@ -78,7 +74,7 @@ void validateChecklistCopy(Object? value, String successor) {
       throw FormatFailure('Invalid copied checklist item.');
     }
     // The common frontier map above belongs to the whole copy, not each item.
-    validateTextInheritanceFields(item['fields'], 2);
+    validateTextInheritanceFields(item['fields'], 2, lean: lean);
   }
 }
 
