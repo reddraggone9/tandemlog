@@ -104,12 +104,20 @@ void main() {
         })).operationRevision,
         1,
       );
-      expect((await complete(legacy)).operationRevision, 3);
+      // Text completions store a derived successor (revision 5) whatever
+      // the rule: the rule is the parent's and is never written again.
+      expect((await complete(legacy)).operationRevision, 5);
       final done = await complete(expanded);
       expect(done.type, 'task.completedWithText');
-      expect(done.operationRevision, 4);
+      expect(done.operationRevision, 5);
+      expect(done.data['next'], isNot(contains('recurrence')));
       // The stored rule keeps its exact bytes, on the parent and successor.
-      expect(done.data['successor']['schedule']['recurrence'], _rule);
+      expect(
+        store.visibleTaskRow(
+          const Uuid().v5(expanded, 'successor'),
+        )!['schedule']['recurrence'],
+        _rule,
+      );
     },
     skip: skip,
   );
@@ -169,14 +177,14 @@ void main() {
   );
 
   test(
-    'checklist completion writes r4 and copies items to the successor',
+    'checklist completion derives its successor (r5) and copies items to it',
     () async {
       final id = const Uuid().v4();
       await store.createNativeFixtureTask(id, _task(user, _rule));
       await store.addChecklistItem(id, 'Synthetic item');
       final done = await complete(id);
       expect(done.type, 'task.completedWithChecklist');
-      expect(done.operationRevision, 4);
+      expect(done.operationRevision, 5);
     },
     skip: skip,
   );
@@ -220,7 +228,9 @@ void main() {
           );
           expect(receipt, isNotNull);
           final raw = receipt!.raw;
-          expect(LogEvent.decode(raw).operationRevision, 4);
+          // A text completion of an expanded rule stores a derived
+          // successor: revision 5.
+          expect(LogEvent.decode(raw).operationRevision, 5);
           if (restart) {
             await store.close();
             store = await openNativeFixtureStore(
@@ -231,9 +241,9 @@ void main() {
             expect(store.visibleTaskRow(id)!['completed'], keep == 1000000);
             expect(store.pendingTextOperations, isEmpty);
             if (keep != 1000000) {
-              // Restart never replays; new intent is a new r4 operation.
+              // Restart never replays; new intent is a new operation.
               final fresh = await complete(id);
-              expect(fresh.operationRevision, 4);
+              expect(fresh.operationRevision, 5);
             }
           } else {
             final saved = await store.retryTextOperation(receipt!);
@@ -244,7 +254,7 @@ void main() {
             )).where((e) => isTaskCompletion(e.type)).toList();
             expect(completions, hasLength(1));
             expect(completions.single.encode(), raw);
-            expect(completions.single.operationRevision, 4);
+            expect(completions.single.operationRevision, 5);
           }
           final before = jsonEncode(store.rows);
           await store.close();

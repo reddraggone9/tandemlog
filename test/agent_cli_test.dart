@@ -130,7 +130,7 @@ void main() {
   });
 
   test(
-    'expanded recurrence through CLI keeps revision4, successor and Undo',
+    'expanded recurrence through CLI keeps revision4 edits, a derived successor and Undo',
     () async {
       await setUpAgent();
       await cli(['people', 'add', 'Lee']);
@@ -195,8 +195,9 @@ void main() {
       final completion = events.lastWhere(
         (e) => e.type.toString().startsWith('task.completed'),
       );
-      expect(completion.operationRevision, 4);
-      expect(completion.data['successor']['schedule']['dueDate'], '2030-05-14');
+      // A text completion stores its successor's new dates (revision 5).
+      expect(completion.operationRevision, 5);
+      expect(completion.data['next']['dueDate'], '2030-05-14');
       final undone = await json(undoArgv(completed));
       expect(undone['error'], isNull, reason: '$undone');
       final reopened = await json(['tasks', 'show', id]);

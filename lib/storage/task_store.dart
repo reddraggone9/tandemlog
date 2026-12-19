@@ -2797,9 +2797,7 @@ class TaskStore {
             anchored ||
             hasDurableChecklistActivity(prefix, entry.key),
       );
-      grouped
-          .putIfAbsent(entry.key, () => [])
-          .add(successorCreation(selected.seed));
+      grouped.putIfAbsent(entry.key, () => []).add(_creationOf(selected.seed));
     }
     final fields = <String, Map<String, String>>{};
     for (final entry in grouped.entries) {
@@ -3603,6 +3601,10 @@ class TaskStore {
     return snapshot;
   }
 
+  /// The materialized creation of [seed]'s successor (see successorCreation).
+  LogEvent _creationOf(LogEvent seed) =>
+      successorCreation(seed, snapshot: _successorOf(seed));
+
   Map<String, dynamic> _deriveSuccessor(LogEvent completion) {
     final parent = completion.entity;
     List<LogEvent> decode(ResultSet rows) => [
@@ -3661,7 +3663,7 @@ class TaskStore {
         );
       }
       final seed = _successorSelection(entity, seeds, own).seed;
-      own.add(successorCreation(seed, snapshot: _successorOf(seed)));
+      own.add(_creationOf(seed));
     }
     final copies = _itemCopySeeds(entity);
     if (copies.isNotEmpty) {
@@ -3985,7 +3987,7 @@ class TaskStore {
           .toList();
       if (seeds.isNotEmpty) {
         own.add(
-          successorCreation(
+          _creationOf(
             selectSuccessor(
               seeds,
               prefix.where((event) => event.entity == seeds.first.entity),
@@ -4075,7 +4077,7 @@ class TaskStore {
           )
           .any((event) => _baselineIncludes(event, baseline));
       own.add(
-        successorCreation(
+        _creationOf(
           selectSuccessor(
             seeds,
             parent,

@@ -95,6 +95,65 @@ void main() {
   });
 
   group('defaults', () {
+    test(
+      'Food container details and full contents leave out their defaults',
+      () {
+        const type = 'food.container.add/2';
+        Map<String, dynamic> value(Object? estimated, int numerator) => {
+          'creationBasis': <String, dynamic>{},
+          'values': {
+            'contents': {
+              'denominator': 1,
+              'numerator': numerator,
+              'unit': null,
+            },
+            'createdAt': '2026-11-30',
+            'details': {
+              'brand': '',
+              'estimated': estimated,
+              'expiry': null,
+              'location': 'Pantry',
+              'retention': '',
+              'size': '',
+            },
+            'fields': <Object?>[],
+            'link': null,
+            'observedDeletes': <Object?>[],
+            'observedEdits': <Object?>[],
+            'targets': <Object?>[],
+          },
+        };
+        final full = value(false, 1);
+        final slim = slimOpValue(type, full)!;
+        expect((slim['values'] as Map)['contents'], <String, dynamic>{});
+        expect((slim['values'] as Map)['details'], {'location': 'Pantry'});
+        expect(
+          canonicalDataJson(expandOpValue(type, slim)),
+          canonicalDataJson(full),
+        );
+        // Not the default: kept, and still restored exactly.
+        for (final other in [value(null, 1), value(true, 2)]) {
+          final s = slimOpValue(type, other)!;
+          expect(
+            canonicalDataJson(expandOpValue(type, s)),
+            canonicalDataJson(other),
+          );
+        }
+        expect(
+          ((slimOpValue(type, value(null, 2))!['values'] as Map)['details']
+              as Map)['estimated'],
+          isNull,
+        );
+        expect(
+          (slimOpValue(type, value(null, 2))!['values'] as Map)['contents'],
+          {'numerator': 2},
+        );
+        // Revision 1 keeps its null default for `estimated`.
+        final r1 = slimOpValue('food.container.add/1', value(false, 1))!;
+        expect(((r1['values'] as Map)['details'] as Map)['estimated'], false);
+      },
+    );
+
     test('a full schedule leaves out null fields and restores them', () {
       const type = 'tasks.task.update/1';
       final value = {
