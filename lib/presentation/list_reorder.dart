@@ -82,17 +82,21 @@ class ReorderGap extends StatelessWidget {
     super.key,
     required this.open,
     required this.height,
+    this.animate = true,
     this.child,
   });
   final bool open;
   final double height;
+
+  /// False: open or close at once (a landing that ends in place).
+  final bool animate;
 
   /// Shown in the open gap (the dropped row while its move saves).
   final Widget? child;
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
-    duration: reorderDuration,
+    duration: animate ? reorderDuration : Duration.zero,
     curve: reorderCurve,
     height: open ? height : 0,
     alignment: Alignment.topCenter,
@@ -105,14 +109,22 @@ class ReorderGap extends StatelessWidget {
 /// A carried row folds away while the selection is dragged (still mounted,
 /// so its drag and focus state survive).
 class ReorderFold extends StatelessWidget {
-  const ReorderFold({super.key, required this.folded, required this.child});
+  const ReorderFold({
+    super.key,
+    required this.folded,
+    this.animate = true,
+    required this.child,
+  });
   final bool folded;
+
+  /// False: fold or unfold at once (a landing that ends in place).
+  final bool animate;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => ClipRect(
     child: AnimatedAlign(
-      duration: reorderDuration,
+      duration: animate ? reorderDuration : Duration.zero,
       curve: reorderCurve,
       alignment: Alignment.topCenter,
       heightFactor: folded ? 0 : 1,

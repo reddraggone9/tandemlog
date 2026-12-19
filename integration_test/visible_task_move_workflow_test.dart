@@ -79,7 +79,12 @@ void registerVisibleTaskMoveWorkflowTests() {
             await for (final f in data.list())
               if (f is File) f.path: base64Encode(await f.readAsBytes()),
           };
-          Future<void> drag(String from, String target, bool after) async {
+          Future<void> drag(
+            String from,
+            String target,
+            bool after, {
+            bool home = false,
+          }) async {
             final handle = find.descendant(
               of: row(from),
               matching: find.byType(Draggable<String>),
@@ -89,7 +94,17 @@ void registerVisibleTaskMoveWorkflowTests() {
             await tester.pump();
             final rect = tester.getRect(row(target));
             await gesture.moveTo(
-              Offset(rect.right - 48, after ? rect.bottom - 4 : rect.top + 4),
+              Offset(
+                rect.right - 48,
+                // home: just below [target], the lifted row covering less
+                // than half of it (the landing follows the lifted row's
+                // cover, as in Media's list; rc.9): no move.
+                home
+                    ? rect.bottom + 0.2 * rect.height
+                    : after
+                    ? rect.bottom - 4
+                    : rect.top + 4,
+              ),
             );
             await tester.pump();
             await gesture.up();
@@ -108,7 +123,7 @@ void registerVisibleTaskMoveWorkflowTests() {
           }
           // Both halves of the gap between a and the final moving block preserve
           // visible order while old global anchors would relocate hidden rows.
-          await drag(s1, a, true);
+          await drag(s1, a, true, home: true);
           expect(await bytes(), before);
           expect(await order(), [b, a, h1, s1, if (multiple) s2, h2, h3]);
           if (multiple) {

@@ -83,6 +83,7 @@ import 'food_expiration_deprecation_workflow_test.dart'
 import 'task_body_hit_test.dart' show registerTaskBodyHitTests;
 import 'task_drag_boundary_test.dart' show registerTaskDragBoundaryTests;
 import 'continuous_drag_test.dart' show registerContinuousDragTests;
+import 'task_drag_polish_test.dart' show registerTaskDragPolishTests;
 import 'section_parity_capture_test.dart' show registerSectionParityTests;
 import 'visible_task_move_workflow_test.dart'
     show registerVisibleTaskMoveWorkflowTests;
@@ -380,6 +381,7 @@ void main() {
   registerTaskBodyHitTests();
   registerTaskDragBoundaryTests();
   registerContinuousDragTests();
+  registerTaskDragPolishTests();
   registerSectionParityTests();
   registerVisibleTaskMoveWorkflowTests();
   registerFoodExpiryGuidanceTests();

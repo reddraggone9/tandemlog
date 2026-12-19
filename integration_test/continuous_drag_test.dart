@@ -309,10 +309,7 @@ void registerContinuousDragTests() {
               Future<void> aim() async {
                 final target = tester.getRect(row(afterUpper ? 1 : 2));
                 await gesture.moveTo(
-                  Offset(
-                    target.right - 48,
-                    afterUpper ? target.bottom - 4 : target.top + 4,
-                  ),
+                  Offset(target.right - 48, _aimY(target, afterUpper)),
                 );
                 await tester.pump(const Duration(milliseconds: 16));
               }
@@ -357,10 +354,7 @@ void registerContinuousDragTests() {
             );
             final last = tester.getRect(row(dropAfterUpper ? 1 : 2));
             await gesture.moveTo(
-              Offset(
-                last.right - 48,
-                dropAfterUpper ? last.bottom - 4 : last.top + 4,
-              ),
+              Offset(last.right - 48, _aimY(last, dropAfterUpper)),
             );
             await tester.pump(const Duration(milliseconds: 16));
             await measure('releaseAfterUpper:$dropAfterUpper', dropAfterUpper);
@@ -466,6 +460,14 @@ void registerContinuousDragTests() {
     );
   }
 }
+
+/// Where to hold the pointer (the lifted row's middle: it is grabbed by
+/// the handle) for the one landing place between the upper and lower row,
+/// from either side of it. The landing place follows how much of a row the
+/// lifted row covers, as in Media's list (rc.9): just above the upper row's
+/// bottom, or with less than half of the lower row covered.
+double _aimY(Rect target, bool afterUpper) =>
+    afterUpper ? target.bottom - 4 : target.top - 0.6 * target.height;
 
 Future<void> _captureContinuousFrame(WidgetTester tester, String name) async {
   final directory = Platform.environment['TANDEMLOG_NATIVE_QA_SCREENSHOTS'];

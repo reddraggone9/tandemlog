@@ -4231,10 +4231,21 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     return false;
   }
 
+  /// Set by [_dropTargetAtPointer]: the lifted row covers no other row's
+  /// middle, so letting go puts it back where it was (no move, no message).
+  bool _dropHome = false;
+
+  /// Where the lifted rows land, by the rule of Media's list (Flutter's
+  /// reorderable list): a row makes room as soon as the lifted row covers
+  /// its middle (rc.9, report 2026-12-18: the lifted row covered the row
+  /// above while that row had not moved, and letting go there was no move).
+  /// Null over a row of another group, date or time (that row shows it
+  /// can't take the drop), and at home ([_dropHome]).
   ({String target, bool after})? _dropTargetAtPointer(
     String source,
     Offset pointer,
   ) {
+    _dropHome = false;
     final viewport = attachedTaskDropBox(taskViewport.currentContext);
     if (viewport == null ||
         _pointerOverGroupHeading(pointer) ||
@@ -4244,30 +4255,46 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       return null;
     }
     // Carried rows are folded away (still laid out under the others).
-    final carried = taskDrag?.selected ?? const <String>{};
+    final carried = taskDrag?.selected ?? {source};
+    final entries = {
+      for (final entry in visibleEntries) entry.task['id'] as String: entry,
+    };
+    final order = {for (final (i, id) in entries.keys.indexed) id: i};
+    final from = order[source];
+    final moving = [for (final id in carried) ?entries[id]];
+    if (from == null || moving.length != carried.length) return null;
+    final top = pointer.dy - taskDragGrab.dy, bottom = top + taskDragHeight;
+    String? up, down;
+    var upAt = 0, downAt = 0;
+    var upBy = 0.0, downBy = 0.0;
     for (final entry in dropKeys.entries) {
-      if (entry.key == source || carried.contains(entry.key)) continue;
+      final id = entry.key;
+      if (id == source || carried.contains(id)) continue;
+      final at = order[id], to = entries[id];
+      if (at == null || to == null) continue;
       final box = attachedTaskDropBox(entry.value.currentContext);
       if (box == null || !box.attached || !box.hasSize) continue;
-      final local = box.globalToLocal(pointer);
-      final block = attachedTaskDropBox(
-        dropBlockKeys[entry.key]?.currentContext,
-      );
-      final inBlock =
-          block != null &&
-          block.attached &&
-          block.hasSize &&
-          (Offset.zero & block.size).contains(block.globalToLocal(pointer));
-      if (!inBlock && !(Offset.zero & box.size).contains(local)) continue;
-      // Over the row: its nearer half. Over its gap or checklist: the side
-      // they are on, so an opening gap keeps the same target.
-      return (
-        target: entry.key,
-        after: local.dy < 0
-            ? false
-            : local.dy > box.size.height || local.dy >= box.size.height / 2,
-      );
+      if (!moving.every((m) => m.sharesOrderBucket(to))) {
+        // Over a row that can't take it: no landing place.
+        if ((Offset.zero & box.size).contains(box.globalToLocal(pointer))) {
+          return null;
+        }
+        continue;
+      }
+      final middle = box.localToGlobal(Offset(0, box.size.height / 2)).dy;
+      if (at < from && top <= middle && (up == null || at < upAt)) {
+        (up, upAt, upBy) = (id, at, middle - top);
+      } else if (at > from &&
+          bottom >= middle &&
+          (down == null || at > downAt)) {
+        (down, downAt, downBy) = (id, at, bottom - middle);
+      }
     }
+    if (up != null && (down == null || upBy >= downBy)) {
+      return (target: up, after: false);
+    }
+    if (down != null) return (target: down, after: true);
+    _dropHome = true;
     return null;
   }
 
@@ -4278,7 +4305,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     final target = shown ?? _dropTargetAtPointer(source, pointer);
     if (target == null) {
       // Let go where it started: nothing moves, nothing to explain.
-      if (_pointerOverCarried(pointer)) return;
+      if (_dropHome || _pointerOverCarried(pointer)) return;
       _cancelDrag();
     } else {
       final gap = _taskGap(), drag = taskDrag;
@@ -4299,7 +4326,16 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         // closes, so the row never shows at its old place in between.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && identical(taskLanding, landing)) {
-            setState(() => taskLanding = null);
+            // In one frame: the saved row takes the landed picture's place
+            // at the same spot (rc.9, report 2026-12-18: a slide here read
+            // as the row "reappearing from nothing after drop").
+            setState(() {
+              taskLanding = null;
+              _landingSnap = true;
+            });
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _landingSnap = false,
+            );
             _clearLandingShot();
           }
         });
@@ -4348,6 +4384,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         : null;
   }
 
+  /// True for the one frame the landing ends in: gaps and folds jump.
+  bool _landingSnap = false;
+
   /// One task's block while a drag runs: the landing gap above or below it,
   /// the row folded away when carried (or, for the dragged row, kept as an
   /// empty space at home until it is over a place it can land).
@@ -4365,7 +4404,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         final carried = drag?.selected ?? landing?.folded ?? const {};
         final source = drag?.id == id;
         final folded = carried.contains(id) && (!source || gap != null);
-        final home = source && gap == null;
+        final animate = !_landingSnap;
         final shot = landing != null ? taskLandingShot : null;
         final landed = shot == null
             ? null
@@ -4383,18 +4422,28 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
               key: ValueKey('task-gap-above-$id'),
               open: gap != null && gap.id == id && gap.above,
               height: height,
+              animate: animate,
               child: landed,
             ),
             ReorderFold(
               folded: folded,
-              child: Opacity(opacity: home ? 0 : 1, child: row),
+              animate: animate,
+              // The lifted copy is the one copy: its old place stays empty
+              // while it folds away (rc.9, report 2026-12-18: "you can
+              // briefly see two copies of the task").
+              child: Opacity(opacity: source ? 0 : 1, child: row),
             ),
             if (checklist != null)
-              ReorderFold(folded: carried.contains(id), child: checklist),
+              ReorderFold(
+                folded: carried.contains(id),
+                animate: animate,
+                child: checklist,
+              ),
             ReorderGap(
               key: ValueKey('task-gap-below-$id'),
               open: gap != null && gap.id == id && !gap.above,
               height: height,
+              animate: animate,
               child: landed,
             ),
           ],
