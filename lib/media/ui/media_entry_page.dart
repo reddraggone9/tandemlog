@@ -2030,42 +2030,73 @@ class _NotSet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final label = Text(
+      'Not set',
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    final names = Wrap(
+      children: [
+        for (final (label, field) in fields)
+          TextButton(
+            key: ValueKey('media-entry-field-$field'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: () => onTap(label, field),
+            // One name never breaks over two lines, where its last word
+            // read as a field of its own (rc.9 review): it moves to the
+            // next line whole.
+            child: Text(label, softWrap: false),
+          ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: MediaQuery.textScalerOf(
-              context,
-            ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                'Not set',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final labelWidth = MediaQuery.textScalerOf(
+            context,
+          ).clamp(minScaleFactor: 1, maxScaleFactor: 1.4).scale(112);
+          // The widest name has to fit beside the label; otherwise (large
+          // text on a phone) the names go on the lines below it, full width.
+          var widest = 0.0;
+          for (final (name, _) in fields) {
+            final painter = TextPainter(
+              text: TextSpan(text: name, style: theme.textTheme.labelLarge),
+              textScaler: MediaQuery.textScalerOf(context),
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+            )..layout();
+            if (painter.width > widest) widest = painter.width;
+            painter.dispose();
+          }
+          if (widest + 16 > constraints.maxWidth - labelWidth - 8) {
+            return Column(
+              key: const ValueKey('media-entry-not-set-stacked'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 10), child: label),
+                names,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: labelWidth,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: label,
                 ),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Wrap(
-              children: [
-                for (final (label, field) in fields)
-                  TextButton(
-                    key: ValueKey('media-entry-field-$field'),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: () => onTap(label, field),
-                    child: Text(label),
-                  ),
-              ],
-            ),
-          ),
-        ],
+              const SizedBox(width: 8),
+              Expanded(child: names),
+            ],
+          );
+        },
       ),
     );
   }

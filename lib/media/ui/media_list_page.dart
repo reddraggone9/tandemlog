@@ -248,14 +248,15 @@ class _MediaListPageState extends State<MediaListPage> {
           );
     // An empty list or a search that leaves nothing looks like every
     // section's empty list (rc.9, ux-principles 43): icon, bold line, hint.
-    final Widget? empty = blocks.isEmpty && excluded.isEmpty
+    final nothing = blocks.isEmpty && excluded.isEmpty;
+    final Widget? empty = nothing
         ? const SectionEmptyState(
             key: ValueKey('media-list-empty'),
             top: sectionListTopInset,
-            icon: Icons.playlist_add,
+            icon: Icons.format_list_bulleted,
             title: 'Nothing in this list yet',
             hint:
-                'Open a game, film or show and choose Add to list… in its menu.',
+                'Open a game, show or movie and choose Add to list… in its menu.',
           )
         : (shown.isEmpty && shownExcluded.isEmpty
               ? const SectionEmptyState(
@@ -359,7 +360,8 @@ class _MediaListPageState extends State<MediaListPage> {
               )
             : MediaBarTitle(list.name, onCut: _setTitleCut),
         actions: [
-          if (!_searching && runs.length < 2)
+          // An empty list has nothing to count or search (rc.9 review).
+          if (!_searching && runs.length < 2 && !nothing)
             Padding(
               padding: const EdgeInsets.only(left: 8, right: 4),
               child: Center(
@@ -372,15 +374,16 @@ class _MediaListPageState extends State<MediaListPage> {
                 ),
               ),
             ),
-          IconButton(
-            key: const ValueKey('media-list-search-toggle'),
-            tooltip: _searching ? 'Close search' : 'Search',
-            icon: Icon(_searching ? Icons.close : Icons.search),
-            onPressed: () => setState(() {
-              _searching = !_searching;
-              if (!_searching) _query.clear();
-            }),
-          ),
+          if (_searching || !nothing)
+            IconButton(
+              key: const ValueKey('media-list-search-toggle'),
+              tooltip: _searching ? 'Close search' : 'Search',
+              icon: Icon(_searching ? Icons.close : Icons.search),
+              onPressed: () => setState(() {
+                _searching = !_searching;
+                if (!_searching) _query.clear();
+              }),
+            ),
           PopupMenuButton<String>(
             key: const ValueKey('media-list-menu'),
             tooltip: 'More',

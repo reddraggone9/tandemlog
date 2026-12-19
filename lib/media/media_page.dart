@@ -1414,7 +1414,7 @@ class MediaPageState extends State<MediaPage> {
           _applied.isEmpty && _query.isEmpty
               ? 'Nothing in progress'
               : 'Nothing matches',
-          hint: 'What you start shows here.',
+          hint: 'What you\'re playing or watching shows here.',
         ),
       );
     }

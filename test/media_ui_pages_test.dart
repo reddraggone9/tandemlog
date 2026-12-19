@@ -1637,6 +1637,36 @@ void main() {
       expect(fullText(tester, 'media-entry-full-title'), isNull);
     });
 
+    testWidgets('entry page at large text: Not set names stay whole', (
+      tester,
+    ) async {
+      final lib = Library();
+      final id = lib.ops.add('Lantern Moth', source: 'igdb');
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, lib, (s, w) => entry(s, w, id));
+      await tester.pumpAndSettle();
+      // Too wide beside the label at a phone's width: the names go below
+      // it, each on one line (a wrapped "HLTB main story" read as two).
+      expect(
+        find.byKey(const ValueKey('media-entry-not-set-stacked')),
+        findsOneWidget,
+      );
+      final main = find.descendant(
+        of: find.byKey(const ValueKey('media-entry-field-hltbMainMinutes')),
+        matching: find.byType(Text),
+      );
+      expect(tester.widget<Text>(main).data, 'HLTB main story');
+      expect(tester.getSize(main).height, lessThan(2 * 14 * 2));
+      // A wide window keeps them beside the label.
+      await pump(tester, lib, (s, w) => entry(s, w, id), width: 1000);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('media-entry-not-set-stacked')),
+        findsNothing,
+      );
+    });
+
     testWidgets('list page: the list name in full above its notes and games', (
       tester,
     ) async {
@@ -1653,6 +1683,12 @@ void main() {
       expect(find.byType(SectionEmptyState), findsOneWidget);
       expect(find.text('Nothing in this list yet'), findsOneWidget);
       expect(find.text('No members yet'), findsNothing);
+      // Nothing to count or search in an empty list.
+      expect(find.byKey(const ValueKey('media-list-count')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('media-list-search-toggle')),
+        findsNothing,
+      );
       await pump(
         tester,
         lib,
