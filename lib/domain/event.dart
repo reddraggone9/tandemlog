@@ -136,7 +136,9 @@ class LogEvent {
       family: payload.family,
       revision:
           operationRevision ??
-          (operationUsesExtendedRecurrence(payload.value)
+          (isTaskCompletion(type) && data.containsKey('next')
+              ? 5
+              : operationUsesExtendedRecurrence(payload.value)
               ? 4
               : isTaskCompletion(type) && data.containsKey('completedInstant')
               ? 3
@@ -304,6 +306,24 @@ class LogEvent {
           if (d.containsKey('completedAt')) {
             parseCivilDate((d['completedAt'] as String).substring(0, 10));
           }
+          if (d.containsKey('next')) {
+            // Revision 5: only the computed dates are stored; the snapshot
+            // is rebuilt from the parent (deriveSuccessorSnapshot).
+            final next = d['next'];
+            final successor = d['successor'];
+            if (operation.revision != 5 ||
+                next is! Map<String, dynamic> ||
+                next.isEmpty ||
+                next.keys.any((k) => !scheduleFieldNames.contains(k)) ||
+                successor is! Map ||
+                successor.length != 1) {
+              throw FormatFailure('Invalid derived successor.');
+            }
+            final proof = d['inheritance'] ?? d['checklist'];
+            if (proof is! Map || proof['frontiers'] is! Map) {
+              throw FormatFailure('Derived successor needs its frontier.');
+            }
+          }
           if (d.containsKey('successor')) {
             final next = d['successor'];
             if (next is! Map<String, dynamic> ||
@@ -311,7 +331,7 @@ class LogEvent {
                 !isCanonicalId(next['id'])) {
               throw FormatFailure('Invalid successor.');
             }
-            validateTask(next, successor: true);
+            if (!d.containsKey('next')) validateTask(next, successor: true);
             if (next['id'] != const Uuid().v5(j['entity'], 'successor')) {
               throw FormatFailure('Invalid derived successor identity.');
             }
@@ -647,6 +667,20 @@ void validateTextBaseline(Map<String, dynamic> data) {
     }
   }
 }
+
+/// The fields of a task schedule (TaskSchedule.toJson).
+const scheduleFieldNames = {
+  'startDate',
+  'scheduledDate',
+  'dueDate',
+  'startTime',
+  'scheduledTime',
+  'dueTime',
+  'timeZone',
+  'recurrence',
+  'dueMinDays',
+  'dueMaxDays',
+};
 
 void validateSchedule(dynamic value) {
   try {

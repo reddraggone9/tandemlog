@@ -1320,7 +1320,7 @@ class TaskStore {
             (seed) =>
                 seed.id == birthId &&
                 seed.data['successor'] is Map &&
-                (((seed.data['successor'] as Map)['tags'] as List?) ?? []).any(
+                ((_successorOf(seed)['tags'] as List?) ?? []).any(
                   (tag) =>
                       '${const Uuid().v5(e.entity, 'tag:$tag')}:1:0' == ref,
                 ),
@@ -3217,9 +3217,7 @@ class TaskStore {
         Map<String, dynamic>.from(project(prior)!['schedule'] as Map),
       );
       final successor = TaskSchedule.fromJson(
-        Map<String, dynamic>.from(
-          (data['successor'] as Map)['schedule'] as Map,
-        ),
+        Map<String, dynamic>.from(_successorOf(e)['schedule'] as Map),
       );
       if (current.recurrence != null &&
           current.hasSameOccurrenceDates(successor)) {
@@ -3528,7 +3526,7 @@ class TaskStore {
             final seed = _recurringTextMemo.decodeCanonical(
               row['raw'] as String,
             );
-            final tags = (seed.data['successor'] as Map)['tags'] as List? ?? [];
+            final tags = _successorOf(seed)['tags'] as List? ?? [];
             if (tags.any(
               (tag) =>
                   '${const Uuid().v5(mutation.entity, 'tag:$tag')}:1:0' ==
@@ -3540,7 +3538,7 @@ class TaskStore {
           if (pending != null &&
               isTaskCompletion(pending.type) &&
               pending.data['successor'] != null) {
-            final successor = pending.data['successor'] as Map;
+            final successor = _successorOf(pending);
             if (successor['id'] == mutation.entity &&
                 (successor['tags'] as List? ?? []).any(
                   (tag) =>
@@ -3584,6 +3582,52 @@ class TaskStore {
   }
 
   /// A successor is a deterministic materialized entity, never a replay append.
+  /// Rebuilt successor snapshots of task.complete/5 completions. Each
+  /// depends only on canonical events inside the completion's own frontier,
+  /// so an entry never changes.
+  final _derivedSuccessors = <String, Map<String, dynamic>>{};
+
+  /// The full successor snapshot of [completion]: stored (revision 3) or
+  /// rebuilt from the parent's history inside its frontier (revision 5).
+  Map<String, dynamic> _successorOf(LogEvent completion) {
+    if (!hasDerivedSuccessor(completion)) {
+      return completion.data['successor'] as Map<String, dynamic>;
+    }
+    final key = completion.integrityHash == null
+        ? null
+        : '${completion.id}:${completion.integrityHash}';
+    final known = key == null ? null : _derivedSuccessors[key];
+    if (known != null) return known;
+    final snapshot = _deriveSuccessor(completion);
+    if (key != null) _derivedSuccessors[key] = snapshot;
+    return snapshot;
+  }
+
+  Map<String, dynamic> _deriveSuccessor(LogEvent completion) {
+    final parent = completion.entity;
+    List<LogEvent> decode(ResultSet rows) => [
+      for (final row in rows)
+        _recurringTextMemo.decodeCanonical(row['raw'] as String),
+    ];
+    return Map<String, dynamic>.unmodifiable(
+      deriveSuccessorSnapshot(
+        completion,
+        decode(
+          db.select('SELECT raw FROM ${tables.events} WHERE entity=?', [
+            parent,
+          ]),
+        ),
+        decode(
+          db.select(
+            "SELECT raw FROM ${tables.events} WHERE json_extract(semantic,'\$.data.successor.id')=?",
+            [parent],
+          ),
+        ),
+        _successorOf,
+      ),
+    );
+  }
+
   List<LogEvent> _entityEvents(String entity) {
     final own = db
         .select('SELECT raw FROM ${tables.events} WHERE entity=?', [entity])
@@ -3616,7 +3660,8 @@ class TaskStore {
           'Successor identifier collides with existing entity in ${creations.last.id}.',
         );
       }
-      own.add(successorCreation(_successorSelection(entity, seeds, own).seed));
+      final seed = _successorSelection(entity, seeds, own).seed;
+      own.add(successorCreation(seed, snapshot: _successorOf(seed)));
     }
     final copies = _itemCopySeeds(entity);
     if (copies.isNotEmpty) {
@@ -4255,7 +4300,7 @@ class TaskStore {
         );
         type = 'task.completedWithChecklist';
       }
-      return [(entity, type, data)];
+      return [(entity, type, _derivedSuccessorForm(entity, type, data, state))];
     }
 
     final receipts = await _appendUnifiedCommands(
@@ -4266,6 +4311,54 @@ class TaskStore {
     );
     return _recurringTextMemo.decodeCanonical(receipts.single.raw);
   });
+
+  /// [data] in its task.complete/5 form (`next` instead of the successor
+  /// snapshot) when the snapshot is rebuilt exactly from the parent's history
+  /// inside the completion's frontier; otherwise [data] unchanged.
+  Map<String, dynamic> _derivedSuccessorForm(
+    String entity,
+    String type,
+    Map<String, dynamic> data,
+    Map<String, dynamic> state,
+  ) {
+    final successor = data['successor'];
+    if (successor is! Map<String, dynamic> ||
+        type != 'task.completedWithText' &&
+            type != 'task.completedWithChecklist') {
+      return data;
+    }
+    final parent = state['schedule'] as Map;
+    final next = <String, dynamic>{
+      for (final MapEntry(:key, :value)
+          in (successor['schedule'] as Map<String, dynamic>).entries)
+        if (parent[key] != value) key: value,
+    };
+    if (next.isEmpty || next.containsKey('recurrence')) return data;
+    final slim = <String, dynamic>{
+      for (final entry in data.entries)
+        if (entry.key != 'successor') entry.key: entry.value,
+      'next': next,
+      'successor': {'id': successor['id']},
+    };
+    try {
+      final probe = LogEvent(
+        space,
+        writer,
+        9007199254740991,
+        EventClock(BigInt.zero),
+        entity,
+        type,
+        slim,
+      );
+      if (canonicalDataJson(_deriveSuccessor(probe)) ==
+          canonicalDataJson(successor)) {
+        return slim;
+      }
+    } on FormatFailure {
+      // Not derivable from what this writer saw: keep the snapshot.
+    }
+    return data;
+  }
 
   /// Immutable comparison token for current task content and global order.
   /// User-only changes do not invalidate a task move. No display policy lives

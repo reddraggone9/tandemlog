@@ -27,6 +27,7 @@ enum TimeZoneNamePolicy {
     check(event.data['schedule']);
     final successor = event.data['successor'];
     if (successor is Map) check(successor['schedule']);
+    check(event.data['next']);
     final nonText = event.data['nonText'];
     if (nonText is Map) {
       check(nonText['schedule']);

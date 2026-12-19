@@ -51,5 +51,16 @@ The owner asked for the format to shrink as far as is safe, in one release. The 
 
 The in-memory operations and their hashes are unchanged, so proofs, references and replay are unchanged; conversion still requires every op to rebuild byte-identical. Measured on copies: trial 13.2 → 10.7 MB, live 4.36 → 3.24 MB (v5: 40.9 and 9.39 MB).
 
-Not done: deriving a completion's successor fields from its parent (review §7). It would only shrink new completions (converted ones keep their bytes because proofs hash them), saves about 100 bytes each after the default rules, and makes replay depend on state at the record frontier: not worth the wrong-data risk. Shortening the text-inheritance proof hashes in completions is excluded for the same reason (their op hashes feed stored proofs).
+## Addendum: derived successor (task.complete/5)
+
+The owner asked to reconsider earlier decisions rather than keep them. A new completion of a task with native text or a checklist no longer stores its successor snapshot (review §7):
+
+- The op stores `next`: the successor schedule fields that differ from the parent's (in practice the new dates). Dates are never recomputed on read, so the viewer's zone, tzdb and recurrence code cannot change them.
+- Title, notes, assignee, tags and the rest of the schedule come from the parent's history inside the completion's own frontier (the frontiers its text or checklist proof already holds): the parent's own events and its one creating completion, projected. That is exactly what the completing writer saw; an edit it had not seen stays out of the successor even when it is ordered earlier.
+- The writer stores revision 5 only when that rebuild equals, byte for byte, the snapshot it would otherwise store; otherwise it writes revision 3 with the snapshot, as before. So every reader with the same frontier rebuilds the same snapshot. Revision 3 completions are read as before, and converted history keeps them (their op hashes feed stored text proofs).
+- In memory a revision-5 completion holds its successor as `{id}` plus `next`; the task store rebuilds the full snapshot where one is needed (successor creation, tag references, the unchanged-recurrence check) and remembers it per op. The text-inheritance proof is unchanged and still checked; only its comparison of stored successor text is skipped, because none is stored.
+
+Falls back to revision 3: plain completions (no frontier), a parent whose plain title or notes differ from its text (after a rename in the text editor; the next completion derives again), a parent with more than one creating completion (after undo and recompletion), a changed recurrence rule.
+
+Still not done: shortening the text-inheritance proof in completions (frontier hashes and per-field hashes, about 60% of a new completion). Its op hashes feed stored proofs; deriving the frontier from the record's own frontier is the next step and changes the proof's meaning, so it needs its own revision and review.
 
