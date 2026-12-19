@@ -29,14 +29,17 @@ Map<String, dynamic> schedule({String? due, String? recurrence}) => {
 
 void main() {
   group('identifiers', () {
-    test('hashes and UUIDs pack to base64url and back', () {
+    test('hashes pack to base64url and back; UUIDs stay readable', () {
       expect(packWireString(hash), hasLength(44));
       expect(unpackWireString(packWireString(hash)), hash);
-      expect(packWireString(writer), hasLength(23));
-      expect(unpackWireString(packWireString(writer)), writer);
-      // Any version and variant: the spelling, not the RFC, decides.
-      const odd = '00000000-0000-0000-0000-000000000000';
-      expect(unpackWireString(packWireString(odd)), odd);
+      for (final id in [
+        writer,
+        lettered,
+        '00000000-0000-0000-0000-000000000000',
+      ]) {
+        expect(packWireString(id), id);
+        expect(unpackWireString(id), id);
+      }
     });
 
     test('other strings are unchanged; a leading # is escaped', () {
@@ -59,15 +62,18 @@ void main() {
     });
 
     test('malformed or non-canonical packed strings are refused', () {
-      // 0x44 ends in two zero bits: the last character is 'A' (0b000000).
-      final packed = packWireString(lettered);
+      // A last nibble of 0 leaves the last character 'A' (0b0000 + two
+      // padding bits).
+      final packed = packWireString('${hash.substring(0, 63)}0');
       expect(packed, endsWith('A'));
       for (final s in [
         '#abc',
         '${packed}A',
-        '#${'!' * 22}',
+        '#${'!' * 43}',
+        // A packed UUID (an earlier draft spelling) is not a hash.
+        '#${'A' * 22}',
         // Same bytes, non-zero padding bits: not the canonical spelling.
-        '${packed.substring(0, 22)}B',
+        '${packed.substring(0, 43)}B',
       ]) {
         expect(
           () => unpackWireString(s),
@@ -79,10 +85,11 @@ void main() {
 
     test('object keys are packed too', () {
       final value = {
-        writer: {'hash': hash, 'seq': 3},
+        hash: {'writer': writer, 'seq': 3},
       };
       final packed = packWire(value) as Map;
-      expect(packed.keys.single, packWireString(writer));
+      expect(packed.keys.single, packWireString(hash));
+      expect((packed.values.single as Map)['writer'], writer);
       expect(canonicalDataJson(unpackWire(packed)), canonicalDataJson(value));
     });
   });
@@ -196,10 +203,11 @@ void main() {
       final chain = UnifiedChain(space, epoch, writer);
       final record = liveRecord(chain);
       final raw = record.encode();
-      final packed = packWireString(writer);
+      // The earlier draft's packed UUID spelling of the same subject.
+      const packed = '#MzMzMzMzQzODMzMzMzMzMw';
       for (final variant in [
         raw.replaceFirst('"value":', '"exact":'),
-        raw.replaceFirst('"subject":"$packed"', '"subject":"$writer"'),
+        raw.replaceFirst('"subject":"$writer"', '"subject":"$packed"'),
         raw.replaceFirst('"ops":[{', '"ops":[{"exact":{},'),
       ]) {
         expect(variant, isNot(raw));

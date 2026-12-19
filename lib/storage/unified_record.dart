@@ -197,8 +197,8 @@ const _sealedOpKeys = {
 /// * Ops are `{"type":"module.family/revision","subject":...,"value":...}`;
 ///   `subject` is omitted when it is the space. `value` leaves out registered
 ///   defaults; `exact` holds a value verbatim when that is not lossless
-///   (history_wire_codec.dart). Hashes and UUIDs in values, subjects, anchors
-///   and `observed` keys are packed to base64url. Live op ids continue the
+///   (history_wire_codec.dart). Hashes in values and anchors are packed to
+///   base64url; UUIDs stay readable. Live op ids continue the
 ///   writer's own id sequence. Records of a converted (sealed) prefix keep the
 ///   anchors their original operation hashes depend on: `clock` always (an
 ///   integer: nanoseconds after the previous op, the first after the record's

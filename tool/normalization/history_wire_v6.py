@@ -9,7 +9,6 @@ import re
 
 MAX_SAFE = 9007199254740991
 HEX64 = re.compile(r'[0-9a-f]{64}')
-UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 
 
 def canonical(value):
@@ -29,8 +28,6 @@ def pack_string(s):
         return '#' + s
     if HEX64.fullmatch(s):
         return '#' + _b64(bytes.fromhex(s))
-    if UUID.fullmatch(s):
-        return '#' + _b64(bytes.fromhex(s.replace('-', '')))
     return s
 
 

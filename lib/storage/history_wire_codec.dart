@@ -12,10 +12,11 @@ import '../domain/event_chain.dart' show canonicalDataJson;
 ///   A value is written this way only when every registered key is present at
 ///   every registered position and the restored value is identical;
 ///   otherwise the op stores its value verbatim under `exact`.
-/// * **Identifiers.** Anywhere in a value (object keys included) and in op
-///   anchors, a 64-character lowercase hex string is written as `#` + 43
-///   base64url characters and a lowercase hyphenated UUID as `#` + 22; a
-///   string that itself starts with `#` gets one more `#`.
+/// * **Hashes.** Anywhere in a value (object keys included) and in op
+///   anchors, a 64-character lowercase hex string (a SHA-256) is written as
+///   `#` + 43 base64url characters; a string that itself starts with `#` gets
+///   one more `#`. UUIDs stay in their readable hyphenated form: they are the
+///   ids people see in the CLI and in links (owner decision 12-18).
 ///
 /// The rules are part of the format: changing a type's rules changes how its
 /// existing lines read, so a new rule needs a new op revision.
@@ -218,18 +219,6 @@ bool _isHex(String s, int from, int to) {
   return true;
 }
 
-bool _isUuidShape(String s) =>
-    s.length == 36 &&
-    s.codeUnitAt(8) == 0x2d &&
-    s.codeUnitAt(13) == 0x2d &&
-    s.codeUnitAt(18) == 0x2d &&
-    s.codeUnitAt(23) == 0x2d &&
-    _isHex(s, 0, 8) &&
-    _isHex(s, 9, 13) &&
-    _isHex(s, 14, 18) &&
-    _isHex(s, 19, 23) &&
-    _isHex(s, 24, 36);
-
 List<int> _hexBytes(String hex) => [
   for (var i = 0; i < hex.length; i += 2)
     int.parse(hex.substring(i, i + 2), radix: 16),
@@ -261,7 +250,6 @@ String packWireString(String s) {
   if (s.isEmpty) return s;
   if (s.codeUnitAt(0) == 0x23) return '#$s';
   if (s.length == 64 && _isHex(s, 0, 64)) return '#${_b64(_hexBytes(s))}';
-  if (_isUuidShape(s)) return '#${_b64(_hexBytes(s.replaceAll('-', '')))}';
   return s;
 }
 
@@ -269,11 +257,6 @@ String unpackWireString(String s) {
   if (s.isEmpty || s.codeUnitAt(0) != 0x23) return s;
   if (s.startsWith('##')) return s.substring(1);
   if (s.length == 44) return _hex(_unb64(s.substring(1), 32));
-  if (s.length == 23) {
-    final h = _hex(_unb64(s.substring(1), 16));
-    return '${h.substring(0, 8)}-${h.substring(8, 12)}-'
-        '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
-  }
   throw FormatFailure('Invalid packed identifier.');
 }
 
