@@ -48,6 +48,9 @@ void main() {
     test('only at a word end', () {
       final titles = ['Manaketes', 'Mana Khemia'];
       expect(memberRowTitles('Mana', titles), titles);
+      // A possessive continues the word: "Yoshi's Story" is not "'s Story".
+      final yoshi = ["Yoshi's Story", "Yoshi’s New Island"];
+      expect(memberRowTitles('Yoshi', yoshi), yoshi);
     });
     test('separators a series name leaves', () {
       expect(

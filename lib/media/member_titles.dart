@@ -4,7 +4,8 @@
 ///
 /// Only when every title starts with the list's name: matched ignoring case
 /// ("Is It Fine…" vs "Is it Fine…") and only at a word's end, so list
-/// "Mana" leaves "Manaketes" alone. The ": " or " " left in front is
+/// "Mana" leaves "Manaketes" alone and list "Yoshi" leaves "Yoshi's Story"
+/// alone (an apostrophe continues the word). The ": " or " " left in front is
 /// trimmed. A title that would be left empty (the list's name itself) keeps
 /// its full title, so no row is ever blank. Fewer than two titles: nothing
 /// to tell apart, so nothing changes. The entry page keeps the full title.
@@ -37,6 +38,8 @@ List<String> memberRowTitles(String listName, List<String> titles) {
 final _leftover = RegExp(r'^[\s:,\-–—]+');
 
 bool _wordChar(int c) =>
+    c == 0x27 || // '
+    c == 0x2019 || // ’
     (c >= 0x30 && c <= 0x39) ||
     (c >= 0x41 && c <= 0x5a) ||
     (c >= 0x61 && c <= 0x7a) ||
