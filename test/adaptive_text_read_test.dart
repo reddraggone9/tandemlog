@@ -268,10 +268,10 @@ void main() {
         final proof =
             jsonDecode(jsonEncode(original.data['inheritance']))
                 as Map<String, dynamic>;
-        (proof['frontiers'] as Map)[historical] = {
-          'seq': outerHead.sequence,
-          'hash': outerHead.hash,
-        };
+        // Same proof shape as the original (lean frontiers in revision 6).
+        (proof['frontiers'] as Map)[historical] = isLeanCompletionProof(proof)
+            ? outerHead.sequence
+            : {'seq': outerHead.sequence, 'hash': outerHead.hash};
         final completion = LogEvent.decode(
           LogEvent(
             original.space,
@@ -854,7 +854,8 @@ void main() {
                     .single['bytes']
                 as int;
         var cycles = 0;
-        while (descriptorBytes() * 4 <= 4 * 1024 * 1024 && cycles < 32) {
+        // Lean proofs (revision 6) make each copy smaller: more cycles.
+        while (descriptorBytes() * 4 <= 4 * 1024 * 1024 && cycles < 64) {
           OperationReceipt? completion;
           await store.complete(
             unrelated,
@@ -1081,9 +1082,9 @@ void main() {
           final descriptor =
               completion.data['inheritance'] as Map<String, dynamic>;
           final frontier = (descriptor['frontiers'] as Map).entries.firstWhere(
-            (entry) => (entry.value as Map)['seq'] != 0,
+            (entry) => proofFrontierSeq(entry.value) != 0,
           );
-          final id = '${frontier.key}:${(frontier.value as Map)['seq']}';
+          final id = '${frontier.key}:${proofFrontierSeq(frontier.value)}';
           final withoutHead = {...selected.heads}..remove(id);
           expect(
             RecurringTextInput.fromSelectedCanonical(
