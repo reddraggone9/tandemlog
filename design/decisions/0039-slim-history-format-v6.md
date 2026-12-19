@@ -1,0 +1,42 @@
+# ADR 0039: History format v6 (slim records)
+
+Status: approved direction (owner, 2026-12-18); implemented on branch `vex/slim-history-v6`, unreleased. The live conversion needs the owner's separate approval, after an RC.
+
+## Owner decisions (2026-12-18)
+
+These are the owner's. Changing them needs the owner's approval.
+
+- **Goal:** history records close to the size of the change they carry. A 1,405-byte record for a 58-byte edit "seems like not enough. What else can we cut? Be aggressive, and let's reconsider past decisions rather than blindly stand by them."
+- **Plain JSON:** yes. Keep readable field names and full UUIDs ("If we want to save bytes like that, we should probably move away from JSON. I don't think I'm there yet").
+- **Rewrite existing files** in the new format, in one coordinated cutover that includes writers with no active owner ("I'm fine with both; let's proceed"; "I don't see why the original writer can't safely rewrite them in a newer format").
+- **Observed frontier:** keep it, as changed writers only. **Clocks:** milliseconds.
+- **Per-file cap:** "If you don't find a good reason for the cap, please remove it."
+
+## Decision
+
+A record line holds only what cannot be derived from the earlier lines of its file, the file name and the manifest ([schema](../schema.md#history-format-v6)). The reader rebuilds the exact operation envelopes (format, version, space, author, id, clock, predecessor, content and reference hash), the complete observed frontier and the full chained hash, so the in-memory history, every operation hash, text proof, Undo reference and replay rule stay exactly as in v5. Only the file bytes change.
+
+- Each line: `clock` (ms), `hash` (first 128 bits of SHA-256 over the previous record's full hash and this line without `hash`), `observed` (only writers whose count changed; omitted when none), `ops`, optional `provenance`. No per-line version, space, epoch, writer, sequence, previous hash or per-op hash.
+- Op: `type` (`module.family/revision`, `history.` prefix for converted historical ops), `subject` (omitted when it is the space), `value`.
+- Converted records keep the anchors their original operation hashes depend on: `clock` (ns) on every op, the first op's `predecessor`, and `id`, `author`, `referenceHash` where they differ from what would be derived. New records may not carry anchors.
+- No header line: the header (`format`, `version`, `space`, `epoch`, `writer`) is the preimage of the genesis hash record 1 chains from; every field is already known from the manifest and file name. Line numbers stay record numbers.
+- Live op ids continue the writer's own id sequence in its own file; the converter and the writer refuse if an active writer's ids ever appear in another file.
+- Clocks: op `i` of a record is `ms·10⁶ + i` ns in memory; a new record's ms is after every clock seen (bumped by 1 ms if needed), so per-writer and observer order stay strict without ns on disk.
+
+## Conversion and cutover
+
+A one-time converter outside the repository (ADR0031 pattern) rewrites every writer file of a frozen copy, abandoned writers included, under a new epoch. It verifies the v5 chain itself, re-decodes every new line with the app's v6 reader and requires every operation to rebuild byte-identical; it stops on anything it cannot prove. The manifest records `sourceEpoch` and, per converted writer, `converted: {count, head, source: {count, head}}`.
+
+On each device's first open the app compares its protected head for its own writer (old epoch) with `source`. Equal and no unfinished save: it drops the old binding, heads and history store and opens strictly. Different (writes made after the freeze, offline edits): it stops, changes nothing and asks to keep the profile and a copy of the folder. Old apps stop at the v6 manifest ("Use the coordinated offline conversion") and at any v6 line ("Unknown app history version. Update the app").
+
+## Caps
+
+- 16 MiB per record: kept (one line is decoded in memory; bounds the missing-newline scan).
+- 32 MiB per file: removed. It existed because Android read a whole file into one heap buffer per method-channel call. Files are now read in 8 MiB transfers (re-read once if the file was replaced between transfers); owned-tail cleanup sends only the discarded tail and a streamed SHA-256 of the kept prefix. Two whole-file paths remain on Android: providers without seek (one streamed transfer, up to the workspace bound) and Rebuild own log (atomic replacement; 32 MiB).
+- 256 MiB per workspace: kept (every file's bytes stay in memory in the snapshot). The agent CLI warns past 192 MiB; `media import` refuses up front when the plan cannot fit.
+
+## Consequences
+
+- Trial copy 40.9 → 13.2 MB, live copy 9.4 → 4.4 MB; one new Media edit 1,405 → 221 B. Converted history stays larger than new history because of its anchors (about 2 MB on the trial copy).
+- The biggest remaining cost in live history is inside op values (text-inheritance proofs in completions, null fields). Cutting those changes operation revisions and is separate work.
+- History store generation 2: every profile rebuilds its store strictly once.

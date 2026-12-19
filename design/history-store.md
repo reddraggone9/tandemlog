@@ -18,13 +18,13 @@ These supersede the earlier [storage](storage-and-sync.md) rule that every start
 
 Per workspace location, in the profile database (the same precedent as the per-location `tasks_<key>_*` projection tables), with `<key>` = SHA-256 of the folder location:
 
-- `history_<key>_records(writer, seq, start_offset, length, hash, raw, typed)`: one row per complete, chain-validated record. `start_offset`/`length` are its byte range in the writer file (without the LF), `hash` its chain hash, `raw` the canonical record text, `typed` the pre-decoded Task/Food fields.
+- `history_<key>_records(writer, seq, start_offset, length, hash, raw, typed)`: one row per complete, chain-validated record. `start_offset`/`length` are its byte range in the writer file (without the LF), `hash` its chain hash, `raw` the record's line, `typed` the expanded in-memory record (v6: op envelopes, full frontier and hash, since a line needs its chain context to decode) and the pre-decoded Task/Food fields.
 - `history_<key>_seals(writer, sequence, end_offset, hash, last_start)`: per writer, the number of stored records, the offset just after the last one's LF, its hash and its start. Writers with no records have a sequence-0 seal, like their `protected_app_heads` row.
 - `profile_metadata['app5.store.<key>']`: the binding: store generation, typed layout, space, epoch, manifest digest, installation writer and native-text flag.
 
 Both tables must have exactly their frozen `CREATE` statements, or the store counts as absent. The profile schema version stays 6: `_verifyOwnedSchema` checks only the four core tables, and the old-profile reset drops every table, these included.
 
-Rows are written inside the same SQL transaction that advances `protected_app_heads`. There are exactly two: the admission commit (`_refreshObserved`, for peer, catch-up and strict-open records) and the own-action confirmation (`_confirmPreparedAction`). So the store always equals the protected heads. There is no separate seal step, no whole-blob rewrite, and no size cap beyond the existing per-file (32 MiB) and per-workspace (256 MiB) log limits. If a store write fails, the store is dropped inside that transaction; admission itself is unaffected and the next open is strict.
+Rows are written inside the same SQL transaction that advances `protected_app_heads`. There are exactly two: the admission commit (`_refreshObserved`, for peer, catch-up and strict-open records) and the own-action confirmation (`_confirmPreparedAction`). So the store always equals the protected heads. There is no separate seal step, no whole-blob rewrite, and no size cap beyond the per-workspace (256 MiB) log limit. If a store write fails, the store is dropped inside that transaction; admission itself is unaffected and the next open is strict.
 
 ## Open
 
