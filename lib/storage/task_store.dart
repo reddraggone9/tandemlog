@@ -3580,26 +3580,80 @@ class TaskStore {
   }
 
   /// A successor is a deterministic materialized entity, never a replay append.
-  /// Rebuilt successor snapshots of task.complete/5 completions. Each
-  /// depends only on canonical events inside the completion's own frontier,
-  /// so an entry never changes.
+  /// Rebuilt successor snapshots of task.complete/5 completions, most
+  /// recently used last. Each depends only on canonical events inside the
+  /// completion's own frontier, so an entry never changes and an evicted one
+  /// is rebuilt identically (two indexed lookups and a small projection).
+  /// Bounded: an entry costs up to ~2.5 KB and a household writes ~6,000
+  /// completions a year, which a full rebuild would otherwise keep for good.
   final _derivedSuccessors = <String, Map<String, dynamic>>{};
+  static const derivedSuccessorCacheEntries = 2048;
+
+  /// Drops every remembered rebuilt snapshot; they are rebuilt on demand.
+  /// Tests use it to read a chain whose older links are no longer cached.
+  void forgetDerivedSuccessors() => _derivedSuccessors.clear();
+
+  String? _derivedKey(LogEvent completion) => completion.integrityHash == null
+      ? null
+      : '${completion.id}:${completion.integrityHash}';
+
+  Map<String, dynamic>? _knownSuccessor(String? key) {
+    if (key == null) return null;
+    final known = _derivedSuccessors.remove(key);
+    if (known != null) _derivedSuccessors[key] = known;
+    return known;
+  }
+
+  void _rememberSuccessor(String? key, Map<String, dynamic> snapshot) {
+    if (key == null) return;
+    _derivedSuccessors.remove(key);
+    _derivedSuccessors[key] = snapshot;
+    while (_derivedSuccessors.length > derivedSuccessorCacheEntries) {
+      _derivedSuccessors.remove(_derivedSuccessors.keys.first);
+    }
+  }
 
   /// The full successor snapshot of [completion]: stored (revision 3) or
   /// rebuilt from the parent's history inside its frontier (revision 5).
+  ///
+  /// A rebuild needs the snapshot of the completion that created the parent,
+  /// which may itself be a revision 5 completion, and so on along a
+  /// recurring chain. Missing links are rebuilt oldest first, so each
+  /// rebuild finds its parent's snapshot and none recurses down the chain.
   Map<String, dynamic> _successorOf(LogEvent completion) {
     if (!hasDerivedSuccessor(completion)) {
       return completion.data['successor'] as Map<String, dynamic>;
     }
-    final key = completion.integrityHash == null
-        ? null
-        : '${completion.id}:${completion.integrityHash}';
-    final known = key == null ? null : _derivedSuccessors[key];
+    final key = _derivedKey(completion);
+    final known = _knownSuccessor(key);
     if (known != null) return known;
-    final snapshot = _deriveSuccessor(completion);
-    if (key != null) _derivedSuccessors[key] = snapshot;
-    return snapshot;
+    final missing = <LogEvent>[completion];
+    final seen = {completion.id};
+    for (var i = 0; i < missing.length; i++) {
+      for (final seed in _seedsOf(missing[i].entity)) {
+        if (hasDerivedSuccessor(seed) &&
+            !_derivedSuccessors.containsKey(_derivedKey(seed)) &&
+            seen.add(seed.id)) {
+          missing.add(seed);
+        }
+      }
+    }
+    Map<String, dynamic>? snapshot;
+    for (final link in missing.reversed) {
+      snapshot = _deriveSuccessor(link);
+      _rememberSuccessor(_derivedKey(link), snapshot);
+    }
+    return snapshot!;
   }
+
+  /// The completions naming [entity] as their successor.
+  List<LogEvent> _seedsOf(String entity) => [
+    for (final row in db.select(
+      "SELECT raw FROM ${tables.events} WHERE json_extract(semantic,'\$.data.successor.id')=?",
+      [entity],
+    ))
+      _recurringTextMemo.decodeCanonical(row['raw'] as String),
+  ];
 
   /// The materialized creation of [seed]'s successor (see successorCreation).
   LogEvent _creationOf(LogEvent seed) =>
@@ -3619,12 +3673,7 @@ class TaskStore {
             parent,
           ]),
         ),
-        decode(
-          db.select(
-            "SELECT raw FROM ${tables.events} WHERE json_extract(semantic,'\$.data.successor.id')=?",
-            [parent],
-          ),
-        ),
+        _seedsOf(parent),
         _successorOf,
       ),
     );
