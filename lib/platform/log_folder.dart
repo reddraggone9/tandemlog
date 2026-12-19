@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import '../storage/log_folder.dart';
+import '../storage/unified_record.dart' show maximumUnifiedWorkspaceBytes;
 export '../storage/log_folder.dart';
 
 /// Provider observations, never evidence that canonical contents are unchanged.
@@ -34,6 +37,11 @@ class AndroidLogFolder
   static const _watchMethods = MethodChannel('tandemlog/folder-events');
   static int _nextWatch = 0;
   static int? _activeWatch;
+
+  /// One method-channel transfer. Files of any size are read as a series of
+  /// such chunks (format v6 removed the 32 MiB per-file cap): Android never
+  /// holds more than one chunk of a file in a single heap buffer.
+  static const readChunkBytes = 8 * 1024 * 1024;
   @override
   final String location;
   AndroidLogFolder(this.location);
@@ -224,26 +232,86 @@ class AndroidLogFolder
     String name,
     Uint8List expected,
     int keepBytes,
-  ) => _invoke<void>('truncateOwnedTail', {
-    'tree': location,
-    'name': name,
-    'expected': expected,
-    'keepBytes': keepBytes,
-  });
+  ) {
+    if (keepBytes < 0 || keepBytes >= expected.length) {
+      throw ArgumentError.value(keepBytes, 'keepBytes');
+    }
+    // Only the discarded suffix crosses the channel; the kept prefix is
+    // compared by digest, streamed on the platform side.
+    return _invoke<void>('truncateOwnedTail', {
+      'tree': location,
+      'name': name,
+      'tail': Uint8List.sublistView(expected, keepBytes),
+      'keepBytes': keepBytes,
+      'prefixSha256': sha256
+          .convert(Uint8List.sublistView(expected, 0, keepBytes))
+          .toString(),
+      'previousByte': keepBytes == 0 ? -1 : expected[keepBytes - 1],
+    });
+  }
 
   @override
   Future<Uint8List> read(String name) async =>
       (await _invoke<Uint8List>('read', {'tree': location, 'name': name}))!;
   @override
   Future<Uint8List> readBounded(String name, int maximumBytes) async {
-    if (maximumBytes < 0 || maximumBytes > 32 * 1024 * 1024) {
+    if (maximumBytes < 0 || maximumBytes > maximumUnifiedWorkspaceBytes) {
       throw ArgumentError.value(maximumBytes, 'maximumBytes');
     }
+    final chunked = await _readChunks(name, 0, maximumBytes);
+    if (chunked != null) return chunked;
+    // A provider without seek streams the whole file in one transfer.
     return (await _invoke<Uint8List>('read', {
       'tree': location,
       'name': name,
       'maximumBytes': maximumBytes,
     }))!;
+  }
+
+  /// Reads [offset].. in chunks; null if the provider cannot seek. A file
+  /// replaced between chunks (same name, new document or stamp) is read again
+  /// once, so a mixed read never reaches the chain checks.
+  Future<Uint8List?> _readChunks(
+    String name,
+    int offset,
+    int maximumBytes,
+  ) async {
+    for (var attempt = 0; ; attempt++) {
+      final before = await _stampOf(name);
+      final builder = BytesBuilder(copy: false);
+      var at = offset;
+      while (true) {
+        final part = await _invoke<Uint8List>('readFrom', {
+          'tree': location,
+          'name': name,
+          'offset': at,
+          'maximumBytes': readChunkBytes,
+          'chunk': true,
+        });
+        if (part == null) {
+          if (at == offset) return null;
+          throw FolderAccessFailure('The folder stopped allowing seek.');
+        }
+        builder.add(part);
+        at += part.length;
+        if (builder.length > maximumBytes) {
+          throw FolderAccessFailure('Input exceeds safe read limits.');
+        }
+        if (part.length < readChunkBytes) break;
+      }
+      if (builder.length <= readChunkBytes ||
+          before == await _stampOf(name) ||
+          attempt > 0) {
+        return builder.takeBytes();
+      }
+    }
+  }
+
+  Future<String?> _stampOf(String name) async {
+    for (final info in await list()) {
+      if (info.name == name) return '${info.identity}:${info.stamp}';
+    }
+    return null;
   }
 
   @override
@@ -262,15 +330,12 @@ class AndroidLogFolder
     int offset,
     int maximumBytes,
   ) async {
-    if (offset < 0 || maximumBytes < 0 || maximumBytes > 32 * 1024 * 1024) {
+    if (offset < 0 ||
+        maximumBytes < 0 ||
+        maximumBytes > maximumUnifiedWorkspaceBytes) {
       throw ArgumentError('Invalid bounded range.');
     }
-    return _invoke<Uint8List>('readFrom', {
-      'tree': location,
-      'name': name,
-      'offset': offset,
-      'maximumBytes': maximumBytes,
-    });
+    return _readChunks(name, offset, maximumBytes);
   }
 
   @override
