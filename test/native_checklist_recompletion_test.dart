@@ -158,7 +158,10 @@ void main() {
           final concurrent = await _completeWithConsent(b);
           expect(concurrent.data, contains('inheritance'));
           final frontiers = concurrent.data['inheritance']['frontiers'] as Map;
-          expect(frontiers[a.writer]['seq'], lessThan(first.sequence));
+          expect(
+            proofFrontierSeq(frontiers[a.writer]),
+            lessThan(first.sequence),
+          );
           final editedChild = jsonEncode(_childRow(a));
           await File(
             '${offline.location}/${b.writer}.applog',

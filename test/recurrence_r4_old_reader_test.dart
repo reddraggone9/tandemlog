@@ -330,10 +330,11 @@ void main() {
           await writer.close();
         }
         expect(event.type, _modes[action]);
-        // Text and checklist completions store a derived successor (r5).
+        // Text and checklist completions store a derived successor with lean
+        // proofs (r6).
         expect(
           event.operationRevision,
-          action == 'complete text' || action == 'complete checklist' ? 5 : 4,
+          action == 'complete text' || action == 'complete checklist' ? 6 : 4,
         );
         // No schedule is carried by retained: the parent rule requires r4.
         if (action == 'complete retained') {

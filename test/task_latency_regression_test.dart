@@ -1149,7 +1149,11 @@ void main() {
           heads[event.writer] = {'seq': event.sequence, 'hash': event.hash};
         }
       }
-      (replacement['inheritance'] as Map)['frontiers'] = heads;
+      final inheritance = replacement['inheritance'] as Map<String, dynamic>;
+      // Same proof shape as the original (lean frontiers in revision 6).
+      inheritance['frontiers'] = isLeanCompletionProof(inheritance)
+          ? {for (final e in heads.entries) e.key: (e.value as Map)['seq']}
+          : heads;
       final accepted = await store.command(
         parent,
         first.type,

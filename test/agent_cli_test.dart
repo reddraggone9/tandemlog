@@ -195,8 +195,9 @@ void main() {
       final completion = events.lastWhere(
         (e) => e.type.toString().startsWith('task.completed'),
       );
-      // A text completion stores its successor's new dates (revision 5).
-      expect(completion.operationRevision, 5);
+      // A text completion stores its successor's new dates and lean proofs
+      // (revision 6).
+      expect(completion.operationRevision, 6);
       expect(completion.data['next']['dueDate'], '2030-05-14');
       final undone = await json(undoArgv(completed));
       expect(undone['error'], isNull, reason: '$undone');
