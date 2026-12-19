@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
+import '../domain/value_list.dart';
 import '../presentation/failure_message.dart';
 import '../presentation/list_reorder.dart';
 import '../presentation/list_selection.dart';
@@ -746,7 +747,7 @@ class MediaPageState extends State<MediaPage> {
             line2: [
               if (r.year != null) '${r.year}',
               ?r.typeLabel,
-              if (r.platforms.isNotEmpty) r.platforms.take(4).join(' · '),
+              if (r.platforms.isNotEmpty) joinValues(r.platforms, limit: 4),
             ].join(' · '),
             trailing: OutlinedButton(
               onPressed: widget.busy ? null : () => _addCandidate(r),

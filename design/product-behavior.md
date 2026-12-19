@@ -71,6 +71,11 @@ filters, account identity and section actions retain their existing roles.
 Switching resolves any active editor draft first; choosing the current section
 leaves it alone. Food navigation and Settings remain available on its unavailable
 screen. Both sections use matching toolbar action sizes and vertical alignment.
+Tasks, Food and Media lay the toolbar out by width, text size and the person's
+name only: the same controls sit in the same places and change (labelled or
+icon-only actions, the person's name or initial, the section name shown or
+not) at the same widths in all three; Tasks' count fits in room every section
+reserves (request 2026-12-19, ux-principles 50).
 Wide Add and Filter actions share an outlined style. Active filters use the same
 small dot plus an accessible active-filter description, without numeric badges
 or a layout shift; Food pauses every filter while searching; Tasks retains its existing active-filter conditions. [Approved rationale](decisions/0015-toolbar-section-navigation.md).

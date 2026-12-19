@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/value_list.dart';
 import '../../presentation/row_menu_keys.dart';
 import '../../presentation/tracking_links.dart';
 import '../../text/native_text_engine.dart';
@@ -281,15 +282,15 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         mediaReleased(released, today)
             ? released.substring(0, 4)
             : mediaDate(released),
-      // Short labels (`PC, PS4, Switch`) where IGDB's list knows them.
+      // Short labels (`PC · PS4 · Switch`) where IGDB's list knows them.
       if (platforms.isNotEmpty)
-        platforms
-            .take(3)
-            .map((n) => MediaPlatforms.byName(n)?.short ?? n)
-            .join(', '),
+        joinValues(
+          platforms.map((n) => MediaPlatforms.byName(n)?.short ?? n),
+          limit: 3,
+        ),
     ].join(' · ');
-    final dev = e.list('developers').take(2).join(', ');
-    final genres = e.list('genres').take(2).join(', ');
+    final dev = joinValues(e.list('developers'), limit: 2);
+    final genres = joinValues(e.list('genres'), limit: 2);
     final firstList = lists.where((l) => l.kind == 'Series').firstOrNull;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -391,7 +392,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                   ?(m.label ??
                       _typeLabel(m.gameType) ??
                       _tmdbKind(key == 'tmdb' ? m.id : null)),
-                  if (m.platforms.isNotEmpty) m.platforms.take(3).join(', '),
+                  if (m.platforms.isNotEmpty) joinValues(m.platforms, limit: 3),
                   if (key == 'tmdb' && m.ratings != null)
                     m.ratings == 1 ? '1 vote' : '${_count(m.ratings!)} votes',
                 ].join(' · '),
@@ -956,7 +957,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         _platformLine(e, p, suffix: suffix),
       ],
       if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
-      if (slots.isNotEmpty) _Line(label: 'Slot', value: slots.join(', ')),
+      if (slots.isNotEmpty) _Line(label: 'Slot', value: joinValues(slots)),
       ...rows,
       _Actions([
         if (ongoing)
@@ -1286,13 +1287,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       if (e.released != null)
         line('Released', 'released', mediaDate(e.released!)),
       if (e.list('developers').isNotEmpty)
-        line('Developer', 'developers', e.list('developers').join(', ')),
+        line('Developer', 'developers', joinValues(e.list('developers'))),
       if (e.list('publishers').isNotEmpty)
-        line('Publisher', 'publishers', e.list('publishers').join(', ')),
+        line('Publisher', 'publishers', joinValues(e.list('publishers'))),
       if (e.list('genres').isNotEmpty)
-        line('Genres', 'genres', e.list('genres').join(', ')),
+        line('Genres', 'genres', joinValues(e.list('genres'))),
       if (e.list('platforms').isNotEmpty)
-        line('Platforms', 'platforms', e.list('platforms').join(', ')),
+        line('Platforms', 'platforms', joinValues(e.list('platforms'))),
       if (e.versions.isNotEmpty)
         _Line(
           label: 'Version',

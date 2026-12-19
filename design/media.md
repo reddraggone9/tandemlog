@@ -754,7 +754,12 @@ Question: *what's in this list, in order, where am I and what's next?*
   (`Together · 0 of 8 ▾`) and opens a Solo / Together menu; the page shows
   that run's members, count and Next.
 - Rows in list order (long-press drag to reorder; the projection keeps the
-  manual placement): cover thumbnail; line 1 title, the status mark on the
+  manual placement): cover thumbnail; line 1 title (without the list's name
+  in front when every row starts with it: `Season 2` under "Is It Fine to
+  Chase Comets from a Lighthouse?"; ignoring case, only at a word's end,
+  the ": " or " " it leaves trimmed; a row that would be empty keeps its full
+  title; the entry page always shows the full title; request 2026-12-19,
+  ux-principles 52), the status mark on the
   right (✓ done, ▶ playing, ↻ replay planned, `Next`); line 2 only values
   that exist: year (the full date while unreleased) · version chip `[DX]`
   · `Remake of X`. Unreleased rows are dimmed. At large text the marks
@@ -821,7 +826,8 @@ where do its facts come from?*
   Remove from Together · Add to list… · Add owned copy · Wrong game?, only
   when a catalogue search is available). See §12.
 - Header: cover, then the whole title wrapped when the app bar cuts it
-  (rc.9, ux-principles 49), year · platforms, developer, genres, the first list
+  (rc.9, ux-principles 49), year · platforms, developers, genres (several
+  values joined with " · ", ux-principles 51), the first list
   as a link, `Ongoing` for a no-finish-line game.
 - **Choose match** (only while the catalogue found several): candidates
   with poster, year · type (Film/Show for TMDB) · votes, and one line of
@@ -921,7 +927,9 @@ where do its facts come from?*
   playthrough, like "Heroic co-op", became its goal in the notes migration,
   so they stay visible without dates in the notes field).
 - **Details**: HLTB main story (HLTB ↗) / HLTB 100%, Critic score (MC ↗), Released,
-  Developer, Publisher, Genres, Platforms, Version; each automatic value
+  Developer, Publisher, Genres, Platforms (several values on one line,
+  joined with " · ": `Lampwick Co., Ltd. · Brightmoth Works`; request
+  2026-12-19, ux-principles 51), Version; each automatic value
   `<source> · automatic`; tapping a value sets a person's own (it wins over
   every source); a person's override shows **Use automatic**. A value no
   source has (an unmatched entry, a game the critics skipped) is named on

@@ -4,6 +4,13 @@ import 'package:flutter/material.dart';
 /// Shared section geometry; reserve both status counts without selection drift.
 class TaskToolbar extends StatelessWidget {
   static const _outlinedGap = 8.0;
+
+  /// Every section's name: the heading is budgeted as the widest of them.
+  static const sectionNames = ['Tasks', 'Food', 'Media'];
+
+  /// The room a section's count may take (Tasks' `12 completed`), reserved
+  /// in every section.
+  static const countBudgetText = '999 completed';
   final String? userName, count;
   final List<String> countLabels;
   final Widget Function(Widget?) identityMenu;
@@ -53,7 +60,6 @@ class TaskToolbar extends StatelessWidget {
         return size;
       }
 
-      final compact = constraints.maxWidth < 600;
       final name = userName;
       final initial = name == null
           ? ''
@@ -65,30 +71,7 @@ class TaskToolbar extends StatelessWidget {
       );
       final avatarWidth = math.max(48.0, diameter + 16);
       final namedWidth = name == null ? 48.0 : measure(name).width + 62;
-      final countWidth = count == null
-          ? 0.0
-          : [
-              count!,
-              ...countLabels,
-            ].map((label) => measure(label).width).reduce(math.max);
-      final titleStyle = theme.textTheme.titleLarge!.copyWith(
-        fontWeight: FontWeight.w700,
-      );
-      final titleWidth = compact || (count == null && sectionMenu == null)
-          ? 0.0
-          : measure(sectionName, titleStyle).width + 8;
-      final minimumRowHeight = math.max(
-        48.0,
-        compact || count == null
-            ? 0.0
-            : measure(sectionName, titleStyle).height,
-      );
-      final filterWidth = filter == null
-          ? 0.0
-          : compact
-          ? 48.0
-          : measure('Filter', theme.textTheme.labelLarge).width + 64;
-      final closedActionsWidth =
+      double actionsFor(bool compact) =>
           (undoAction == null || compact
               ? 48.0
               : measure('Undo', theme.textTheme.labelLarge).width + 68) +
@@ -102,39 +85,86 @@ class TaskToolbar extends StatelessWidget {
                       measure('Search', theme.textTheme.labelLarge).width,
                     ) +
                     64) +
-          filterWidth;
+          (filter == null
+              ? 0.0
+              : compact
+              ? 48.0
+              : measure('Filter', theme.textTheme.labelLarge).width + 64);
+      // Icons only on a phone, and wherever enlarged text leaves the
+      // labelled buttons no room even on a row of their own (they would
+      // run off the edge).
+      final compact =
+          constraints.maxWidth < 600 ||
+          actionsFor(false) + avatarWidth > constraints.maxWidth;
+      final closedActionsWidth = actionsFor(compact);
+      final countWidth = count == null
+          ? 0.0
+          : [
+              count!,
+              ...countLabels,
+            ].map((label) => measure(label).width).reduce(math.max);
+      final titleStyle = theme.textTheme.titleLarge!.copyWith(
+        fontWeight: FontWeight.w700,
+      );
+      final titleWidth = compact || (count == null && sectionMenu == null)
+          ? 0.0
+          : measure(sectionName, titleStyle).width + 8;
+      // Where the controls go and when they change depends on the width,
+      // the text size and the person's name only, never on which section
+      // this is (request 2026-12-19: "The Tasks, Food, and Media toolbar
+      // should all behave the same at the same widths"). So the heading is
+      // budgeted the same in all three, as the widest section name plus
+      // room for a count; Tasks' count is drawn inside that room and Food
+      // and Media leave it empty. Before, Tasks' count made its name
+      // control an initial at 708 px while Food and Media showed the name,
+      // and Add, Undo and Filter moved about 150 px between sections.
+      final budgeted = sectionMenu != null || count != null;
+      final titleBudget = compact || !budgeted
+          ? 0.0
+          : sectionNames
+                    .map((n) => measure(n, titleStyle).width)
+                    .reduce(math.max) +
+                8;
+      final countBudget = budgeted ? measure(countBudgetText).width + 8 : 0.0;
+      final minimumRowHeight = math.max(
+        48.0,
+        compact || !budgeted ? 0.0 : measure(sectionName, titleStyle).height,
+      );
       final actionsWidth = closedActionsWidth;
       // Keep the whole switch target, counts and actions comfortable. The
       // current section name yields when enlarged text consumes that space.
       final sectionCompact =
           compact ||
-          48 +
-                  titleWidth +
-                  (count == null ? 0 : countWidth + 8) +
-                  closedActionsWidth +
-                  avatarWidth >
+          48 + titleBudget + countBudget + closedActionsWidth + avatarWidth >
               constraints.maxWidth;
+      // The heading as drawn (this section's own name) ...
       final sectionWidth = (sectionMenu == null
           ? 24.0 + titleWidth
           : 48.0 + (sectionCompact ? 0 : titleWidth));
       final headingWidth = sectionWidth + (count == null ? 0 : countWidth + 8);
+      // ... and as budgeted (the same in every section).
+      final sectionBudget = !budgeted
+          ? sectionWidth
+          : 48.0 + (sectionCompact ? 0 : titleBudget);
+      final headingBudget = sectionBudget + countBudget;
       final fullName =
           !compact &&
           name != null &&
-          headingWidth + closedActionsWidth + namedWidth <=
+          headingBudget + closedActionsWidth + namedWidth <=
               constraints.maxWidth;
       final identityWidth = fullName ? namedWidth : avatarWidth;
       // Enlarged text can use two rows; normal narrow layouts omit a count that
       // cannot fit rather than shrinking text or comfortable targets.
       final enlarged = scaler.scale(14) > 20;
       final secondRow =
-          sectionWidth + actionsWidth + identityWidth > constraints.maxWidth ||
-          (count != null &&
+          sectionBudget + actionsWidth + identityWidth > constraints.maxWidth ||
+          (budgeted &&
               !compact &&
-              headingWidth <= constraints.maxWidth &&
+              headingBudget <= constraints.maxWidth &&
               enlarged &&
-              headingWidth + actionsWidth + identityWidth >
+              headingBudget + actionsWidth + identityWidth >
                   constraints.maxWidth);
+      // The count shows wherever it fits; it never moves the controls.
       final showCount =
           count != null &&
           headingWidth <= constraints.maxWidth &&

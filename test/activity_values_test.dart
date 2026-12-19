@@ -55,6 +55,21 @@ void main() {
     ];
   }
 
+  test('several tags read as values joined with " · " (2026-12-19)', () async {
+    final (tasks, _) = await open('${root.path}/data', 'a');
+    final person = const Uuid().v4(), task = const Uuid().v4();
+    await tasks.command(person, 'user.created', {'name': 'Synthetic Dana'});
+    await tasks.createTasks({task: 'Synthetic chores'}, person);
+    final result = await tasks.bulkEdit(
+      [task],
+      BulkTaskEdit(addTags: ['Home, garage', 'Weekly']),
+      expectedTaskSnapshot: tasks.taskSnapshot,
+    );
+    expect(result.succeeded, isTrue);
+    final lines = describeAll(tasks).join('\n---\n');
+    expect(lines, contains('added Home, garage · Weekly'));
+  });
+
   test('values: names, assignee, old → new food and native title', () async {
     final (tasks, food) = await open('${root.path}/data', 'a');
     final person = const Uuid().v4(), task = const Uuid().v4();

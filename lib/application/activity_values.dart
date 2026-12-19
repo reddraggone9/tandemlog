@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../agent/render.dart' show taskScheduleText;
 import '../domain/event.dart';
+import '../domain/value_list.dart';
 import '../food/inventory.dart';
 import '../storage/unified_history.dart';
 import '../storage/unified_record.dart';
@@ -270,13 +271,13 @@ class ActivityValues {
     return _text(value);
   }
 
-  /// Store names, not URLs: `Walmart, Kroger`.
+  /// Store names, not URLs: `Walmart · Kroger`.
   static String _linksValue(Object? value) => value is List && value.isNotEmpty
-      ? value.map((link) => storeLinkLabel('$link')).join(', ')
+      ? joinValues(value.map((link) => storeLinkLabel('$link')))
       : 'none';
 
   static String _productValue(Object? value) => value is List
-      ? (value.isEmpty ? 'none' : value.map(_text).join(', '))
+      ? (value.isEmpty ? 'none' : joinValues(value.map(_text)))
       : value is Map
       ? FoodKeepsFor.fromJson(value)?.label ?? 'none'
       : _text(value);
@@ -417,8 +418,8 @@ class ActivityValues {
             (ref) => _tags[ref] ?? 'a tag',
           );
           final parts = [
-            if (added.isNotEmpty) 'added ${added.join(', ')}',
-            if (removed.isNotEmpty) 'removed ${removed.toSet().join(', ')}',
+            if (added.isNotEmpty) 'added ${joinValues(added)}',
+            if (removed.isNotEmpty) 'removed ${joinValues(removed.toSet())}',
           ];
           if (parts.isNotEmpty) {
             (changes['Tags'] ??= []).add(

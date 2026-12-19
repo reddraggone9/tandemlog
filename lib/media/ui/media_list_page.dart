@@ -8,6 +8,7 @@ import '../../presentation/row_menu_keys.dart';
 import '../../presentation/section_chrome.dart';
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
+import '../member_titles.dart';
 import '../media_notes.dart';
 import '../media_record.dart';
 import '../media_state.dart';
@@ -192,6 +193,7 @@ class _MediaListPageState extends State<MediaListPage> {
       }
     }
     final ctx = _RowContext(
+      titles: _rowTitles(list),
       markWidth: markWidth,
       state: state,
       person: widget.person,
@@ -620,6 +622,7 @@ class _MediaListPageState extends State<MediaListPage> {
   }
 
   void _showHidden(MediaList list) {
+    final titles = _rowTitles(list);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
@@ -636,7 +639,10 @@ class _MediaListPageState extends State<MediaListPage> {
                     entry: m.entry,
                     coverImage: widget.coverImage,
                   ),
-                  title: Text(m.entry.title),
+                  title: Text(
+                    titles[m.entry.id] ?? m.entry.title,
+                    semanticsLabel: m.entry.title,
+                  ),
                   subtitle: m.entry.released == null
                       ? null
                       : Text(m.entry.released!.substring(0, 4)),
@@ -650,8 +656,21 @@ class _MediaListPageState extends State<MediaListPage> {
   }
 }
 
+/// Each member's row title: without the list's name in front when every
+/// row starts with it (rc.10, see [memberRowTitles]). Every row the list
+/// shows counts: members, excluded and hidden by filter.
+Map<String, String> _rowTitles(MediaList list) {
+  final entries = [
+    for (final m in [...list.members, ...list.excluded, ...list.hidden])
+      m.entry,
+  ];
+  final short = memberRowTitles(list.name, [for (final e in entries) e.title]);
+  return {for (final (i, e) in entries.indexed) e.id: short[i]};
+}
+
 class _RowContext {
   const _RowContext({
+    required this.titles,
     required this.state,
     required this.person,
     required this.list,
@@ -671,6 +690,10 @@ class _RowContext {
   final MediaOpenEntry onOpenEntry;
   final void Function(MediaEntry) onLongPress;
   final double markWidth;
+
+  /// Entry id to row title ([_rowTitles]).
+  final Map<String, String> titles;
+  String titleOf(MediaEntry e) => titles[e.id] ?? e.title;
 }
 
 class _Heading extends StatelessWidget {
@@ -851,7 +874,8 @@ class _MemberRow extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          e.title,
+                          ctx.titleOf(e),
+                          semanticsLabel: e.title,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyLarge,
@@ -876,7 +900,8 @@ class _MemberRow extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              e.title,
+                              ctx.titleOf(e),
+                              semanticsLabel: e.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyLarge,
