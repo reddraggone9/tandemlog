@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
+import 'package:tandemlog/storage/history_wire_codec.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/unified_history.dart';
@@ -47,9 +48,9 @@ void main() {
       final line = jsonDecode(record.encode()) as Map<String, dynamic>;
       expect(line.keys.toSet(), {'clock', 'hash', 'observed', 'ops'});
       expect(line['clock'], 1797000000005);
-      expect((line['hash'] as String).length, 32);
-      expect(record.hash, startsWith(line['hash'] as String));
-      expect(line['observed'], {peer: 7});
+      expect(line['hash'], packStoredHash(record.hash));
+      expect((line['hash'] as String).length, 22);
+      expect(line['observed'], {packWireString(peer): 7});
       final ops = (line['ops'] as List).cast<Map<String, dynamic>>();
       expect(ops.first.keys.toSet(), {'type', 'subject', 'value'});
       expect(ops.first['type'], 'tasks.person.create/1');
@@ -269,7 +270,9 @@ void main() {
         final own = File('${folder.location}/$owner.applog').readAsLinesSync();
         // The first action after seeing the peer records its frontier; the
         // next one has nothing new to record.
-        expect(jsonDecode(own[own.length - 2])['observed'], {peer: 4});
+        expect(jsonDecode(own[own.length - 2])['observed'], {
+          packWireString(peer): 4,
+        });
         expect(jsonDecode(own.last), isNot(contains('observed')));
         expect(own.last.length, lessThan(130));
       },

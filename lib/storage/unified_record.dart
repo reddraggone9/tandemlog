@@ -10,6 +10,7 @@ import '../food/inventory.dart' show FoodAction;
 import '../media/media_record.dart';
 import '../domain/validated_action_cache.dart';
 import '../domain/utf8_byte_limit.dart';
+import 'history_wire_codec.dart';
 
 /// History format version (design/schema.md "History format v6"). Records carry
 /// no per-line version; the manifest and the genesis preimage do.
@@ -23,9 +24,11 @@ const maximumUnifiedWorkspaceBytes = 256 * 1024 * 1024;
 const unifiedWorkspaceWarningBytes = 192 * 1024 * 1024;
 const maximumUnifiedRecordBytes = 16 * 1024 * 1024;
 
-/// Hex characters of the chained record hash stored on each line (128 bits).
-const unifiedStoredHashLength = 32;
+/// Characters of the chained record hash stored on each line: its first 128
+/// bits in unpadded base64url.
+const unifiedStoredHashLength = 22;
 final _million = BigInt.from(1000000);
+final _maximumSafe = BigInt.from(9007199254740991);
 
 /// The virtual header of a writer file: everything that identifies the file.
 /// Record 1 chains from its hash ([unifiedGenesis]); it is not stored as a
@@ -164,11 +167,12 @@ const _moduleKinds = {'tasks': 'task', 'food': 'food', 'media': 'media'};
 final _opType = RegExp(
   r'^(history\.)?(tasks|food|media)\.([a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*)/([1-9][0-9]{0,8})$',
 );
-const _liveOpKeys = {'type', 'subject', 'value'};
+const _liveOpKeys = {'type', 'subject', 'value', 'exact'};
 const _sealedOpKeys = {
   'type',
   'subject',
   'value',
+  'exact',
   'id',
   'author',
   'clock',
@@ -185,16 +189,22 @@ const _sealedOpKeys = {
 ///
 /// * `clock` is milliseconds. Op `i` of a live record has clock
 ///   `clock * 10^6 + i` ns; the record clock is its last op's.
-/// * `hash` is the first 128 bits of SHA-256 over the previous record's full
-///   hash and this line without `hash`; record 1 chains from [unifiedGenesis].
+/// * `hash` is the first 128 bits (unpadded base64url) of SHA-256 over the
+///   previous record's full hash and this line without `hash`; record 1
+///   chains from [unifiedGenesis].
 /// * `observed` lists only the writers whose count changed since this
 ///   writer's previous record (omitted when none).
 /// * Ops are `{"type":"module.family/revision","subject":...,"value":...}`;
-///   `subject` is omitted when it is the space. Live op ids continue the
+///   `subject` is omitted when it is the space. `value` leaves out registered
+///   defaults; `exact` holds a value verbatim when that is not lossless
+///   (history_wire_codec.dart). Hashes and UUIDs in values, subjects, anchors
+///   and `observed` keys are packed to base64url. Live op ids continue the
 ///   writer's own id sequence. Records of a converted (sealed) prefix keep the
-///   anchors their original operation hashes depend on: `clock` always, and
-///   `id`, `author`, `predecessor`, `referenceHash` when they differ from what
-///   would be derived. Live records may not carry anchors.
+///   anchors their original operation hashes depend on: `clock` always (an
+///   integer: nanoseconds after the previous op, the first after the record's
+///   millisecond; a decimal string when that is out of range), and `id`,
+///   `author`, `predecessor`, `referenceHash` when they differ from what would
+///   be derived. Live records may not carry anchors.
 class UnifiedRecord {
   UnifiedRecord({
     required this.space,
@@ -328,6 +338,7 @@ class UnifiedRecord {
     // Wire ops: only what cannot be derived.
     var logical = previousLogical ?? 0;
     String? prior;
+    var priorClock = base;
     final ops = <Map<String, dynamic>>[];
     for (final e in this.effects) {
       if (e.kind == 'writer.joined') {
@@ -341,25 +352,39 @@ class UnifiedRecord {
       final j = jsonDecode(e.raw) as Map<String, dynamic>;
       final operation = j['operation'] as Map<String, dynamic>;
       final identity = j['identity'] as Map<String, dynamic>;
+      final type =
+          '${e.historical ? 'history.' : ''}${j['module']}.'
+          '${operation['family']}/${operation['revision']}';
+      final value = j['value'] as Map<String, dynamic>;
+      final slim = slimOpValue(type, value);
       final op = <String, dynamic>{
-        'type':
-            '${e.historical ? 'history.' : ''}${j['module']}.'
-            '${operation['family']}/${operation['revision']}',
-        if (j['subject'] != space) 'subject': j['subject'],
-        'value': j['value'],
+        'type': type,
+        if (j['subject'] != space)
+          'subject': packWireString(j['subject'] as String),
+        if (slim != null) 'value': packWire(slim) else 'exact': packWire(value),
       };
       if (sealed) {
         if (identity['writer'] != writer ||
             identity['sequence'] != logical + 1) {
-          op['id'] = identity;
+          op['id'] = {
+            'sequence': identity['sequence'],
+            'writer': packWireString(identity['writer'] as String),
+          };
         }
-        if (j['author'] != writer) op['author'] = j['author'];
-        op['clock'] = j['clock'];
+        if (j['author'] != writer) {
+          op['author'] = packWireString(j['author'] as String);
+        }
+        final opClock = BigInt.parse(j['clock'] as String);
+        final step = opClock - priorClock;
+        op['clock'] = step.abs() <= _maximumSafe
+            ? step.toInt()
+            : opClock.toString();
+        priorClock = opClock;
         if (j['predecessor'] != (prior ?? previousHash)) {
-          op['predecessor'] = j['predecessor'];
+          op['predecessor'] = packWireString(j['predecessor'] as String);
         }
         if (j['referenceHash'] != j['contentHash']) {
-          op['referenceHash'] = j['referenceHash'];
+          op['referenceHash'] = packWireString(j['referenceHash'] as String);
         }
       }
       if (identity['writer'] == writer) {
@@ -375,7 +400,10 @@ class UnifiedRecord {
     };
     _body = {
       'clock': (base ~/ _million).toInt(),
-      if (delta.isNotEmpty) 'observed': delta,
+      if (delta.isNotEmpty)
+        'observed': {
+          for (final e in delta.entries) packWireString(e.key): e.value,
+        },
       'ops': ops,
       'provenance': ?provenance,
     };
@@ -386,10 +414,7 @@ class UnifiedRecord {
           ),
         )
         .toString();
-    _encoded = canonicalDataJson({
-      ..._body,
-      'hash': hash.substring(0, unifiedStoredHashLength),
-    });
+    _encoded = canonicalDataJson({..._body, 'hash': packStoredHash(hash)});
     if (exceedsUtf8ByteLimit(_encoded, maximumUnifiedRecordBytes)) {
       throw FormatFailure(
         'Action exceeds safe record size; nothing was written.',
@@ -501,6 +526,7 @@ class UnifiedRecord {
       final base = BigInt.from(ms) * _million;
       var logical = context.logical;
       String? prior;
+      var priorClock = base;
       var dataIndex = 0;
       EventClock? lastOpClock;
       final effects = <UnifiedEffect>[];
@@ -524,9 +550,11 @@ class UnifiedRecord {
           continue;
         }
         final match = type is String ? _opType.firstMatch(type) : null;
+        final slim = item['value'], exact = item['exact'];
         if (match == null ||
             !item.keys.every((sealed ? _sealedOpKeys : _liveOpKeys).contains) ||
-            item['value'] is! Map<String, dynamic>) {
+            (slim == null) == (exact == null) ||
+            (slim ?? exact) is! Map<String, dynamic>) {
           throw FormatFailure(
             'Unknown operation or fields. Update the app; history was preserved.',
           );
@@ -544,23 +572,31 @@ class UnifiedRecord {
               id['sequence'] is! int) {
             throw FormatFailure('Invalid operation id.');
           }
-          idWriter = id['writer'] as String;
+          idWriter = unpackWireString(id['writer'] as String);
           idSequence = id['sequence'] as int;
         }
         final String opClock;
         if (sealed) {
           final explicit = item['clock'];
-          if (explicit is! String) {
+          final BigInt value;
+          if (explicit is int) {
+            value = priorClock + BigInt.from(explicit);
+          } else if (explicit is String) {
+            value = BigInt.parse(explicit);
+          } else {
             throw FormatFailure('Converted operation lacks its clock.');
           }
-          opClock = explicit;
+          priorClock = value;
+          opClock = value.toString();
         } else {
           opClock = (base + BigInt.from(dataIndex)).toString();
         }
-        final author = item['author'] ?? writer;
-        final subject = item['subject'] ?? space;
-        final predecessor = item['predecessor'] ?? prior ?? context.head;
-        final reference = item['referenceHash'];
+        Object? unpack(Object? v) => v is String ? unpackWireString(v) : v;
+        final author = unpack(item['author']) ?? writer;
+        final subject = unpack(item['subject']) ?? space;
+        final predecessor =
+            unpack(item['predecessor']) ?? prior ?? context.head;
+        final reference = unpack(item['referenceHash']);
         if (author is! String ||
             subject is! String ||
             predecessor is! String ||
@@ -577,7 +613,12 @@ class UnifiedRecord {
           subject: subject,
           family: match.group(3)!,
           revision: int.parse(match.group(4)!),
-          value: item['value'] as Map<String, dynamic>,
+          value: exact != null
+              ? unpackWire(exact) as Map<String, dynamic>
+              : expandOpValue(
+                  type as String,
+                  unpackWire(slim) as Map<String, dynamic>,
+                ),
           predecessor: predecessor,
           referenceHash: reference as String?,
         );
@@ -597,7 +638,8 @@ class UnifiedRecord {
         if (delta is! Map<String, dynamic> || delta.isEmpty) {
           throw FormatFailure('Invalid action observed history.');
         }
-        for (final MapEntry(:key, :value) in delta.entries) {
+        for (final MapEntry(key: packed, :value) in delta.entries) {
+          final key = unpackWireString(packed);
           if (value is! int ||
               value <= (context.observed[key]?.sequence ?? 0)) {
             throw FormatFailure('Observed history must only move forward.');
@@ -621,8 +663,7 @@ class UnifiedRecord {
         sealed: sealed,
         provenance: j['provenance'] as Map<String, dynamic>?,
       );
-      if (record.hash.substring(0, unifiedStoredHashLength) != storedHash ||
-          record.encode() != raw) {
+      if (packStoredHash(record.hash) != storedHash || record.encode() != raw) {
         throw FormatFailure('Action hash or canonical bytes differ.');
       }
       return record;
