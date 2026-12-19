@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import 'package:uuid/uuid.dart';
 import 'event_chain.dart';
 import 'completion_instant.dart';
 import 'schedule.dart' show recurrenceRequiresRevision4;
@@ -196,7 +197,9 @@ class CurrentOperation {
         !(revision == 4 &&
             module == 'tasks' &&
             _zoneFamilies.contains(family)) &&
-        !(revision == 3 && module == 'tasks' && family == 'task.complete') &&
+        !((revision == 3 || revision == 5) &&
+            module == 'tasks' &&
+            family == 'task.complete') &&
         !((revision == 2 || revision == 3) &&
             module == 'food' &&
             family == 'container.add') &&
@@ -223,6 +226,17 @@ class CurrentOperation {
         );
       }
       if (revision >= 3) decodeCompletionInstant(values['completedInstant']);
+      // Revision 5 stores the successor's computed dates (`next`) instead of
+      // its snapshot; the rest is rebuilt from the parent's history inside
+      // the completion's own frontier (design/schema.md "Derived successor").
+      if ((revision == 5) !=
+              (values.containsKey('next') &&
+                  !values.containsKey('successor')) ||
+          revision == 5 && !{'text', 'checklist'}.contains(value['mode'])) {
+        throw const FormatException(
+          'Completion fields do not match required revision.',
+        );
+      }
     }
     if (operationUsesExtendedRecurrence(value) &&
         (revision != 4 ||
@@ -317,12 +331,14 @@ void validateTaskActionFields(String type, Map<String, dynamic> data) {
       'completedAt',
       'completedInstant',
       'successor',
+      'next',
       'inheritance',
     },
     'task.completedWithChecklist' => {
       'completedAt',
       'completedInstant',
       'successor',
+      'next',
       'inheritance',
       'checklist',
     },
@@ -398,7 +414,9 @@ TaskOperationPayload normalizeTaskAction(
         'task.completedKeepingSuccessor' => 'retained',
         _ => 'snapshot',
       },
-      'values': data,
+      // A derived successor (revision 5) is held in memory as its id only;
+      // the operation stores `next` instead.
+      'values': data.containsKey('next') ? without({'successor'}) : data,
     }),
     'task.completionUndone' ||
     'task.recurringCompletionUndone' ||
@@ -485,7 +503,11 @@ TaskOperationPayload normalizeTaskAction(
           'Unknown Task completion semantics. Update the app.',
         ),
       };
-      return (type, Map<String, dynamic>.from(d['values'] as Map));
+      final values = Map<String, dynamic>.from(d['values'] as Map);
+      if (op.revision == 5) {
+        values['successor'] = {'id': const Uuid().v5(op.subject, 'successor')};
+      }
+      return (type, values);
     case 'task.retract':
       keys({'mode', 'reference'}, {});
       final type = switch (d['mode']) {

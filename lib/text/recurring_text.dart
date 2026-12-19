@@ -1166,7 +1166,11 @@ class RecurringTextResolver {
                   ? declaration['stateHash'] != parent.stateHash
                   : declaration['historyHash'] !=
                         parent.historyReference!.hash) ||
-              contribution.snapshot[field] != parent.text) {
+              // A derived successor (task.complete/5) stores no text: its
+              // writer stored it only when the parent's fields were exactly
+              // this text.
+              contribution.snapshot.containsKey(field) &&
+                  contribution.snapshot[field] != parent.text) {
             throw FormatFailure(
               'Observed parent text proof differs in ${completion.id}.',
             );
