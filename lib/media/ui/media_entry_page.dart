@@ -2036,7 +2036,11 @@ class _NotSet extends StatelessWidget {
 /// A row of an entry page's actions: one height and shape for every button
 /// in it (rc.8, request 2026-12-14: "These buttons look a little wonky,
 /// no?": the filled one took the app's 48 dp touch height, the outlined
-/// ones Material's 40), the first one filled.
+/// ones Material's 40), the first one filled. The density is pinned too
+/// (rc.9, request 2026-12-18 on Windows: "Didn't we already normalize these
+/// button sizes?"): a desktop theme defaults to compact density, which took
+/// 8 dp off the outlined buttons while the app's filled style keeps
+/// standard. A row with no buttons takes no space.
 class _Actions extends StatelessWidget {
   const _Actions(this.buttons);
   final List<Widget> buttons;
@@ -2045,16 +2049,23 @@ class _Actions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (buttons.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return Theme(
       data: theme.copyWith(
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: (theme.outlinedButtonTheme.style ?? const ButtonStyle())
-              .copyWith(minimumSize: _size),
+              .copyWith(
+                minimumSize: _size,
+                visualDensity: VisualDensity.standard,
+              ),
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: (theme.filledButtonTheme.style ?? const ButtonStyle())
-              .copyWith(minimumSize: _size),
+              .copyWith(
+                minimumSize: _size,
+                visualDensity: VisualDensity.standard,
+              ),
         ),
       ),
       child: Padding(

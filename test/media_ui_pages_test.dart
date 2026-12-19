@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1486,5 +1487,63 @@ void main() {
           for (final r in g.rows) r.entry.id,
       ], isNot(contains(show)));
     });
+  });
+
+  // rc.8 gave every entry-page action row one height (request 2026-12-14),
+  // but its check ran at phone density. On a desktop the theme's default
+  // density is compact; the filled button kept 48 dp and the outlined ones
+  // shrank to 40 (request 2026-12-18 on Windows, "Didn't we already
+  // normalize these button sizes?"). Every row, every platform.
+  group('Entry page action rows: one height on every platform (rc.9)', () {
+    Widget page(MediaState s, MediaWrite w, String id) => MediaEntryPage(
+      state: s,
+      entryId: id,
+      person: kim,
+      people: people,
+      onApply: w,
+      onOpenList: (_, {runId}) {},
+      searchCatalog: (q, e) async => const [],
+    );
+
+    for (final platform in TargetPlatform.values) {
+      testWidgets('${platform.name}: Start/Plan, Start/Remove, Finish/Drop, '
+          'Watched/Plan', (tester) async {
+        final lib = Library();
+        final film = lib.ops.add('Paper Comet', type: 'Movie');
+        // The app builds its theme for the platform it runs on.
+        debugDefaultTargetPlatformOverride = platform;
+        try {
+          var rows = 0;
+          for (final id in [lib.second, lib.third, lib.fifth, film]) {
+            await pump(tester, lib, (s, w) => page(s, w, id), height: 2400);
+            final actions = find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == '_Actions',
+            );
+            for (final row in actions.evaluate()) {
+              final buttons = find.descendant(
+                of: find.byWidget(row.widget),
+                matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+              );
+              // An empty row draws nothing (no stray gap).
+              if (buttons.evaluate().isEmpty) {
+                expect(tester.getSize(find.byWidget(row.widget)).height, 0);
+                continue;
+              }
+              final heights = {
+                for (final b in buttons.evaluate())
+                  (b.renderObject! as RenderBox).size.height,
+              };
+              expect(heights, hasLength(1), reason: '$id: $heights');
+              // The app's touch height, on desktops too.
+              expect(heights.single, 48, reason: id);
+              rows++;
+            }
+          }
+          expect(rows, greaterThanOrEqualTo(4));
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
   });
 }
