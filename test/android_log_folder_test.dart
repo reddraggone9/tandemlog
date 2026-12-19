@@ -829,16 +829,48 @@ void main() {
     );
     expect(await folder.list(), hasLength(2));
   });
-  test('bounded food reads send the limit to the provider', () async {
-    messenger.setMockMethodCallHandler(AndroidLogFolder.channel, (call) async {
-      expect(call.method, 'read');
-      expect(call.arguments, {
-        'tree': folder.location,
-        'name': 'food-test.foodlog',
-        'maximumBytes': 4096,
-      });
-      return Uint8List.fromList([1, 2]);
-    });
-    expect(await folder.readBounded('food-test.foodlog', 4096), [1, 2]);
-  });
+  // Format v6: a bounded read transfers the file in chunks of at most
+  // readChunkBytes through readFrom (the limit is enforced across chunks);
+  // a provider without seek streams it in one read that carries the limit.
+  for (final seekable in [true, false]) {
+    test(
+      'bounded reads send the limit to the provider (seek: $seekable)',
+      () async {
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(AndroidLogFolder.channel, (
+          call,
+        ) async {
+          calls.add(call);
+          switch (call.method) {
+            case 'list':
+              return [
+                {'name': 'food-test.foodlog', 'documentId': 'doc', 'size': 2},
+              ];
+            case 'readFrom':
+              expect(call.arguments, {
+                'tree': folder.location,
+                'name': 'food-test.foodlog',
+                'offset': 0,
+                'maximumBytes': AndroidLogFolder.readChunkBytes,
+                'chunk': true,
+              });
+              return seekable ? Uint8List.fromList([1, 2]) : null;
+            case 'read':
+              expect(call.arguments, {
+                'tree': folder.location,
+                'name': 'food-test.foodlog',
+                'maximumBytes': 4096,
+              });
+              return Uint8List.fromList([1, 2]);
+          }
+          fail('Unexpected ${call.method}');
+        });
+        expect(await folder.readBounded('food-test.foodlog', 4096), [1, 2]);
+        expect(
+          calls.map((c) => c.method).where((m) => m != 'list'),
+          seekable ? ['readFrom'] : ['readFrom', 'read'],
+        );
+      },
+    );
+  }
 }
