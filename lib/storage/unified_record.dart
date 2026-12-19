@@ -377,7 +377,7 @@ class UnifiedRecord {
       'clock': (base ~/ _million).toInt(),
       if (delta.isNotEmpty) 'observed': delta,
       'ops': ops,
-      if (provenance != null) 'provenance': provenance,
+      'provenance': ?provenance,
     };
     hash = sha256
         .convert(
