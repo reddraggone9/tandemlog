@@ -1160,8 +1160,13 @@ class RecurringTextResolver {
         for (final field in ['title', 'description']) {
           final parent = observed[field]!;
           final declaration = fields[field] as Map;
-          if (declaration['parentContext'] != parent.context.hash ||
-              declaration['seedHash'] != parent.context.seedHash ||
+          // A lean proof (revision 6) stores only historyHash: every history
+          // node's hash covers the parent's context (which covers its seed
+          // hash) and the seed's hash, so a different one cannot match.
+          final lean = !declaration.containsKey('parentContext');
+          if (!lean &&
+                  (declaration['parentContext'] != parent.context.hash ||
+                      declaration['seedHash'] != parent.context.seedHash) ||
               (proof['adapter'] == 1
                   ? declaration['stateHash'] != parent.stateHash
                   : declaration['historyHash'] !=

@@ -770,7 +770,7 @@ class TaskStore {
     ]) {
       if (descriptor is! Map || descriptor['frontiers'] is! Map) continue;
       for (final entry in (descriptor['frontiers'] as Map).entries) {
-        final seq = (entry.value as Map)['seq'] as int;
+        final seq = proofFrontierSeq(entry.value);
         if (seq > 0 && !ready.contains('${entry.key}:$seq')) return null;
       }
     }
@@ -1339,7 +1339,7 @@ class TaskStore {
       ]) {
         if (descriptor is! Map || descriptor['frontiers'] is! Map) continue;
         for (final entry in (descriptor['frontiers'] as Map).entries) {
-          final seq = (entry.value as Map)['seq'] as int;
+          final seq = proofFrontierSeq(entry.value);
           if (seq > 0) refs.add('${entry.key}:$seq');
         }
       }
@@ -4403,12 +4403,58 @@ class TaskStore {
       );
       if (canonicalDataJson(_deriveSuccessor(probe)) ==
           canonicalDataJson(successor)) {
-        return slim;
+        return _leanProofForm(entity, slim) ?? slim;
       }
     } on FormatFailure {
       // Not derivable from what this writer saw: keep the snapshot.
     }
     return data;
+  }
+
+  /// [data] (a revision 5 completion) with lean proofs (revision 6) when a
+  /// reader's rebuild of each full proof from its lean form, using this
+  /// store's own admitted operations and text resolution, is byte for byte
+  /// the proof [data] holds (ADR0039 "lean completion proofs"); else null.
+  Map<String, dynamic>? _leanProofForm(
+    String entity,
+    Map<String, dynamic> data,
+  ) {
+    final lean = Map<String, dynamic>.of(data);
+    try {
+      for (final name in ['inheritance', 'checklist']) {
+        final proof = data[name];
+        if (proof == null) continue;
+        if (proof is! Map<String, dynamic>) return null;
+        final slim = leanCompletionProof(proof);
+        if (slim == null) return null;
+        final rebuilt = expandCompletionProof(
+          slim,
+          parent: entity,
+          hashOf: (id) {
+            final rows = db.select(
+              'SELECT raw FROM ${tables.events} WHERE id=?',
+              [id],
+            );
+            if (rows.isEmpty) throw FormatFailure('Frontier head missing.');
+            return _recurringTextMemo
+                    .decodeCanonical(rows.single['raw'] as String)
+                    .hash ??
+                (throw FormatFailure('Frontier head has no hash.'));
+          },
+          contextOf: (source, field) {
+            final context = _resolvedText(source)[field]!.context;
+            return (context.hash, context.seedHash);
+          },
+        );
+        if (canonicalDataJson(rebuilt) != canonicalDataJson(proof)) {
+          return null;
+        }
+        lean[name] = slim;
+      }
+    } on FormatFailure {
+      return null;
+    }
+    return hasLeanCompletionProof(lean) ? lean : null;
   }
 
   /// Immutable comparison token for current task content and global order.
@@ -5573,7 +5619,7 @@ class TaskSemanticValidator {
         final value = event.data[name];
         if (value is! Map || value['frontiers'] is! Map) continue;
         for (final entry in (value['frontiers'] as Map).entries) {
-          final seq = (entry.value as Map)['seq'] as int;
+          final seq = proofFrontierSeq(entry.value);
           final id = '${entry.key}:$seq';
           final head = candidateById[id] ?? _events[id];
           if (head != null) heads[id] = head.canonicalRaw!;

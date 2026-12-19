@@ -2607,7 +2607,7 @@ final class UnifiedHistory {
       if (e.task != null) {
         if (reserve &&
             isTaskCompletion(e.task!.type) &&
-            !{3, 4, 5}.contains(e.task!.operationRevision)) {
+            !{3, 4, 5, 6}.contains(e.task!.operationRevision)) {
           throw FormatFailure(
             'New completions require an exact completion instant.',
           );

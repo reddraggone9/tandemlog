@@ -59,7 +59,7 @@ Map<String, dynamic> deriveSuccessorSnapshot(
   }
   bool inside(LogEvent event) {
     final head = frontiers[event.writer];
-    return head is Map && event.sequence <= (head['seq'] as int);
+    return head != null && event.sequence <= proofFrontierSeq(head);
   }
 
   final seeds = parentSeeds

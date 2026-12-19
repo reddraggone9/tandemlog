@@ -137,7 +137,7 @@ class LogEvent {
       revision:
           operationRevision ??
           (isTaskCompletion(type) && data.containsKey('next')
-              ? 5
+              ? (hasLeanCompletionProof(data) ? 6 : 5)
               : operationUsesExtendedRecurrence(payload.value)
               ? 4
               : isTaskCompletion(type) && data.containsKey('completedInstant')
@@ -311,7 +311,7 @@ class LogEvent {
             // is rebuilt from the parent (deriveSuccessorSnapshot).
             final next = d['next'];
             final successor = d['successor'];
-            if (operation.revision != 5 ||
+            if (operation.revision < 5 ||
                 next is! Map<String, dynamic> ||
                 next.isEmpty ||
                 next.keys.any((k) => !scheduleFieldNames.contains(k)) ||
@@ -322,6 +322,14 @@ class LogEvent {
             final proof = d['inheritance'] ?? d['checklist'];
             if (proof is! Map || proof['frontiers'] is! Map) {
               throw FormatFailure('Derived successor needs its frontier.');
+            }
+          }
+          // Revision 6 is revision 5 with lean proofs; one spelling each.
+          for (final proof in [d['inheritance'], d['checklist']]) {
+            if (proof is Map &&
+                proof['frontiers'] is Map &&
+                isLeanCompletionProof(proof) != (operation.revision == 6)) {
+              throw FormatFailure('Completion proof does not match revision.');
             }
           }
           if (d.containsKey('successor')) {
@@ -755,25 +763,165 @@ void validateTextInheritance(Map<String, dynamic> data) {
       data['fields'] is! Map<String, dynamic>) {
     throw FormatFailure('Invalid text inheritance descriptor.');
   }
-  // Reuse baseline frontier admission, including namespace and safe integers.
-  validateTextBaseline({
-    'codec': data['codec'],
-    'adapter': 1,
-    'frontiers': data['frontiers'],
-    'seedDigest': '0' * 64,
-  });
-  validateTextInheritanceFields(data['fields'], data['adapter'] as int);
+  final lean = isLeanCompletionProof(data);
+  validateProofFrontiers(data['frontiers'], lean: lean);
+  validateTextInheritanceFields(
+    data['fields'],
+    data['adapter'] as int,
+    lean: lean,
+  );
+}
+
+/// Revision 6 completion proofs (ADR0039 "lean completion proofs"): each
+/// frontier entry is the namespace's sequence only, and each field proof
+/// holds only `historyHash`. Revisions 3 and 5 hold `{seq, hash}` entries
+/// and `parentContext`, `seedHash`, `historyHash` per field.
+bool isLeanCompletionProof(Map<dynamic, dynamic> proof) {
+  final frontiers = proof['frontiers'];
+  return frontiers is Map &&
+      frontiers.isNotEmpty &&
+      frontiers.values.first is int;
+}
+
+/// Whether a completion's proofs are lean (revision 6).
+bool hasLeanCompletionProof(Map<String, dynamic> data) => [
+  data['inheritance'],
+  data['checklist'],
+].any((proof) => proof is Map && isLeanCompletionProof(proof));
+
+/// The sequence of a proof frontier entry (`{seq, hash}` or lean).
+int proofFrontierSeq(Object? head) =>
+    head is int ? head : (head as Map)['seq'] as int;
+
+/// The stored hash of a proof frontier entry; null for a lean entry, whose
+/// operation is the reader's own admitted one at that sequence.
+String? proofFrontierHash(Object? head) =>
+    head is Map ? head['hash'] as String? : null;
+
+/// The lean (revision 6) form of a full completion proof (`inheritance` or a
+/// checklist copy), or null when it has no lean form (adapter 1, a genesis
+/// frontier entry).
+Map<String, dynamic>? leanCompletionProof(Map<String, dynamic> proof) {
+  if (proof['adapter'] != 2 || proof['frontiers'] is! Map) return null;
+  final frontiers = <String, dynamic>{};
+  for (final MapEntry(:key, :value) in (proof['frontiers'] as Map).entries) {
+    final seq = proofFrontierSeq(value);
+    if (seq < 1) return null;
+    frontiers[key as String] = seq;
+  }
+  Map<String, dynamic> fields(Object? value) => {
+    for (final MapEntry(:key, :value) in (value as Map).entries)
+      key as String: {'historyHash': (value as Map)['historyHash']},
+  };
+  return {
+    for (final MapEntry(:key, :value) in proof.entries)
+      key: switch (key) {
+        'frontiers' => frontiers,
+        'fields' => fields(value),
+        'items' => [
+          for (final item in value as List)
+            {
+              ...(item as Map<String, dynamic>),
+              'fields': fields(item['fields']),
+            },
+        ],
+        _ => value,
+      },
+  };
+}
+
+/// The full proof a reader rebuilds from a lean one: each frontier entry
+/// gets the hash of the operation at that sequence ([hashOf], by operation
+/// id `namespace:seq`) and each field proof the context and seed hash of the
+/// field it was copied from ([contextOf]: the parent for `fields`, the
+/// source item for a checklist item). Writers compare this with the proof
+/// they would otherwise store.
+Map<String, dynamic> expandCompletionProof(
+  Map<String, dynamic> lean, {
+  required String parent,
+  required String Function(String id) hashOf,
+  required (String, String) Function(String entity, String field) contextOf,
+}) {
+  Map<String, dynamic> fields(Object? value, String entity) => {
+    for (final MapEntry(:key, :value) in (value as Map).entries)
+      key as String: () {
+        final (context, seed) = contextOf(entity, key);
+        return {
+          'parentContext': context,
+          'seedHash': seed,
+          'historyHash': (value as Map)['historyHash'],
+        };
+      }(),
+  };
+  return {
+    for (final MapEntry(:key, :value) in lean.entries)
+      key: switch (key) {
+        'frontiers' => {
+          for (final MapEntry(:key, :value) in (value as Map).entries)
+            key as String: {'seq': value, 'hash': hashOf('$key:$value')},
+        },
+        'fields' => fields(value, parent),
+        'items' => [
+          for (final item in value as List)
+            {
+              ...(item as Map<String, dynamic>),
+              'fields': fields(item['fields'], item['source'] as String),
+            },
+        ],
+        _ => value,
+      },
+  };
+}
+
+/// Admit a proof's frontier map: `{seq, hash}` entries, or lean sequences
+/// (at least 1: a lean frontier names only namespaces with operations).
+void validateProofFrontiers(Object? frontiers, {required bool lean}) {
+  if (!lean) {
+    // Reuse baseline frontier admission, including namespace and safe integers.
+    validateTextBaseline({
+      'codec': 'yrs-v1',
+      'adapter': 1,
+      'frontiers': frontiers,
+      'seedDigest': '0' * 64,
+    });
+    return;
+  }
+  if (frontiers is! Map<String, dynamic>) {
+    throw FormatFailure('Invalid text inheritance frontier.');
+  }
+  for (final entry in frontiers.entries) {
+    final seq = entry.value;
+    if (!isCanonicalId(entry.key) ||
+        seq is! int ||
+        seq < 1 ||
+        seq > 9007199254740991) {
+      throw FormatFailure('Invalid text inheritance frontier.');
+    }
+  }
 }
 
 /// Admit field proofs after the enclosing descriptor's shared frontiers.
-void validateTextInheritanceFields(Object? fields, int adapter) {
+void validateTextInheritanceFields(
+  Object? fields,
+  int adapter, {
+  bool lean = false,
+}) {
   if (!const {1, 2}.contains(adapter) ||
+      lean && adapter != 2 ||
       fields is! Map<String, dynamic> ||
       !_keys(fields, {'title', 'description'})) {
     throw FormatFailure('Text inheritance requires both fields.');
   }
   for (final field in fields.values) {
     final proofHash = adapter == 1 ? 'stateHash' : 'historyHash';
+    if (lean) {
+      if (field is! Map<String, dynamic> ||
+          !_keys(field, {'historyHash'}) ||
+          !isEventHash(field['historyHash'])) {
+        throw FormatFailure('Invalid inherited text field proof.');
+      }
+      continue;
+    }
     if (field is! Map<String, dynamic> ||
         !_keys(field, {'parentContext', 'seedHash', proofHash}) ||
         !isEventHash(field['parentContext']) ||

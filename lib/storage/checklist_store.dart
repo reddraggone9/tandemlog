@@ -352,15 +352,16 @@ extension ChecklistStore on TaskStore {
     LogEvent pending,
   ) {
     for (final entry in (descriptor['frontiers'] as Map).entries) {
-      final writer = entry.key as String, frontier = entry.value as Map;
-      final sequence = frontier['seq'] as int;
+      final writer = entry.key as String;
+      final sequence = proofFrontierSeq(entry.value);
+      final stored = proofFrontierHash(entry.value);
       if (writer == pending.writer && sequence >= pending.sequence) {
         throw FormatFailure(
           'Text inheritance cannot reference a forward operation.',
         );
       }
       if (sequence == 0) {
-        if (frontier['hash'] != eventGenesisHash(space, writer)) {
+        if (stored != eventGenesisHash(space, writer)) {
           throw FormatFailure('Text inheritance genesis hash mismatch.');
         }
         continue;
@@ -376,7 +377,9 @@ extension ChecklistStore on TaskStore {
       final head = _recurringTextMemo.decodeCanonical(
         rows.single['raw'] as String,
       );
-      if (head.hash != frontier['hash'] || head.clock >= pending.clock) {
+      // A lean (revision 6) entry names this store's own admitted operation.
+      if (stored != null && head.hash != stored ||
+          head.clock >= pending.clock) {
         throw FormatFailure(
           'Text inheritance frontier differs from observed history.',
         );
@@ -427,11 +430,13 @@ extension ChecklistStore on TaskStore {
             ? declared.first['fields']
             : {
                 for (final field in ['title', 'description'])
-                  field: {
-                    'parentContext': '0' * 64,
-                    'seedHash': '0' * 64,
-                    'historyHash': '0' * 64,
-                  },
+                  field: isLeanCompletionProof(descriptor)
+                      ? {'historyHash': '0' * 64}
+                      : {
+                          'parentContext': '0' * 64,
+                          'seedHash': '0' * 64,
+                          'historyHash': '0' * 64,
+                        },
               },
       };
       final verification = canonicalInput.verifyInheritance(
