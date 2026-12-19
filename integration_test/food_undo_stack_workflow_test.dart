@@ -410,7 +410,9 @@ void registerFoodUndoStackWorkflowTests() {
         await recoverSharedReadForTest(tester);
         final name = fixture.folder.delayedName!;
         final reserved = List<int>.of(fixture.folder.delayedSuffix!);
-        final packets = _decodeRecords(reserved);
+        final packets = foodEffectsOf(
+          await appLogSuffixRecords(fixture.folder.delegate, name, reserved),
+        ).toList();
         final targetIds = packets.expand((e) => e.operation.targets).toSet();
         expect(targetIds, hasLength(2));
         expect(_snapshot(tester), prior);
@@ -467,7 +469,9 @@ void registerFoodUndoStackWorkflowTests() {
         await _idle(tester);
         final name = fixture.folder.delayedName!;
         final reserved = List<int>.of(fixture.folder.delayedSuffix!);
-        final packets = _decodeRecords(reserved);
+        final packets = foodEffectsOf(
+          await appLogSuffixRecords(fixture.folder.delegate, name, reserved),
+        ).toList();
         expect(packets, hasLength(1));
         expect(packets.single.operation.action, FoodAction.undo);
         expect(_snapshot(tester), edited);
@@ -686,16 +690,10 @@ Future<void> _refreshFood(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-List<FoodRecord> _decodeRecords(List<int> raw) => utf8
-    .decode(raw)
-    .split('\n')
-    .where((line) => line.isNotEmpty)
-    .expand(foodEffectsFromAction)
-    .toList();
 Future<List<FoodRecord>> _foodRecords(LocalLogFolder folder) async => [
   for (final file in await folder.list())
     if (file.name.endsWith('.applog'))
-      ..._decodeRecords(await folder.read(file.name)),
+      ...foodEffectsOf(await appLogRecords(folder, file.name)),
 ];
 Future<Map<String, List<int>>> _records(
   LocalLogFolder folder, {
@@ -706,11 +704,10 @@ Future<Map<String, List<int>>> _records(
       if (!tasksOnly)
         file.name: await folder.read(file.name)
       else
-        for (final line in const LineSplitter().convert(
-          utf8.decode(await folder.read(file.name)),
+        for (final event in taskEffectsOf(
+          await appLogRecords(folder, file.name),
         ))
-          for (final event in taskEffectsFromAction(line))
-            event.id: utf8.encode(event.canonicalRaw!),
+          event.id: utf8.encode(event.canonicalRaw!),
 };
 
 Future<void> _withWorkspace(

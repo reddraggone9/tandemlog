@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:tandemlog/application/task_text_session.dart';
 import 'package:tandemlog/application/text_save_command.dart';
+import 'package:tandemlog/storage/unified_manifest.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
@@ -288,9 +289,23 @@ Future<void> _oneCanonical(
   String writer,
   OperationReceipt receipt,
 ) async {
+  // Format v6: lines decode in their chain context (the folder's manifest).
+  final manifest = UnifiedManifest.decode(
+    utf8.decode(await folder.read('tandemlog-space.json')),
+  );
+  final chain = UnifiedChain(
+    manifest.space,
+    manifest.epoch,
+    writer,
+    sealedCount: manifest.convertedCount(writer),
+  );
   final matching = const LineSplitter()
       .convert(utf8.decode(await folder.read('$writer.applog')))
-      .expand((line) => UnifiedRecord.decode(line).effects)
+      .expand((line) {
+        final record = chain.decode(line);
+        chain.advance(record);
+        return record.effects;
+      })
       .where((effect) => effect.task?.id == receipt.id)
       .toList();
   check(

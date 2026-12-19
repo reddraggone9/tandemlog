@@ -90,6 +90,30 @@ Future<Map<String, dynamic>> buildSyntheticFixture(
     3,
     (_) => <({String id, String creation, FoodDetails details})>[],
   );
+  // History format v6: historical ops live only in a converted (sealed)
+  // prefix; each record keeps its op's clock and anchors.
+  final logical = List.filled(3, 0);
+  UnifiedRecord sealedRecord(int n, EventClock clock, UnifiedEffect effect) {
+    final record = UnifiedRecord(
+      space: space,
+      epoch: epoch,
+      writer: writers[n],
+      sequence: ++physicalSeq[n],
+      clock: clock,
+      previousHash: physicalHead[n],
+      effect: effect,
+      sealed: true,
+      previousLogical: logical[n],
+    );
+    physicalHead[n] = record.hash;
+    if (effect.isData &&
+        effect.writer == writers[n] &&
+        effect.sequence > logical[n]) {
+      logical[n] = effect.sequence;
+    }
+    return record;
+  }
+
   for (var i = 0; i < initialRecords; i++) {
     final n = i % 3,
         w = writers[n],
@@ -166,17 +190,7 @@ Future<Map<String, dynamic>> buildSyntheticFixture(
       taskHead[n] = event.integrityHash!;
       effect = UnifiedEffect('history.task', event.canonicalRaw!);
     }
-    final record = UnifiedRecord(
-      space: space,
-      epoch: epoch,
-      writer: w,
-      sequence: ++physicalSeq[n],
-      clock: clock,
-      previousHash: physicalHead[n],
-      effect: effect,
-    );
-    physicalHead[n] = record.hash;
-    buffers[n].writeln(record.encode());
+    buffers[n].writeln(sealedRecord(n, clock, effect).encode());
   }
   final initialPrefixes = [for (final b in buffers) utf8.encode(b.toString())];
   final initialTaskEffects = taskSeq.reduce((a, b) => a + b),
@@ -199,17 +213,13 @@ Future<Map<String, dynamic>> buildSyntheticFixture(
         }, attributedWriter: w).encode(previousHash: growthTaskHead[n]),
       );
       growthTaskHead[n] = event.integrityHash!;
-      final record = UnifiedRecord(
-        space: space,
-        epoch: epoch,
-        writer: w,
-        sequence: ++physicalSeq[n],
-        clock: clock,
-        previousHash: physicalHead[n],
-        effect: UnifiedEffect('history.task', event.canonicalRaw!),
+      buffers[n].writeln(
+        sealedRecord(
+          n,
+          clock,
+          UnifiedEffect('history.task', event.canonicalRaw!),
+        ).encode(),
       );
-      physicalHead[n] = record.hash;
-      buffers[n].writeln(record.encode());
     }
   } else {
     // The SAME initial canonical prefixes receive only Food detail edits.
@@ -243,17 +253,13 @@ Future<Map<String, dynamic>> buildSyntheticFixture(
         createdWith: {seed.id: seed.creation},
       );
       foodHead[n] = record.integrityHash;
-      final outer = UnifiedRecord(
-        space: space,
-        epoch: epoch,
-        writer: w,
-        sequence: ++physicalSeq[n],
-        clock: clock,
-        previousHash: physicalHead[n],
-        effect: UnifiedEffect('history.food', record.encode()),
+      buffers[n].writeln(
+        sealedRecord(
+          n,
+          clock,
+          UnifiedEffect('history.food', record.encode()),
+        ).encode(),
       );
-      physicalHead[n] = outer.hash;
-      buffers[n].writeln(outer.encode());
     }
   }
   final growthTaskEffects = growthTaskSeq.reduce((a, b) => a + b),
@@ -290,6 +296,15 @@ Future<Map<String, dynamic>> buildSyntheticFixture(
         foodWriters[i]: writers[i],
         growthWriters[i]: writers[i],
       },
+    },
+    sourceEpoch: benchmarkId('source-epoch:$baseIdentity'),
+    converted: {
+      for (var i = 0; i < 3; i++)
+        writers[i]: {
+          'count': physicalSeq[i],
+          'head': physicalHead[i],
+          'source': {'count': physicalSeq[i], 'head': physicalHead[i]},
+        },
     },
   );
   for (var i = 0; i < 3; i++) {

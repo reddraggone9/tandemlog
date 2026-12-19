@@ -10,10 +10,10 @@ import 'package:tandemlog/media/media_import.dart';
 import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 
 import 'support/historical_reader_dependencies.dart';
+import 'support/v6_history.dart';
 
 // Real bytes from this build against two real older readers
 // (design/media.md "Older installs"): the published stable 2026.12.0 (no
@@ -265,7 +265,10 @@ void _against(Object skip, String commit, String decoder) {
         // the expected family.
         final lines = LineSplitter.split(utf8.decode(delivered)).toList();
         expect(lines, hasLength(1));
-        final effects = UnifiedRecord.decode(lines.single).effects;
+        final effects = decodeFolderLog(
+          shared,
+          seed['peerWriter'] as String,
+        ).last.effects;
         expect(effects.map((e) => e.kind).toSet(), {'media'});
         expect(effects.map((e) => e.media!.family).toSet(), {family});
 

@@ -1733,7 +1733,12 @@ void main() {
     await for (final f in Directory('${profile.path}/shared-data').list()) {
       if (f.path.endsWith('.applog')) {
         records.addAll(
-          (await File(f.path).readAsLines()).expand(taskEffectMapsFromAction),
+          taskEffectMapsOf(
+            await appLogRecords(
+              LocalLogFolder('${profile.path}/shared-data'),
+              f.uri.pathSegments.last,
+            ),
+          ),
         );
       }
     }
@@ -2207,9 +2212,10 @@ void main() {
       final writer = readProfileSettings(tester)['writer'] as String;
       final enrolled = File('${legacy.path}/${unifiedLogName(writer)}');
       expect(original.containsKey(enrolled.path), isFalse);
-      final records = (await enrolled.readAsLines())
-          .map(UnifiedRecord.decode)
-          .toList();
+      final records = await appLogRecords(
+        LocalLogFolder(legacy.path),
+        unifiedLogName(writer),
+      );
       expect(records, hasLength(1));
       expect(records.single.writer, writer);
       expect(records.single.sequence, 1);

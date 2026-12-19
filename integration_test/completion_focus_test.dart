@@ -131,8 +131,13 @@ void registerCompletionFocusTests() {
             var count = 0;
             await for (final file in folder.list()) {
               if (file is! File || !file.path.endsWith('.applog')) continue;
-              for (final line in await file.readAsLines()) {
-                for (final event in taskEffectsFromAction(line)) {
+              for (final event in taskEffectsOf(
+                await appLogRecords(
+                  LocalLogFolder(file.parent.path),
+                  file.uri.pathSegments.last,
+                ),
+              )) {
+                {
                   if (event.entity == task &&
                       const {
                         'task.completed',

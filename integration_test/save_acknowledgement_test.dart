@@ -9,7 +9,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:tandemlog/presentation/task_editor.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:uuid/uuid.dart';
 import 'package:tandemlog/application/task_text_session.dart';
 import 'package:tandemlog/application/text_save_command.dart';
@@ -203,11 +202,9 @@ void registerSaveAcknowledgementTests() {
         );
         expect(await folder.read('${store.writer}.applog'), recovered);
         expect(folder.appendCalls, appendCalls);
-        final events = utf8
-            .decode(await folder.read('${store.writer}.applog'))
-            .trim()
-            .split('\n')
-            .expand(taskEffectMapsFromAction);
+        final events = taskEffectMapsOf(
+          await appLogRecords(folder, '${store.writer}.applog'),
+        );
         expect(
           events.where((event) => event['type'] == 'task.edited').length,
           1,
@@ -311,9 +308,11 @@ void registerSaveAcknowledgementTests() {
         );
         expect(cancel.onPressed, isNull);
         final attempted = folder.droppedSuffix!;
-        final attemptedAction = UnifiedRecord.decode(
-          utf8.decode(attempted).trim(),
-        );
+        final attemptedAction = (await appLogSuffixRecords(
+          folder,
+          '${store.writer}.applog',
+          attempted,
+        )).single;
         expect(attemptedAction.effects, hasLength(1));
         expect(attemptedAction.effects.single.kind, 'task');
         expect(attemptedAction.effects.single.raw, receipt.raw);
@@ -335,9 +334,9 @@ void registerSaveAcknowledgementTests() {
           store.rows.singleWhere((row) => row['id'] == id)['title'],
           'Retained native draft',
         );
-        final events = const LineSplitter()
-            .convert(utf8.decode(await folder.read('${store.writer}.applog')))
-            .expand(taskEffectMapsFromAction);
+        final events = taskEffectMapsOf(
+          await appLogRecords(folder, '${store.writer}.applog'),
+        );
         expect(
           events.where((event) => event['type'] == 'task.textEdited'),
           hasLength(1),
