@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
+import '../storage/unified_record.dart' show maximumUnifiedWorkspaceBytes;
 import '../media/media_changes.dart';
 import '../media/media_import.dart';
 import '../media/media_notes.dart';
@@ -3082,11 +3083,26 @@ List<AgentCommand> _sourceCommands() => [
     ],
     (call) async {
       final MediaImportPlan plan;
-      try {
-        plan = MediaImportPlan.decode(
+      final planInput =
           call.options.purchasePlanBytes ??
-              await readAgentInput(call.require('plan'), 'plan'),
+          await readAgentInput(call.require('plan'), 'plan');
+      // Up-front space check: written records carry the plan's values about
+      // as they are, so a plan larger than the room left cannot fit. Refuse
+      // before the first action instead of stopping part-way.
+      final history = call.ws.session.history;
+      final room = maximumUnifiedWorkspaceBytes - history.workspaceBytes;
+      if (planInput.length > room) {
+        const mib = 1024 * 1024;
+        throw AgentFailure(
+          'validation',
+          'This import needs about ${planInput.length ~/ mib + 1} MiB but the '
+              'workspace has ${room ~/ mib} MiB left of its '
+              '${maximumUnifiedWorkspaceBytes ~/ mib} MiB limit. Nothing was written.',
+          details: {'field': 'plan', 'error': 'too_large'},
         );
+      }
+      try {
+        plan = MediaImportPlan.decode(planInput);
       } on FormatException catch (e) {
         throw AgentFailure(
           'validation',

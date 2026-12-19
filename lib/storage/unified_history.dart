@@ -2383,6 +2383,14 @@ final class UnifiedHistory {
       s.physical[writer]!.length ==
           (p['base_bytes'] as int) + (p['raw'] as List<int>).length;
 
+  /// Bytes of every writer file: what the 256 MiB workspace bound counts.
+  int get workspaceBytes =>
+      snapshot.physical.values.fold<int>(0, (n, b) => n + b.length);
+
+  /// Past [unifiedWorkspaceWarningBytes]: tell the person (or agent) before
+  /// writes start to fail at [maximumUnifiedWorkspaceBytes].
+  bool get nearWorkspaceLimit => workspaceBytes >= unifiedWorkspaceWarningBytes;
+
   int get physicalSequence =>
       snapshot.recordsByWriter[writer]?.last.sequence ?? 0;
   int get logicalSequence => snapshot.logicalSequences[writer] ?? 0;

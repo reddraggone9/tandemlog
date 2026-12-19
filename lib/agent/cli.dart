@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../storage/unified_record.dart' show maximumUnifiedWorkspaceBytes;
 import '../platform/host_zone.dart';
 import '../domain/wall_time.dart';
 import 'agent_profile.dart';
@@ -271,6 +272,18 @@ Future<AgentResult> execute(
   }
 }
 
+/// Workspace history is bounded (256 MiB); warn on stderr well before writes
+/// start to fail, so a long agent loop stops in time.
+void _warnNearLimit(AgentWorkspace ws) {
+  final history = ws.session.history;
+  if (!history.nearWorkspaceLimit) return;
+  const mib = 1024 * 1024;
+  stderr.writeln(
+    'warning: workspace history uses ${history.workspaceBytes ~/ mib} MiB '
+    'of its ${maximumUnifiedWorkspaceBytes ~/ mib} MiB limit.',
+  );
+}
+
 Future<AgentResult> _run(
   AgentCommand command,
   Map<String, Object?> args,
@@ -303,7 +316,9 @@ Future<AgentResult> _run(
         'The workspace changed after the plan check; run the dry run again.',
       );
     }
-    return await command.run(call);
+    final result = await command.run(call);
+    _warnNearLimit(ws);
+    return result;
   } catch (e) {
     final failure = AgentWorkspace.translate(e);
     // A planned commit's in-append guard refused because the workspace moved
