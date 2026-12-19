@@ -12,6 +12,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/unified_manifest.dart';
 import 'package:tandemlog/storage/unified_record.dart';
+import 'support/v6_history.dart';
 
 const space = '00000000-0000-4000-8000-000000000001';
 const installation = '00000000-0000-4000-8000-000000000002';
@@ -453,50 +454,29 @@ void main() {
       final p = plan(),
           peer = otherNamespace,
           epoch = tasks.unified!.manifest.epoch;
-      final genesis = unifiedGenesis(space, epoch, peer);
-      final header = UnifiedRecord(
-        space: space,
-        epoch: epoch,
-        writer: peer,
-        sequence: 1,
-        clock: EventClock(BigInt.zero),
-        previousHash: genesis,
-        effect: UnifiedEffect.joined(),
-        observed: {peer: UnifiedFrontier(0, genesis)},
-      );
-      final clock = EventClock(BigInt.one);
-      final birth = FoodRecord(
-        space: space,
-        writer: peer,
-        sequence: 1,
-        clock: clock,
-        previousHash: header.hash,
-        operation: FoodOperation(
-          id: '$peer:1',
-          order: 1,
-          action: FoodAction.add,
-          targets: [p.targetIds.first],
-          details: p.containers.first.details,
-          contents: p.containers.first.contents,
-          createdAt: p.containers.first.createdAt,
+      final log = AppLogBuilder(space, epoch, peer)..joined(ms: 0);
+      log.add([
+        (seq, clock, head) => UnifiedEffect(
+          'food',
+          FoodRecord(
+            space: space,
+            writer: peer,
+            sequence: seq,
+            clock: clock,
+            previousHash: head,
+            operation: FoodOperation(
+              id: '$peer:$seq',
+              order: clock.value.toInt(),
+              action: FoodAction.add,
+              targets: [p.targetIds.first],
+              details: p.containers.first.details,
+              contents: p.containers.first.contents,
+              createdAt: p.containers.first.createdAt,
+            ),
+          ).encode(),
         ),
-      );
-      final action = UnifiedRecord(
-        space: space,
-        epoch: epoch,
-        writer: peer,
-        sequence: 2,
-        clock: clock,
-        previousHash: header.hash,
-        effect: UnifiedEffect('food', birth.encode()),
-        observed: {peer: UnifiedFrontier(1, header.hash)},
-      );
-      await folder.create(
-        unifiedLogName(peer),
-        Uint8List.fromList(
-          utf8.encode('${header.encode()}\n${action.encode()}\n'),
-        ),
-      );
+      ], ms: 1);
+      await folder.create(unifiedLogName(peer), log.bytes);
       await expectLater(store.commitImport(p), throwsFormatException);
       expect(folder.writes, 0);
       expect(await bytes(), taskPrefix);

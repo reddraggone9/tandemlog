@@ -1,10 +1,8 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/domain/task_view.dart';
 import 'package:tandemlog/domain/timed_view.dart';
 import 'package:tandemlog/storage/log_folder.dart';
@@ -13,6 +11,7 @@ import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:uuid/uuid.dart';
 
 import 'batch_storage_test.dart' show CountingFolder;
+import 'support/v6_history.dart';
 
 List<String> taskIds(TaskStore store) => [
   for (final row in store.rows.where((row) => row['kind'] == 'task'))
@@ -220,15 +219,12 @@ void main() {
         );
         expect(await folder.read('${store.writer}.applog'), restored);
         expect(taskIds(store), [fresh, old]);
-        final events = utf8
-            .decode(restored)
-            .trim()
-            .split('\n')
-            .map(UnifiedRecord.decode)
-            .expand((r) => r.effects)
-            .map((e) => e.task)
-            .whereType<LogEvent>()
-            .toList();
+        final events =
+            decodeAppLog(store.unified!.manifest, store.writer, restored)
+                .expand((r) => r.effects)
+                .map((e) => e.task)
+                .whereType<LogEvent>()
+                .toList();
         expect(
           events
               .where((e) => e.entity == fresh && e.type == 'task.created')
@@ -471,15 +467,12 @@ void main() {
               isTrue,
             );
             expect(await folder.read('${store.writer}.applog'), original);
-            final events = utf8
-                .decode(original)
-                .trim()
-                .split('\n')
-                .map(UnifiedRecord.decode)
-                .expand((r) => r.effects)
-                .map((e) => e.task)
-                .whereType<LogEvent>()
-                .toList();
+            final events =
+                decodeAppLog(store.unified!.manifest, store.writer, original)
+                    .expand((r) => r.effects)
+                    .map((e) => e.task)
+                    .whereType<LogEvent>()
+                    .toList();
             for (final id in [first, second]) {
               expect(
                 events

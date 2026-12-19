@@ -11,10 +11,10 @@ import 'package:tandemlog/food/food_store.dart';
 import 'package:tandemlog/food/inventory.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 
 import 'support/historical_reader_dependencies.dart';
+import 'support/v6_history.dart';
 
 // Real bytes from this build against the real stable 2026.11.1 reader
 // (design/food-shelf-life.md): lib/ from the published commit runs in its own
@@ -252,7 +252,10 @@ void main() {
         // Exactly one complete outer action, holding the new revision.
         final lines = LineSplitter.split(utf8.decode(delivered)).toList();
         expect(lines, hasLength(1));
-        final effects = UnifiedRecord.decode(lines.single).effects;
+        final effects = decodeFolderLog(
+          shared,
+          seed['peerWriter'] as String,
+        ).last.effects;
         final newer = [
           for (final effect in effects)
             if (effect.food != null &&

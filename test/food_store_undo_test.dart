@@ -12,6 +12,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 import 'current_history_fixture.dart';
+import 'support/v6_history.dart';
 
 const installation = '00000000-0000-4000-8000-000000000001';
 const otherInstallation = '00000000-0000-4000-8000-000000000020';
@@ -390,10 +391,7 @@ void main() {
       await remote(peerEdit, basis: {id: add.id});
       await food.refresh();
       final peerRecord =
-          (await File(
-                '${folder.location}/${unifiedLogName(foodWriter(otherInstallation))}',
-              ).readAsLines())
-              .map(UnifiedRecord.decode)
+          decodeFolderLog(folder.location, foodWriter(otherInstallation))
               .expand((r) => r.effects)
               .map((e) => e.food)
               .whereType<FoodRecord>()

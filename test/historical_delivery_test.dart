@@ -10,6 +10,7 @@ import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/storage/unified_record.dart';
+import 'support/v6_history.dart';
 
 Future<Directory> copyFolder(
   Directory from,
@@ -224,17 +225,30 @@ void main() {
           ).encode(previousHash: marker.previousHash!);
           final canonical = File('${invalidFolder.path}/${c.writer}.applog');
           final lines = await canonical.readAsLines();
-          final originalAction = UnifiedRecord.decode(lines.last);
-          final invalidAction = UnifiedRecord(
-            space: originalAction.space,
-            epoch: originalAction.epoch,
-            writer: originalAction.writer,
-            sequence: originalAction.sequence,
-            clock: originalAction.clock,
-            previousHash: originalAction.previousHash,
-            effects: [UnifiedEffect('task', invalid)],
-            observed: originalAction.observed,
+          final manifest = folderManifest(invalidFolder.path);
+          final records = decodeAppLines(
+            manifest.space,
+            manifest.epoch,
+            c.writer,
+            lines,
+            sealedCount: manifest.convertedCount(c.writer),
           );
+          final originalAction = records.last;
+          // The same action (same ms, ids and frontier), holding the invalid
+          // marker instead.
+          expect(invalid, contains('"clock":"${marker.clock.toJson()}"'));
+          final invalidAction =
+              UnifiedChain.after(
+                manifest.space,
+                manifest.epoch,
+                c.writer,
+                records.take(records.length - 1),
+                sealedCount: manifest.convertedCount(c.writer),
+              ).nextLive(
+                [(s, clock, head) => UnifiedEffect('task', invalid)],
+                ms: msOf(originalAction.clock),
+                observed: originalAction.observed,
+              );
           await canonical.writeAsString(
             '${[...lines.take(lines.length - 1), invalidAction.encode()].join('\n')}\n',
           );

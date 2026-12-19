@@ -4,12 +4,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart' as current;
 import 'package:tandemlog/domain/projection.dart' as projection;
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'support/frozen_stable_v3/event.dart' as old;
 import 'support/frozen_stable_v3/projection.dart' as old_projection;
 import '../tool/normalization/completion_instant.dart';
+import 'support/v6_history.dart';
 
 void main() {
   test(
@@ -175,9 +175,11 @@ void main() {
       for (final file in goldenRoot.listSync().whereType<File>().where(
         (f) => f.path.endsWith('.applog'),
       )) {
-        final actions = LineSplitter.split(
-          file.readAsStringSync(),
-        ).map(UnifiedRecord.decode).toList();
+        final name = file.uri.pathSegments.last;
+        final actions = decodeFolderLog(
+          goldenRoot.path,
+          name.substring(0, name.length - 7),
+        );
         final expected = complete
             .where((e) => e.writer == actions.first.writer)
             .map((e) => e.encode())

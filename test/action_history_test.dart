@@ -15,6 +15,8 @@ import 'package:tandemlog/storage/unified_history.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 import 'package:uuid/uuid.dart';
 
+import 'support/v6_history.dart';
+
 const writer = '22222222-2222-4222-8222-222222222222';
 const person = '33333333-3333-4333-8333-333333333333';
 const container = '44444444-4444-4444-8444-444444444444';
@@ -167,29 +169,15 @@ void main() {
     () async {
       await history.appendAtomic([user(person, 'Before')]);
       final old = history.snapshot, prior = history.maximumClock!;
-      final seq = history.logicalSequence;
-      final first = user(const Uuid().v4(), 'Early')(
-        seq + 1,
-        EventClock(prior.value - BigInt.one),
-        history.commonHead,
-      );
-      final last = user(const Uuid().v4(), 'Late')(
-        seq + 2,
-        EventClock(prior.value + BigInt.one),
-        first.integrityHash,
-      );
-      final action = UnifiedRecord(
-        space: history.manifest.space,
-        epoch: history.manifest.epoch,
-        writer: writer,
-        sequence: history.physicalSequence + 1,
-        clock: last.clock,
-        previousHash: history.commonHead,
-        effects: [first, last],
-        observed: {
-          writer: UnifiedFrontier(history.physicalSequence, history.commonHead),
-        },
-      );
+      // Format v6: op i of a record is ms*10^6+i. At the ms of the prior
+      // record the first op does not follow it while the last one does.
+      final chain = chainAfter(history.manifest, writer, await bytes());
+      final action = chain.nextLive([
+        user(const Uuid().v4(), 'Early'),
+        user(const Uuid().v4(), 'Late'),
+      ], ms: msOf(prior));
+      expect(action.effects.first.clock <= prior, isTrue);
+      expect(action.effects.last.clock > prior, isTrue);
       await folder.append(
         unifiedLogName(writer),
         Uint8List.fromList(utf8.encode('${action.encode()}\n')),
@@ -217,54 +205,35 @@ void main() {
       final peer = const Uuid().v4(),
           firstId = const Uuid().v4(),
           lastId = const Uuid().v4();
-      final genesis = unifiedGenesis(
-        history.manifest.space,
-        history.manifest.epoch,
-        peer,
-      );
-      final joined = UnifiedRecord(
-        space: history.manifest.space,
-        epoch: history.manifest.epoch,
-        writer: peer,
-        sequence: 1,
-        clock: EventClock(BigInt.one),
-        previousHash: genesis,
-        effect: UnifiedEffect.joined(),
-        observed: {peer: UnifiedFrontier(0, genesis)},
-      );
-      final base = history.maximumClock!.value;
-      UnifiedEffect create(int seq, BigInt clock, String id, String head) =>
-          UnifiedEffect(
+      final log = AppLogBuilder.forManifest(history.manifest, peer);
+      log.joined(ms: 1);
+      final prior = history.maximumClock!;
+      UnifiedEffectBuilder create(String id) =>
+          (seq, clock, head) => UnifiedEffect(
             'task',
             LogEvent(
               history.manifest.space,
               peer,
               seq,
-              EventClock(clock),
+              clock,
               id,
               'user.created',
               {'name': 'Peer'},
             ).encode(previousHash: head),
           );
-      final first = create(1, base - BigInt.one, firstId, joined.hash);
-      final last = create(2, base + BigInt.one, lastId, first.integrityHash);
-      final bad = UnifiedRecord(
-        space: history.manifest.space,
-        epoch: history.manifest.epoch,
-        writer: peer,
-        sequence: 2,
-        clock: last.clock,
-        previousHash: joined.hash,
-        effects: [first, last],
-        observed: {
-          peer: UnifiedFrontier(1, joined.hash),
-          writer: UnifiedFrontier(history.physicalSequence, history.commonHead),
-        },
+      // The peer declares the owner's head; at that head's ms its first op
+      // does not follow it while its last op does.
+      final bad = log.chain.nextLive(
+        [create(firstId), create(lastId)],
+        ms: msOf(prior),
+        observed: {writer: UnifiedFrontier(history.physicalSequence)},
       );
+      expect(bad.effects.first.clock <= prior, isTrue);
+      expect(bad.effects.last.clock > prior, isTrue);
       await folder.create(
         unifiedLogName(peer),
         Uint8List.fromList(
-          utf8.encode('${joined.encode()}\n${bad.encode()}\n'),
+          utf8.encode('${log.lines.single}\n${bad.encode()}\n'),
         ),
       );
       final before = history.snapshot,
@@ -378,7 +347,7 @@ void main() {
       await history.appendAtomic([user(person, 'Person'), beans()]);
       final original = await bytes();
       expect(original.where((b) => b == 10).length, 1);
-      final action = UnifiedRecord.decode(utf8.decode(original).trim());
+      final action = decodeAppLog(history.manifest, writer, original).single;
       expect(action.effects.length, 2);
       expect(action.effects.map((e) => e.sequence), [1, 2]);
       expect(action.sequence, 1);
@@ -493,18 +462,10 @@ void main() {
       final peer = const Uuid().v4(),
           epoch = history.manifest.epoch,
           space = history.manifest.space;
-      final genesis = unifiedGenesis(space, epoch, peer);
-      final header = UnifiedRecord(
-        space: space,
-        epoch: epoch,
-        writer: peer,
-        sequence: 1,
-        clock: EventClock(BigInt.zero),
-        previousHash: genesis,
-        effect: UnifiedEffect.joined(),
-        observed: {peer: UnifiedFrontier(0, genesis)},
+      final header = AppLogBuilder(space, epoch, peer).joined(ms: 0);
+      final peerBytes = utf8.encode(
+        '${header.encode()}\n{"clock":1,"partial":',
       );
-      final peerBytes = utf8.encode('${header.encode()}\n{"v":5,"partial":');
       await folder.create(unifiedLogName(peer), Uint8List.fromList(peerBytes));
       await history.refresh();
       expect(history.snapshot.incomplete, isTrue);

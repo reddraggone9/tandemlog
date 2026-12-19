@@ -1,15 +1,14 @@
-import 'dart:convert';
 import 'current_history_fixture.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/domain/projection.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:uuid/uuid.dart';
+import 'support/v6_history.dart';
 
 class _PrefixReplacement implements LogFolder, BoundedLogFolder {
   _PrefixReplacement(this.inner);
@@ -164,10 +163,9 @@ void main() {
       );
       final after = await folder.read('${a.writer}.applog');
       expect(after.sublist(0, before.length), before);
+      expect(after.sublist(before.length).where((b) => b == 10), hasLength(1));
       expect(
-        UnifiedRecord.decode(
-          utf8.decode(after.sublist(before.length)).trim(),
-        ).effect.task!.type,
+        (await readAppLog(folder, a.writer)).last.effect.task!.type,
         'task.recurringCompletionUndone',
       );
       await a.undoOperations([completion.id]);

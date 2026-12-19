@@ -1,11 +1,9 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/application/activity_log.dart';
 import 'package:tandemlog/food/food_admission.dart';
 import 'package:tandemlog/storage/unified_history.dart';
 import 'package:tandemlog/storage/unified_record.dart';
-import 'package:tandemlog/domain/event.dart';
 import 'unified_conversion_test.dart' as fixture;
 
 UnifiedSnapshot snapshot(List<UnifiedRecord> records) => UnifiedSnapshot(
@@ -47,11 +45,7 @@ void main() {
     () {
       final p = fixture.plan();
       final converted = p.convert(fixture.ack(p));
-      final records = [
-        for (final bytes in converted.files.values)
-          for (final line in utf8.decode(bytes).split('\n'))
-            if (line.isNotEmpty) UnifiedRecord.decode(line),
-      ];
+      final records = fixture.records(converted);
       final before = records.map((r) => r.encode()).toList();
       final rows = activityEntries(snapshot(records));
       expect(rows, hasLength(records.length));
@@ -74,11 +68,7 @@ void main() {
     'unpublished actions and device labels wait for dependency publication',
     () {
       final p = fixture.plan();
-      final records = [
-        for (final bytes in p.convert(fixture.ack(p)).files.values)
-          for (final line in utf8.decode(bytes).split('\n'))
-            if (line.isNotEmpty) UnifiedRecord.decode(line),
-      ];
+      final records = fixture.records(p.convert(fixture.ack(p)));
       final full = snapshot(records);
       final blocked = UnifiedSnapshot(
         'blocked',
@@ -99,19 +89,11 @@ void main() {
     'future skew retained, tied clocks deterministic, duplicate names safe',
     () {
       const epoch = '55555555-5555-4555-8555-555555555555';
-      UnifiedRecord named(String writer, int time) {
-        final head = unifiedGenesis(fixture.space, epoch, writer);
-        return UnifiedRecord(
-          space: fixture.space,
-          epoch: epoch,
-          writer: writer,
-          sequence: 1,
-          clock: EventClock(BigInt.from(time)),
-          previousHash: head,
-          effect: UnifiedEffect.named('Same device name'),
-          observed: {writer: UnifiedFrontier(0, head)},
-        );
-      }
+      // Format v6 clocks are milliseconds; [time] is in ns (a whole ms).
+      UnifiedRecord named(String writer, int time) =>
+          UnifiedChain(fixture.space, epoch, writer).nextLive([
+            (s, c, h) => UnifiedEffect.named('Same device name'),
+          ], ms: time ~/ 1000000);
 
       final a = named(fixture.owner, 2000000000);
       final b = named(fixture.peer, 2000000000);

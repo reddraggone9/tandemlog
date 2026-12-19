@@ -10,10 +10,11 @@ import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/domain/text_context.dart';
 import 'package:tandemlog/platform/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:tandemlog/text/recurring_text.dart';
 import 'package:tandemlog/text/shared_text_history.dart';
+
+import 'support/v6_history.dart';
 
 class _DeliveryFixture {
   _DeliveryFixture(
@@ -29,8 +30,9 @@ class _DeliveryFixture {
   final NativeTextEngine engine;
   TaskStore store;
   final String user, parent;
-  final _streams = <String, List<UnifiedRecord>>{};
-  int _remoteClock = 1000;
+  final _streams = <String, AppLogBuilder>{};
+  // Remote record clocks in ms (format v6).
+  int _remoteMs = 1;
   static Future<_DeliveryFixture> create() async {
     final root = await Directory.systemTemp.createTemp('checklist-delivery-');
     final folder = LocalLogFolder(
@@ -82,63 +84,39 @@ class _DeliveryFixture {
     String? writer,
   }) {
     final author = writer ?? const Uuid().v4();
-    final stream = _streams.putIfAbsent(author, () => []);
+    final epoch = store.unified!.manifest.epoch;
+    final stream = _streams.putIfAbsent(author, () {
+      final log = AppLogBuilder(store.space, epoch, author);
+      log.joined(ms: 0);
+      return log;
+    });
     final maximum =
         store.db
                 .select('SELECT MAX(clock) AS n FROM ${store.tables.events}')
                 .single['n']
             as int? ??
         0;
-    if (_remoteClock <= maximum) _remoteClock = maximum + 1;
-    final epoch = store.unified!.manifest.epoch;
-    if (stream.isEmpty) {
-      final genesis = unifiedGenesis(store.space, epoch, author);
-      stream.add(
-        UnifiedRecord(
-          space: store.space,
-          epoch: epoch,
-          writer: author,
-          sequence: 1,
-          clock: EventClock(BigInt.zero),
-          previousHash: genesis,
-          effect: UnifiedEffect.joined(),
-          observed: {author: UnifiedFrontier(0, genesis)},
-        ),
-      );
-    }
-    final sequence = stream.length + 1,
-        head = stream.last.hash,
-        clock = EventClock(BigInt.from(_remoteClock++));
-    final effect = UnifiedEffect(
-      'task',
+    final after = maximum ~/ 1000000 + 1;
+    if (_remoteMs < after) _remoteMs = after;
+    final record = stream.task(
       LogEvent(
         store.space,
         author,
-        sequence,
-        clock,
+        1,
+        EventClock(BigInt.zero),
         entity,
         type,
         data,
-      ).encode(previousHash: head),
+      ),
+      ms: _remoteMs++,
     );
-    final record = UnifiedRecord(
-      space: store.space,
-      epoch: epoch,
-      writer: author,
-      sequence: sequence,
-      clock: clock,
-      previousHash: head,
-      effect: effect,
-      observed: {author: UnifiedFrontier(sequence - 1, head)},
-    );
-    stream.add(record);
-    return effect.task!;
+    return record.effect.task!;
   }
 
   Future<void> deliver(LogEvent event) async {
-    await File('${folder.location}/${event.writer}.applog').writeAsString(
-      '${_streams[event.writer]!.map((record) => record.encode()).join('\n')}\n',
-    );
+    await File(
+      '${folder.location}/${event.writer}.applog',
+    ).writeAsString('${_streams[event.writer]!.lines.join('\n')}\n');
     await store.refresh();
   }
 
@@ -669,28 +647,12 @@ void main() {
       final maximum = f.records
           .map((record) => record.clock.value)
           .reduce((a, b) => a > b ? a : b);
-      final corrected = LogEvent.decode(
-        LogEvent(
-          late.space,
-          late.writer,
-          late.sequence,
-          EventClock(maximum + BigInt.one),
-          late.entity,
-          late.type,
-          late.data,
-        ).encode(previousHash: late.previousHash!),
-      );
-      final stream = f._streams[late.writer]!, original = stream.last;
-      stream[stream.length - 1] = UnifiedRecord(
-        space: original.space,
-        epoch: original.epoch,
-        writer: original.writer,
-        sequence: original.sequence,
-        clock: corrected.clock,
-        previousHash: original.previousHash,
-        effect: UnifiedEffect('task', corrected.canonicalRaw!),
-        observed: original.observed,
-      );
+      // Replace the late record by one whose clock follows every record.
+      final stream = f._streams[late.writer]!..dropLast();
+      final corrected = stream
+          .task(late, ms: msAtOrAfter(EventClock(maximum + BigInt.one)))
+          .effect
+          .task!;
       expect(heads, isNotEmpty);
       await f.deliver(corrected);
       expect(f.items(child).map((row) => row['id']), [copySecond, copyFirst]);

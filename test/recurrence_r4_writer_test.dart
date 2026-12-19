@@ -8,9 +8,9 @@ import 'package:tandemlog/domain/current_operation.dart';
 import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
-import 'package:tandemlog/storage/unified_record.dart';
 import 'package:uuid/uuid.dart';
 import '../integration_test/native_text_fixtures.dart';
+import 'support/v6_history.dart';
 
 const _rule = 'every 2 months on the 2nd Tuesday';
 const _legacy = 'every 3 months on the 1st friday';
@@ -42,8 +42,7 @@ Map<String, dynamic> _task(String user, String rule) => {
 };
 
 Future<List<LogEvent>> _taskEvents(LogFolder folder, String writer) async =>
-    LineSplitter.split(utf8.decode(await folder.read('$writer.applog')))
-        .map(UnifiedRecord.decode)
+    (await readAppLog(folder, writer))
         .expand((action) => action.effects)
         .map((effect) => effect.task)
         .whereType<LogEvent>()
