@@ -28,7 +28,13 @@ class UnifiedManifest {
     Map<String, Map<String, dynamic>> owners,
     Map<String, String> referenceAuthors, {
     this.sourceEpoch,
-  }) : owners = Map.unmodifiable(
+    Map<String, Map<String, dynamic>> converted = const {},
+  }) : converted = Map.unmodifiable(
+         converted.map(
+           (k, v) => MapEntry(k, Map<String, dynamic>.unmodifiable(v)),
+         ),
+       ),
+       owners = Map.unmodifiable(
          owners.map(
            (k, v) => MapEntry(k, Map<String, dynamic>.unmodifiable(v)),
          ),
@@ -45,19 +51,19 @@ class UnifiedManifest {
           (e) => !isCanonicalId(e.key) || !owners.containsKey(e.value),
         ) ||
         sourceEpoch != null &&
-            (!isCanonicalId(sourceEpoch) || sourceEpoch == epoch)) {
+            (!isCanonicalId(sourceEpoch) || sourceEpoch == epoch) ||
+        (sourceEpoch == null) != converted.isEmpty ||
+        converted.length > 256 ||
+        converted.entries.any(
+          (e) =>
+              !isCanonicalId(e.key) ||
+              !_validConverted(e.value, owners[e.key]?['count'] ?? 0),
+        )) {
       throw FormatFailure('Invalid normalized workspace manifest.');
     }
     for (final entry in owners.entries) {
       final p = entry.value;
-      final converted = p['converted'];
-      // v6: a writer converted from older history records its converted
-      // prefix (count, head) and the source it came from (count, head), for
-      // the adoption check on each device's first open.
-      if (converted != null && !_validConverted(converted, p['count'])) {
-        throw FormatFailure('Invalid converted history seal.');
-      }
-      if (p.length != (converted == null ? 3 : 4) ||
+      if (p.length != 3 ||
           p['count'] is! int ||
           p['count'] < 0 ||
           p['count'] > 9007199254740991 ||
@@ -89,6 +95,14 @@ class UnifiedManifest {
 
   /// The epoch of the history this workspace was converted from (v6).
   final String? sourceEpoch;
+
+  /// Per converted writer (v6): its converted prefix `{count, head}` and the
+  /// source it was converted from, `source: {count, head}`. Those records keep
+  /// their operations' original anchors; each device's first open compares
+  /// its own protected source head with `source` (adoption check).
+  final Map<String, Map<String, dynamic>> converted;
+  int convertedCount(String writer) => converted[writer]?['count'] as int? ?? 0;
+  String? convertedHead(String writer) => converted[writer]?['head'] as String?;
   final Map<String, Map<String, dynamic>> owners;
   final Map<String, String> referenceAuthors;
   TimeZoneNamePolicy get timeZonePolicy => TimeZoneNamePolicy.additional2026eV1;
@@ -104,6 +118,7 @@ class UnifiedManifest {
     'owners': owners,
     'referenceAuthors': referenceAuthors,
     if (sourceEpoch != null) 'sourceEpoch': sourceEpoch,
+    if (converted.isNotEmpty) 'converted': converted,
   };
   String encode() => canonicalDataJson(toJson());
   factory UnifiedManifest.empty(String space, String writer) {
@@ -125,8 +140,8 @@ class UnifiedManifest {
   factory UnifiedManifest.decode(String raw) {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      if (!(j.length == 6 || j.length == 7 && j.containsKey('sourceEpoch')) ||
-          j['v'] != unifiedProtocol) {
+      final extra = j.containsKey('sourceEpoch') && j.containsKey('converted');
+      if (j.length != (extra ? 8 : 6) || j['v'] != unifiedProtocol) {
         throw FormatFailure(
           'Unsupported workspace. Use the coordinated offline conversion before opening it.',
         );
@@ -140,6 +155,11 @@ class UnifiedManifest {
         ),
         Map<String, String>.from(j['referenceAuthors'] as Map),
         sourceEpoch: j['sourceEpoch'] as String?,
+        converted: extra
+            ? (j['converted'] as Map<String, dynamic>).map(
+                (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
+              )
+            : const {},
       );
       if (m.encode() != raw) {
         throw FormatFailure('Noncanonical workspace manifest.');

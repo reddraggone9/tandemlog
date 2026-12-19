@@ -2387,9 +2387,9 @@ final class UnifiedHistory {
   };
 
   static int _sealedCount(UnifiedManifest m, String owner) =>
-      (m.owners[owner]?['converted'] as Map?)?['count'] as int? ?? 0;
+      m.convertedCount(owner);
   static String? _sealedHead(UnifiedManifest m, String owner) =>
-      (m.owners[owner]?['converted'] as Map?)?['head'] as String?;
+      m.convertedHead(owner);
 
   /// This writer's chain after its own record [sequence] in the snapshot.
   UnifiedChain _ownChainAt(UnifiedManifest m, int sequence) {
