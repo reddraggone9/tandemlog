@@ -207,6 +207,7 @@ class FixturePlan {
     );
     final files = <String, List<int>>{},
         heads = <String, Map<String, dynamic>>{},
+        converted = <String, Map<String, dynamic>>{},
         authors = <String, String>{};
     final originals = <UnifiedEffect>[];
     for (final owner in owners.toList()..sort()) {
@@ -217,33 +218,60 @@ class FixturePlan {
           final w = a.writer.compareTo(b.writer);
           return w != 0 ? w : a.sequence.compareTo(b.sequence);
         });
-      var seq = 0, head = unifiedGenesis(space, epoch, owner);
-      EventClock? clock;
+      // Converted (sealed) v6 records: each keeps its operation's own clock
+      // and anchors; the manifest's `converted` seal says how many there are.
+      final chain = UnifiedChain(
+        space,
+        epoch,
+        owner,
+        sealedCount: ordered.length,
+      );
+      var seq = 0;
       final out = StringBuffer();
       for (final effect in ordered) {
         authors[effect.writer] = owner;
-        clock = EventClock.next(effect.clock.value, clock);
         final r = UnifiedRecord(
           space: space,
           epoch: epoch,
           writer: owner,
           sequence: ++seq,
-          clock: clock,
-          previousHash: head,
+          clock: effect.clock,
+          previousHash: chain.head,
           effect: effect,
+          previousLogical: chain.logical,
+          sealed: true,
         );
         out.writeln(r.encode());
-        head = r.hash;
+        chain.advance(chain.decode(r.encode()));
         originals.add(effect);
       }
+      final head = chain.head;
       final bytes = Uint8List.fromList(
         utf8.encode(out.toString()),
       ).asUnmodifiableView();
       files[unifiedLogName(owner)] = bytes;
       heads[owner] = {'count': seq, 'head': head, 'digest': bytesDigest(bytes)};
+      if (seq > 0) {
+        converted[owner] = {
+          'count': seq,
+          'head': head,
+          'source': {'count': seq, 'head': head},
+        };
+      }
     }
     return FixtureConversion(
-      UnifiedManifest(space, epoch, sourceDigest, heads, authors),
+      UnifiedManifest(
+        space,
+        epoch,
+        sourceDigest,
+        heads,
+        authors,
+        sourceEpoch: const Uuid().v5(
+          space,
+          'current-test-source:$sourceDigest',
+        ),
+        converted: converted,
+      ),
       Map.unmodifiable(files),
       List.unmodifiable(originals),
     );
@@ -258,15 +286,37 @@ FixturePlan plan({Map<String, List<int>>? input, bool pending = false}) =>
       hasUnresolvedPreparedWrites: pending,
     );
 List<Object> ack(FixturePlan _) => const [];
-List<UnifiedRecord> records(FixtureConversion c) => c.files.values
-    .expand(
-      (bytes) => utf8
-          .decode(bytes)
-          .split('\n')
-          .where((s) => s.isNotEmpty)
-          .map(UnifiedRecord.decode),
-    )
-    .toList();
+List<UnifiedRecord> records(FixtureConversion c) => [
+  for (final MapEntry(key: name, value: bytes) in c.files.entries)
+    ...decodeFile(c.manifest, name.substring(0, name.length - 7), bytes),
+];
+
+/// Decodes one writer file of [m] with its chain context (format v6).
+List<UnifiedRecord> decodeFile(
+  UnifiedManifest m,
+  String writer,
+  List<int> bytes,
+) {
+  final chain = UnifiedChain(
+    m.space,
+    m.epoch,
+    writer,
+    sealedCount: m.convertedCount(writer),
+  );
+  return [
+    for (final line
+        in utf8.decode(bytes).split('\n').where((s) => s.isNotEmpty))
+      (chain.decode(line)..let(chain.advance)),
+  ];
+}
+
+extension<T> on T {
+  T let(void Function(T) f) {
+    f(this);
+    return this;
+  }
+}
+
 List<String> foodState(Iterable<FoodOperation> ops) => projectFood(
   ops,
 ).containers.map((c) => canonicalDataJson(c.toJson())).toList();
