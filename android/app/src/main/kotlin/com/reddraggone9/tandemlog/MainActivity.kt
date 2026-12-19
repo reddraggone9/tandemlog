@@ -228,7 +228,8 @@ class MainActivity : FlutterActivity() {
                         "read" -> contentResolver.openInputStream(child(tree, name!!) ?: throw MissingFolderFile(name))!!.use { stream ->
                             val limit = call.argument<Number>("maximumBytes")?.toLong()
                             if (limit == null) stream.readBytes() else {
-                                require(limit in 0..(32L * 1024 * 1024)) { "Invalid read limit" }
+                                // Only providers without seek take this one-transfer path.
+                                require(limit in 0..(256L * 1024 * 1024)) { "Invalid read limit" }
                                 val output = ByteArrayOutputStream()
                                 val chunk = ByteArray(64 * 1024)
                                 while (true) {
@@ -266,6 +267,9 @@ class MainActivity : FlutterActivity() {
                             require(offset >= 0) { "Invalid offset" }
                             val maximum = call.argument<Number>("maximumBytes")?.toInt() ?: (32 * 1024 * 1024)
                             require(maximum in 0..(32 * 1024 * 1024)) { "Invalid read bound" }
+                            // chunk: return at most [maximum] bytes from offset (one
+                            // piece of a longer read) instead of refusing a longer file.
+                            val chunk = call.argument<Boolean>("chunk") == true
                             // Resolve the selected pathname anew; a retained
                             // watcher cursor/old file handle is not its content.
                             val uri = child(tree, name!!) ?: throw MissingFolderFile(name)
@@ -284,11 +288,13 @@ class MainActivity : FlutterActivity() {
                                     } catch (e: IOException) {
                                         return@use null // Never read/skip the prefix silently.
                                     }
-                                    require(size - offset <= maximum) { "Input exceeds safe read limits" }
+                                    require(chunk || size - offset <= maximum) { "Input exceeds safe read limits" }
                                     val output = java.io.ByteArrayOutputStream()
                                     val buffer = ByteArray(64 * 1024)
                                     while (true) {
-                                        val count = input.read(buffer)
+                                        val room = maximum - output.size()
+                                        if (chunk && room == 0) break
+                                        val count = input.read(buffer, 0, if (chunk) minOf(buffer.size, room) else buffer.size)
                                         if (count < 0) break
                                         require(output.size().toLong() + count <= maximum.toLong()) {
                                             "Input exceeds safe read limits"
@@ -300,14 +306,16 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                         "truncateOwnedTail" -> {
-                            val expected = call.argument<ByteArray>("expected") ?: error("Missing expected bytes")
-                            val keep = call.argument<Number>("keepBytes")?.toInt() ?: error("Missing prefix length")
-                            require(expected.size <= 32 * 1024 * 1024 &&
-                                keep >= 0 && keep < expected.size &&
-                                (keep == 0 || expected[keep - 1] == 10.toByte())) {
-                                "Only an incomplete trailing record may be discarded"
-                            }
-                            for (i in keep until expected.size) require(expected[i] != 10.toByte()) {
+                            // Only the discarded suffix is sent; the kept prefix is
+                            // checked by a streamed SHA-256 (no whole-file buffer).
+                            val tail = call.argument<ByteArray>("tail") ?: error("Missing tail bytes")
+                            val keep = call.argument<Number>("keepBytes")?.toLong() ?: error("Missing prefix length")
+                            val prefixSha256 = call.argument<String>("prefixSha256") ?: error("Missing prefix digest")
+                            val previousByte = call.argument<Number>("previousByte")?.toInt() ?: error("Missing boundary")
+                            require(tail.isNotEmpty() && keep >= 0 &&
+                                (keep == 0L) == (previousByte == -1) &&
+                                (keep == 0L || previousByte == 10) &&
+                                tail.none { it == 10.toByte() }) {
                                 "Only an incomplete trailing record may be discarded"
                             }
                             val uri = child(tree, name!!) ?: throw MissingFolderFile(name)
@@ -316,24 +324,32 @@ class MainActivity : FlutterActivity() {
                             contentResolver.openFileDescriptor(uri, "rw")!!.use { descriptor ->
                                 val fd = descriptor.fileDescriptor
                                 val stat = Os.fstat(fd)
-                                require(OsConstants.S_ISREG(stat.st_mode) && stat.st_size == expected.size.toLong()) {
+                                val total = keep + tail.size
+                                require(OsConstants.S_ISREG(stat.st_mode) && stat.st_size == total) {
                                     "Provider cannot safely truncate this owned file"
                                 }
                                 Os.lseek(fd, 0L, OsConstants.SEEK_SET)
+                                val digest = java.security.MessageDigest.getInstance("SHA-256")
                                 val chunk = ByteArray(64 * 1024)
-                                var offset = 0
-                                while (offset < expected.size) {
-                                    val count = Os.read(fd, chunk, 0, minOf(chunk.size, expected.size - offset))
+                                var offset = 0L
+                                while (offset < total) {
+                                    val count = Os.read(fd, chunk, 0, minOf(chunk.size.toLong(), total - offset).toInt())
                                     require(count > 0) { "Owned history changed before suffix cleanup" }
-                                    for (i in 0 until count) require(chunk[i] == expected[offset + i]) {
-                                        "Owned history changed before suffix cleanup"
+                                    for (i in 0 until count) {
+                                        val at = offset + i
+                                        if (at < keep) digest.update(chunk[i]) else
+                                            require(chunk[i] == tail[(at - keep).toInt()]) {
+                                                "Owned history changed before suffix cleanup"
+                                            }
                                     }
                                     offset += count
                                 }
-                                require(Os.fstat(fd).st_size == expected.size.toLong()) { "Owned history grew during cleanup" }
-                                Os.ftruncate(fd, keep.toLong())
+                                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                                require(actual == prefixSha256) { "Owned history changed before suffix cleanup" }
+                                require(Os.fstat(fd).st_size == total) { "Owned history grew during cleanup" }
+                                Os.ftruncate(fd, keep)
                                 Os.fsync(fd)
-                                require(Os.fstat(fd).st_size == keep.toLong()) { "Owned cleanup was not confirmed" }
+                                require(Os.fstat(fd).st_size == keep) { "Owned cleanup was not confirmed" }
                             }
                             null
                         }
