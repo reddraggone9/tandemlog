@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 
+import '../domain/current_operation.dart';
 import '../domain/event.dart';
 import '../food/food_record.dart';
 import '../food/inventory.dart' show FoodAction;
@@ -9,13 +11,40 @@ import '../media/media_record.dart';
 import '../domain/validated_action_cache.dart';
 import '../domain/utf8_byte_limit.dart';
 
-const unifiedProtocol = 5;
-const maximumUnifiedFileBytes = 32 * 1024 * 1024;
+/// History format version (design/schema.md "History format v6"). Records carry
+/// no per-line version; the manifest and the genesis preimage do.
+const unifiedProtocol = 6;
+
+/// Workspace and record bounds. There is no per-file bound: files are read in
+/// bounded chunks (v6 removed the 32 MiB per-file cap).
 const maximumUnifiedWorkspaceBytes = 256 * 1024 * 1024;
+
+/// Above this the app warns that the workspace is approaching its limit.
+const unifiedWorkspaceWarningBytes = 192 * 1024 * 1024;
 const maximumUnifiedRecordBytes = 16 * 1024 * 1024;
 
+/// Hex characters of the chained record hash stored on each line (128 bits).
+const unifiedStoredHashLength = 32;
+final _million = BigInt.from(1000000);
+
+/// The virtual header of a writer file: everything that identifies the file.
+/// Record 1 chains from its hash ([unifiedGenesis]); it is not stored as a
+/// line, because every field is already known from the manifest and file name.
+String unifiedHeader(String space, String epoch, String writer) =>
+    canonicalDataJson({
+      'format': 'tandemlog.history',
+      'version': unifiedProtocol,
+      'space': space,
+      'epoch': epoch,
+      'writer': writer,
+    });
+
 String unifiedGenesis(String space, String epoch, String writer) => sha256
-    .convert(utf8.encode('tandemlog:app-genesis:v5\n$space\n$epoch\n$writer'))
+    .convert(
+      utf8.encode(
+        'tandemlog:app-genesis:v6\n${unifiedHeader(space, epoch, writer)}',
+      ),
+    )
     .toString();
 
 /// An immutable semantic event. Historical bytes are evidence, never a second
@@ -118,13 +147,54 @@ class UnifiedEffect {
   Map<String, dynamic> toJson() => {'kind': kind, 'raw': raw};
 }
 
+/// What a record's writer had seen of another writer: that writer's record
+/// count. v6 stores no hash: the chained hashes of the observed writer's own
+/// file already fix what those records are.
 class UnifiedFrontier {
-  const UnifiedFrontier(this.sequence, this.hash);
+  const UnifiedFrontier(this.sequence);
   final int sequence;
-  final String hash;
-  Map<String, dynamic> toJson() => {'seq': sequence, 'hash': hash};
+  @override
+  bool operator ==(Object other) =>
+      other is UnifiedFrontier && other.sequence == sequence;
+  @override
+  int get hashCode => sequence.hashCode;
 }
 
+const _moduleKinds = {'tasks': 'task', 'food': 'food', 'media': 'media'};
+final _opType = RegExp(
+  r'^(history\.)?(tasks|food|media)\.([a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*)/([1-9][0-9]{0,8})$',
+);
+const _liveOpKeys = {'type', 'subject', 'value'};
+const _sealedOpKeys = {
+  'type',
+  'subject',
+  'value',
+  'id',
+  'author',
+  'clock',
+  'predecessor',
+  'referenceHash',
+};
+
+/// One physical record (one line). The in-memory record is the full action:
+/// op envelopes (identity, author, clock, predecessor, hashes), the complete
+/// observed frontier and the full chained hash. The line holds only what
+/// cannot be derived (design/schema.md "History format v6"):
+///
+/// `{"clock":<ms>,"hash":"<32 hex>","observed":{...},"ops":[...],"provenance":{...}}`
+///
+/// * `clock` is milliseconds. Op `i` of a live record has clock
+///   `clock * 10^6 + i` ns; the record clock is its last op's.
+/// * `hash` is the first 128 bits of SHA-256 over the previous record's full
+///   hash and this line without `hash`; record 1 chains from [unifiedGenesis].
+/// * `observed` lists only the writers whose count changed since this
+///   writer's previous record (omitted when none).
+/// * Ops are `{"type":"module.family/revision","subject":...,"value":...}`;
+///   `subject` is omitted when it is the space. Live op ids continue the
+///   writer's own id sequence. Records of a converted (sealed) prefix keep the
+///   anchors their original operation hashes depend on: `clock` always, and
+///   `id`, `author`, `predecessor`, `referenceHash` when they differ from what
+///   would be derived. Live records may not carry anchors.
 class UnifiedRecord {
   UnifiedRecord({
     required this.space,
@@ -136,6 +206,9 @@ class UnifiedRecord {
     UnifiedEffect? effect,
     List<UnifiedEffect>? effects,
     Map<String, UnifiedFrontier> observed = const {},
+    Map<String, UnifiedFrontier> previousObserved = const {},
+    int? previousLogical,
+    this.sealed = false,
     Map<String, dynamic>? provenance,
   }) : effects = List.unmodifiable(effects ?? [effect!]),
        observed = Map.unmodifiable(observed),
@@ -147,18 +220,19 @@ class UnifiedRecord {
     }
     final historical = this.effects.every((e) => e.historical);
     if (this.effects.any((e) => e.historical) && !historical ||
-        historical && this.effects.length != 1 ||
+        historical && (this.effects.length != 1 || !sealed) ||
         observed.entries.any(
           (e) =>
               !isCanonicalId(e.key) ||
-              e.value.sequence < 0 ||
-              e.value.sequence > 9007199254740991 ||
-              !isEventHash(e.value.hash),
+              e.key == writer ||
+              e.value.sequence < 1 ||
+              e.value.sequence > 9007199254740991,
         ) ||
         historical && observed.isNotEmpty ||
         !historical &&
-            (observed[writer]?.sequence != sequence - 1 ||
-                observed[writer]?.hash != previousHash)) {
+            previousObserved.entries.any(
+              (e) => (observed[e.key]?.sequence ?? -1) < e.value.sequence,
+            )) {
       throw FormatFailure('Invalid action observed history.');
     }
     if (![space, epoch, writer].every(isCanonicalId) ||
@@ -169,9 +243,13 @@ class UnifiedRecord {
         clock.value > EventClock.maximum) {
       throw FormatFailure('Invalid action identity, clock or predecessor.');
     }
-    String semanticHead = previousHash;
+    if (sealed && previousLogical == null) {
+      throw FormatFailure('Converted records need their id context.');
+    }
+    String? semanticHead = sealed ? null : previousHash;
     EventClock? previousClock;
     int? previousSequence;
+    final data = <UnifiedEffect>[];
     for (final e in this.effects) {
       if (!e.isData) {
         if (this.effects.length != 1 || provenance != null) {
@@ -179,13 +257,14 @@ class UnifiedRecord {
         }
         continue;
       }
+      data.add(e);
       if (e.space != space ||
           e.author != writer ||
           e.clock > clock ||
           !historical &&
               (e.semanticHash != e.integrityHash ||
                   e.writer != writer ||
-                  e.previousHash != semanticHead ||
+                  semanticHead != null && e.previousHash != semanticHead ||
                   previousClock != null && e.clock <= previousClock ||
                   previousSequence != null &&
                       e.sequence != previousSequence + 1)) {
@@ -194,6 +273,28 @@ class UnifiedRecord {
       semanticHead = e.integrityHash;
       previousClock = e.clock;
       previousSequence = e.sequence;
+    }
+    // Millisecond clocks: a live record's ops are clock*10^6 + index.
+    final BigInt base;
+    if (sealed) {
+      if (data.isEmpty
+          ? clock.value % _million != BigInt.zero
+          : clock != data.last.clock) {
+        throw FormatFailure('Converted record clock differs from its ops.');
+      }
+      base = clock.value - clock.value % _million;
+    } else {
+      base = clock.value - BigInt.from(math.max(0, data.length - 1));
+      if (base % _million != BigInt.zero ||
+          [
+            for (var i = 0; i < data.length; i++)
+              data[i].clock.value != base + BigInt.from(i),
+          ].any((differs) => differs) ||
+          previousLogical != null &&
+              data.isNotEmpty &&
+              data.first.sequence != previousLogical + 1) {
+        throw FormatFailure('Action clock or operation ids are not derivable.');
+      }
     }
     if (provenance != null) {
       _keys(provenance, {'kind', 'namespace', 'planHash', 'sourceSha256'});
@@ -224,17 +325,78 @@ class UnifiedRecord {
         throw FormatFailure('Invalid canonical import provenance.');
       }
     }
+    // Wire ops: only what cannot be derived.
+    var logical = previousLogical ?? 0;
+    String? prior;
+    final ops = <Map<String, dynamic>>[];
+    for (final e in this.effects) {
+      if (e.kind == 'writer.joined') {
+        ops.add({'type': 'writer.joined'});
+        continue;
+      }
+      if (e.kind == 'writer.named') {
+        ops.add({'type': 'writer.named', 'value': jsonDecode(e.raw)});
+        continue;
+      }
+      final j = jsonDecode(e.raw) as Map<String, dynamic>;
+      final operation = j['operation'] as Map<String, dynamic>;
+      final identity = j['identity'] as Map<String, dynamic>;
+      final op = <String, dynamic>{
+        'type':
+            '${e.historical ? 'history.' : ''}${j['module']}.'
+            '${operation['family']}/${operation['revision']}',
+        if (j['subject'] != space) 'subject': j['subject'],
+        'value': j['value'],
+      };
+      if (sealed) {
+        if (identity['writer'] != writer ||
+            identity['sequence'] != logical + 1) {
+          op['id'] = identity;
+        }
+        if (j['author'] != writer) op['author'] = j['author'];
+        op['clock'] = j['clock'];
+        if (j['predecessor'] != (prior ?? previousHash)) {
+          op['predecessor'] = j['predecessor'];
+        }
+        if (j['referenceHash'] != j['contentHash']) {
+          op['referenceHash'] = j['referenceHash'];
+        }
+      }
+      if (identity['writer'] == writer) {
+        logical = math.max(logical, identity['sequence'] as int);
+      }
+      prior = j['contentHash'] as String;
+      ops.add(op);
+    }
+    final delta = <String, int>{
+      for (final e in observed.entries)
+        if (previousObserved[e.key]?.sequence != e.value.sequence)
+          e.key: e.value.sequence,
+    };
+    _body = {
+      'clock': (base ~/ _million).toInt(),
+      if (delta.isNotEmpty) 'observed': delta,
+      'ops': ops,
+      if (provenance != null) 'provenance': provenance,
+    };
     hash = sha256
         .convert(
-          utf8.encode('tandemlog:app-action:v5\n${canonicalDataJson(_body())}'),
+          utf8.encode(
+            'tandemlog:app-action:v6\n$previousHash\n${canonicalDataJson(_body)}',
+          ),
         )
         .toString();
-    if (exceedsUtf8ByteLimit(encode(), maximumUnifiedRecordBytes)) {
+    _encoded = canonicalDataJson({
+      ..._body,
+      'hash': hash.substring(0, unifiedStoredHashLength),
+    });
+    if (exceedsUtf8ByteLimit(_encoded, maximumUnifiedRecordBytes)) {
       throw FormatFailure(
         'Action exceeds safe record size; nothing was written.',
       );
     }
   }
+
   UnifiedRecord._cached(Map<String, dynamic> value, this.effects, String raw)
     : space = value['space'] as String,
       epoch = value['epoch'] as String,
@@ -242,14 +404,12 @@ class UnifiedRecord {
       sequence = value['seq'] as int,
       clock = EventClock.fromJson(value['clock']),
       previousHash = value['previousHash'] as String,
+      sealed = value['sealed'] as bool,
       observed = Map.unmodifiable(
-        (value['observed'] as Map<String, dynamic>).map((key, value) {
-          final head = value as Map;
-          return MapEntry(
-            key,
-            UnifiedFrontier(head['seq'] as int, head['hash'] as String),
-          );
-        }),
+        (value['observed'] as Map).map(
+          (key, value) =>
+              MapEntry(key as String, UnifiedFrontier(value as int)),
+        ),
       ),
       provenance = value['provenance'] == null
           ? null
@@ -262,9 +422,19 @@ class UnifiedRecord {
   final int sequence;
   final EventClock clock;
   final List<UnifiedEffect> effects;
+
+  /// The complete frontier of other writers this writer had seen (its own
+  /// predecessor is implicit). The line stores only what changed.
   final Map<String, UnifiedFrontier> observed;
   final Map<String, dynamic>? provenance;
+
+  /// Part of a converted prefix: its ops keep their original anchors.
+  final bool sealed;
+
+  /// The full chained hash; the line stores its first 128 bits.
   late final String hash;
+  late final Map<String, dynamic> _body;
+  late final String _encoded;
   // Single-effect convenience; action consumers must iterate effects.
   UnifiedEffect get effect => effects.single;
   bool get historical => effects.every((e) => e.historical);
@@ -273,67 +443,186 @@ class UnifiedRecord {
   EventClock get firstClock =>
       !historical && effects.first.isData ? effects.first.clock : clock;
   String get recordId => 'app:$epoch:$writer:$sequence';
-  Map<String, dynamic> _body() => {
-    'v': unifiedProtocol,
+
+  /// The record's line, without LF.
+  String encode() => _encoded;
+
+  /// The in-memory record for the local history store (not the file format).
+  Map<String, dynamic> expandedJson() => {
     'space': space,
     'epoch': epoch,
     'writer': writer,
     'seq': sequence,
     'clock': clock.toJson(),
     'previousHash': previousHash,
-    'observed': observed.map((k, v) => MapEntry(k, v.toJson())),
+    'observed': observed.map((k, v) => MapEntry(k, v.sequence)),
     'effects': effects.map((e) => e.toJson()).toList(),
     'provenance': provenance,
+    'sealed': sealed,
+    'hash': hash,
   };
-  String? _encoded;
-  String encode() => _encoded ??= canonicalDataJson({..._body(), 'hash': hash});
-  factory UnifiedRecord.decode(String raw) {
+
+  /// Decodes one line given its position in the writer's chain ([context]).
+  factory UnifiedRecord.decode(String raw, UnifiedChain context) {
     try {
       if (exceedsUtf8ByteLimit(raw, maximumUnifiedRecordBytes)) {
         throw FormatFailure('Action exceeds safe read limits.');
       }
       final j = jsonDecode(raw);
-      if (j is! Map<String, dynamic> || j['v'] != unifiedProtocol) {
+      if (j is! Map<String, dynamic> || j.containsKey('v')) {
         throw FormatFailure(
           'Unknown app history version. Update the app; history was preserved.',
         );
       }
-      _keys(j, {
-        'v',
-        'space',
-        'epoch',
-        'writer',
-        'seq',
-        'clock',
-        'previousHash',
-        'observed',
-        'effects',
-        'provenance',
-        'hash',
-      });
-      final record = UnifiedRecord(
-        space: j['space'] as String,
-        epoch: j['epoch'] as String,
-        writer: j['writer'] as String,
-        sequence: j['seq'] as int,
-        clock: EventClock.fromJson(j['clock']),
-        previousHash: j['previousHash'] as String,
-        effects: (j['effects'] as List).map((v) {
-          final e = v as Map<String, dynamic>;
-          _keys(e, {'kind', 'raw'});
-          return UnifiedEffect(e['kind'] as String, e['raw'] as String);
-        }).toList(),
-        provenance: j['provenance'] as Map<String, dynamic>?,
-        observed: (j['observed'] as Map<String, dynamic>).map((k, v) {
-          final f = v as Map<String, dynamic>;
-          _keys(f, {'seq', 'hash'});
-          return MapEntry(
-            k,
-            UnifiedFrontier(f['seq'] as int, f['hash'] as String),
+      if (!j.keys.every(
+            {'clock', 'hash', 'observed', 'ops', 'provenance'}.contains,
+          ) ||
+          !j.containsKey('clock') ||
+          !j.containsKey('hash') ||
+          !j.containsKey('ops')) {
+        throw FormatFailure(
+          'Unknown action fields. Update the app; history was preserved.',
+        );
+      }
+      final ms = j['clock'];
+      final storedHash = j['hash'];
+      final wireOps = j['ops'];
+      if (ms is! int ||
+          ms < 0 ||
+          storedHash is! String ||
+          wireOps is! List ||
+          wireOps.isEmpty ||
+          wireOps.length > 10000) {
+        throw FormatFailure('Invalid action clock, hash or operations.');
+      }
+      final sequence = context.sequence + 1;
+      final sealed = sequence <= context.sealedCount;
+      final space = context.space, writer = context.writer;
+      final base = BigInt.from(ms) * _million;
+      var logical = context.logical;
+      String? prior;
+      var dataIndex = 0;
+      EventClock? lastOpClock;
+      final effects = <UnifiedEffect>[];
+      for (final item in wireOps) {
+        if (item is! Map<String, dynamic>) {
+          throw FormatFailure('Invalid operation.');
+        }
+        final type = item['type'];
+        if (type == 'writer.joined') {
+          if (item.length != 1) throw FormatFailure('Invalid header event.');
+          effects.add(UnifiedEffect.joined());
+          continue;
+        }
+        if (type == 'writer.named') {
+          if (item.length != 2 || item['value'] is! Map) {
+            throw FormatFailure('Invalid device name event.');
+          }
+          effects.add(
+            UnifiedEffect('writer.named', canonicalDataJson(item['value'])),
           );
-        }),
+          continue;
+        }
+        final match = type is String ? _opType.firstMatch(type) : null;
+        if (match == null ||
+            !item.keys.every((sealed ? _sealedOpKeys : _liveOpKeys).contains) ||
+            item['value'] is! Map<String, dynamic>) {
+          throw FormatFailure(
+            'Unknown operation or fields. Update the app; history was preserved.',
+          );
+        }
+        final historical = match.group(1) != null;
+        final module = match.group(2)!;
+        final kind = '${historical ? 'history.' : ''}${_moduleKinds[module]}';
+        final id = item['id'];
+        String idWriter = writer;
+        int idSequence = logical + 1;
+        if (id != null) {
+          if (id is! Map ||
+              id.length != 2 ||
+              id['writer'] is! String ||
+              id['sequence'] is! int) {
+            throw FormatFailure('Invalid operation id.');
+          }
+          idWriter = id['writer'] as String;
+          idSequence = id['sequence'] as int;
+        }
+        final String opClock;
+        if (sealed) {
+          final explicit = item['clock'];
+          if (explicit is! String) {
+            throw FormatFailure('Converted operation lacks its clock.');
+          }
+          opClock = explicit;
+        } else {
+          opClock = (base + BigInt.from(dataIndex)).toString();
+        }
+        final author = item['author'] ?? writer;
+        final subject = item['subject'] ?? space;
+        final predecessor = item['predecessor'] ?? prior ?? context.head;
+        final reference = item['referenceHash'];
+        if (author is! String ||
+            subject is! String ||
+            predecessor is! String ||
+            reference != null && reference is! String) {
+          throw FormatFailure('Invalid operation anchors.');
+        }
+        final operation = CurrentOperation(
+          module: module,
+          space: space,
+          author: author,
+          writer: idWriter,
+          sequence: idSequence,
+          clock: opClock,
+          subject: subject,
+          family: match.group(3)!,
+          revision: int.parse(match.group(4)!),
+          value: item['value'] as Map<String, dynamic>,
+          predecessor: predecessor,
+          referenceHash: reference as String?,
+        );
+        final effect = UnifiedEffect(kind, operation.encode());
+        effects.add(effect);
+        prior = effect.integrityHash;
+        lastOpClock = effect.clock;
+        if (idWriter == writer) logical = math.max(logical, idSequence);
+        dataIndex++;
+      }
+      final historical = effects.every((e) => e.historical);
+      final delta = j['observed'];
+      final observed = <String, UnifiedFrontier>{
+        if (!historical) ...context.observed,
+      };
+      if (delta != null) {
+        if (delta is! Map<String, dynamic> || delta.isEmpty) {
+          throw FormatFailure('Invalid action observed history.');
+        }
+        for (final MapEntry(:key, :value) in delta.entries) {
+          if (value is! int ||
+              value <= (context.observed[key]?.sequence ?? 0)) {
+            throw FormatFailure('Observed history must only move forward.');
+          }
+          observed[key] = UnifiedFrontier(value);
+        }
+      }
+      final record = UnifiedRecord(
+        space: space,
+        epoch: context.epoch,
+        writer: writer,
+        sequence: sequence,
+        clock: sealed
+            ? (lastOpClock ?? EventClock(base))
+            : EventClock(base + BigInt.from(math.max(0, dataIndex - 1))),
+        previousHash: context.head,
+        effects: effects,
+        observed: observed,
+        previousObserved: historical ? const {} : context.observed,
+        previousLogical: context.logical,
+        sealed: sealed,
+        provenance: j['provenance'] as Map<String, dynamic>?,
       );
-      if (record.hash != j['hash'] || record.encode() != raw) {
+      if (record.hash.substring(0, unifiedStoredHashLength) != storedHash ||
+          record.encode() != raw) {
         throw FormatFailure('Action hash or canonical bytes differ.');
       }
       return record;
@@ -343,6 +632,7 @@ class UnifiedRecord {
       throw FormatFailure('Invalid atomic action: $e');
     }
   }
+
   static void _keys(Map<String, dynamic> value, Set<String> keys) {
     if (value.length != keys.length ||
         value.keys.any((k) => !keys.contains(k))) {
@@ -351,6 +641,72 @@ class UnifiedRecord {
       );
     }
   }
+}
+
+/// Position in one writer's chain: what the next line needs to be decoded.
+/// Everything here is a function of the earlier lines (and the manifest's
+/// converted count), so it never needs to be stored.
+class UnifiedChain {
+  UnifiedChain(this.space, this.epoch, this.writer, {this.sealedCount = 0})
+    : head = unifiedGenesis(space, epoch, writer);
+
+  /// The chain after [records] (consecutive from record 1).
+  factory UnifiedChain.after(
+    String space,
+    String epoch,
+    String writer,
+    Iterable<UnifiedRecord> records, {
+    int sealedCount = 0,
+  }) {
+    final chain = UnifiedChain(space, epoch, writer, sealedCount: sealedCount);
+    for (final r in records) {
+      chain.advance(r);
+    }
+    return chain;
+  }
+
+  /// The chain after a known last record (its frontier and own id head).
+  UnifiedChain.resume(
+    this.space,
+    this.epoch,
+    this.writer, {
+    required this.sealedCount,
+    required this.sequence,
+    required this.head,
+    required this.observed,
+    required this.logical,
+    this.clock,
+  });
+  final String space, epoch, writer;
+  final int sealedCount;
+  int sequence = 0;
+  String head;
+  Map<String, UnifiedFrontier> observed = const {};
+
+  /// Highest operation id in this writer's own namespace so far.
+  int logical = 0;
+  EventClock? clock;
+
+  UnifiedRecord decode(String raw) => UnifiedRecord.decode(raw, this);
+
+  void advance(UnifiedRecord r) {
+    if (r.sequence != sequence + 1 || r.previousHash != head) {
+      throw FormatFailure('App writer sequence or chain differs.');
+    }
+    sequence = r.sequence;
+    head = r.hash;
+    clock = r.clock;
+    if (!r.historical) observed = r.observed;
+    for (final e in r.effects) {
+      if (e.isData && e.writer == writer && e.sequence > logical) {
+        logical = e.sequence;
+      }
+    }
+  }
+
+  /// Memo key of the next line: the head commits to everything before it.
+  String keyOf(String raw) =>
+      '${sequence < sealedCount ? 's' : 'l'}$head\n$raw';
 }
 
 /// Codec between records and their history-store rows (design/history-store.md):
@@ -362,16 +718,21 @@ class UnifiedDecodedCache {
   static const generation = ValidatedActionCache.layout;
 
   /// The typed column of [record]'s store row.
+  /// The in-memory record (op envelopes, full frontier and hash) plus the
+  /// typed effect fields: the line alone needs its chain context to decode.
   static String typedFields(UnifiedRecord record) => jsonEncode([
-    for (final effect in record.effects)
-      if (effect.task != null)
-        [effect.kind, _task(effect.task!)]
-      else if (effect.food != null)
-        [effect.kind, _food(effect.food!)]
-      else if (effect.media != null)
-        [effect.kind, effect.media!.cacheFields]
-      else
-        null,
+    record.expandedJson(),
+    [
+      for (final effect in record.effects)
+        if (effect.task != null)
+          [effect.kind, _task(effect.task!)]
+        else if (effect.food != null)
+          [effect.kind, _food(effect.food!)]
+        else if (effect.media != null)
+          [effect.kind, effect.media!.cacheFields]
+        else
+          null,
+    ],
   ]);
 
   /// Records from store rows of (canonical text, [typedFields]) pairs.
@@ -414,7 +775,6 @@ class UnifiedDecodedCache {
     for (final action in batch.records) {
       final value = action.value;
       UnifiedRecord._keys(value, {
-        'v',
         'space',
         'epoch',
         'writer',
@@ -424,11 +784,9 @@ class UnifiedDecodedCache {
         'observed',
         'effects',
         'provenance',
+        'sealed',
         'hash',
       });
-      if (value['v'] != unifiedProtocol) {
-        throw const FormatException('Unknown cached action generation.');
-      }
       final effects = <UnifiedEffect>[];
       for (final receipt in action.effects) {
         final kind = receipt.kind, raw = receipt.raw;
