@@ -217,8 +217,10 @@ void main() {
       );
       await _tap(tester, 'media-pt-save');
       expect(_e(lib, lib.third).plannedOf(kim)!.goal, '100%');
-      // The goal, and the Details label of the (empty) 100% time.
-      expect(find.text('100%'), findsNWidgets(2));
+      // The goal; the Details name of the (empty) 100% time says it is
+      // HLTB's, so the two no longer read alike (rc.9).
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('HLTB 100%'), findsOneWidget);
     });
   });
 

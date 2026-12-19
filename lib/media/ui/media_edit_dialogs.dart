@@ -818,7 +818,7 @@ class MediaFieldEdit {
   final bool useAuto;
 }
 
-/// One value of the entry's manual layer (Last played, Hours, Main story,
+/// One value of the entry's manual layer (Last played, Hours, HLTB main story,
 /// Critic score, Developer…): a person's value over what sources report.
 /// "Use automatic" removes it again.
 class MediaFieldDialog extends StatefulWidget {

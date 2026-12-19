@@ -268,6 +268,21 @@ void main() {
         reason: f,
       );
     }
+    // Each name says what it is on its own: the How Long to Beat times
+    // name their source, as the list rows do (rc.9, request 2026-12-18:
+    // "what's up with the 'Main story' and '100%' buttons?").
+    String chip(String f) =>
+        (tester
+                    .widget<TextButton>(
+                      find.byKey(ValueKey('media-entry-field-$f')),
+                    )
+                    .child!
+                as Text)
+            .data!;
+    expect(chip('hltbMainMinutes'), 'HLTB main story');
+    expect(chip('hltb100Minutes'), 'HLTB 100%');
+    expect(find.text('Main story'), findsNothing);
+    expect(find.text('100%'), findsNothing);
     await tester.tap(
       find.byKey(const ValueKey('media-entry-field-metacritic')),
     );

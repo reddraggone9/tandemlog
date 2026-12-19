@@ -1256,13 +1256,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final rows = <Widget>[
       if (e.hltbMainMinutes != null)
         line(
-          'Main story',
+          'HLTB main story',
           'hltbMainMinutes',
           mediaHours(e.hltbMainMinutes!),
           trailing: link('HLTB', hltb),
         ),
       if (e.hltb100Minutes != null)
-        line('100%', 'hltb100Minutes', mediaHours(e.hltb100Minutes!)),
+        line('HLTB 100%', 'hltb100Minutes', mediaHours(e.hltb100Minutes!)),
       if (e.metacritic != null)
         line(
           'Critic score',
@@ -1316,8 +1316,10 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     if (e.type == 'Game') ...[
       ('Last played', 'lastPlayed'),
       ('Hours', 'playMinutes'),
-      ('Main story', 'hltbMainMinutes'),
-      ('100%', 'hltb100Minutes'),
+      // The How Long to Beat times name their source here as on the list
+      // rows (`HLTB 19 h`): a bare "100%" chip read as a button (rc.9).
+      ('HLTB main story', 'hltbMainMinutes'),
+      ('HLTB 100%', 'hltb100Minutes'),
     ],
     ('Critic score', 'metacritic'),
     ('Released', 'released'),

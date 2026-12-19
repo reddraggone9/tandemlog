@@ -917,14 +917,16 @@ where do its facts come from?*
   goal shows when it differs from the level (rc.7: notes that described one
   playthrough, like "Heroic co-op", became its goal in the notes migration,
   so they stay visible without dates in the notes field).
-- **Details**: Main story / 100% (HLTB ↗), Critic score (MC ↗), Released,
+- **Details**: HLTB main story (HLTB ↗) / HLTB 100%, Critic score (MC ↗), Released,
   Developer, Publisher, Genres, Platforms, Version; each automatic value
   `<source> · automatic`; tapping a value sets a person's own (it wins over
   every source); a person's override shows **Use automatic**. A value no
-  source has (an unmatched entry, a game the critics skipped) is still a
-  line, `—`, tappable the same way (games: Last played, Hours, Main story,
-  100%, Critic score, Released, Developer, Publisher, Genres, Platforms;
-  shows and films: Critic score, Released, Genres).
+  source has (an unmatched entry, a game the critics skipped) is named on
+  one `Not set` line, each name a button opening its editor (games: Last
+  played, Hours, HLTB main story, HLTB 100%, Critic score, Released,
+  Developer, Publisher, Genres, Platforms; shows and films: Critic score,
+  Released, Genres). Every name says what it is on its own (rc.9: a bare
+  `100%` read as a button).
 - **Synced from**: one card per outside source feeding this entry, its
   record verbatim (name, last run / last change, description, schedule,
   notes, status). Tandemlog writes none of that text.
@@ -1038,8 +1040,8 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   catalogue's; emptying it goes back to the catalogue's), Part of (the game
   this is DLC or an add-on of); Delete deletes the entry and goes back
   (Undo restores it).
-- **A person's value over a source**: tap Last played, Hours, Main story,
-  100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
+- **A person's value over a source**: tap Last played, Hours, HLTB main story,
+  HLTB 100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
   Save sets the manual value, Use automatic (or emptying it) removes it.
   Last played still shows the latest of the sources, the person's date and
   their playthroughs (§3), so a person's date only moves it later. Its
