@@ -46,7 +46,7 @@ On each device's first open the app compares its protected head for its own writ
 The owner asked for the format to shrink as far as is safe, in one release. The value-level spelling is part of v6, not a later version:
 
 - Registered defaults are left out of op values per type and position, restored on read; an op whose value is not restored exactly is stored verbatim (`exact`). Rules are frozen per op revision.
-- Hashes are packed to base64url behind a `#` marker (a leading `#` is escaped), in values and anchors. The stored record hash is base64url. UUIDs stay readable (owner 12-18: "keep it readable"); an earlier draft of this round packed them too and was reverted.
+- Strings are written as they are: hashes stay lowercase hex (the stored record hash is its first 128 bits, 32 hex characters) and UUIDs stay hyphenated. Earlier drafts packed hashes and then UUIDs into base64url; both were reverted under the owner's "keep it readable" (packing bytes is a reason to leave JSON, not a JSON spelling). Cost on the copies: see the round-3 numbers below.
 - Converted op clocks are integer ns steps.
 
 The in-memory operations and their hashes are unchanged, so proofs, references and replay are unchanged; conversion still requires every op to rebuild byte-identical. Measured on copies: trial 13.2 → 10.7 MB, live 4.36 → 3.24 MB (v5: 40.9 and 9.39 MB).

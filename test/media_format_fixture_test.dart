@@ -64,16 +64,16 @@ const _rewatch = {
 };
 
 /// The v5 action fixtures re-expressed in history format v6
-/// (tool/normalization/media_fixtures_v6.py, 2026-12-19): record 1 of a
+/// (tool/normalization/media_fixtures_v6.py, 2026-12-19; hex hashes, round 3): record 1 of a
 /// converted (sealed) prefix holding the same operations (byte-identical
 /// for r2; the refused r1 copies use neutral person names).
 const _v6 = {
   'import-action-v1.v6.applog':
-      'a7e0da335ee18030f7ccd235ee0e779e6b6783b4fe08fc5350cb0099d796e2a0',
+      '97ad6303631c53bfd6c28db3cd3bf6e8d0d5aca6c7d1315db1e88419a6de943e',
   'import-families-v1.v6.applog':
-      'bba658ea00ad4a8806e0b990dc410609deb60f31d804818800934ed2b9214286',
+      '5e27dc12b10ac2702696c267127a7ee01c8ab63375253062c7f91d75d266aef1',
   'import-action-r2.v6.applog':
-      'a58d003952498f115a6731a9b8601c863f374919f3a456fb6f05207526f79210',
+      '21d7fef5fa7accf5fd09e0b2cb5149c976582501e445838b815ded243039b6a8',
 };
 
 /// The chain a v6 action fixture decodes in: the space, epoch and writer of

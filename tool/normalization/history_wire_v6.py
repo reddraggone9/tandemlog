@@ -2,13 +2,11 @@
 "History format v6", "Values on the line"), shared by the fixture
 generators in this directory. Written from the design text, not from the
 Dart code, so frozen fixtures cross-check the app's codec."""
-import base64
 import hashlib
 import json
 import re
 
 MAX_SAFE = 9007199254740991
-HEX64 = re.compile(r'[0-9a-f]{64}')
 
 
 def canonical(value):
@@ -19,30 +17,8 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def _b64(data):
-    return base64.urlsafe_b64encode(data).decode().rstrip('=')
-
-
-def pack_string(s):
-    if s.startswith('#'):
-        return '#' + s
-    if HEX64.fullmatch(s):
-        return '#' + _b64(bytes.fromhex(s))
-    return s
-
-
-def pack(value):
-    if isinstance(value, str):
-        return pack_string(value)
-    if isinstance(value, dict):
-        return {pack_string(k): pack(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [pack(v) for v in value]
-    return value
-
-
 def stored_hash(full_hex):
-    return _b64(bytes.fromhex(full_hex[:32]))
+    return full_hex[:32]
 
 
 # Registered defaults: op type -> position -> {key: default}.
@@ -125,17 +101,17 @@ def _expand(rules, path, v):
 
 
 def wire_value(op_type, value):
-    """('value', slim) or ('exact', value), both packed."""
+    """('value', slim) or ('exact', value); strings stay as they are."""
     rules = RULES.get(op_type)
     if rules is None:
-        return 'value', pack(value)
+        return 'value', value
     try:
         slim = _slim(rules, '.', value)
     except _Exact:
-        return 'exact', pack(value)
+        return 'exact', value
     if canonical(_expand(rules, '.', slim)) != canonical(value):
-        return 'exact', pack(value)
-    return 'value', pack(slim)
+        return 'exact', value
+    return 'value', slim
 
 
 def sealed_op(op, kind, space, writer, logical, prior, prev_clock):
@@ -148,16 +124,16 @@ def sealed_op(op, kind, space, writer, logical, prior, prev_clock):
     step = clock - prev_clock
     o['clock'] = step if abs(step) <= MAX_SAFE else op['clock']
     if op['subject'] != space:
-        o['subject'] = pack_string(op['subject'])
+        o['subject'] = op['subject']
     if op['identity'] != dict(writer=writer, sequence=logical + 1):
-        o['id'] = dict(writer=pack_string(op['identity']['writer']),
+        o['id'] = dict(writer=op['identity']['writer'],
                        sequence=op['identity']['sequence'])
     if op['author'] != writer:
-        o['author'] = pack_string(op['author'])
+        o['author'] = op['author']
     if op['predecessor'] != prior:
-        o['predecessor'] = pack_string(op['predecessor'])
+        o['predecessor'] = op['predecessor']
     if op['referenceHash'] != op['contentHash']:
-        o['referenceHash'] = pack_string(op['referenceHash'])
+        o['referenceHash'] = op['referenceHash']
     return o, clock
 
 
