@@ -143,13 +143,22 @@ class _Fallback implements Exception {}
 String _child(String path, String key) => path == '.' ? '.$key' : '$path.$key';
 
 /// The value as written under `value`, or null when it must be `exact`.
-Map<String, dynamic>? slimOpValue(String type, Map<String, dynamic> value) {
+///
+/// [verify] restores the slim value and compares. A reader that rebuilt
+/// [value] from a `value` line may skip it: it requires the rebuilt line to
+/// equal the read one, so `slim(expand(x)) == x` and restoring gives [value].
+Map<String, dynamic>? slimOpValue(
+  String type,
+  Map<String, dynamic> value, {
+  bool verify = true,
+}) {
   final rules = _rules[type];
   if (rules == null) return value;
   try {
     final slim = _slim(rules, '.', value) as Map<String, dynamic>;
-    if (canonicalDataJson(expandOpValue(type, slim)) !=
-        canonicalDataJson(value)) {
+    if (verify &&
+        canonicalDataJson(expandOpValue(type, slim)) !=
+            canonicalDataJson(value)) {
       return null;
     }
     return slim;

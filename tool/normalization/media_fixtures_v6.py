@@ -14,6 +14,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import history_wire_v6 as wire
+
 DIR = Path(__file__).resolve().parents[2] / 'test/fixtures/media'
 NAMES = ['import-action-v1', 'import-families-v1', 'import-action-r2']
 
@@ -45,23 +47,19 @@ for name in NAMES:
     space, epoch, writer = v5['space'], v5['epoch'], v5['writer']
     head = genesis6(space, epoch, writer)
     ops, prior, logical = [], head, 0
+    ms = int(json.loads(v5['effects'][-1]['raw'])['clock']) // 10**6
+    prev_clock = ms * 10**6
     for effect in v5['effects']:
         op = json.loads(effect['raw'])
         if op['operation']['revision'] == 1:
             op['value'] = neutral(op['value'])
         prefix = 'history.' if effect['kind'].startswith('history.') else ''
-        o = dict(type=f"{prefix}{op['module']}.{op['operation']['family']}/{op['operation']['revision']}",
-                 value=op['value'], clock=op['clock'])
-        if op['subject'] != space: o['subject'] = op['subject']
-        if op['identity'] != dict(writer=writer, sequence=logical + 1): o['id'] = op['identity']
-        if op['author'] != writer: o['author'] = op['author']
-        if op['predecessor'] != prior: o['predecessor'] = op['predecessor']
-        if op['referenceHash'] != op['contentHash']: o['referenceHash'] = op['referenceHash']
+        o, prev_clock = wire.sealed_op(op, prefix, space, writer, logical, prior, prev_clock)
         if op['identity']['writer'] == writer:
             logical = max(logical, op['identity']['sequence'])
         prior = op['contentHash']
         ops.append(o)
-    body = dict(clock=int(json.loads(v5['effects'][-1]['raw'])['clock']) // 10**6, ops=ops)
+    body = dict(clock=ms, ops=ops)
     if v5.get('provenance') is not None: body['provenance'] = v5['provenance']
-    full = digest('tandemlog:app-action:v6\n' + head + '\n' + canonical(body))
-    (DIR / f'{name}.v6.applog').write_text(canonical(dict(body, hash=full[:32])) + '\n')
+    line, _ = wire.record_line(head, body)
+    (DIR / f'{name}.v6.applog').write_text(line + '\n')

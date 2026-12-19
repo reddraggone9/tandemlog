@@ -40,3 +40,16 @@ On each device's first open the app compares its protected head for its own writ
 - Trial copy 40.9 → 13.2 MB, live copy 9.4 → 4.4 MB; one new Media edit 1,405 → 221 B. Converted history stays larger than new history because of its anchors (about 2 MB on the trial copy).
 - The biggest remaining cost in live history is inside op values (text-inheritance proofs in completions, null fields). Cutting those changes operation revisions and is separate work.
 - History store generation 2: every profile rebuilds its store strictly once.
+
+## Addendum: value-level spelling (same unreleased format)
+
+The owner asked for the format to shrink as far as is safe, in one release. The value-level spelling is part of v6, not a later version:
+
+- Registered defaults are left out of op values per type and position, restored on read; an op whose value is not restored exactly is stored verbatim (`exact`). Rules are frozen per op revision.
+- Hashes and UUIDs are packed to base64url behind a `#` marker (a leading `#` is escaped), in values, anchors and `observed` keys. The stored record hash is base64url.
+- Converted op clocks are integer ns steps.
+
+The in-memory operations and their hashes are unchanged, so proofs, references and replay are unchanged; conversion still requires every op to rebuild byte-identical. Measured on copies: trial 13.2 → 10.7 MB, live 4.36 → 3.24 MB (v5: 40.9 and 9.39 MB).
+
+Not done: deriving a completion's successor fields from its parent (review §7). It would only shrink new completions (converted ones keep their bytes because proofs hash them), saves about 100 bytes each after the default rules, and makes replay depend on state at the record frontier: not worth the wrong-data risk. Shortening the text-inheritance proof hashes in completions is excluded for the same reason (their op hashes feed stored proofs).
+
