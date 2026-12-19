@@ -28,72 +28,6 @@ Map<String, dynamic> schedule({String? due, String? recurrence}) => {
 };
 
 void main() {
-  group('identifiers', () {
-    test('hashes pack to base64url and back; UUIDs stay readable', () {
-      expect(packWireString(hash), hasLength(44));
-      expect(unpackWireString(packWireString(hash)), hash);
-      for (final id in [
-        writer,
-        lettered,
-        '00000000-0000-0000-0000-000000000000',
-      ]) {
-        expect(packWireString(id), id);
-        expect(unpackWireString(id), id);
-      }
-    });
-
-    test('other strings are unchanged; a leading # is escaped', () {
-      for (final s in [
-        '',
-        'Weigh in',
-        hash.toUpperCase(),
-        lettered.toUpperCase(),
-        hash.substring(1),
-        '${writer}x',
-        '{$writer}',
-      ]) {
-        expect(packWireString(s), s);
-        expect(unpackWireString(s), s);
-      }
-      for (final s in ['#', '#tag', '##', '#${packWireString(hash)}']) {
-        expect(packWireString(s), '#$s');
-        expect(unpackWireString(packWireString(s)), s);
-      }
-    });
-
-    test('malformed or non-canonical packed strings are refused', () {
-      // A last nibble of 0 leaves the last character 'A' (0b0000 + two
-      // padding bits).
-      final packed = packWireString('${hash.substring(0, 63)}0');
-      expect(packed, endsWith('A'));
-      for (final s in [
-        '#abc',
-        '${packed}A',
-        '#${'!' * 43}',
-        // A packed UUID (an earlier draft spelling) is not a hash.
-        '#${'A' * 22}',
-        // Same bytes, non-zero padding bits: not the canonical spelling.
-        '${packed.substring(0, 43)}B',
-      ]) {
-        expect(
-          () => unpackWireString(s),
-          throwsA(isA<FormatFailure>()),
-          reason: s,
-        );
-      }
-    });
-
-    test('object keys are packed too', () {
-      final value = {
-        hash: {'writer': writer, 'seq': 3},
-      };
-      final packed = packWire(value) as Map;
-      expect(packed.keys.single, packWireString(hash));
-      expect((packed.values.single as Map)['writer'], writer);
-      expect(canonicalDataJson(unpackWire(packed)), canonicalDataJson(value));
-    });
-  });
-
   group('defaults', () {
     test(
       'Food container details and full contents leave out their defaults',
@@ -247,13 +181,17 @@ void main() {
       ], ms: 1797000000005);
     }
 
-    test('a record round-trips with packed identifiers', () {
+    test('a record round-trips with readable identifiers and hex hashes', () {
       final chain = UnifiedChain(space, epoch, writer);
       final record = liveRecord(chain);
       final line = jsonDecode(record.encode()) as Map<String, dynamic>;
       final op = (line['ops'] as List).single as Map<String, dynamic>;
-      expect(op['subject'], packWireString(writer));
+      expect(op['subject'], writer);
       expect(line['hash'], hasLength(unifiedStoredHashLength));
+      expect(line['hash'], record.hash.substring(0, 32));
+      expect(line['hash'], matches(RegExp(r'^[0-9a-f]{32}$')));
+      // Strings in values are written as they are, hashes and `#` included.
+      expect(record.encode(), contains('"#1 fan $hash"'));
       final decoded = chain.decode(record.encode());
       expect(decoded.effects.single.raw, record.effects.single.raw);
     });
@@ -262,9 +200,23 @@ void main() {
       final chain = UnifiedChain(space, epoch, writer);
       final record = liveRecord(chain);
       final raw = record.encode();
-      // The earlier draft's packed UUID spelling of the same subject.
+      // Earlier draft spellings: a packed UUID subject, a base64url record
+      // hash; and an uppercase hex hash.
       const packed = '#MzMzMzMzQzODMzMzMzMzMw';
+      final stored = record.hash.substring(0, 32);
+      final base64Hash = base64Url
+          .encode([
+            for (var i = 0; i < 32; i += 2)
+              int.parse(stored.substring(i, i + 2), radix: 16),
+          ])
+          .replaceAll('=', '');
       for (final variant in [
+        raw.replaceFirst('"hash":"$stored"', '"hash":"$base64Hash"'),
+        raw.replaceFirst(
+          '"hash":"$stored"',
+          '"hash":"${stored.toUpperCase()}"',
+        ),
+        raw.replaceFirst('"hash":"$stored"', '"hash":"${record.hash}"'),
         raw.replaceFirst('"value":', '"exact":'),
         raw.replaceFirst('"subject":"$writer"', '"subject":"$packed"'),
         raw.replaceFirst('"ops":[{', '"ops":[{"exact":{},'),
