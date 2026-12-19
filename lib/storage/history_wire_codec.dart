@@ -82,14 +82,27 @@ Map<String, Map<String, Map<String, Object?>>> _buildRules() {
     'observedDeletes': <Object?>[],
     'observedEdits': <Object?>[],
   });
-  rule(containers, '.values.details', {
+  const details = <String, Object?>{
     'brand': '',
     'estimated': null,
     'expiry': null,
     'location': '',
     'retention': '',
     'size': '',
-  });
+  };
+  rule(containers, '.values.details', details);
+  // These revisions write `estimated` as a boolean and always carry contents.
+  const boolEstimate = [
+    'food.container.add/2',
+    'food.container.add/3',
+    'food.container.edit/1',
+  ];
+  rule(boolEstimate, '.values.details', {...details, 'estimated': false});
+  rule(
+    ['food.container.add/2', 'food.container.add/3'],
+    '.values.contents',
+    {'denominator': 1, 'numerator': 1, 'unit': null},
+  );
 
   const playthrough = <String, Object?>{
     'finished': null,
@@ -127,6 +140,7 @@ Map<String, Map<String, Map<String, Object?>>> _buildRules() {
 bool _isDefault(Object? value, Object? d) => switch (d) {
   null => value == null,
   final bool b => value == b,
+  final int i => value is int && value == i,
   final String s => value == s,
   final List<Object?> _ => value is List && value.isEmpty,
   final Map<String, Object?> _ => value is Map && value.isEmpty,
