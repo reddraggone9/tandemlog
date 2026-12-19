@@ -1156,10 +1156,19 @@ final class UnifiedHistory {
       await _read('tandemlog-space.json', 1024 * 1024),
     );
     final current = UnifiedManifest.decode(rawManifest);
-    final bound = profile.database.select(
+    var bound = profile.database.select(
       'SELECT epoch,manifest,observed FROM protected_app_workspaces WHERE space=?',
       [current.space],
     );
+    if (bound.isNotEmpty &&
+        current.sourceEpoch != null &&
+        bound.single['epoch'] == current.sourceEpoch) {
+      _adoptConverted(current);
+      bound = profile.database.select(
+        'SELECT epoch,manifest,observed FROM protected_app_workspaces WHERE space=?',
+        [current.space],
+      );
+    }
     if (bound.isNotEmpty &&
         (bound.single['epoch'] != current.epoch ||
             bound.single['manifest'] != rawManifest)) {
@@ -2385,6 +2394,53 @@ final class UnifiedHistory {
     for (final e in snapshot.published.entries)
       if (e.key != writer && e.value > 0) e.key: UnifiedFrontier(e.value),
   };
+
+  /// First open after a coordinated format conversion (v6): this profile is
+  /// bound to the history the workspace was converted from. It may follow the
+  /// converted history only if the conversion contained everything this
+  /// device had written (its protected own head equals the converted
+  /// writer's source head) and no save is unfinished. Then the old binding,
+  /// heads and history store are dropped and the open is strict. Otherwise
+  /// nothing is changed and the open stops.
+  void _adoptConverted(UnifiedManifest current) {
+    final old = current.sourceEpoch!;
+    final own = profile.database.select(
+      'SELECT sequence,hash FROM protected_app_heads WHERE space=? AND epoch=? AND writer=?',
+      [current.space, old, writer],
+    );
+    final source = current.converted[writer]?['source'] as Map?;
+    final sequence = own.isEmpty ? 0 : own.single['sequence'] as int;
+    final matches = sequence == 0
+        ? source == null || source['count'] == 0
+        : source != null &&
+              source['count'] == sequence &&
+              source['head'] == own.single['hash'];
+    if (!matches || _pending != null) {
+      throw FormatFailure(
+        'This device has history that the format conversion did not include. '
+        'Nothing was changed; keep this profile and a copy of its data folder for recovery.',
+      );
+    }
+    profile.transaction(() {
+      profile.database.execute(
+        'DELETE FROM protected_app_heads WHERE space=? AND epoch=?',
+        [current.space, old],
+      );
+      profile.database.execute(
+        'DELETE FROM protected_app_workspaces WHERE space=?',
+        [current.space],
+      );
+      profile.database.execute('DELETE FROM profile_metadata WHERE key=?', [
+        _locationKey,
+      ]);
+      _storeSeals = null;
+      _store.drop();
+    });
+    adoptedConversion = true;
+  }
+
+  /// Set when this open adopted a converted history ([_adoptConverted]).
+  bool adoptedConversion = false;
 
   static int _sealedCount(UnifiedManifest m, String owner) =>
       m.convertedCount(owner);
