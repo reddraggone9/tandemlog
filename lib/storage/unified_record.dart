@@ -689,6 +689,40 @@ class UnifiedChain {
 
   UnifiedRecord decode(String raw) => UnifiedRecord.decode(raw, this);
 
+  /// The next live record of this chain, built the way the app appends: op
+  /// `i` gets clock `ms * 10^6 + i`, the next own id and the previous op's
+  /// hash as predecessor. [observed] defaults to this writer's last frontier.
+  /// Does not advance the chain.
+  UnifiedRecord nextLive(
+    List<UnifiedEffect Function(int sequence, EventClock clock, String head)>
+    builders, {
+    required int ms,
+    Map<String, UnifiedFrontier>? observed,
+    Map<String, dynamic>? provenance,
+  }) {
+    final base = BigInt.from(ms) * _million;
+    var id = logical, previous = head;
+    final effects = <UnifiedEffect>[];
+    for (var i = 0; i < builders.length; i++) {
+      final e = builders[i](++id, EventClock(base + BigInt.from(i)), previous);
+      if (e.isData) previous = e.integrityHash;
+      effects.add(e);
+    }
+    return UnifiedRecord(
+      space: space,
+      epoch: epoch,
+      writer: writer,
+      sequence: sequence + 1,
+      clock: EventClock(base + BigInt.from(builders.length - 1)),
+      previousHash: head,
+      effects: effects,
+      observed: observed ?? this.observed,
+      previousObserved: this.observed,
+      previousLogical: logical,
+      provenance: provenance,
+    );
+  }
+
   void advance(UnifiedRecord r) {
     if (r.sequence != sequence + 1 || r.previousHash != head) {
       throw FormatFailure('App writer sequence or chain differs.');
