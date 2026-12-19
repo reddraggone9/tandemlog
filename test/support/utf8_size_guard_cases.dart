@@ -32,19 +32,11 @@ FoodRecord _food({String name = 'Café € 🙂', String space = _space}) =>
       ),
     );
 
-UnifiedRecord namedAction() {
-  final head = unifiedGenesis(_space, _epoch, _writer);
-  return UnifiedRecord(
-    space: _space,
-    epoch: _epoch,
-    writer: _writer,
-    sequence: 1,
-    clock: EventClock(BigInt.one),
-    previousHash: head,
-    observed: {_writer: UnifiedFrontier(0, head)},
-    effect: UnifiedEffect.named('Café € 🙂'),
-  );
-}
+UnifiedChain _chain() => UnifiedChain(_space, _epoch, _writer);
+
+/// Record 1 of a writer file (format v6): a device name, at ms 1.
+UnifiedRecord namedAction() =>
+    _chain().nextLive([(s, c, h) => UnifiedEffect.named('Café € 🙂')], ms: 1);
 
 Map<String, Object?> _outcome(Object? Function() work) {
   try {
@@ -91,15 +83,22 @@ Map<String, Object?> utf8CallerOutcomes() {
     ),
     'food.textBeforeHash': _outcome(() => _food(name: '€' * 501)),
     'action.asciiOversize': _outcome(
-      () => UnifiedRecord.decode(' ' * (maximumUnifiedRecordBytes + 1)),
+      () =>
+          UnifiedRecord.decode(' ' * (maximumUnifiedRecordBytes + 1), _chain()),
     ),
     'action.multibyteOversize': _outcome(
-      () => UnifiedRecord.decode('€' * (maximumUnifiedRecordBytes ~/ 3 + 1)),
+      () => UnifiedRecord.decode(
+        '€' * (maximumUnifiedRecordBytes ~/ 3 + 1),
+        _chain(),
+      ),
     ),
-    'action.formatBeforeHash': _outcome(() => UnifiedRecord.decode('{}')),
+    'action.formatBeforeHash': _outcome(
+      () => UnifiedRecord.decode('{}', _chain()),
+    ),
     'action.invalidScalar': _outcome(
       () => UnifiedRecord.decode(
         namedAction().encode().replaceFirst('Café', surrogate),
+        _chain(),
       ),
     ),
   };

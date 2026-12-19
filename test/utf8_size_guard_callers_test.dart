@@ -15,8 +15,25 @@ void main() {
               ).readAsStringSync(),
             )
             as Map<String, dynamic>;
-    expect(utf8CallerOutcomes(), expected['errors']);
-    expect(utf8FrozenRecordValues(), expected['wire']);
+    // History format v6 (ADR0039) changed exactly two entries of the e23
+    // snapshot: an action line no longer carries `v`, so `{}` now fails on
+    // its missing fields (still a format error before any hash), and the
+    // constructed action is a v6 line (frozen in action-v6.jsonl).
+    final v6Action = File(
+      'test/fixtures/utf8-size-guards/action-v6.jsonl',
+    ).readAsLinesSync().single;
+    expect(utf8CallerOutcomes(), {
+      ...expected['errors'] as Map<String, dynamic>,
+      'action.formatBeforeHash': {
+        'type': 'FormatFailure',
+        'message':
+            'Unknown action fields. Update the app; history was preserved.',
+      },
+    });
+    expect(utf8FrozenRecordValues(), {
+      ...expected['wire'] as Map<String, dynamic>,
+      'constructedAction': v6Action,
+    });
   });
 
   test(
@@ -44,7 +61,7 @@ void main() {
         );
       }
       final raw = File(
-        'test/fixtures/utf8-size-guards/action-v5.jsonl',
+        'test/fixtures/utf8-size-guards/action-v6.jsonl',
       ).readAsLinesSync().single;
       expect(namedAction().encode(), raw);
     },
