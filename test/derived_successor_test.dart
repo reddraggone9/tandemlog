@@ -155,6 +155,40 @@ void main() {
   }, skip: skip);
 
   test(
+    'a long chain whose older links were forgotten rebuilds oldest first',
+    () async {
+      var id = await chore(store);
+      final ids = [id];
+      for (var day = 14; day < 26; day++) {
+        expect((await complete(store, id, day)).operationRevision, 5);
+        id = _successorId(id);
+        ids.add(id);
+      }
+      final rows = {for (final i in ids) i: _shape(store.visibleTaskRow(i))};
+      // Nothing cached: completing the newest needs its seed, whose parent
+      // needs its seed, and so on back to the first completion.
+      store.forgetDerivedSuccessors();
+      final done = await complete(store, ids.last, 26);
+      expect(done.operationRevision, 5);
+      expect(
+        (_shape(store.visibleTaskRow(_successorId(ids.last)))['schedule']
+            as Map)['dueDate'],
+        '2030-05-27',
+      );
+      store.forgetDerivedSuccessors();
+      await store.rebuildCache();
+      for (final i in ids) {
+        expect(_shape(store.visibleTaskRow(i)), rows[i], reason: i);
+      }
+      expect(
+        TaskStore.derivedSuccessorCacheEntries,
+        greaterThanOrEqualTo(ids.length),
+      );
+    },
+    skip: skip,
+  );
+
+  test(
     'undo and recompletion of a derived completion; two seeds fall back',
     () async {
       final parent = await chore(store);
@@ -258,4 +292,94 @@ void main() {
     },
     skip: skip,
   );
+
+  group('a reader that gets the completion before what it depends on', () {
+    // Writer B edits the parent; A sees the edit and completes (revision 5,
+    // B's edit inside the frontier). A reader that has A's completion but not
+    // yet B's edit must wait for it, then rebuild the same successor.
+    late String parent, other;
+    late Map<String, dynamic> expected;
+    late Map<String, List<int>> withoutEdit, beforeCompletion, all;
+    late TaskStore b;
+
+    Map<String, List<int>> files(String folder) => {
+      for (final f in Directory(folder).listSync().whereType<File>())
+        f.uri.pathSegments.last: f.readAsBytesSync(),
+    };
+
+    Future<String> folderOf(Map<String, List<int>> bytes, String name) async {
+      final dir = await Directory('${root.path}/$name').create();
+      for (final e in bytes.entries) {
+        File('${dir.path}/${e.key}').writeAsBytesSync(e.value);
+      }
+      return dir.path;
+    }
+
+    void put(String folder, String name, List<int> bytes) =>
+        File('$folder/$name').writeAsBytesSync(bytes);
+
+    setUp(() async {
+      other = const Uuid().v4();
+      await store.command(other, 'user.created', {'name': 'Other'});
+      parent = await chore(store);
+      b = await open(shared, 'b');
+      final bFile = '${b.writer}.applog';
+      final bJoined = File('$shared/$bFile').readAsBytesSync();
+      await b.command(parent, 'task.edited', {'assignee': other});
+      expect(await store.refresh(), isTrue);
+      expect(store.visibleTaskRow(parent)!['assignee'], other);
+      beforeCompletion = files(shared);
+      final done = await complete(store, parent, 14);
+      expect(done.operationRevision, 5);
+      expected = _shape(store.visibleTaskRow(_successorId(parent)));
+      expect(expected['assignee'], other);
+      all = files(shared);
+      withoutEdit = {...all, bFile: bJoined};
+    });
+
+    test('a fresh reader holds the completion, then rebuilds it', () async {
+      final folder = await folderOf(withoutEdit, 'late');
+      final reader = await open(folder, 'reader');
+      // Nothing stale is shown: no successor yet, the parent not completed.
+      expect(reader.visibleTaskRow(_successorId(parent)), isNull);
+      expect(reader.visibleTaskRow(parent)!['assignee'], user);
+      put(folder, '${b.writer}.applog', all['${b.writer}.applog']!);
+      expect(await reader.refresh(), isTrue);
+      expect(_shape(reader.visibleTaskRow(_successorId(parent))), expected);
+      await reader.verifyHistory();
+      await reader.rebuildCache();
+      expect(_shape(reader.visibleTaskRow(_successorId(parent))), expected);
+    }, skip: skip);
+
+    test('a fresh reader without the editing writer at all', () async {
+      final folder = await folderOf(
+        {...all}..remove('${b.writer}.applog'),
+        'missing',
+      );
+      final reader = await open(folder, 'reader');
+      expect(reader.visibleTaskRow(_successorId(parent)), isNull);
+      put(folder, '${b.writer}.applog', all['${b.writer}.applog']!);
+      expect(await reader.refresh(), isTrue);
+      expect(_shape(reader.visibleTaskRow(_successorId(parent))), expected);
+    }, skip: skip);
+
+    test('an open reader gets the completion first, the edit later', () async {
+      final bFile = '${b.writer}.applog';
+      final folder = await folderOf({
+        ...beforeCompletion,
+        bFile: withoutEdit[bFile]!,
+      }, 'warm');
+      final reader = await open(folder, 'reader');
+      expect(reader.visibleTaskRow(parent)!['assignee'], user);
+      put(folder, '${store.writer}.applog', all['${store.writer}.applog']!);
+      await reader.refresh();
+      expect(reader.visibleTaskRow(_successorId(parent)), isNull);
+      put(folder, bFile, all[bFile]!);
+      expect(await reader.refresh(), isTrue);
+      expect(_shape(reader.visibleTaskRow(_successorId(parent))), expected);
+      // A second reader that saw everything at once agrees.
+      final whole = await open(await folderOf(all, 'whole'), 'whole');
+      expect(_shape(whole.visibleTaskRow(_successorId(parent))), expected);
+    }, skip: skip);
+  });
 }
