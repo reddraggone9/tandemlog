@@ -1,5 +1,6 @@
 import 'command.dart';
 import 'commands_media.dart';
+import 'commands_media_dump.dart';
 import 'commands_media_fetch.dart';
 import 'commands_media_owned.dart';
 import 'commands_read.dart';
@@ -18,4 +19,5 @@ final List<AgentCommand> registry = List.unmodifiable([
   mediaFetchCommand(),
   mediaCatalogResolveCommand(),
   ...mediaOwnedCommands(),
+  ...mediaDumpCommands(),
 ]);
