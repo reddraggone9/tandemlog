@@ -46,3 +46,4 @@ supersedes, and the earlier one gets a one-line pointer.
 - [0036 — Agent interface shipped with the GUI](0036-agent-interface.md)
 - [0037 — Android Food bulk-editor Cancel exits selection](0037-food-bulk-cancel.md)
 - [0038 — Local database WAL checkpoints when the app is idle](0038-idle-wal-checkpoints.md)
+- [0039 — History format v6 (slim records)](0039-slim-history-format-v6.md) — unreleased
