@@ -1,6 +1,9 @@
 import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/food/food_record.dart';
+import 'package:tandemlog/storage/unified_manifest.dart';
 import 'package:tandemlog/storage/unified_record.dart';
+
+import '../test/support/v6_history.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:tandemlog/storage/local_profile_database.dart';
@@ -46,14 +49,43 @@ Future<void> seedNativeProfile(String root, Map<String, dynamic> values) async {
   }
 }
 
-Iterable<LogEvent> taskEffectsFromAction(String raw) =>
-    UnifiedRecord.decode(raw).effects.map((e) => e.task).whereType<LogEvent>();
+/// The records of writer file [name] in [folder] (format v6: a line decodes
+/// only in its chain context, with the folder's manifest). [bytes] defaults
+/// to the file's current bytes.
+Future<List<UnifiedRecord>> appLogRecords(
+  LogFolder folder,
+  String name, [
+  List<int>? bytes,
+]) async => decodeAppLog(
+  UnifiedManifest.decode(
+    utf8.decode(await folder.read('tandemlog-space.json')),
+  ),
+  name.substring(0, name.length - '.applog'.length),
+  bytes ?? await folder.read(name),
+);
 
-Iterable<FoodRecord> foodEffectsFromAction(String raw) => UnifiedRecord.decode(
-  raw,
-).effects.map((e) => e.food).whereType<FoodRecord>();
+/// The records [suffix] would add after the current bytes of file [name].
+Future<List<UnifiedRecord>> appLogSuffixRecords(
+  LogFolder folder,
+  String name,
+  List<int> suffix,
+) async {
+  final current = await folder.read(name);
+  final before = (await appLogRecords(folder, name, current)).length;
+  return (await appLogRecords(folder, name, [
+    ...current,
+    ...suffix,
+  ])).sublist(before);
+}
 
-Iterable<Map<String, dynamic>> taskEffectMapsFromAction(String raw) =>
-    taskEffectsFromAction(raw).map(
-      (e) => {'id': e.id, 'type': e.type, 'entity': e.entity, 'data': e.data},
-    );
+Iterable<LogEvent> taskEffectsOf(Iterable<UnifiedRecord> records) =>
+    records.expand((r) => r.effects).map((e) => e.task).whereType<LogEvent>();
+
+Iterable<FoodRecord> foodEffectsOf(Iterable<UnifiedRecord> records) =>
+    records.expand((r) => r.effects).map((e) => e.food).whereType<FoodRecord>();
+
+Iterable<Map<String, dynamic>> taskEffectMapsOf(
+  Iterable<UnifiedRecord> records,
+) => taskEffectsOf(
+  records,
+).map((e) => {'id': e.id, 'type': e.type, 'entity': e.entity, 'data': e.data});

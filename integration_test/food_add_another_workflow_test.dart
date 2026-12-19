@@ -1,5 +1,4 @@
 import 'profile_fixture.dart';
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -122,11 +121,7 @@ void registerFoodAddAnotherTests() {
         Future<List<FoodRecord>> records() async => [
           for (final file in await folder.list())
             if (file.name.endsWith('.applog'))
-              ...utf8
-                  .decode(await folder.read(file.name))
-                  .split('\n')
-                  .where((line) => line.isNotEmpty)
-                  .expand(foodEffectsFromAction),
+              ...foodEffectsOf(await appLogRecords(folder, file.name)),
         ];
         try {
           await tester.pumpWidget(TandemlogApp(profilePath: profile.path));

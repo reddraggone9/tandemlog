@@ -80,16 +80,19 @@ void registerFoodAccountWorkflowTests() {
           for (final entry in after.entries)
             if (entry.key.endsWith('.applog') &&
                 entry.value.length > (completedBytes[entry.key]?.length ?? 0))
-              for (final line
-                  in utf8
-                      .decode(
-                        entry.value.sublist(
-                          completedBytes[entry.key]?.length ?? 0,
-                        ),
+              ...taskEffectsOf(
+                (await appLogRecords(
+                  fixture.folder.delegate,
+                  entry.key,
+                  entry.value,
+                )).skip(
+                  '\n'
+                      .allMatches(
+                        utf8.decode(completedBytes[entry.key] ?? const []),
                       )
-                      .split('\n')
-                      .where((line) => line.isNotEmpty))
-                ...taskEffectsFromAction(line).map((event) => event.type),
+                      .length,
+                ),
+              ).map((event) => event.type),
         ];
         final completed =
             (host.rows as Iterable).singleWhere(

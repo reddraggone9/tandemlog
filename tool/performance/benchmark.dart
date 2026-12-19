@@ -19,7 +19,7 @@ import 'package:tandemlog/application/workspace_session.dart';
 import 'package:tandemlog/application/task_text_session.dart';
 import 'package:tandemlog/application/text_save_command.dart';
 import 'package:tandemlog/application/checklist_completion_command.dart';
-import 'package:tandemlog/domain/event.dart' show LogEvent, EventClock;
+import 'package:tandemlog/domain/event.dart' show LogEvent;
 import 'package:tandemlog/domain/task_view.dart';
 import 'package:tandemlog/domain/event_chain.dart' show canonicalDataJson;
 import 'package:tandemlog/domain/timed_view.dart';
@@ -3794,17 +3794,12 @@ Future<void> writer300Refresh(Audit a) async {
   final added = <String, String>{};
   for (var i = existing; i < 300; i++) {
     final writer = benchmarkId('writer300:$i');
-    final head = unifiedGenesis(manifest.space, manifest.epoch, writer);
-    final record = UnifiedRecord(
-      space: manifest.space,
-      epoch: manifest.epoch,
-      writer: writer,
-      sequence: 1,
-      clock: EventClock(BigInt.one),
-      previousHash: head,
-      effect: UnifiedEffect.joined(),
-      observed: {writer: UnifiedFrontier(0, head)},
-    );
+    // Record 1 of a new writer file (format v6): its installation header.
+    final record = UnifiedChain(
+      manifest.space,
+      manifest.epoch,
+      writer,
+    ).nextLive([(s, c, h) => UnifiedEffect.joined()], ms: 1);
     final name = unifiedLogName(writer);
     require(!originals.containsKey(name), 'Writer300 identity collision');
     await File(
