@@ -23,6 +23,7 @@ const _rc109 = '2409743be75f7acd4d0d1259e800308cc47681c6';
 const _rc109Decoder =
     '9a889789b38d881f2b3aa1b6839587e483f39c6c4d3c33e13794d789e0646d28';
 const _update = 'Update the app; history was preserved';
+const _conversion = 'Use the coordinated offline conversion';
 const _rule = 'every 2 months on the 2nd Tuesday';
 final _library = Platform.environment['TANDEMLOG_TEXT_LIBRARY'];
 
@@ -60,20 +61,6 @@ class _Reader {
     final reply = await call(cmd, args);
     expect(reply['ok'], isFalse, reason: '$cmd was accepted: $reply');
     expect(reply['error'], contains(_update), reason: cmd);
-  }
-}
-
-Future<void> _copy(String from, String to) async {
-  final target = Directory(to);
-  if (await target.exists()) await target.delete(recursive: true);
-  await target.create(recursive: true);
-  await for (final entity in Directory(from).list()) {
-    final name = entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
-    if (entity is File) {
-      await entity.copy('$to/$name');
-    } else if (entity is Directory) {
-      await _copy(entity.path, '$to/$name');
-    }
   }
 }
 
@@ -283,7 +270,7 @@ void main() {
 
   for (final action in _modes.keys) {
     test(
-      '$action: real r4 record refused whole by real RC109, own and peer, running and reopen',
+      '$action: real r4 record; real RC109 stops at the v6 workspace, own and peer',
       () async {
         final engine = NativeTextEngine(libraryPath: _library);
         final base = await Directory(
@@ -293,7 +280,7 @@ void main() {
             main = '${base.path}/main',
             peer = '${base.path}/peer';
         await Directory(shared).create();
-        final seed = await reader!.ok('seed', {
+        await reader!.ok('seed', {
           'folder': shared,
           'main': main,
           'peer': peer,
@@ -301,28 +288,43 @@ void main() {
           'useEngine': action != 'complete snapshot',
         });
         final textEngine = action == 'complete snapshot' ? null : engine;
+        // History format v6 (ADR0039): the folder is converted offline before
+        // any updated device writes, so an RC109 install never meets a v6
+        // record; it stops at the v6 manifest. The updated device here starts
+        // a v6 workspace in the same folder (the v5 bytes leave) with the
+        // same prerequisites the RC109 seed wrote.
+        for (final entity in Directory(shared).listSync()) {
+          entity.deleteSync(recursive: true);
+        }
+        final user = const Uuid().v4(), legacy = const Uuid().v4();
         final fixture = (
           root: base.path,
           shared: shared,
           main: main,
           peer: peer,
-          user: seed['user'] as String,
-          legacy: seed['legacy'] as String,
+          user: user,
+          legacy: legacy,
           engine: textEngine,
         );
-        await _copy(shared, '${base.path}/saved-shared');
-        await _copy(main, '${base.path}/saved-main');
-        await _copy(peer, '${base.path}/saved-peer');
-        final prefix = await _bytes(shared);
 
-        // The peer device updates and acts. Its profile moves forward with it.
+        // The updated device acts.
         final writer = await TaskStore.open(
           LocalLogFolder(shared),
-          peer,
+          '${base.path}/updated',
           textEngine: textEngine,
         );
         final LogEvent event;
+        final Uint8List prior;
+        final String writerId = writer.writer;
         try {
+          await writer.command(user, 'user.created', {'name': 'Synthetic'});
+          await writer.command(legacy, 'task.created', {
+            'title': 'Legacy repeat',
+            'description': '',
+            'assignee': user,
+            'schedule': {'dueDate': '2030-05-10', 'recurrence': 'every week'},
+          });
+          prior = await File('$shared/$writerId.applog').readAsBytes();
           event = await _actions()[action]!(fixture, writer);
         } finally {
           await writer.close();
@@ -347,93 +349,28 @@ void main() {
           ),
         );
 
-        final peerName = '${seed['peerWriter']}.applog';
-        final prior = base64Decode(prefix[peerName]!);
-        final after = await File('$shared/$peerName').readAsBytes();
+        final after = await File('$shared/$writerId.applog').readAsBytes();
         final delivered = Uint8List.sublistView(after, prior.length);
         // Exactly one complete outer action carrying exactly this operation.
         final lines = LineSplitter.split(utf8.decode(delivered)).toList();
         expect(lines, hasLength(1));
-        final record = decodeFolderLog(
-          shared,
-          seed['peerWriter'] as String,
-        ).last;
+        final record = decodeFolderLog(shared, writerId).last;
         expect(record.effects.single.task!.encode(), event.canonicalRaw);
 
-        Future<void> restore() async {
-          await _copy('${base.path}/saved-shared', shared);
-          await _copy('${base.path}/saved-main', main);
-          await _copy('${base.path}/saved-peer', peer);
-          await File('$shared/$peerName').writeAsBytes(prior, flush: true);
-        }
-
-        for (final own in [false, true]) {
-          final profile = own ? peer : main;
-          final who = own ? 'own' : 'peer';
-
-          // Running: warm prefix first, proven by the reader's own counter.
-          await restore();
-          final warm = await reader!.ok('open', {
+        // RC109 with its own profiles (both bound to this folder) stops at
+        // the v6 manifest and changes neither the folder nor its profile.
+        for (final profile in [main, peer]) {
+          final canonical = await _bytes(shared);
+          final before = await reader!.ok('dump', {'profile': profile});
+          final reply = await reader!.call('open', {
             'folder': shared,
             'profile': profile,
           });
-          expect(warm['safety'], isNull);
-          expect(warm['records'], greaterThan(0));
-          expect(
-            warm['decodedCacheReuses'],
-            warm['records'],
-            reason: '$who warm prefix came from the sealed cache',
-          );
-          // A partial tail is not yet a recognizable record.
-          final half = delivered.length ~/ 2;
-          final sink = File(
-            '$shared/$peerName',
-          ).openSync(mode: FileMode.append);
-          sink.writeFromSync(delivered.sublist(0, half));
-          sink.flushSync();
-          final partial = await reader!.ok('refresh');
-          expect(partial['safety'], isNull);
-          expect(partial['rows'], warm['rows']);
-          expect(partial['food'], warm['food']);
-          sink.writeFromSync(delivered.sublist(half));
-          sink.flushSync();
-          sink.closeSync();
-          final canonical = await _bytes(shared);
-          await reader!.refused('refresh');
-          final held = await reader!.ok('state');
-          expect(held['safety'], contains(_update));
-          expect(held['rows'], warm['rows'], reason: 'Task projection');
-          expect(held['food'], warm['food'], reason: 'Food projection');
-          expect(held['revision'], warm['revision']);
-          expect(held['commonHead'], warm['commonHead']);
-          expect(held['dump'], warm['dump'], reason: 'protected heads');
-          await reader!.refused('taskWrite');
-          await reader!.refused('foodWrite');
+          expect(reply['ok'], isFalse, reason: '$profile opened v6: $reply');
+          expect(reply['error'], contains(_conversion));
           expect(await _bytes(shared), canonical);
-          expect(
-            await reader!.ok('state').then((s) => s['dump']),
-            warm['dump'],
-          );
-          await reader!.ok('close');
-
-          // Clean reopen with the complete record already delivered. The same
-          // sealed state was just shown to hit; the consumed proof shows this
-          // attempt reached that path before the suffix refused the open.
-          await restore();
-          final sealed = await reader!.ok('dump', {'profile': profile});
-          expect(sealed['proofs'], 1);
-          await File(
-            '$shared/$peerName',
-          ).writeAsBytes(delivered, mode: FileMode.append, flush: true);
-          final preserved = await _bytes(shared);
-          await reader!.refused('open', {'folder': shared, 'profile': profile});
-          final consumed = await reader!.ok('dump', {'profile': profile});
-          expect(consumed['proofs'], 0);
-          expect(consumed['dump'], sealed['dump'], reason: 'protected heads');
-          expect(await _bytes(shared), preserved);
-          // Refusal stays stable and does not depend on the optional proof.
-          await reader!.refused('open', {'folder': shared, 'profile': profile});
-          expect(await _bytes(shared), preserved);
+          final afterDump = await reader!.ok('dump', {'profile': profile});
+          expect(afterDump['dump'], before['dump'], reason: 'protected heads');
         }
         engine.dispose();
       },

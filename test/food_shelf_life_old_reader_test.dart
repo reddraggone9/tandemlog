@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uuid/uuid.dart';
 import 'package:tandemlog/food/food_purchase_import.dart';
 import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/food_store.dart';
@@ -25,6 +26,7 @@ const _stable = 'ef71b8806fb93da3a9d2ce82f3610e86d044f05e';
 const _stableDecoder =
     'bd2e749ce1cc5d02322148b0758166785fd15af2f015d792bcd72a513b74044f';
 const _update = 'Update the app; history was preserved';
+const _conversion = 'Use the coordinated offline conversion';
 final _library = Platform.environment['TANDEMLOG_TEXT_LIBRARY'];
 
 class _Reader {
@@ -62,20 +64,6 @@ class _Reader {
     final reply = await call(cmd, args);
     expect(reply['ok'], isFalse, reason: '$cmd was accepted: $reply');
     expect(reply['error'], contains(_update), reason: cmd);
-  }
-}
-
-Future<void> _copy(String from, String to) async {
-  final target = Directory(to);
-  if (await target.exists()) await target.delete(recursive: true);
-  await target.create(recursive: true);
-  await for (final entity in Directory(from).list()) {
-    final name = entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
-    if (entity is File) {
-      await entity.copy('$to/$name');
-    } else if (entity is Directory) {
-      await _copy(entity.path, '$to/$name');
-    }
   }
 }
 
@@ -210,7 +198,7 @@ void main() {
   for (final MapEntry(key: mode, value: (family, revision, action))
       in _modes.entries) {
     test(
-      '$mode: refused whole by real stable 2026.11.1, own and peer, running and reopen',
+      '$mode: new revision; real stable 2026.11.1 stops at the v6 workspace, own and peer',
       () async {
         final engine = NativeTextEngine(libraryPath: _library);
         final base = await Directory(
@@ -220,42 +208,53 @@ void main() {
             main = '${base.path}/main',
             peer = '${base.path}/peer';
         await Directory(shared).create();
-        final seed = await reader!.ok('seed', {
+        await reader!.ok('seed', {
           'folder': shared,
           'main': main,
           'peer': peer,
           'useEngine': true,
         });
-        await _copy(shared, '${base.path}/saved-shared');
-        await _copy(main, '${base.path}/saved-main');
-        await _copy(peer, '${base.path}/saved-peer');
-        final prefix = await _bytes(shared);
-
-        // The peer device updates and acts. Its profile moves forward with it.
+        // History format v6 (ADR0039): the folder is converted offline before
+        // any updated device writes, so a stable 2026.11.1 install never
+        // meets a v6 record; it stops at the v6 manifest. The updated device
+        // here starts a v6 workspace in the same folder (the v5 bytes leave)
+        // with the same prerequisites the old seed wrote.
+        for (final entity in Directory(shared).listSync()) {
+          entity.deleteSync(recursive: true);
+        }
         final writer = await TaskStore.open(
           LocalLogFolder(shared),
-          peer,
+          '${base.path}/updated',
           textEngine: engine,
         );
+        final writerId = writer.writer;
         final food = await FoodStore.openUnified(writer.unified!);
+        final Uint8List prior;
         try {
+          await writer.command(const Uuid().v4(), 'user.created', {
+            'name': 'Synthetic',
+          });
+          await food.add(
+            const FoodDetails(
+              name: 'Synthetic soup',
+              expiry: '2030-01-01',
+              location: 'Pantry',
+            ),
+            1,
+          );
+          prior = await File('$shared/$writerId.applog').readAsBytes();
           await action(food);
         } finally {
           await food.close();
           await writer.close();
         }
 
-        final peerName = '${seed['peerWriter']}.applog';
-        final prior = base64Decode(prefix[peerName]!);
-        final after = await File('$shared/$peerName').readAsBytes();
+        final after = await File('$shared/$writerId.applog').readAsBytes();
         final delivered = Uint8List.sublistView(after, prior.length);
         // Exactly one complete outer action, holding the new revision.
         final lines = LineSplitter.split(utf8.decode(delivered)).toList();
         expect(lines, hasLength(1));
-        final effects = decodeFolderLog(
-          shared,
-          seed['peerWriter'] as String,
-        ).last.effects;
+        final effects = decodeFolderLog(shared, writerId).last.effects;
         final newer = [
           for (final effect in effects)
             if (effect.food != null &&
@@ -276,58 +275,21 @@ void main() {
           );
         }
 
-        Future<void> restore() async {
-          await _copy('${base.path}/saved-shared', shared);
-          await _copy('${base.path}/saved-main', main);
-          await _copy('${base.path}/saved-peer', peer);
-          await File('$shared/$peerName').writeAsBytes(prior, flush: true);
-        }
-
-        for (final own in [false, true]) {
-          final profile = own ? peer : main;
-          final who = own ? 'own' : 'peer';
-
-          // Running: the old install is open when the record arrives.
-          await restore();
-          final warm = await reader!.ok('open', {
+        // The old install with its own profiles (both bound to this folder)
+        // stops at the v6 manifest and changes neither the folder nor its
+        // profile.
+        for (final profile in [main, peer]) {
+          final canonical = await _bytes(shared);
+          final before = await reader!.ok('dump', {'profile': profile});
+          final reply = await reader!.call('open', {
             'folder': shared,
             'profile': profile,
           });
-          expect(warm['safety'], isNull, reason: who);
-          expect(warm['records'], greaterThan(0));
-          expect(warm['food'], contains('Synthetic soup'));
-          await File(
-            '$shared/$peerName',
-          ).writeAsBytes(delivered, mode: FileMode.append, flush: true);
-          final canonical = await _bytes(shared);
-          await reader!.refused('refresh');
-          final held = await reader!.ok('state');
-          expect(held['safety'], contains(_update), reason: who);
-          expect(held['rows'], warm['rows'], reason: 'Task projection');
-          expect(held['food'], warm['food'], reason: 'Food projection');
-          expect(held['revision'], warm['revision']);
-          expect(held['commonHead'], warm['commonHead']);
-          expect(held['dump'], warm['dump'], reason: 'protected heads');
-          await reader!.refused('taskWrite');
-          await reader!.refused('foodWrite');
-          expect(await _bytes(shared), canonical, reason: '$who wrote nothing');
-          expect(
-            await reader!.ok('state').then((s) => s['dump']),
-            warm['dump'],
-          );
-          await reader!.ok('close');
-
-          // Reopen with the record already delivered: refused, stably, and
-          // the shared folder keeps every byte.
-          await restore();
-          await File(
-            '$shared/$peerName',
-          ).writeAsBytes(delivered, mode: FileMode.append, flush: true);
-          final preserved = await _bytes(shared);
-          await reader!.refused('open', {'folder': shared, 'profile': profile});
-          expect(await _bytes(shared), preserved);
-          await reader!.refused('open', {'folder': shared, 'profile': profile});
-          expect(await _bytes(shared), preserved);
+          expect(reply['ok'], isFalse, reason: '$profile opened v6: $reply');
+          expect(reply['error'], contains(_conversion));
+          expect(await _bytes(shared), canonical);
+          final afterDump = await reader!.ok('dump', {'profile': profile});
+          expect(afterDump['dump'], before['dump'], reason: 'protected heads');
         }
         engine.dispose();
       },
