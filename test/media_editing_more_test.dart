@@ -63,6 +63,16 @@ Future<void> _tap(WidgetTester tester, String key) async {
 
 MediaEntry _e(Library lib, String id) => lib.state.entries[id]!;
 
+/// Adds each name as its own value in an open several-value field editor.
+Future<void> addNames(WidgetTester tester, List<String> names) async {
+  for (final n in names) {
+    await tester.enterText(find.byKey(const ValueKey('media-field-value')), n);
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+  }
+}
+
 /// Kim's Solo run of the Starfall list.
 String _soloRun(Library lib) {
   final id = uid(950);
@@ -298,10 +308,7 @@ void main() {
       find.byKey(const ValueKey('media-entry-field-developers')),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('media-field-value')),
-      'Lampwick, Moth & Co',
-    );
+    await addNames(tester, ['Lampwick', 'Moth & Co']);
     await _tap(tester, 'media-field-save');
     expect(_e(lib, bare).list('developers'), ['Lampwick', 'Moth & Co']);
     // Emptying removes it again; the row stays, empty.
@@ -326,6 +333,103 @@ void main() {
       find.byKey(const ValueKey('media-entry-field-metacritic')),
       findsOneWidget,
     );
+  });
+
+  // Developers, Publishers, Genres and Platforms hold several values each;
+  // they are edited as separate values, not one comma-separated text that
+  // splits "Co., Ltd." in two (rc.9, request 2026-12-18: "Genres and
+  // Platforms appear to be a single text field, though they often contain
+  // multiple comma-separated values. Is that intentional?").
+  testWidgets('several-value fields edit as separate values, suggested from '
+      'the library', (tester) async {
+    final lib = Library();
+    await _entry(tester, lib, lib.second);
+    await tester.tap(
+      find.byKey(const ValueKey('media-entry-field-developers')),
+    );
+    await tester.pumpAndSettle();
+    // The current value is a value of its own, removable on its own.
+    expect(
+      find.byKey(const ValueKey('selected-tag-Brightmoth Works')),
+      findsOneWidget,
+    );
+    // A name with a comma stays one value.
+    await addNames(tester, ['Lampwick Co., Ltd.']);
+    expect(
+      find.byKey(const ValueKey('selected-tag-Lampwick Co., Ltd.')),
+      findsOneWidget,
+    );
+    // Typed but not yet added: Save takes it too.
+    await tester.enterText(
+      find.byKey(const ValueKey('media-field-value')),
+      'Tidewater',
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'media-field-save');
+    expect(_e(lib, lib.second).list('developers'), [
+      'Brightmoth Works',
+      'Lampwick Co., Ltd.',
+      'Tidewater',
+    ]);
+    // Removing one keeps the others, in their order.
+    await tester.tap(
+      find.byKey(const ValueKey('media-entry-field-developers')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byTooltip('Remove Lampwick Co., Ltd. from Developer'),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'media-field-save');
+    expect(_e(lib, lib.second).list('developers'), [
+      'Brightmoth Works',
+      'Tidewater',
+    ]);
+
+    // Genres suggest the genres already in the library.
+    lib.ops.apply(
+      (s) => [
+        ?editEntryChange(
+          s,
+          lib.fourth,
+          manual: {
+            'genres': ['Puzzle', 'Adventure'],
+          },
+        ),
+      ],
+    );
+    await _entry(tester, lib, lib.second);
+    await tester.tap(find.byKey(const ValueKey('media-entry-field-genres')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('media-field-value')),
+      'puz',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Puzzle').last);
+    await tester.pumpAndSettle();
+    await _tap(tester, 'media-field-save');
+    expect(_e(lib, lib.second).list('genres'), ['Adventure', 'Puzzle']);
+
+    // Platforms suggest the platform picker's names.
+    await tester.tap(find.byKey(const ValueKey('media-entry-field-platforms')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('media-field-value')),
+      'PlayStation Vi',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('PlayStation Vita'), findsOneWidget);
+    // Enter keeps what was typed unless a suggestion is picked: the arrow
+    // key picks it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await _tap(tester, 'media-field-save');
+    expect(_e(lib, lib.second).list('platforms'), [
+      'Lumen Station',
+      'PlayStation Vita',
+    ]);
   });
 
   testWidgets('list: notes and who shares it, notes shown above the games', (

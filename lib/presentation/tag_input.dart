@@ -28,6 +28,9 @@ class TagInput extends StatefulWidget {
     this.onSubmitQuery,
     this.canSubmitQuery,
     this.clearQueryOnSelection = false,
+    this.sortSelected = true,
+    this.enterPicksFirstMatch = true,
+    this.createLabelFor,
     required this.onDropdownChanged,
   });
   final List<String> tags;
@@ -36,6 +39,19 @@ class TagInput extends StatefulWidget {
   final TextEditingController queryController;
   final VoidCallback? onQueryChanged;
   final bool enabled, allowCreate, clearQueryOnSelection;
+
+  /// Chips A–Z (tags); false keeps [selected]'s own order (names whose
+  /// order means something, like a game's developers).
+  final bool sortSelected;
+
+  /// Enter with no highlighted option takes the first match. False: Enter
+  /// takes an exact match or else submits the typed text as a new value;
+  /// the arrow keys or a tap pick a suggestion. Either way an exact match
+  /// is preferred over an earlier partial one.
+  final bool enterPicksFirstMatch;
+
+  /// The create option's text for the typed query; default `Add #tag`.
+  final String Function(String query)? createLabelFor;
   final String? label, queryErrorText;
   final String queryLabel,
       hint,
@@ -75,7 +91,9 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
       _query.value.composing.isValid && !_query.value.composing.isCollapsed;
   String get _normalizedQuery {
     final text = _query.text.trim();
-    return text.startsWith('#') ? text.substring(1) : text;
+    return widget.valuePrefix.isNotEmpty && text.startsWith(widget.valuePrefix)
+        ? text.substring(widget.valuePrefix.length)
+        : text;
   }
 
   bool get _showCreate =>
@@ -83,9 +101,11 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
       _query.text.trim().isNotEmpty &&
       !widget.tags.contains(_query.text.trim()) &&
       !widget.tags.contains(_normalizedQuery);
-  String get _createLabel => _normalizedQuery.contains(RegExp(r'\s'))
-      ? 'Add tags'
-      : 'Add #$_normalizedQuery';
+  String get _createLabel =>
+      widget.createLabelFor?.call(_normalizedQuery) ??
+      (_normalizedQuery.contains(RegExp(r'\s'))
+          ? 'Add tags'
+          : 'Add #$_normalizedQuery');
   bool get _canCreate =>
       widget.enabled &&
       !_composing &&
@@ -244,8 +264,17 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
     }
     if (!create) {
       final matches = _matches;
-      final index = _highlighted < 0 ? 0 : _highlighted;
-      final tag = index < matches.length ? matches[index] : null;
+      final typed = _normalizedQuery.toLowerCase();
+      final String? tag;
+      if (_highlighted >= 0) {
+        tag = _highlighted < matches.length ? matches[_highlighted] : null;
+      } else {
+        tag =
+            matches.where((t) => t.toLowerCase() == typed).firstOrNull ??
+            (widget.enterPicksFirstMatch && matches.isNotEmpty
+                ? matches.first
+                : null);
+      }
       if (tag != null) {
         if (!widget.selected.contains(tag)) {
           _toggle(tag);
@@ -497,7 +526,10 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    for (final tag in widget.selected.toList()..sort())
+                    for (final tag
+                        in widget.sortSelected
+                            ? (widget.selected.toList()..sort())
+                            : widget.selected)
                       _chip(tag),
                   ],
                 ),

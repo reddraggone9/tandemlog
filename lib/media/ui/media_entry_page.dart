@@ -1542,6 +1542,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         kind: kind,
         initial: manual ? e.manual[field] : _shown(e, field),
         today: today,
+        suggestions: kind == MediaFieldKind.names
+            ? _nameSuggestions(field)
+            : const [],
         canUseAuto:
             manual &&
             (field == 'lastPlayed'
@@ -1577,6 +1580,28 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             : editEntryChange(st, e.id, manual: {field: r.value})),
       ],
     );
+  }
+
+  /// Names to offer in a several-value field: the library's values of
+  /// [field], most used first; Platforms adds the platform picker's names.
+  List<String> _nameSuggestions(String field) {
+    final counts = <String, int>{};
+    for (final e in s.visible) {
+      for (final n in e.list(field)) {
+        counts[n] = (counts[n] ?? 0) + 1;
+      }
+    }
+    final names = counts.keys.toList()
+      ..sort((a, b) {
+        final c = counts[b]!.compareTo(counts[a]!);
+        return c != 0 ? c : a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    if (field == 'platforms') {
+      for (final p in MediaPlatforms.alphabetical) {
+        if (!counts.containsKey(p.name)) names.add(p.name);
+      }
+    }
+    return names;
   }
 
   Object? _shown(MediaEntry e, String field) => switch (field) {

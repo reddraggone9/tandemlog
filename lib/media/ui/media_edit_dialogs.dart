@@ -1,3 +1,4 @@
+import '../../presentation/tag_input.dart';
 import '../../presentation/tracking_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -831,8 +832,13 @@ class MediaFieldDialog extends StatefulWidget {
     this.title,
     this.canUseAuto = false,
     this.floor,
+    this.suggestions = const [],
   });
   final String label;
+
+  /// [MediaFieldKind.names] only: names to offer as the person types (the
+  /// values the library already has, most used first).
+  final List<String> suggestions;
 
   /// Last played only: the latest date without the person's own one
   /// (`date`) and what says so, as the start of a sentence (`what`: "Steam
@@ -856,12 +862,20 @@ class MediaFieldDialog extends StatefulWidget {
 class _MediaFieldDialogState extends State<MediaFieldDialog> {
   late final _text = TextEditingController(
     text: switch (widget.initial) {
-      null => '',
+      null || List() => '',
       final int m when widget.kind == MediaFieldKind.hours => mediaHoursText(m),
-      final List l => l.join(', '),
       final v => '$v',
     },
   );
+
+  /// [MediaFieldKind.names]: each value on its own, in order (rc.9: one
+  /// comma-separated text split "Co., Ltd." in two). [_text] holds the
+  /// name being typed; Save takes it too.
+  late final Set<String> _names = {
+    if (widget.initial case final List l)
+      for (final n in l)
+        if ('$n'.trim().isNotEmpty) '$n'.trim(),
+  };
 
   @override
   void dispose() {
@@ -870,6 +884,15 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
   }
 
   String get _t => _text.text.trim();
+
+  bool _addTyped() {
+    if (_t.isEmpty) return true;
+    setState(() {
+      _names.add(_t);
+      _text.clear();
+    });
+    return true;
+  }
 
   /// A well-formed date before [MediaFieldDialog.floor]: saving it would
   /// leave Last played as it is.
@@ -901,15 +924,16 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
   }
 
   Object? get _value {
+    if (widget.kind == MediaFieldKind.names) {
+      final names = {..._names, if (_t.isNotEmpty) _t}.toList();
+      return names.isEmpty ? null : names;
+    }
     if (_t.isEmpty) return null;
     return switch (widget.kind) {
       MediaFieldKind.date || MediaFieldKind.partialDate => _t,
       MediaFieldKind.hours => mediaParseHours(_t),
       MediaFieldKind.score => int.parse(_t),
-      MediaFieldKind.names => [
-        for (final n in _t.split(','))
-          if (n.trim().isNotEmpty) n.trim(),
-      ],
+      MediaFieldKind.names => null, // above
     };
   }
 
@@ -937,13 +961,45 @@ class _MediaFieldDialogState extends State<MediaFieldDialog> {
               },
               rangeError: _earlierThanFloor,
             )
+          : widget.kind == MediaFieldKind.names
+          ? SizedBox(
+              width: 400,
+              child: TagInput(
+                tags: widget.suggestions,
+                selected: _names,
+                queryController: _text,
+                queryKey: const ValueKey('media-field-value'),
+                label: widget.label,
+                queryLabel: widget.label,
+                chipContext: widget.label,
+                valuePrefix: '',
+                hint: 'Find or add',
+                clearLabel: 'Clear ${widget.label}',
+                expandLabel: 'Show suggestions',
+                collapseLabel: 'Hide suggestions',
+                emptyLabel: 'Type a name',
+                noMatchesLabel: 'No matches',
+                allowCreate: true,
+                clearQueryOnSelection: true,
+                sortSelected: false,
+                enterPicksFirstMatch: false,
+                createLabelFor: (q) => 'Add “$q”',
+                onSubmitQuery: _addTyped,
+                onChanged: (v) => setState(
+                  () => _names
+                    ..clear()
+                    ..addAll(v),
+                ),
+                onDropdownChanged: (_) {},
+              ),
+            )
           : TextField(
               key: const ValueKey('media-field-value'),
               controller: _text,
               autofocus: true,
-              keyboardType: widget.kind == MediaFieldKind.names
-                  ? TextInputType.text
-                  : const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: widget.label,

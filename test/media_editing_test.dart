@@ -7,6 +7,7 @@ import 'package:tandemlog/media/ui/media_list_page.dart';
 import 'package:tandemlog/media/ui/media_lists_chooser.dart';
 
 import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
+import 'media_editing_more_test.dart' show addNames;
 import 'media_ui_pages_test.dart' show Library, people, pump;
 import 'support/media_platform_pick.dart';
 import 'support/media_ops.dart';
@@ -306,10 +307,7 @@ void main() {
       await _tap(tester, 'media-field-save');
       expect(_e(lib, lib.fifth).hltbMainMinutes, 1800);
       await _tap(tester, 'media-entry-field-developers');
-      await tester.enterText(
-        find.byKey(const ValueKey('media-field-value')),
-        'Brightmoth Works, Tidewater',
-      );
+      await addNames(tester, ['Tidewater']);
       await _tap(tester, 'media-field-save');
       expect(_e(lib, lib.fifth).list('developers'), [
         'Brightmoth Works',

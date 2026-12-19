@@ -1043,6 +1043,13 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
 - **A person's value over a source**: tap Last played, Hours, HLTB main story,
   HLTB 100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
   Save sets the manual value, Use automatic (or emptying it) removes it.
+  Developer, Publisher, Genres and Platforms hold several values: each is
+  a chip of its own (the shared tag input), removable on its own and kept
+  in order; typing offers the values the library already has, most used
+  first (Platforms adds the platform picker's names); Enter or Save adds
+  the typed name as one value, commas and all (`Lampwick Co., Ltd.`), and
+  the arrow keys or a tap pick a suggestion (rc.9; rc.8 split one
+  comma-separated text).
   Last played still shows the latest of the sources, the person's date and
   their playthroughs (§3), so a person's date only moves it later. Its
   editor says so before saving, naming the latest date without the person's
