@@ -16,6 +16,7 @@ import '../presentation/list_row_surface.dart';
 import '../presentation/list_selection.dart';
 import '../presentation/task_entry_area.dart';
 import '../presentation/toolbar_action.dart';
+import '../presentation/section_chrome.dart';
 import '../presentation/editor_surface.dart';
 import '../presentation/free_text_autocomplete.dart';
 import 'food_editor.dart';
@@ -816,9 +817,8 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                                         key: const ValueKey('food-search'),
                                         controller: search,
                                         onChanged: _changeSearch,
-                                        decoration: InputDecoration(
-                                          labelText: 'Search food',
-                                          prefixIcon: const Icon(Icons.search),
+                                        decoration: sectionSearchDecoration(
+                                          label: 'Search food',
                                           suffixIcon: search.text.isEmpty
                                               ? null
                                               : IconButton(
@@ -962,30 +962,10 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                                                       runningLow.isEmpty &&
                                                       inboxGroups.isEmpty &&
                                                       deletedGroups.isEmpty)
-                                                    SliverFillRemaining(
-                                                      hasScrollBody: false,
-                                                      child: Center(
-                                                        child: Text(
-                                                          querying
-                                                              ? 'No matching food'
-                                                              : switch (view) {
-                                                                  FoodView
-                                                                      .inventory =>
-                                                                    'No food in stock',
-                                                                  FoodView
-                                                                      .inbox =>
-                                                                    'Everything has an expiration date',
-                                                                  FoodView
-                                                                      .retained =>
-                                                                    'No retained food',
-                                                                  FoodView
-                                                                      .runningLow =>
-                                                                    'No matching food',
-                                                                  FoodView
-                                                                      .deleted =>
-                                                                    'No deleted containers',
-                                                                },
-                                                        ),
+                                                    SliverToBoxAdapter(
+                                                      child: _foodEmpty(
+                                                        querying: querying,
+                                                        view: view,
                                                       ),
                                                     )
                                                   else if (groups.isNotEmpty)
@@ -2164,6 +2144,56 @@ class FoodInventoryToolbar extends StatelessWidget {
             icon: const Icon(Icons.undo),
           ),
   );
+}
+
+/// An empty Food view, as Tasks and Media show theirs (rc.9, request
+/// 2026-12-18: "The empty list looks different between 'Tasks' and 'Food'.
+/// I prefer the former."). Titles are unchanged.
+Widget _foodEmpty({required bool querying, required FoodView view}) {
+  const key = ValueKey('food-empty');
+  if (querying) {
+    return const SectionEmptyState(
+      key: key,
+      top: sectionListTopInset,
+      icon: Icons.search_off,
+      title: 'No matching food',
+      hint: 'Change the search to see more.',
+    );
+  }
+  return switch (view) {
+    FoodView.inventory => const SectionEmptyState(
+      key: key,
+      top: sectionListTopInset,
+      icon: Icons.kitchen_outlined,
+      title: 'No food in stock',
+      hint: 'Add food above.',
+    ),
+    FoodView.inbox => const SectionEmptyState(
+      key: key,
+      top: sectionListTopInset,
+      icon: Icons.event_available,
+      title: 'Everything has an expiration date',
+    ),
+    FoodView.retained => const SectionEmptyState(
+      key: key,
+      top: sectionListTopInset,
+      icon: Icons.kitchen_outlined,
+      title: 'No retained food',
+    ),
+    FoodView.runningLow => const SectionEmptyState(
+      key: key,
+      top: sectionListTopInset,
+      icon: Icons.kitchen_outlined,
+      title: 'No matching food',
+    ),
+    FoodView.deleted => const SectionEmptyState(
+      key: key,
+      top: sectionListTopInset,
+      icon: Icons.delete_outline,
+      title: 'No deleted containers',
+      hint: 'Deleted containers will appear here.',
+    ),
+  };
 }
 
 /// How many containers of one row move, and where to; errors sit beside the

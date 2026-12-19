@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 /// Common section actions retain their icon metrics and comfortable targets.
+/// Every section's Add, Undo and Filter use it, so they look alike (rc.9,
+/// request 2026-12-18: "The add button looks different in 'Media'").
+///
+/// [onLongPress] adds a second action on long press ([longPressHint] names
+/// it for assistive tech). The tooltip then shows on hover only, so a touch
+/// long press reaches the action instead of the tooltip.
 Widget toolbarAction({
   Key? key,
   required bool compact,
@@ -9,35 +15,53 @@ Widget toolbarAction({
   required VoidCallback? onPressed,
   String? label,
   double iconSize = 20,
+  VoidCallback? onLongPress,
+  String? longPressHint,
 }) {
   final glyph = IconTheme.merge(
     data: IconThemeData(size: iconSize),
     child: icon,
   );
-  return compact
+  final longPress = onLongPress != null;
+  final Widget button = compact
       ? IconButton(
           key: key,
-          tooltip: tooltip,
+          tooltip: longPress ? null : tooltip,
           onPressed: onPressed,
+          onLongPress: onPressed == null ? null : onLongPress,
           iconSize: iconSize,
           visualDensity: VisualDensity.standard,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: glyph,
         )
-      : Tooltip(
-          message: tooltip,
-          child: OutlinedButton.icon(
-            key: key,
-            onPressed: onPressed,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              visualDensity: VisualDensity.standard,
-            ),
-            icon: glyph,
-            label: Text(label!),
+      : OutlinedButton.icon(
+          key: key,
+          onPressed: onPressed,
+          onLongPress: onPressed == null ? null : onLongPress,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            visualDensity: VisualDensity.standard,
           ),
+          icon: glyph,
+          label: Text(label!),
         );
+  if (!longPress) {
+    return compact ? button : Tooltip(message: tooltip, child: button);
+  }
+  // One node: the name, the tap and the labelled long press.
+  return Tooltip(
+    message: tooltip,
+    triggerMode: TooltipTriggerMode.manual,
+    excludeFromSemantics: true,
+    child: MergeSemantics(
+      child: Semantics(
+        label: compact ? tooltip : null,
+        onLongPressHint: longPressHint,
+        child: button,
+      ),
+    ),
+  );
 }
 
 /// Popup menus own input/focus; their trigger shares the action icon policy.

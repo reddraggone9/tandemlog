@@ -25,6 +25,7 @@ import 'domain/visible_task_move.dart';
 import 'domain/event.dart' show LogEvent;
 import 'presentation/editor_surface.dart';
 import 'presentation/tandemlog_theme.dart';
+import 'presentation/section_chrome.dart';
 import 'presentation/unavailable_completion.dart';
 import 'presentation/task_completion_checkbox.dart';
 import 'presentation/task_entry_area.dart';
@@ -6186,9 +6187,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     enabled: !busy,
     maxLines: 1,
     textInputAction: TextInputAction.search,
-    decoration: InputDecoration(
-      labelText: 'Search tasks',
-      prefixIcon: const Icon(Icons.search),
+    decoration: sectionSearchDecoration(
+      label: 'Search tasks',
       suffixIcon: search.text.isEmpty
           ? null
           : IconButton(
@@ -6700,45 +6700,27 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
             sliver: SliverList.list(
               children: [
                 if (tasks.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 56),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.done_all,
-                          size: 48,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        SizedBox(height: 12),
-                        Text(
-                          searching
-                              ? 'No tasks match your search'
-                              : selectedTags.isNotEmpty
-                              ? 'No tasks match the selected tags'
-                              : showCompleted
-                              ? 'No completed tasks'
-                              : hasDeferredTasks
-                              ? 'Nothing available yet'
-                              : 'No open tasks',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          searching
-                              ? 'Search titles and descriptions in this workspace.'
-                              : selectedTags.isNotEmpty
-                              ? 'Clear the tag filter to see other tasks.'
-                              : showCompleted
-                              ? 'Completed tasks will appear here.'
-                              : hasDeferredTasks
-                              ? 'Tasks with a future start will appear when they become available.'
-                              : 'Add a task above.',
-                        ),
-                      ],
-                    ),
+                  SectionEmptyState(
+                    key: const ValueKey('task-empty'),
+                    icon: Icons.done_all,
+                    title: searching
+                        ? 'No tasks match your search'
+                        : selectedTags.isNotEmpty
+                        ? 'No tasks match the selected tags'
+                        : showCompleted
+                        ? 'No completed tasks'
+                        : hasDeferredTasks
+                        ? 'Nothing available yet'
+                        : 'No open tasks',
+                    hint: searching
+                        ? 'Search titles and descriptions in this workspace.'
+                        : selectedTags.isNotEmpty
+                        ? 'Clear the tag filter to see other tasks.'
+                        : showCompleted
+                        ? 'Completed tasks will appear here.'
+                        : hasDeferredTasks
+                        ? 'Tasks with a future start will appear when they become available.'
+                        : 'Add a task above.',
                   ),
               ],
             ),

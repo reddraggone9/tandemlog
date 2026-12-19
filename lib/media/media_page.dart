@@ -13,6 +13,7 @@ import '../presentation/pending_order.dart';
 import '../presentation/section_content.dart';
 import '../presentation/task_toolbar.dart';
 import '../presentation/toolbar_action.dart';
+import '../presentation/section_chrome.dart';
 import 'media_catalog_access.dart';
 import 'media_changes.dart';
 import 'media_record.dart' show mediaQueues;
@@ -513,36 +514,17 @@ class MediaPageState extends State<MediaPage> {
     ),
     inputModeAction: (compact) {
       final enabled = !widget.busy && widget.person != null;
-      // A TextButton: unlike IconButton it takes a long press (the other
-      // queue); no Tooltip, whose long press would win. MergeSemantics makes
-      // the name, tap and labelled long press one node (the button forms
-      // its own node otherwise).
-      return MergeSemantics(
-        child: Semantics(
-          label: compact ? 'Add to $_targetQueue' : null,
-          onLongPressHint: 'Add to ${_other(_shownQueue)}',
-          child: TextButton(
-            key: const ValueKey('media-add'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
-              shape: compact ? const CircleBorder() : null,
-              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            onPressed: enabled ? () => _enterAdd(null) : null,
-            onLongPress: enabled ? _addOther : null,
-            child: compact
-                ? const Icon(Icons.add, size: 20)
-                : const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add, size: 20),
-                      SizedBox(width: 8),
-                      Text('Add'),
-                    ],
-                  ),
-          ),
-        ),
+      // The shared section Add (rc.9: it looked different from Tasks and
+      // Food); a long press adds to the other queue.
+      return toolbarAction(
+        key: const ValueKey('media-add'),
+        compact: compact,
+        tooltip: 'Add to $_targetQueue',
+        icon: const Icon(Icons.add),
+        label: 'Add',
+        onPressed: enabled ? () => _enterAdd(null) : null,
+        onLongPress: _addOther,
+        longPressHint: 'Add to ${_other(_shownQueue)}',
       );
     },
     undo: const SizedBox.shrink(),
@@ -1361,16 +1343,22 @@ class MediaPageState extends State<MediaPage> {
     onLongPress: widget.busy ? null : () => _progressMenu(r.entry),
   );
 
-  Widget _empty(String text) => Padding(
-    key: const ValueKey('media-empty'),
-    padding: const EdgeInsets.all(24),
-    child: Center(
-      child: Text(
-        text,
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
-    ),
-  );
+  /// An empty view, as Tasks and Food show theirs (rc.9). A search or
+  /// filter that leaves nothing says how to see more.
+  Widget _empty(String text, {String? hint}) {
+    final narrowed = text == 'Nothing matches';
+    return SectionEmptyState(
+      key: const ValueKey('media-empty'),
+      top: sectionListTopInset,
+      icon: narrowed ? Icons.search_off : Icons.video_library_outlined,
+      title: text,
+      hint: narrowed
+          ? (_query.isEmpty
+                ? 'Change the filter to see more.'
+                : 'Change the search or filter to see more.')
+          : hint,
+    );
+  }
 
   List<Widget> _inProgress(MediaPersonView v, String person) {
     final out = <Widget>[];
@@ -1426,6 +1414,7 @@ class MediaPageState extends State<MediaPage> {
           _applied.isEmpty && _query.isEmpty
               ? 'Nothing in progress'
               : 'Nothing matches',
+          hint: 'What you start shows here.',
         ),
       );
     }
@@ -1571,6 +1560,7 @@ class MediaPageState extends State<MediaPage> {
           _applied.isEmpty && _query.isEmpty
               ? 'Nothing finished'
               : 'Nothing matches',
+          hint: 'What you finish shows here.',
         ),
       );
     }
@@ -1667,6 +1657,7 @@ class MediaPageState extends State<MediaPage> {
             _applied.isEmpty && _query.isEmpty
                 ? 'Nothing in $queue'
                 : 'Nothing matches',
+            hint: 'Add something above.',
           ),
         ],
       );
@@ -1747,9 +1738,8 @@ class MediaPageState extends State<MediaPage> {
   }
 
   Widget _searchField() {
-    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: sectionSearchPadding,
       child: TextField(
         key: const ValueKey('media-search'),
         controller: _search,
@@ -1764,12 +1754,10 @@ class MediaPageState extends State<MediaPage> {
                 }
               }
             : null,
-        decoration: InputDecoration(
-          isDense: true,
-          border: const OutlineInputBorder(),
+        // The same field as Tasks and Food (rc.9); its label names the view.
+        decoration: sectionSearchDecoration(
           prefixIcon: Icon(adding ? Icons.add : Icons.search),
-          hintText: adding ? 'Add to $_targetQueue' : _viewLabel,
-          hintMaxLines: 1,
+          label: adding ? 'Add to $_targetQueue' : _viewLabel,
           suffixIcon: adding || _search.text.isNotEmpty
               ? IconButton(
                   key: const ValueKey('media-search-close'),
@@ -1781,9 +1769,6 @@ class MediaPageState extends State<MediaPage> {
                   },
                 )
               : null,
-          focusedBorder: OutlineInputBorder(
-            borderSide: BorderSide(color: colors.primary, width: 2),
-          ),
         ),
       ),
     );
