@@ -463,3 +463,42 @@ int mediaRunLeftOut(MediaRun run) {
       .where((m) => !m.addon && !inRun.contains(m.entry.id))
       .length;
 }
+
+/// A page's one-line app bar title (ux-principles 38) that tells the page
+/// whether it is cut, so the page can show the whole title in its body
+/// ([MediaFullTitle]) only when needed (rc.9, request 2026-12-18: "there
+/// should be a way to see the whole thing, right?").
+class MediaBarTitle extends StatelessWidget {
+  const MediaBarTitle(this.text, {super.key, required this.onCut});
+  final String text;
+  final ValueChanged<bool> onCut;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: DefaultTextStyle.of(context).style),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: constraints.maxWidth);
+      final cut = painter.didExceedMaxLines;
+      painter.dispose();
+      WidgetsBinding.instance.addPostFrameCallback((_) => onCut(cut));
+      return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
+    },
+  );
+}
+
+/// The whole of a title the app bar cuts, wrapped, at the top of the page.
+class MediaFullTitle extends StatelessWidget {
+  const MediaFullTitle(this.text, {super.key, this.padding = EdgeInsets.zero});
+  final String text;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: padding,
+    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+  );
+}

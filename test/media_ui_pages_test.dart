@@ -1546,4 +1546,99 @@ void main() {
       });
     }
   });
+
+  // A title the app bar cuts can be read in full on the page itself; one
+  // that fits isn't repeated (rc.9, request 2026-12-18: "Is there a way to
+  // view these full list/item titles that are cut off? It's fine to cut
+  // them off to keep the views reasonable, but there should be a way to see
+  // the whole thing, right?").
+  group('Full titles (rc.9)', () {
+    const long =
+        'Starfall Chronicles: The Lantern Ballad of the Glass Spire — '
+        'Definitive Edition';
+    Widget entry(MediaState s, MediaWrite w, String id) => MediaEntryPage(
+      state: s,
+      entryId: id,
+      person: kim,
+      people: people,
+      onApply: w,
+      onOpenList: (_, {runId}) {},
+    );
+    Widget list(MediaState s, MediaWrite w, String id) => MediaListPage(
+      state: s,
+      listId: id,
+      person: kim,
+      people: people,
+      onApply: w,
+      onOpenEntry: (_, {section}) {},
+    );
+
+    String? fullText(WidgetTester tester, String key) {
+      final f = find.byKey(ValueKey(key));
+      if (f.evaluate().isEmpty) return null;
+      final t = tester.widget<Text>(
+        find.descendant(of: f, matching: find.byType(Text)),
+      );
+      // Readable: it isn't clipped by its row either.
+      expect(tester.getSize(f).width, greaterThan(100));
+      // Wrapped, never cut.
+      expect(t.maxLines, isNull);
+      expect(t.overflow, isNot(TextOverflow.ellipsis));
+      return t.data;
+    }
+
+    testWidgets('entry page: cut at phone width, whole in a wide window', (
+      tester,
+    ) async {
+      final lib = Library();
+      final id = lib.ops.add(long, source: 'igdb');
+      await pump(tester, lib, (s, w) => entry(s, w, id));
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc9-entry-full-title');
+      expect(fullText(tester, 'media-entry-full-title'), long);
+      // A desktop window (708 x 559, as the report's screenshots) cuts it too.
+      await pump(
+        tester,
+        lib,
+        (s, w) => entry(s, w, id),
+        width: 708,
+        height: 559,
+      );
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc9-entry-full-title-leela');
+      expect(fullText(tester, 'media-entry-full-title'), long);
+      // Wide enough for it all: the title is in the bar only.
+      await pump(tester, lib, (s, w) => entry(s, w, id), width: 1400);
+      await tester.pumpAndSettle();
+      expect(fullText(tester, 'media-entry-full-title'), isNull);
+      // A short title never repeats.
+      await pump(tester, lib, (s, w) => entry(s, w, lib.first));
+      await tester.pumpAndSettle();
+      expect(fullText(tester, 'media-entry-full-title'), isNull);
+    });
+
+    testWidgets('list page: the list name in full above its notes and games', (
+      tester,
+    ) async {
+      final lib = Library();
+      lib.ops.apply((s) => [createListChange(id: uid(990), name: long)]);
+      await pump(tester, lib, (s, w) => list(s, w, uid(990)));
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc9-list-full-title');
+      expect(fullText(tester, 'media-list-full-title'), long);
+      await pump(
+        tester,
+        lib,
+        (s, w) => list(s, w, uid(990)),
+        width: 708,
+        height: 559,
+      );
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc9-list-full-title-leela');
+      expect(fullText(tester, 'media-list-full-title'), long);
+      await pump(tester, lib, (s, w) => list(s, w, lib.series));
+      await tester.pumpAndSettle();
+      expect(fullText(tester, 'media-list-full-title'), isNull);
+    });
+  });
 }

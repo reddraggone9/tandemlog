@@ -75,6 +75,13 @@ class _Block {
 class _MediaListPageState extends State<MediaListPage> {
   String? _runId;
   bool _searching = false;
+
+  /// The app bar cuts the list's name: the page shows it whole on top.
+  bool _titleCut = false;
+  void _setTitleCut(bool cut) {
+    if (mounted && cut != _titleCut) setState(() => _titleCut = cut);
+  }
+
   final _query = TextEditingController();
 
   @override
@@ -213,13 +220,22 @@ class _MediaListPageState extends State<MediaListPage> {
         for (final m in shownNotCounted) _MemberRow(ctx, m, excluded: true),
       ],
     ];
-    // The list's notes (Markdown, as an entry's), above the games; tap edits.
+    // The whole name when the app bar cuts it (rc.9), then the list's notes
+    // (Markdown, as an entry's), above the games; tap edits the notes.
+    final fullName = _titleCut && !_searching
+        ? MediaFullTitle(
+            list.name,
+            key: const ValueKey('media-list-full-title'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          )
+        : null;
     final notes = list.notes.trim().isEmpty
-        ? null
+        ? fullName
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ?fullName,
               MediaNoteTile(
                 key: const ValueKey('media-list-notes'),
                 text: list.notes,
@@ -309,11 +325,7 @@ class _MediaListPageState extends State<MediaListPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      list.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    MediaBarTitle(list.name, onCut: _setTitleCut),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -337,7 +349,7 @@ class _MediaListPageState extends State<MediaListPage> {
                   ],
                 ),
               )
-            : Text(list.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            : MediaBarTitle(list.name, onCut: _setTitleCut),
         actions: [
           if (!_searching && runs.length < 2)
             Padding(

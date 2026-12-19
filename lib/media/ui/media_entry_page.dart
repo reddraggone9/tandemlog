@@ -171,7 +171,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       appBar: AppBar(
         leading: BackButton(onPressed: _back),
         titleSpacing: 0,
-        title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: MediaBarTitle(e.title, onCut: _setTitleCut),
         actions: [
           PopupMenuButton<String>(
             key: const ValueKey('media-entry-menu'),
@@ -266,6 +266,12 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
 
   // ------------------------------------------------------------- header
 
+  /// The app bar cuts the title: [_header] shows it whole.
+  bool _titleCut = false;
+  void _setTitleCut(bool cut) {
+    if (mounted && cut != _titleCut) setState(() => _titleCut = cut);
+  }
+
   Widget _header(MediaEntry e, List<MediaList> lists, MediaPlaythrough? a) {
     final theme = Theme.of(context);
     final released = e.released;
@@ -301,6 +307,13 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // The whole title when the app bar cuts it (rc.9).
+                if (_titleCut)
+                  MediaFullTitle(
+                    e.title,
+                    key: const ValueKey('media-entry-full-title'),
+                    padding: const EdgeInsets.only(bottom: 4),
+                  ),
                 if (line1.isNotEmpty) Text(line1),
                 if (dev.isNotEmpty) Text(dev),
                 if (genres.isNotEmpty) Text(genres),

@@ -746,6 +746,8 @@ Question: *what's in this list, in order, where am I and what's next?*
   run, a row at the top of that queue; only for a queue it isn't in) ·
   Show N hidden by filter, only when N > 0 · Delete list (its runs go too; one
   Undo)).
+- When the bar cuts the list name, the whole name sits wrapped above the
+  notes and games (rc.9, ux-principles 49); a name that fits isn't repeated.
 - The list's notes, when it has any, above the games, formatted like an
   entry's notes; tapping them opens Edit list. When the viewing person has two runs of the list
   (Solo and Together), the title's second line names the run and its count
@@ -818,7 +820,8 @@ where do its facts come from?*
 - App bar: back, title, ⋮ (Edit · Add to / Remove from Solo · Add to /
   Remove from Together · Add to list… · Add owned copy · Wrong game?, only
   when a catalogue search is available). See §12.
-- Header: cover, then year · platforms, developer, genres, the first list
+- Header: cover, then the whole title wrapped when the app bar cuts it
+  (rc.9, ux-principles 49), year · platforms, developer, genres, the first list
   as a link, `Ongoing` for a no-finish-line game.
 - **Choose match** (only while the catalogue found several): candidates
   with poster, year · type (Film/Show for TMDB) · votes, and one line of
