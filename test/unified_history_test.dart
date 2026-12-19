@@ -1993,17 +1993,32 @@ void main() {
         await app.close();
         app = await UnifiedHistory.open(f, profile: db, writer: owner);
         expect(app.snapshot.pendingEffects, isTrue);
+        // The real prerequisite publishes every held action after reopen.
+        await f.append(
+          unifiedLogName(d),
+          Uint8List.fromList(utf8.encode('${prerequisite.encode()}\n')),
+        );
+        final ready = await app.refresh();
+        expect(ready.pendingEffects, isFalse);
+        for (final author in [owner, b, c]) {
+          expect(ready.deviceName(author), 'Same label');
+          expect(ready.effects.any((e) => e.task?.entity == author), isTrue);
+          expect(ready.physical[author], bytes[author]);
+        }
+        // v6 frontiers are counts (ADR0039): what pins d's record 1 is this
+        // device's protected head for d, so a different record 1 (a valid
+        // chain from genesis) is refused once d was admitted, and nothing
+        // protected moves.
         final wrong = actionRecord(d, 1, 3000000000, dg, [
           (seq, clock, head) => UnifiedEffect.named('Wrong promised event'),
         ]);
-        await f.append(
-          unifiedLogName(d),
-          Uint8List.fromList(utf8.encode('${wrong.encode()}\n')),
-        );
         final before = db.database
             .select('SELECT * FROM protected_app_heads')
             .map((r) => r.toString())
             .toList();
+        await f
+            .file(unifiedLogName(d))
+            .writeAsString('${wrong.encode()}\n', flush: true);
         await expectLater(app.refresh(), throwsA(isA<FormatFailure>()));
         expect(
           db.database
@@ -2012,16 +2027,6 @@ void main() {
               .toList(),
           before,
         );
-        await f
-            .file(unifiedLogName(d))
-            .writeAsString('${prerequisite.encode()}\n', flush: true);
-        final ready = await app.refresh();
-        expect(ready.pendingEffects, isFalse);
-        for (final author in [owner, b, c]) {
-          expect(ready.deviceName(author), 'Same label');
-          expect(ready.effects.any((e) => e.task?.entity == author), isTrue);
-          expect(ready.physical[author], bytes[author]);
-        }
       } finally {
         await app?.close();
         await db.close();
