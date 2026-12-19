@@ -137,6 +137,17 @@ Tasks or Media (`presentation/list_reorder.dart`); SQLite WAL checkpoints
 while the app is idle (ADR 0038).
 [Evidence](../evidence/prerelease-2026.12.1-rc.8/README.md).
 
+2026.12.1-rc.9 (build 138, branch `vex/rc9-ui-fixes`): the owner's
+2026-12-18 RC137 round. Tasks, Food and Media share the Add button, search
+field and empty-list look (`presentation/section_chrome.dart`,
+`toolbarAction`; Media keeps Add's long press), including Media list pages;
+a title the app bar cuts shows in full at the top of its entry or list page;
+Developer, Publisher, Genres and Platforms edit as separate values with
+library suggestions (shared tag input); entry action rows keep one 48 dp
+height at desktop density; empty HLTB fields are named; Tasks drag draws one
+row, makes room once the lifted row covers half of the next, and a drop
+doesn't slide in again.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
