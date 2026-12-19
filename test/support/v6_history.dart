@@ -107,6 +107,19 @@ int msAtOrAfter(EventClock clock) {
   return (clock.value % million == BigInt.zero ? ms : ms + BigInt.one).toInt();
 }
 
+/// The record ms for a fixture written with an old ns [clock]: a whole ms
+/// maps exactly; small synthetic clocks (below 10^12 ns, not real times)
+/// become that many ms, which keeps their order; other ns clocks round up.
+int fixtureMs(EventClock clock) {
+  final million = BigInt.from(1000000);
+  if (clock.value % million == BigInt.zero) {
+    return (clock.value ~/ million).toInt();
+  }
+  return clock.value < BigInt.from(1000000000000)
+      ? clock.value.toInt()
+      : msAtOrAfter(clock);
+}
+
 /// Builds one writer file the way the app appends: each record gets the next
 /// own op ids, ms clocks (op i = ms*10^6 + i) and chained predecessors.
 class AppLogBuilder {
@@ -116,6 +129,23 @@ class AppLogBuilder {
     String writer, {
     int sealedCount = 0,
   }) : chain = UnifiedChain(space, epoch, writer, sealedCount: sealedCount);
+
+  /// Continues an existing writer file ([records] from record 1).
+  AppLogBuilder.after(
+    String space,
+    String epoch,
+    String writer,
+    List<UnifiedRecord> records, {
+    int sealedCount = 0,
+  }) : chain = UnifiedChain.after(
+         space,
+         epoch,
+         writer,
+         records,
+         sealedCount: sealedCount,
+       ) {
+    this.records.addAll(records);
+  }
 
   /// A builder for an existing app folder's manifest.
   AppLogBuilder.forManifest(UnifiedManifest m, String writer)
@@ -179,7 +209,7 @@ class AppLogBuilder {
   }) => add([taskOf(event)], ms: ms ?? _msFor(event.clock), observed: observed);
 
   int? _msFor(EventClock clock) {
-    final ms = msAtOrAfter(clock);
+    final ms = fixtureMs(clock);
     final last = lastMs;
     return last != null && ms <= last ? null : ms;
   }

@@ -29,23 +29,17 @@ Future<LocalProfileDatabase> profileFor(String root, String writer) async {
 void main() {
   for (final count in [257, 1000]) {
     test('an action may observe $count writers', () {
-      final record = UnifiedRecord(
-        space: space,
-        epoch: epoch,
-        writer: identity(1),
-        sequence: 1,
-        clock: EventClock(BigInt.one),
-        previousHash: unifiedGenesis(space, epoch, identity(1)),
-        effect: UnifiedEffect.joined(),
+      // Format v6: the frontier names other writers only, with counts >= 1.
+      UnifiedChain chain() => UnifiedChain(space, epoch, identity(1));
+      final record = chain().nextLive(
+        [(s, c, h) => UnifiedEffect.joined()],
+        ms: 1,
         observed: {
-          for (var i = 1; i <= count; i++)
-            identity(i): UnifiedFrontier(
-              0,
-              unifiedGenesis(space, epoch, identity(i)),
-            ),
+          for (var i = 2; i <= count + 1; i++)
+            identity(i): const UnifiedFrontier(1),
         },
       );
-      expect(UnifiedRecord.decode(record.encode()).observed, hasLength(count));
+      expect(chain().decode(record.encode()).observed, hasLength(count));
     });
   }
 

@@ -394,7 +394,7 @@ void main() {
       final seed = LogEvent(
         a.space,
         writer,
-        2,
+        1,
         EventClock(BigInt.from(10)),
         id,
         'task.completed',
@@ -410,7 +410,7 @@ void main() {
       final cleanup = LogEvent(
         a.space,
         cleanupWriter,
-        2,
+        1,
         EventClock(BigInt.from(20)),
         id,
         'task.recurringCompletionUndone',
@@ -435,7 +435,7 @@ void main() {
         final target = LogEvent(
           a.space,
           targetWriter,
-          2,
+          1,
           EventClock(BigInt.from(forward ? 30 : 10)),
           id,
           'task.completed',
@@ -457,7 +457,7 @@ void main() {
         final cleanup = LogEvent(
           a.space,
           cleanupWriter,
-          2,
+          1,
           EventClock(BigInt.from(20)),
           id,
           'task.recurringCompletionUndone',
@@ -485,7 +485,7 @@ void main() {
       final completion = LogEvent(
         a.space,
         completionWriter,
-        2,
+        1,
         EventClock(BigInt.from(10)),
         id,
         'task.completed',
@@ -503,7 +503,7 @@ void main() {
       final undo = LogEvent(
         a.space,
         undoWriter,
-        2,
+        1,
         EventClock(BigInt.from(20)),
         id,
         'task.operationUndone',

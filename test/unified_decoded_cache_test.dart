@@ -96,16 +96,17 @@ void main() {
                       "SELECT writer,seq,typed FROM history_${key}_records WHERE typed LIKE '%Canonical title%'",
                     )
                     .single;
+                // The pre-decoded effect fields (v6: the second element;
+                // the first is the expanded record, see history-store.md).
+                final column = jsonDecode(row['typed'] as String) as List;
+                column[1] = jsonDecode(
+                  jsonEncode(
+                    column[1],
+                  ).replaceAll('Canonical title', 'Forged stored title'),
+                );
                 db.execute(
                   'UPDATE history_${key}_records SET typed=? WHERE writer=? AND seq=?',
-                  [
-                    (row['typed'] as String).replaceAll(
-                      'Canonical title',
-                      'Forged stored title',
-                    ),
-                    row['writer'],
-                    row['seq'],
-                  ],
+                  [jsonEncode(column), row['writer'], row['seq']],
                 );
             }
           });
@@ -220,14 +221,16 @@ void main() {
           throwsFormatException,
         );
         final swapped = rowsOf(records).map((row) {
-          final typed = jsonDecode(row.$2) as List;
+          // The typed column is [expanded record, typed effects] (v6).
+          final column = jsonDecode(row.$2) as List;
+          final typed = column[1] as List;
           final i = typed.indexWhere(
             (effect) =>
                 effect is List && (effect[0] as String).endsWith('food'),
           );
           if (i < 0) return row;
           (typed[i] as List)[0] = 'task';
-          return (row.$1, jsonEncode(typed));
+          return (row.$1, jsonEncode(column));
         }).toList();
         expect(
           () => ValidatedActionCache.fromStoredRows(swapped),
@@ -294,6 +297,9 @@ void main() {
         clock: EventClock(BigInt.from(100)),
         previousHash: unifiedGenesis(space, epoch, currentAuthor),
         effect: UnifiedEffect('history.food', historical.encode()),
+        // Historical ops exist only in a converted (sealed) prefix (v6).
+        sealed: true,
+        previousLogical: 0,
       );
       final restored = UnifiedDecodedCache.restoreStored([
         (record.encode(), UnifiedDecodedCache.typedFields(record)),

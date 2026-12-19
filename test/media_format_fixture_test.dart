@@ -63,6 +63,38 @@ const _rewatch = {
       'e910df2eceff402ea971809987412928cefdbd852aafc3e22b1d887adb9a9773',
 };
 
+/// The v5 action fixtures re-expressed in history format v6
+/// (tool/normalization/media_fixtures_v6.py, 2026-12-19): record 1 of a
+/// converted (sealed) prefix holding the same operations (byte-identical
+/// for r2; the refused r1 copies use neutral person names).
+const _v6 = {
+  'import-action-v1.v6.applog':
+      '71bdd55ffe79efd16d73ab397510b88b29e5bbc6b4b9dd0089ff4753fa0addd8',
+  'import-families-v1.v6.applog':
+      '35f9449e6e5d45f2ace502d4d6be90b49eee01ffc5fbf1e366cc69b47372033c',
+  'import-action-r2.v6.applog':
+      '29a40d5da755882856ed9839287455f5190d2b109c23459b3f61fe752b228318',
+};
+
+/// The chain a v6 action fixture decodes in: the space, epoch and writer of
+/// its v5 original, with a converted prefix of one record.
+UnifiedChain _chainOf(String v5Name) {
+  final v5 =
+      jsonDecode(File('$_dir/$v5Name').readAsLinesSync().first)
+          as Map<String, dynamic>;
+  return UnifiedChain(
+    v5['space'] as String,
+    v5['epoch'] as String,
+    v5['writer'] as String,
+    sealedCount: 1,
+  );
+}
+
+/// The v6 line of a v5 action fixture.
+String _v6Line(String v5Name) => File(
+  '$_dir/${v5Name.replaceFirst('.applog', '.v6.applog')}',
+).readAsStringSync().trimRight();
+
 List<String> _lines(String name) =>
     const LineSplitter().convert(File('$_dir/$name').readAsStringSync());
 
@@ -73,6 +105,7 @@ void main() {
       ..._r2,
       ..._notes,
       ..._rewatch,
+      ..._v6,
     }.entries) {
       expect(
         sha256.convert(File('$_dir/$name').readAsBytesSync()).toString(),
@@ -102,9 +135,17 @@ void main() {
       'import-action-v1.applog',
       'import-families-v1.applog',
     ]) {
-      final raw = File('$_dir/$name').readAsStringSync().trimRight();
+      // A v5 line is refused before its operations (format v6).
       expect(
-        () => UnifiedRecord.decode(raw),
+        () => _chainOf(
+          name,
+        ).decode(File('$_dir/$name').readAsStringSync().trimRight()),
+        throwsA(predicate((e) => '$e'.contains('Update the app'))),
+        reason: name,
+      );
+      // The same operations in a v6 action: refused whole with the r1 message.
+      expect(
+        () => _chainOf(name).decode(_v6Line(name)),
         throwsA(predicate((e) => '$e'.contains(mediaRetiredR1Message))),
         reason: name,
       );
@@ -186,11 +227,17 @@ void main() {
   });
 
   test('a complete r2 action with import provenance decodes and restores', () {
-    final raw = File(
-      '$_dir/import-action-r2.applog',
-    ).readAsStringSync().trimRight();
-    final action = UnifiedRecord.decode(raw);
+    final raw = _v6Line('import-action-r2.applog');
+    final action = _chainOf('import-action-r2.applog').decode(raw);
     expect(action.encode(), raw);
+    // The operation inside is byte-identical to the frozen v5 action's.
+    final v5 =
+        jsonDecode(
+              File('$_dir/import-action-r2.applog').readAsLinesSync().first,
+            )
+            as Map<String, dynamic>;
+    expect(action.effect.raw, ((v5['effects'] as List).single as Map)['raw']);
+    expect(action.provenance, v5['provenance']);
     expect(action.provenance!['kind'], 'media.import');
     expect(action.effects.map((e) => e.media!.family).single, 'entry.import');
     final restored = UnifiedDecodedCache.restoreStored([

@@ -7,6 +7,7 @@ import 'package:tandemlog/platform/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 import 'package:uuid/uuid.dart';
+import 'support/v6_history.dart';
 
 void main() {
   late Directory root;
@@ -327,58 +328,36 @@ void main() {
     () async {
       final id = await create(), otherTask = await create();
       final remote = const Uuid().v4(), targetWriter = const Uuid().v4();
-      final base = a.unified!.maximumClock!.value + BigInt.from(100);
+      // Record clocks in ms (format v6).
+      final base = msOf(a.unified!.maximumClock!) + 100;
       List<UnifiedRecord> chain(
         String writer,
-        BigInt clock,
+        int ms,
         String entity,
         String type,
         Map<String, dynamic> data,
       ) {
-        final genesis = unifiedGenesis(
-          a.space,
-          a.unified!.manifest.epoch,
-          writer,
-        );
-        final header = UnifiedRecord(
-          space: a.space,
-          epoch: a.unified!.manifest.epoch,
-          writer: writer,
-          sequence: 1,
-          clock: EventClock(clock),
-          previousHash: genesis,
-          effect: UnifiedEffect.joined(),
-          observed: {writer: UnifiedFrontier(0, genesis)},
-        );
-        final event = LogEvent(
-          a.space,
-          writer,
-          2,
-          EventClock(clock + BigInt.one),
-          entity,
-          type,
-          data,
-        ).encode(previousHash: header.hash);
-        final record = UnifiedRecord(
-          space: a.space,
-          epoch: a.unified!.manifest.epoch,
-          writer: writer,
-          sequence: 2,
-          clock: EventClock(clock + BigInt.one),
-          previousHash: header.hash,
-          effect: UnifiedEffect('task', event),
-          observed: {writer: UnifiedFrontier(1, header.hash)},
-        );
-        return [header, record];
+        final log = AppLogBuilder.forManifest(a.unified!.manifest, writer)
+          ..joined(ms: ms);
+        log.add([
+          taskOf(
+            LogEvent(
+              a.space,
+              writer,
+              1,
+              EventClock(BigInt.zero),
+              entity,
+              type,
+              data,
+            ),
+          ),
+        ], ms: ms + 1);
+        return log.records;
       }
 
-      final undo = chain(
-        remote,
-        base + BigInt.from(2),
-        id,
-        'task.operationUndone',
-        {'operation': '$targetWriter:2'},
-      );
+      final undo = chain(remote, base + 2, id, 'task.operationUndone', {
+        'operation': '$targetWriter:1',
+      });
       await folder.create(
         unifiedLogName(remote),
         Uint8List.fromList(
