@@ -137,7 +137,8 @@ Tasks or Media (`presentation/list_reorder.dart`); SQLite WAL checkpoints
 while the app is idle (ADR 0038).
 [Evidence](../evidence/prerelease-2026.12.1-rc.8/README.md).
 
-2026.12.1-rc.9 (build 138, branch `vex/rc9-ui-fixes`): the owner's
+[2026.12.1-rc.9](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.9)
+(build 138, prerelease 2026-12-19, in the owner's trial): the owner's
 2026-12-18 RC137 round. Tasks, Food and Media share the Add button, search
 field and empty-list look (`presentation/section_chrome.dart`,
 `toolbarAction`; Media keeps Add's long press), including Media list pages;
@@ -147,6 +148,7 @@ library suggestions (shared tag input); entry action rows keep one 48 dp
 height at desktop density; empty HLTB fields are named; Tasks drag draws one
 row, makes room once the lifted row covers half of the next, and a drop
 doesn't slide in again.
+[Evidence](../evidence/prerelease-2026.12.1-rc.9/README.md).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
