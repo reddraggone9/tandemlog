@@ -174,7 +174,12 @@ void main() {
           final suffix = after.sublist(before.length);
           expect(utf8.decode(suffix).split('\n'), hasLength(2));
           expect(suffix.last, 10);
-          expect((jsonDecode(utf8.decode(suffix)) as Map)['v'], 5);
+          // One history format v6 line (no per-line version).
+          expect((jsonDecode(utf8.decode(suffix)) as Map).keys.toSet(), {
+            'clock',
+            'hash',
+            'ops',
+          });
           final canonicalAfter = (await tester.runAsync(
             () => host.canonical(data.folder),
           ))!;

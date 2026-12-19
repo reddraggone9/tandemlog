@@ -241,7 +241,8 @@ void _against(Object skip, String commit, String decoder) {
         final media = await MediaStore.openUnified(writer.unified!);
         final Uint8List prior;
         try {
-          prior = await File('$shared/$writerId.applog').readAsBytes();
+          final file = File('$shared/$writerId.applog');
+          prior = await file.exists() ? await file.readAsBytes() : Uint8List(0);
           await action(media);
         } finally {
           await media.close();

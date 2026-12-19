@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
+import 'support/v6_history.dart';
 
 const user = '00000000-0000-4000-8000-000000000001';
 String id(int n) => '00000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
@@ -79,12 +80,12 @@ void main() {
       expect(result.error, isNull);
       final bytes = await log.readAsBytes();
       expect(bytes.sublist(0, prefix.length), prefix);
-      final appended = utf8
-          .decode(bytes.sublist(prefix.length))
-          .trim()
-          .split('\n')
-          .expand((raw) => (jsonDecode(raw)['effects'] as List))
-          .map((effect) => jsonDecode((effect as Map)['raw'] as String))
+      // Format v6: decode the whole file in its chain context; the records
+      // after the prefix are the appended ones.
+      final appended = decodeFolderLog(folder.path, s.writer)
+          .skip(prefix.where((b) => b == 10).length)
+          .expand((r) => r.effects)
+          .map((effect) => jsonDecode(effect.raw))
           .toList();
       expect(appended.length, 2);
       for (final event in appended) {

@@ -65,6 +65,14 @@ UnifiedChain chainAfter(
   sealedCount: manifest.convertedCount(writer),
 );
 
+/// The manifest `converted` entry of a writer whose records 1..[count] form
+/// a converted (sealed) prefix ending at [head] (format v6).
+Map<String, dynamic> convertedPrefix(int count, String head) => {
+  'count': count,
+  'head': head,
+  'source': {'count': count, 'head': head},
+};
+
 /// The ms part of [clock].
 int msOf(EventClock clock) => (clock.value ~/ BigInt.from(1000000)).toInt();
 
