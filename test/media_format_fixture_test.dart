@@ -69,11 +69,11 @@ const _rewatch = {
 /// for r2; the refused r1 copies use neutral person names).
 const _v6 = {
   'import-action-v1.v6.applog':
-      '71bdd55ffe79efd16d73ab397510b88b29e5bbc6b4b9dd0089ff4753fa0addd8',
+      'aebbabf163d16511ea022de3c7ff466a536efbcdd3d35bb5a44f9c8bf5ecfbc2',
   'import-families-v1.v6.applog':
-      '35f9449e6e5d45f2ace502d4d6be90b49eee01ffc5fbf1e366cc69b47372033c',
+      '1c6baaf905263262f39c1a22875168ca8097977a6eaca583bc37c86b6ec7dbd8',
   'import-action-r2.v6.applog':
-      '29a40d5da755882856ed9839287455f5190d2b109c23459b3f61fe752b228318',
+      'c3e0df2d78036f870f4710d11b18f9d7c150667be8e303b5c8cda4a28953af6e',
 };
 
 /// The chain a v6 action fixture decodes in: the space, epoch and writer of

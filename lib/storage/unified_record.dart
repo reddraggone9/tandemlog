@@ -220,6 +220,7 @@ class UnifiedRecord {
     int? previousLogical,
     this.sealed = false,
     Map<String, dynamic>? provenance,
+    List<(CurrentOperation, bool)?>? decodedOperations,
   }) : effects = List.unmodifiable(effects ?? [effect!]),
        observed = Map.unmodifiable(observed),
        provenance = provenance == null ? null : Map.unmodifiable(provenance) {
@@ -340,7 +341,8 @@ class UnifiedRecord {
     String? prior;
     var priorClock = base;
     final ops = <Map<String, dynamic>>[];
-    for (final e in this.effects) {
+    for (var index = 0; index < this.effects.length; index++) {
+      final e = this.effects[index];
       if (e.kind == 'writer.joined') {
         ops.add({'type': 'writer.joined'});
         continue;
@@ -349,14 +351,37 @@ class UnifiedRecord {
         ops.add({'type': 'writer.named', 'value': jsonDecode(e.raw)});
         continue;
       }
-      final j = jsonDecode(e.raw) as Map<String, dynamic>;
-      final operation = j['operation'] as Map<String, dynamic>;
-      final identity = j['identity'] as Map<String, dynamic>;
-      final type =
-          '${e.historical ? 'history.' : ''}${j['module']}.'
-          '${operation['family']}/${operation['revision']}';
-      final value = j['value'] as Map<String, dynamic>;
-      final slim = slimOpValue(type, value);
+      // From a line: the operation the reader just built (and whether the
+      // line stored it `exact`), so it is not parsed again; from a new
+      // action: its encoded bytes.
+      final decoded = decodedOperations?[index];
+      final Map<String, dynamic> j, identity, value;
+      final String type;
+      if (decoded != null) {
+        final o = decoded.$1;
+        j = {
+          'subject': o.subject,
+          'author': o.author,
+          'clock': o.clock,
+          'predecessor': o.predecessor,
+          'referenceHash': o.referenceHash,
+          'contentHash': o.contentHash,
+        };
+        identity = {'writer': o.writer, 'sequence': o.sequence};
+        type =
+            '${e.historical ? 'history.' : ''}${o.module}.'
+            '${o.family}/${o.revision}';
+        value = o.value;
+      } else {
+        j = jsonDecode(e.raw) as Map<String, dynamic>;
+        final operation = j['operation'] as Map<String, dynamic>;
+        identity = j['identity'] as Map<String, dynamic>;
+        type =
+            '${e.historical ? 'history.' : ''}${j['module']}.'
+            '${operation['family']}/${operation['revision']}';
+        value = j['value'] as Map<String, dynamic>;
+      }
+      final slim = slimOpValue(type, value, verify: decoded?.$2 ?? true);
       final op = <String, dynamic>{
         'type': type,
         if (j['subject'] != space)
@@ -530,6 +555,7 @@ class UnifiedRecord {
       var dataIndex = 0;
       EventClock? lastOpClock;
       final effects = <UnifiedEffect>[];
+      final decodedOperations = <(CurrentOperation, bool)?>[];
       for (final item in wireOps) {
         if (item is! Map<String, dynamic>) {
           throw FormatFailure('Invalid operation.');
@@ -538,6 +564,7 @@ class UnifiedRecord {
         if (type == 'writer.joined') {
           if (item.length != 1) throw FormatFailure('Invalid header event.');
           effects.add(UnifiedEffect.joined());
+          decodedOperations.add(null);
           continue;
         }
         if (type == 'writer.named') {
@@ -547,6 +574,7 @@ class UnifiedRecord {
           effects.add(
             UnifiedEffect('writer.named', canonicalDataJson(item['value'])),
           );
+          decodedOperations.add(null);
           continue;
         }
         final match = type is String ? _opType.firstMatch(type) : null;
@@ -622,8 +650,12 @@ class UnifiedRecord {
           predecessor: predecessor,
           referenceHash: reference as String?,
         );
-        final effect = UnifiedEffect(kind, operation.encode());
+        final effect = CurrentOperation.withPrepared(
+          operation,
+          () => UnifiedEffect(kind, operation.encode()),
+        );
         effects.add(effect);
+        decodedOperations.add((operation, exact != null));
         prior = effect.integrityHash;
         lastOpClock = effect.clock;
         if (idWriter == writer) logical = math.max(logical, idSequence);
@@ -662,6 +694,7 @@ class UnifiedRecord {
         previousLogical: context.logical,
         sealed: sealed,
         provenance: j['provenance'] as Map<String, dynamic>?,
+        decodedOperations: decodedOperations,
       );
       if (packStoredHash(record.hash) != storedHash || record.encode() != raw) {
         throw FormatFailure('Action hash or canonical bytes differ.');

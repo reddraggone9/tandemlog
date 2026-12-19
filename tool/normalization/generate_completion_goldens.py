@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import history_wire_v6 as wire
+
 DEST = Path(__file__).resolve().parents[2] / 'test/fixtures/completion-instant-v3'
 
 def canonical(value):
@@ -22,22 +24,12 @@ def genesis6(space, epoch, writer):
     return digest('tandemlog:app-genesis:v6\n' + canonical(dict(
         format='tandemlog.history', version=6, space=space, epoch=epoch, writer=writer)))
 
-def sealed_line(previous, ops, clock):
-    """A converted (sealed) v6 record: ms clock of its last op, ops with anchors."""
-    body = dict(clock=int(clock) // 10**6, ops=ops)
-    full = digest('tandemlog:app-action:v6\n' + previous + '\n' + canonical(body))
-    return canonical(dict(body, hash=full[:32])), full
-
-def sealed_op(op, kind, space, writer, logical, prior):
-    """Wire op of a converted record: anchors only where not derivable."""
-    o = dict(type=f"{kind}tasks.{op['operation']['family']}/{op['operation']['revision']}",
-             value=op['value'], clock=op['clock'])
-    if op['subject'] != space: o['subject'] = op['subject']
-    if op['identity'] != dict(writer=writer, sequence=logical + 1): o['id'] = op['identity']
-    if op['author'] != writer: o['author'] = op['author']
-    if op['predecessor'] != prior: o['predecessor'] = op['predecessor']
-    if op['referenceHash'] != op['contentHash']: o['referenceHash'] = op['referenceHash']
-    return o
+def sealed_line(previous, op, kind, space, writer, logical):
+    """A converted (sealed) v6 record of one op: ms clock of the op, the op
+    with its anchors (history_wire_v6.py)."""
+    ms = int(op['clock']) // 10**6
+    o, _ = wire.sealed_op(op, kind, space, writer, logical, previous, ms * 10**6)
+    return wire.record_line(previous, dict(clock=ms, ops=[o]))
 head = digest(f'tandemlog:app-genesis:v5\n{space}\n{epoch}\n{writer}')
 body = dict(format='tandemlog.operation', version=1, module='tasks',
             space=space, author=writer, identity=dict(writer=writer, sequence=1),
@@ -52,7 +44,7 @@ raw = canonical(op)
 # is not a whole millisecond, so in format v6 its action is record 1 of a
 # converted (sealed) prefix: the op keeps its clock and predecessor anchors.
 genesis = genesis6(space, epoch, writer)
-action, _ = sealed_line(genesis, [sealed_op(op, '', space, writer, 0, genesis)], body['clock'])
+action, _ = sealed_line(genesis, op, '', space, writer, 0)
 DEST.mkdir(parents=True, exist_ok=True)
 (DEST/'operation.json').write_text(raw + '\n')
 (DEST/'action.json').write_text(action + '\n')
@@ -123,7 +115,7 @@ for name, source in source_bytes.items():
         action = dict(v=5,space=space,epoch=epoch,writer=writer,seq=event['seq'],clock=str(1793023445123456000 + event['seq']),previousHash=physical_head,
             observed={},effects=[dict(kind='history.task',raw=canonical(op))],provenance=None)
         physical_head=digest('tandemlog:app-action:v5\n'+canonical(action))
-        line, head6 = sealed_line(head6, [sealed_op(op, 'history.', space, writer, logical, head6)], op['clock'])
+        line, head6 = sealed_line(head6, op, 'history.', space, writer, logical)
         logical = max(logical, event['seq'])
         output.append(line+'\n')
     raw=''.join(output).encode()

@@ -84,6 +84,21 @@ class CurrentOperation {
   late final String _encoded = canonicalDataJson(toJson());
   String encode() => _encoded;
 
+  static CurrentOperation? _prepared;
+
+  /// Runs [decode] with [operation] handed to [CurrentOperation.decode]: a
+  /// history reader that has just built [operation] (and its content hash)
+  /// from a line passes `operation.encode()` to a domain decoder, which then
+  /// checks the operation's rules without parsing and hashing it again.
+  static T withPrepared<T>(CurrentOperation operation, T Function() decode) {
+    _prepared = operation;
+    try {
+      return decode();
+    } finally {
+      _prepared = null;
+    }
+  }
+
   static void _keys(Map value, Set<String> keys) {
     if (value.length != keys.length || !value.keys.every(keys.contains)) {
       throw const FormatException(
@@ -95,6 +110,23 @@ class CurrentOperation {
   factory CurrentOperation.decode(String raw, {required String module}) {
     if (exceedsUtf8ByteLimit(raw, 1024 * 1024)) {
       throw const FormatException('Oversized current operation.');
+    }
+    final prepared = _prepared;
+    if (prepared != null && identical(prepared.encode(), raw)) {
+      _prepared = null;
+      if (prepared.module != module) {
+        throw const FormatException(
+          'Unsupported operation format. Update the app; history was preserved.',
+        );
+      }
+      _checkRevision(
+        module,
+        prepared.family,
+        prepared.revision,
+        prepared.value,
+      );
+      _checkIdentity(prepared);
+      return prepared;
     }
     final j = jsonDecode(raw);
     if (j is! Map<String, dynamic> ||
@@ -127,6 +159,39 @@ class CurrentOperation {
     final family = operation['family'] as String;
     final revision = operation['revision'] as int;
     final value = j['value'] as Map<String, dynamic>;
+    _checkRevision(module, family, revision, value);
+    if (j['clock'] is! String) {
+      throw const FormatException('Clock must be a canonical decimal string.');
+    }
+    final result = CurrentOperation(
+      module: module,
+      space: j['space'] as String,
+      author: j['author'] as String,
+      writer: identity['writer'] as String,
+      sequence: identity['sequence'] as int,
+      clock: j['clock'] as String,
+      subject: j['subject'] as String,
+      family: family,
+      revision: revision,
+      value: value,
+      predecessor: j['predecessor'] as String,
+      referenceHash: j['referenceHash'] as String,
+    );
+    _checkIdentity(result);
+    if (result.contentHash != j['contentHash'] || result.encode() != raw) {
+      throw const FormatException(
+        'Current operation identity, hash or canonical bytes differ.',
+      );
+    }
+    return result;
+  }
+
+  static void _checkRevision(
+    String module,
+    String family,
+    int revision,
+    Map<String, dynamic> value,
+  ) {
     if (revision != 1 &&
         !(revision == 4 &&
             module == 'tasks' &&
@@ -173,26 +238,14 @@ class CurrentOperation {
         'Additional time zone requires its operation revision.',
       );
     }
-    if (j['clock'] is! String) {
-      throw const FormatException('Clock must be a canonical decimal string.');
-    }
-    final result = CurrentOperation(
-      module: module,
-      space: j['space'] as String,
-      author: j['author'] as String,
-      writer: identity['writer'] as String,
-      sequence: identity['sequence'] as int,
-      clock: j['clock'] as String,
-      subject: j['subject'] as String,
-      family: family,
-      revision: revision,
-      value: value,
-      predecessor: j['predecessor'] as String,
-      referenceHash: j['referenceHash'] as String,
-    );
-    final id = RegExp(
-      r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-    );
+  }
+
+  static final _id = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+
+  static void _checkIdentity(CurrentOperation result) {
+    final id = _id;
     if (![
           result.space,
           result.author,
@@ -202,14 +255,11 @@ class CurrentOperation {
         result.sequence < 1 ||
         result.sequence > 9007199254740991 ||
         !isEventHash(result.predecessor) ||
-        !isEventHash(result.referenceHash) ||
-        result.contentHash != j['contentHash'] ||
-        result.encode() != raw) {
+        !isEventHash(result.referenceHash)) {
       throw const FormatException(
         'Current operation identity, hash or canonical bytes differ.',
       );
     }
-    return result;
   }
 }
 
