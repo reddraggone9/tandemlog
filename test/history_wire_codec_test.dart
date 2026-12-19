@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
-import 'package:tandemlog/domain/event_chain.dart';
 import 'package:tandemlog/storage/history_wire_codec.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 
