@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../presentation/pending_order.dart';
 import '../../presentation/row_menu_keys.dart';
+import '../../presentation/section_chrome.dart';
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
 import '../media_notes.dart';
@@ -245,23 +246,30 @@ class _MediaListPageState extends State<MediaListPage> {
               const Divider(height: 1),
             ],
           );
-    final empty = blocks.isEmpty && excluded.isEmpty
-        ? 'No members yet'
-        : (shown.isEmpty && shownExcluded.isEmpty ? 'No match' : null);
+    // An empty list or a search that leaves nothing looks like every
+    // section's empty list (rc.9, ux-principles 43): icon, bold line, hint.
+    final Widget? empty = blocks.isEmpty && excluded.isEmpty
+        ? const SectionEmptyState(
+            key: ValueKey('media-list-empty'),
+            top: sectionListTopInset,
+            icon: Icons.playlist_add,
+            title: 'Nothing in this list yet',
+            hint:
+                'Open a game, film or show and choose Add to list… in its menu.',
+          )
+        : (shown.isEmpty && shownExcluded.isEmpty
+              ? const SectionEmptyState(
+                  key: ValueKey('media-list-empty'),
+                  top: sectionListTopInset,
+                  icon: Icons.search_off,
+                  title: 'Nothing matches',
+                  hint: 'Change the search to see more.',
+                )
+              : null);
 
     final Widget body;
     if (empty != null) {
-      body = notes == null
-          ? Center(child: Text(empty))
-          : ListView(
-              children: [
-                notes,
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(child: Text(empty)),
-                ),
-              ],
-            );
+      body = ListView(children: [?notes, empty]);
     } else if (q.isNotEmpty) {
       body = ListView(
         key: const ValueKey('media-list-rows'),

@@ -293,6 +293,11 @@ void main() {
     expect(chip('hltb100Minutes'), 'HLTB 100%');
     expect(find.text('Main story'), findsNothing);
     expect(find.text('100%'), findsNothing);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('media-entry-not-set')),
+    );
+    await tester.pumpAndSettle();
+    await captureUx(tester, 'rc9-hltb-not-set');
     await tester.tap(
       find.byKey(const ValueKey('media-entry-field-metacritic')),
     );
@@ -359,6 +364,7 @@ void main() {
       find.byKey(const ValueKey('selected-tag-Lampwick Co., Ltd.')),
       findsOneWidget,
     );
+    await captureUx(tester, 'rc9-list-field-values');
     // Typed but not yet added: Save takes it too.
     await tester.enterText(
       find.byKey(const ValueKey('media-field-value')),
@@ -406,6 +412,7 @@ void main() {
       'puz',
     );
     await tester.pumpAndSettle();
+    await captureUx(tester, 'rc9-list-field-suggestions');
     await tester.tap(find.text('Puzzle').last);
     await tester.pumpAndSettle();
     await _tap(tester, 'media-field-save');

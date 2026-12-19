@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/presentation/section_chrome.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/ui/media_entry_page.dart';
@@ -535,7 +536,10 @@ void main() {
         'zzz',
       );
       await tester.pumpAndSettle();
-      expect(find.text('No match'), findsOneWidget);
+      // Nothing left: the shared empty look, as the sections (rc.9).
+      expect(find.byKey(const ValueKey('media-list-empty')), findsOneWidget);
+      expect(find.text('Nothing matches'), findsOneWidget);
+      expect(find.text('Change the search to see more.'), findsOneWidget);
     });
 
     testWidgets('dragging a row writes its placement (one Undo)', (
@@ -1540,6 +1544,22 @@ void main() {
             }
           }
           expect(rows, greaterThanOrEqualTo(4));
+          // Linux has the desktop's compact density, as Windows, and a
+          // font the test can draw.
+          if (platform == TargetPlatform.linux) {
+            // A planned run's Start/Remove at the report's window size.
+            for (final (i, id) in [lib.second, lib.third].indexed) {
+              await pump(
+                tester,
+                lib,
+                (s, w) => page(s, w, id),
+                width: 708,
+                height: 900,
+              );
+              await tester.pumpAndSettle();
+              await captureUx(tester, 'rc9-actions-desktop-$i');
+            }
+          }
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }
@@ -1626,6 +1646,13 @@ void main() {
       await tester.pumpAndSettle();
       await captureUx(tester, 'rc9-list-full-title');
       expect(fullText(tester, 'media-list-full-title'), long);
+      // No games yet: the sections' empty look (icon, bold line, hint),
+      // not a small plain line (rc.9, ux-principles 43).
+      final empty = find.byKey(const ValueKey('media-list-empty'));
+      expect(empty, findsOneWidget);
+      expect(find.byType(SectionEmptyState), findsOneWidget);
+      expect(find.text('Nothing in this list yet'), findsOneWidget);
+      expect(find.text('No members yet'), findsNothing);
       await pump(
         tester,
         lib,
