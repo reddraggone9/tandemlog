@@ -40,7 +40,7 @@ On each device's first open the app compares its protected head for its own writ
 
 - Trial copy 40.9 → 13.2 MB, live copy 9.4 → 4.4 MB; one new Media edit 1,405 → 221 B. Converted history stays larger than new history because of its anchors (about 2 MB on the trial copy).
 - The biggest remaining cost in live history is inside op values (text-inheritance proofs in completions, null fields). Cutting those changes operation revisions and is separate work.
-- History store generation 2: every profile rebuilds its store strictly once.
+- History store generation 3: every profile rebuilds its store strictly once. Its rows hold the line, a header and per-operation content hashes and ids instead of the expanded record, and the envelopes are rebuilt from the line on restore (review 12-19 #3). Rows stay self-contained (previous hash and full frontier kept per row) rather than derived from the row before, because restore decodes rows in parallel slices that start mid-writer; deriving would save about 3 MB more on the trial copy. Trial copy profile database: 90.5 MB at generation 2, 45.3 MB now (v5: 68.2 MB).
 
 ## Addendum: value-level spelling (same unreleased format)
 

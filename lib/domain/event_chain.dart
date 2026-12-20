@@ -79,18 +79,20 @@ String _value(Object? value) {
   throw const FormatException('Unsupported JSON value in event.');
 }
 
+/// Unicode scalar (code point) order. UTF-16 code-unit order is the same
+/// except that a surrogate (part of a code point above U+FFFF) sorts after
+/// every other unit, so only that case needs care; no rune iteration.
 int _compareScalars(String a, String b) {
-  final left = a.runes.iterator;
-  final right = b.runes.iterator;
-  while (true) {
-    final hasLeft = left.moveNext();
-    final hasRight = right.moveNext();
-    if (!hasLeft || !hasRight) {
-      return hasLeft ? 1 : (hasRight ? -1 : 0);
-    }
-    final result = left.current.compareTo(right.current);
-    if (result != 0) return result;
+  final length = a.length < b.length ? a.length : b.length;
+  for (var i = 0; i < length; i++) {
+    final x = a.codeUnitAt(i), y = b.codeUnitAt(i);
+    if (x == y) continue;
+    final xSurrogate = x >= 0xd800 && x <= 0xdfff;
+    final ySurrogate = y >= 0xd800 && y <= 0xdfff;
+    if (xSurrogate != ySurrogate) return xSurrogate ? 1 : -1;
+    return x < y ? -1 : 1;
   }
+  return a.length == b.length ? 0 : (a.length < b.length ? -1 : 1);
 }
 
 /// Quote/backslash and controls are escaped. Controls use b/f/n/r/t where
