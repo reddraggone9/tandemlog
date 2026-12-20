@@ -22,7 +22,7 @@ import sys
 import time
 
 CONTROLLER = None
-CONTROLLER_HASH = 'aab7b8c3f1030cb06d9efd76f71b73204710ee7a81bb7a4b245e28be262a4478'
+CONTROLLER_HASH = '3a4b04cd98a35e0dcd2e7a0ad249c4639e60cbcdca1bdba300868af8870c9a52'
 PRESSURE_HASH = 'f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10'
 CLEAN = {'HOME': '/root', 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1'}
 PATH_KEYS = ('repo', 'request', 'output', 'dart', 'native_library', 'sqlite_library')

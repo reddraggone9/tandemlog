@@ -41,7 +41,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   inventory. A native or dependency change needs new provenance review and
   re-registration before a request. Do not modify binaries or package roots to get a pass.
 - **Controller:** r8, SHA-256
-  `aab7b8c3f1030cb06d9efd76f71b73204710ee7a81bb7a4b245e28be262a4478`, with its pressure
+  `3a4b04cd98a35e0dcd2e7a0ad249c4639e60cbcdca1bdba300868af8870c9a52`, with its pressure
   module `f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10`. The
   controller source is private; only its hash is published. r8 admits the household's
   idle `vex-adb.service` ADB server, so qualification does not stop it
@@ -304,7 +304,8 @@ The 2026.12.1-rc.7 registration adds the prospective `media.notes.save` and
 budgets declared before their first measurement; no existing budget, bound or
 resource control changed. Its controller (`aab7b8c3…`) differs from `185763b4…`
 only in the limits digest it pins (`51b27a41…`); the reviewed kernel set and the
-pressure module are unchanged.
+pressure module are unchanged. Its successor (`3a4b04cd…`, 2026-12-20) only adds the
+reviewed kernel 7.3.9-arch1-1 ([refresh](#arc-accounting-kernel-refresh-2026-12-20)).
 
 ## History
 
@@ -764,6 +765,34 @@ stays admitted; any other release still refuses. Nothing else changed: threshold
 bounds, limits digest and pressure module are as before. New registered SHA256
 `185763b49bea5c049f5a4bca4e7967641b0afa87d885f42c9339c9d277ab8079`; prior controller
 and receipts are retained. Registration is not a qualification.
+
+### ARC accounting kernel refresh (2026-12-20)
+
+**Kernel 7.3.8-arch1-1 → 7.3.9-arch1-1.** The kernel.org incremental patch 7.3.8→7.3.9
+(sha256 `d4607459…265f2`, matching the autosigner-signed sums) leaves `mm/show_mem.c`,
+`fs/proc/meminfo.c`, `mm/vmstat.c`, `kernel/sched/psi.c`, `mm/page_alloc.c`, `mmzone.h`,
+`mm/shrinker.c` and `mm/workingset.c` untouched. In `mm/memcontrol.c` an object-cgroup
+refill without a per-CPU stock now also returns the leftover sub-page bytes (a slab
+charge fix); `mm/vmscan.c` flushes deferred TLB entries for a dirty folio earlier and
+moves every MGLRU generation on reparenting; `mm/swapfile.c` publishes a swap cluster's
+tables under its lock and backs off on a stale reclaimer. None of these changes
+`MemAvailable`, vmstat, PSI or how `memory.max`, `memory.swap.max`, `cpu.max` or
+`pids.max` are enforced. `cgroup_parse_float` (used by `cpu.uclamp.*`, not by those
+integer files) now rounds correctly; `kernel/fork.c` reorders error paths and
+`mmdrop_async` moves to the per-VMA lock path (a use-after-free fix). Other `mm/`
+changes are fixes; the new counters (THP/mTHP fallback, migration failures) are not
+read by the controller. Hugetlb pages copied at fork are now charged to the parent's
+memory cgroup (inert: the host has no huge pages). Outside `mm/`, joining a user
+namespace from a chroot needs `CAP_SYS_CHROOT` (the controller uses no namespaces) and
+a kernfs race on cgroup files is fixed. sched_ext is disabled on the host. The Arch delta is the same three commits
+on kernel.org's v7.3.9 tag; the build config differs by one sensor driver built as a
+module. ZFS 2.4.5 (module, `arc_os.c` hash, `zfs_arc_pc_percent=0`) is unchanged.
+
+The controller adds 7.3.9-arch1-1 to the reviewed kernel set (7.3.6-arch1-2 and
+7.3.8-arch1-1 stay, so a rollback stays admitted); nothing else changed: thresholds,
+bounds, limits digest and pressure module are as before. New registered SHA256
+`3a4b04cd98a35e0dcd2e7a0ad249c4639e60cbcdca1bdba300868af8870c9a52`; prior controller and receipts are retained. Registration is not a
+qualification.
 
 ### Dependency registration refresh (2026-11-15)
 
