@@ -84,7 +84,12 @@ void main() {
       ]);
       p.database.execute(
         'INSERT INTO protected_app_workspaces VALUES (?,?,?,?)',
-        [space, epoch, '{}', jsonEncode([owner])],
+        [
+          space,
+          epoch,
+          '{}',
+          jsonEncode([owner]),
+        ],
       );
       p.database.execute(
         'INSERT INTO protected_app_heads VALUES (?,?,?,?,?,?,?,?)',
@@ -112,7 +117,10 @@ void main() {
     expect(j.keys, containsAll(['anchored', 'conversions']));
     expect(j, isNot(contains('sourceEpoch')));
     expect(j, isNot(contains('converted')));
-    expect((j['anchored'] as Map)[owner].keys, unorderedEquals(['count', 'head']));
+    expect(
+      (j['anchored'] as Map)[owner].keys,
+      unorderedEquals(['count', 'head']),
+    );
     expect(j['conversions'], hasLength(1));
     expect(
       UnifiedManifest.decode(base.encode()).encode(),

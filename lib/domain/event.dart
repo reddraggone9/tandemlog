@@ -330,12 +330,14 @@ class LogEvent {
             }
           }
           // Revision 6 is revision 5 with lean proofs; one spelling each.
-          for (final proof in [d['inheritance'], d['checklist']]) {
-            if (proof is Map &&
-                proof['frontiers'] is Map &&
-                isLeanCompletionProof(proof) != (operation.revision == 6)) {
-              throw FormatFailure('Completion proof does not match revision.');
-            }
+          // The revision decides which spelling every proof must have (the
+          // proof validators below check each entry), not the proof's shape
+          // (review 12-19 #6).
+          final leanProofs = operation.revision == 6;
+          if (leanProofs &&
+              (!d.containsKey('next') ||
+                  d['inheritance'] == null && d['checklist'] == null)) {
+            throw FormatFailure('Completion proof does not match revision.');
           }
           if (d.containsKey('successor')) {
             final next = d['successor'];
@@ -356,7 +358,10 @@ class LogEvent {
                 'Native completion requires text inheritance.',
               );
             }
-            validateTextInheritance(d['inheritance'] as Map<String, dynamic>);
+            validateTextInheritance(
+              d['inheritance'] as Map<String, dynamic>,
+              lean: leanProofs,
+            );
           }
           if (j['type'] == 'task.completedWithChecklist') {
             if (d['successor'] is! Map<String, dynamic> ||
@@ -367,12 +372,16 @@ class LogEvent {
             validateChecklistCopy(
               d['checklist'],
               (d['successor'] as Map)['id'] as String,
+              lean: leanProofs,
             );
             if (d.containsKey('inheritance')) {
               if (d['inheritance'] is! Map<String, dynamic>) {
                 throw FormatFailure('Invalid parent text inheritance.');
               }
-              validateTextInheritance(d['inheritance'] as Map<String, dynamic>);
+              validateTextInheritance(
+                d['inheritance'] as Map<String, dynamic>,
+                lean: leanProofs,
+              );
             }
           }
           if (j['type'] == 'task.completedKeepingSuccessor') {
@@ -758,7 +767,10 @@ dynamic _freezeJson(dynamic value) {
 
 /// Admission for immutable observed-parent proof metadata, independent of native
 /// state decoding and persistence. Native callers separately verify field hashes.
-void validateTextInheritance(Map<String, dynamic> data) {
+/// [lean] comes from the operation revision at admission (6: lean); callers
+/// working on admitted operations may omit it, because admission already
+/// pinned one non-empty spelling, which [isLeanCompletionProof] then reads.
+void validateTextInheritance(Map<String, dynamic> data, {bool? lean}) {
   if (!_keys(data, {'codec', 'adapter', 'frontiers', 'fields'}) ||
       data['codec'] != 'yrs-v1' ||
       data['adapter'] is! int ||
@@ -768,12 +780,12 @@ void validateTextInheritance(Map<String, dynamic> data) {
       data['fields'] is! Map<String, dynamic>) {
     throw FormatFailure('Invalid text inheritance descriptor.');
   }
-  final lean = isLeanCompletionProof(data);
-  validateProofFrontiers(data['frontiers'], lean: lean);
+  final isLean = lean ?? isLeanCompletionProof(data);
+  validateProofFrontiers(data['frontiers'], lean: isLean);
   validateTextInheritanceFields(
     data['fields'],
     data['adapter'] as int,
-    lean: lean,
+    lean: isLean,
   );
 }
 
@@ -788,11 +800,16 @@ bool isLeanCompletionProof(Map<dynamic, dynamic> proof) {
       frontiers.values.first is int;
 }
 
-/// Whether a completion's proofs are lean (revision 6).
-bool hasLeanCompletionProof(Map<String, dynamic> data) => [
-  data['inheritance'],
-  data['checklist'],
-].any((proof) => proof is Map && isLeanCompletionProof(proof));
+/// Whether a completion's proofs are lean (revision 6): it has a proof and
+/// every proof it has is lean.
+bool hasLeanCompletionProof(Map<String, dynamic> data) {
+  final proofs = [
+    data['inheritance'],
+    data['checklist'],
+  ].where((proof) => proof != null);
+  return proofs.isNotEmpty &&
+      proofs.every((proof) => proof is Map && isLeanCompletionProof(proof));
+}
 
 /// The sequence of a proof frontier entry (`{seq, hash}` or lean).
 int proofFrontierSeq(Object? head) =>
