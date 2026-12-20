@@ -297,7 +297,7 @@ Future<void> _oneCanonical(
     manifest.space,
     manifest.epoch,
     writer,
-    sealedCount: manifest.convertedCount(writer),
+    sealedCount: manifest.anchoredCount(writer),
   );
   final matching = const LineSplitter()
       .convert(utf8.decode(await folder.read('$writer.applog')))

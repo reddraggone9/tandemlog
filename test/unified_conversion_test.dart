@@ -207,7 +207,8 @@ class FixturePlan {
     );
     final files = <String, List<int>>{},
         heads = <String, Map<String, dynamic>>{},
-        converted = <String, Map<String, dynamic>>{},
+        anchored = <String, Map<String, dynamic>>{},
+        sources = <String, Map<String, dynamic>>{},
         authors = <String, String>{};
     final originals = <UnifiedEffect>[];
     for (final owner in owners.toList()..sort()) {
@@ -219,7 +220,7 @@ class FixturePlan {
           return w != 0 ? w : a.sequence.compareTo(b.sequence);
         });
       // Converted (sealed) v6 records: each keeps its operation's own clock
-      // and anchors; the manifest's `converted` seal says how many there are.
+      // and anchors; the manifest's `anchored` entry says how many there are.
       final chain = UnifiedChain(
         space,
         epoch,
@@ -252,11 +253,8 @@ class FixturePlan {
       files[unifiedLogName(owner)] = bytes;
       heads[owner] = {'count': seq, 'head': head, 'digest': bytesDigest(bytes)};
       if (seq > 0) {
-        converted[owner] = {
-          'count': seq,
-          'head': head,
-          'source': {'count': seq, 'head': head},
-        };
+        anchored[owner] = {'count': seq, 'head': head};
+        sources[owner] = {'count': seq, 'head': head};
       }
     }
     return FixtureConversion(
@@ -266,11 +264,13 @@ class FixturePlan {
         sourceDigest,
         heads,
         authors,
-        sourceEpoch: const Uuid().v5(
-          space,
-          'current-test-source:$sourceDigest',
-        ),
-        converted: converted,
+        anchored: anchored,
+        conversions: [
+          {
+            'from': const Uuid().v5(space, 'current-test-source:$sourceDigest'),
+            'sources': sources,
+          },
+        ],
       ),
       Map.unmodifiable(files),
       List.unmodifiable(originals),
@@ -301,7 +301,7 @@ List<UnifiedRecord> decodeFile(
     m.space,
     m.epoch,
     writer,
-    sealedCount: m.convertedCount(writer),
+    sealedCount: m.anchoredCount(writer),
   );
   return [
     for (final line

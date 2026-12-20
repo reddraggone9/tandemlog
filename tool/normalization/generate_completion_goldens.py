@@ -66,7 +66,8 @@ era_zones = {'66666666-6666-4666-8666-666666666666':'America/Chicago',
              '88888888-8888-4888-8888-888888888888':'UTC'}
 epoch6 = '56565656-5656-4565-8565-565656565656'
 owners = {}
-converted = {}
+anchored = {}
+sources = {}
 report = []
 for name, source in source_bytes.items():
     events = [json.loads(line) for line in source.decode().splitlines()]
@@ -121,8 +122,9 @@ for name, source in source_bytes.items():
     raw=''.join(output).encode()
     (converted_root/f'{writer}.applog').write_bytes(raw)
     owners[writer]=dict(count=len(output),head=head6,digest=hashlib.sha256(raw).hexdigest())
-    converted[writer]=dict(count=len(output),head=head6,source=dict(count=len(output),head=physical_head))
-manifest=dict(v=6,id=space,epoch=epoch6,sourceEpoch=epoch,converted=converted,sourceDigest=digest(canonical(dict(recipe='completion-instant-v3-synthetic-UTC-default-v1',sources=source_hashes))),
+    anchored[writer]=dict(count=len(output),head=head6)
+    sources[writer]=dict(count=len(output),head=physical_head)
+manifest=dict(v=6,id=space,epoch=epoch6,anchored=anchored,conversions=[dict(sources=sources,**{'from':epoch})],sourceDigest=digest(canonical(dict(recipe='completion-instant-v3-synthetic-UTC-default-v1',sources=source_hashes))),
     owners=owners,referenceAuthors={writer:writer for writer in owners})
 (converted_root/'tandemlog-space.json').write_text(canonical(manifest))
 (DEST/'conversion-report.json').write_text(json.dumps(dict(syntheticOnly=True,sourceHashes=source_hashes,completions=report),indent=2)+'\n')

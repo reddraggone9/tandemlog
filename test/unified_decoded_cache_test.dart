@@ -32,7 +32,7 @@ void main() {
         manifest.epoch,
         writer,
         file.readAsLinesSync(),
-        sealedCount: manifest.convertedCount(writer),
+        sealedCount: manifest.anchoredCount(writer),
       );
       final restored = UnifiedDecodedCache.restoreStored([
         for (final r in records)

@@ -30,7 +30,7 @@ List<UnifiedRecord> decodeAppLog(
   manifest.epoch,
   writer,
   completeLines(bytes),
-  sealedCount: manifest.convertedCount(writer),
+  sealedCount: manifest.anchoredCount(writer),
 );
 
 /// Decodes [lines] of one writer file from record 1.
@@ -62,16 +62,30 @@ UnifiedChain chainAfter(
   manifest.epoch,
   writer,
   decodeAppLog(manifest, writer, bytes),
-  sealedCount: manifest.convertedCount(writer),
+  sealedCount: manifest.anchoredCount(writer),
 );
 
-/// The manifest `converted` entry of a writer whose records 1..[count] form
-/// a converted (sealed) prefix ending at [head] (format v6).
-Map<String, dynamic> convertedPrefix(int count, String head) => {
-  'count': count,
-  'head': head,
-  'source': {'count': count, 'head': head},
-};
+/// The manifest `anchored` and `conversions` arguments of a workspace whose
+/// writer's records 1..[count] form a converted (sealed) prefix ending at
+/// [head], converted from epoch [from] (format v6). The source head is
+/// [head] too: these synthetic fixtures have no real source history.
+({
+  Map<String, Map<String, dynamic>> anchored,
+  List<Map<String, dynamic>> conversions,
+})
+convertedPrefix(String from, String writer, int count, String head) => (
+  anchored: {
+    writer: {'count': count, 'head': head},
+  },
+  conversions: [
+    {
+      'from': from,
+      'sources': {
+        writer: {'count': count, 'head': head},
+      },
+    },
+  ],
+);
 
 /// The ms part of [clock].
 int msOf(EventClock clock) => (clock.value ~/ BigInt.from(1000000)).toInt();

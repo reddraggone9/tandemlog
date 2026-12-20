@@ -1160,10 +1160,11 @@ final class UnifiedHistory {
       'SELECT epoch,manifest,observed FROM protected_app_workspaces WHERE space=?',
       [current.space],
     );
-    if (bound.isNotEmpty &&
-        current.sourceEpoch != null &&
-        bound.single['epoch'] == current.sourceEpoch) {
-      _adoptConverted(current);
+    final adopting = bound.isEmpty
+        ? null
+        : current.conversionFrom(bound.single['epoch'] as String);
+    if (adopting != null) {
+      _adoptConverted(current, adopting);
       bound = profile.database.select(
         'SELECT epoch,manifest,observed FROM protected_app_workspaces WHERE space=?',
         [current.space],
@@ -2404,19 +2405,22 @@ final class UnifiedHistory {
   };
 
   /// First open after a coordinated format conversion (v6): this profile is
-  /// bound to the history the workspace was converted from. It may follow the
-  /// converted history only if the conversion contained everything this
-  /// device had written (its protected own head equals the converted
-  /// writer's source head) and no save is unfinished. Then the old binding,
+  /// bound to an epoch the workspace was converted from ([conversion]). It may
+  /// follow the converted history only if the conversion contained everything
+  /// this device had written (its protected own head equals the writer's
+  /// source head in that conversion) and no save is unfinished. Then the old binding,
   /// heads and history store are dropped and the open is strict. Otherwise
   /// nothing is changed and the open stops.
-  void _adoptConverted(UnifiedManifest current) {
-    final old = current.sourceEpoch!;
+  void _adoptConverted(
+    UnifiedManifest current,
+    Map<String, dynamic> conversion,
+  ) {
+    final old = conversion['from'] as String;
     final own = profile.database.select(
       'SELECT sequence,hash FROM protected_app_heads WHERE space=? AND epoch=? AND writer=?',
       [current.space, old, writer],
     );
-    final source = current.converted[writer]?['source'] as Map?;
+    final source = (conversion['sources'] as Map)[writer] as Map?;
     final sequence = own.isEmpty ? 0 : own.single['sequence'] as int;
     final matches = sequence == 0
         ? source == null || source['count'] == 0
@@ -2451,9 +2455,9 @@ final class UnifiedHistory {
   bool adoptedConversion = false;
 
   static int _sealedCount(UnifiedManifest m, String owner) =>
-      m.convertedCount(owner);
+      m.anchoredCount(owner);
   static String? _sealedHead(UnifiedManifest m, String owner) =>
-      m.convertedHead(owner);
+      m.anchoredHead(owner);
 
   /// This writer's chain after its own record [sequence] in the snapshot.
   UnifiedChain _ownChainAt(UnifiedManifest m, int sequence) {

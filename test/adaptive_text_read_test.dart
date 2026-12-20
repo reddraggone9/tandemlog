@@ -120,6 +120,12 @@ Future<void> seedHistorical(
     head = record.hash;
   }
   final bytes = utf8.encode(text.toString());
+  final prefix = convertedPrefix(
+    '00000000-0000-4000-8000-000000000069',
+    writer,
+    events.length,
+    head,
+  );
   final manifest = UnifiedManifest(
     space,
     epoch,
@@ -132,8 +138,8 @@ Future<void> seedHistorical(
       },
     },
     {writer: writer},
-    sourceEpoch: '00000000-0000-4000-8000-000000000069',
-    converted: {writer: convertedPrefix(events.length, head)},
+    anchored: prefix.anchored,
+    conversions: prefix.conversions,
   );
   await File(
     '${shared.path}/${unifiedLogName(writer)}',

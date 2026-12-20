@@ -27,13 +27,14 @@ class UnifiedManifest {
     this.sourceDigest,
     Map<String, Map<String, dynamic>> owners,
     Map<String, String> referenceAuthors, {
-    this.sourceEpoch,
-    Map<String, Map<String, dynamic>> converted = const {},
-  }) : converted = Map.unmodifiable(
-         converted.map(
+    Map<String, Map<String, dynamic>> anchored = const {},
+    List<Map<String, dynamic>> conversions = const [],
+  }) : anchored = Map.unmodifiable(
+         anchored.map(
            (k, v) => MapEntry(k, Map<String, dynamic>.unmodifiable(v)),
          ),
        ),
+       conversions = List.unmodifiable(conversions.map(_frozenConversion)),
        owners = Map.unmodifiable(
          owners.map(
            (k, v) => MapEntry(k, Map<String, dynamic>.unmodifiable(v)),
@@ -50,15 +51,17 @@ class UnifiedManifest {
         referenceAuthors.entries.any(
           (e) => !isCanonicalId(e.key) || !owners.containsKey(e.value),
         ) ||
-        sourceEpoch != null &&
-            (!isCanonicalId(sourceEpoch) || sourceEpoch == epoch) ||
-        (sourceEpoch == null) != converted.isEmpty ||
-        converted.length > 256 ||
-        converted.entries.any(
+        anchored.isEmpty != conversions.isEmpty ||
+        anchored.length > 256 ||
+        anchored.entries.any(
           (e) =>
               !isCanonicalId(e.key) ||
-              !_validConverted(e.value, owners[e.key]?['count'] ?? 0),
-        )) {
+              !_validAnchored(e.value, owners[e.key]?['count'] ?? 0),
+        ) ||
+        conversions.length > 16 ||
+        conversions.any((c) => !_validConversion(c, epoch)) ||
+        conversions.map((c) => c['from']).toSet().length !=
+            conversions.length) {
       throw FormatFailure('Invalid normalized workspace manifest.');
     }
     for (final entry in owners.entries) {
@@ -76,33 +79,74 @@ class UnifiedManifest {
       }
     }
   }
-  static bool _validConverted(Object? c, Object? historical) {
-    if (c is! Map || c.length != 3) return false;
-    final count = c['count'], source = c['source'];
-    return count is int &&
-        count >= 1 &&
-        historical is int &&
-        count >= historical &&
-        isEventHash(c['head']) &&
-        source is Map &&
-        source.length == 2 &&
-        source['count'] is int &&
-        (source['count'] as int) >= 0 &&
-        isEventHash(source['head']);
+  static Map<String, dynamic> _frozenConversion(Map<String, dynamic> c) =>
+      Map<String, dynamic>.unmodifiable({
+        for (final e in c.entries)
+          e.key: e.value is Map
+              ? Map<String, dynamic>.unmodifiable(
+                  (e.value as Map).map(
+                    (k, v) => MapEntry(
+                      k as String,
+                      v is Map ? Map<String, dynamic>.unmodifiable(v) : v,
+                    ),
+                  ),
+                )
+              : e.value,
+      });
+
+  static bool _validCount(Object? c, int minimum) =>
+      c is int && c >= minimum && c <= 9007199254740991;
+
+  static bool _validAnchored(Object? a, Object? historical) =>
+      a is Map &&
+      a.length == 2 &&
+      historical is int &&
+      _validCount(a['count'], historical < 1 ? 1 : historical) &&
+      isEventHash(a['head']);
+
+  static bool _validConversion(Object? c, String epoch) {
+    if (c is! Map || c.length != 2) return false;
+    final from = c['from'], sources = c['sources'];
+    return from is String &&
+        isCanonicalId(from) &&
+        from != epoch &&
+        sources is Map &&
+        sources.length <= 256 &&
+        sources.entries.every(
+          (e) =>
+              e.key is String &&
+              isCanonicalId(e.key as String) &&
+              e.value is Map &&
+              (e.value as Map).length == 2 &&
+              _validCount((e.value as Map)['count'], 0) &&
+              isEventHash((e.value as Map)['head']),
+        );
   }
 
   final String space, epoch, sourceDigest;
 
-  /// The epoch of the history this workspace was converted from (v6).
-  final String? sourceEpoch;
+  /// Per writer whose first records came from a format conversion (v6): that
+  /// anchored prefix `{count, head}`. Those records keep their operations'
+  /// original anchors; later records never carry anchors.
+  final Map<String, Map<String, dynamic>> anchored;
 
-  /// Per converted writer (v6): its converted prefix `{count, head}` and the
-  /// source it was converted from, `source: {count, head}`. Those records keep
-  /// their operations' original anchors; each device's first open compares
-  /// its own protected source head with `source` (adoption check).
-  final Map<String, Map<String, dynamic>> converted;
-  int convertedCount(String writer) => converted[writer]?['count'] as int? ?? 0;
-  String? convertedHead(String writer) => converted[writer]?['head'] as String?;
+  /// Every format conversion this workspace went through, oldest first (v6):
+  /// `{from, sources}` with the epoch converted from and, per writer, the
+  /// `{count, head}` of its history in that epoch. A profile bound to any
+  /// listed epoch compares its own protected head with that entry on its
+  /// first open (adoption check). A later conversion appends an entry.
+  final List<Map<String, dynamic>> conversions;
+  int anchoredCount(String writer) => anchored[writer]?['count'] as int? ?? 0;
+  String? anchoredHead(String writer) => anchored[writer]?['head'] as String?;
+
+  /// The conversion from [epoch], or null if this workspace never was in it.
+  Map<String, dynamic>? conversionFrom(String epoch) {
+    for (final c in conversions) {
+      if (c['from'] == epoch) return c;
+    }
+    return null;
+  }
+
   final Map<String, Map<String, dynamic>> owners;
   final Map<String, String> referenceAuthors;
   TimeZoneNamePolicy get timeZonePolicy => TimeZoneNamePolicy.additional2026eV1;
@@ -117,8 +161,8 @@ class UnifiedManifest {
     'sourceDigest': sourceDigest,
     'owners': owners,
     'referenceAuthors': referenceAuthors,
-    if (sourceEpoch != null) 'sourceEpoch': sourceEpoch,
-    if (converted.isNotEmpty) 'converted': converted,
+    if (anchored.isNotEmpty) 'anchored': anchored,
+    if (conversions.isNotEmpty) 'conversions': conversions,
   };
   String encode() => canonicalDataJson(toJson());
   factory UnifiedManifest.empty(String space, String writer) {
@@ -140,7 +184,7 @@ class UnifiedManifest {
   factory UnifiedManifest.decode(String raw) {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      final extra = j.containsKey('sourceEpoch') && j.containsKey('converted');
+      final extra = j.containsKey('anchored') && j.containsKey('conversions');
       if (j.length != (extra ? 8 : 6) || j['v'] != unifiedProtocol) {
         throw FormatFailure(
           'Unsupported workspace. Use the coordinated offline conversion before opening it.',
@@ -154,12 +198,17 @@ class UnifiedManifest {
           (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
         ),
         Map<String, String>.from(j['referenceAuthors'] as Map),
-        sourceEpoch: j['sourceEpoch'] as String?,
-        converted: extra
-            ? (j['converted'] as Map<String, dynamic>).map(
+        anchored: extra
+            ? (j['anchored'] as Map<String, dynamic>).map(
                 (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
               )
             : const {},
+        conversions: extra
+            ? [
+                for (final c in j['conversions'] as List)
+                  Map<String, dynamic>.from(c as Map),
+              ]
+            : const [],
       );
       if (m.encode() != raw) {
         throw FormatFailure('Noncanonical workspace manifest.');
