@@ -4387,9 +4387,37 @@ class TaskStore {
     return _recurringTextMemo.decodeCanonical(receipts.single.raw);
   });
 
+  /// A recurring chain stores the full successor snapshot (revision 3/4) at
+  /// least every this many links, so rebuilding a task's current state never
+  /// walks more than this many derived completions and a derivation bug
+  /// cannot spread further (ADR0039, review 12-19 #7).
+  static const successorKeyframeInterval = 64;
+
+  /// Derived completions (revision 5/6) on [entity]'s recurring chain since
+  /// the last stored snapshot or the chain's first task, up to
+  /// [successorKeyframeInterval]. One indexed lookup per link.
+  int _derivedLinksBefore(String entity) {
+    var level = {entity};
+    for (var depth = 0; depth < successorKeyframeInterval; depth++) {
+      final next = <String>{};
+      for (final e in level) {
+        for (final row in db.select(
+          "SELECT entity FROM ${tables.events} WHERE json_extract(semantic,'\$.data.successor.id')=? AND json_extract(semantic,'\$.data.next') IS NOT NULL",
+          [e],
+        )) {
+          next.add(row['entity'] as String);
+        }
+      }
+      if (next.isEmpty) return depth;
+      level = next;
+    }
+    return successorKeyframeInterval;
+  }
+
   /// [data] in its task.complete/5 form (`next` instead of the successor
   /// snapshot) when the snapshot is rebuilt exactly from the parent's history
-  /// inside the completion's frontier; otherwise [data] unchanged.
+  /// inside the completion's frontier; otherwise [data] unchanged. Every
+  /// [successorKeyframeInterval]th link keeps the snapshot.
   Map<String, dynamic> _derivedSuccessorForm(
     String entity,
     String type,
@@ -4400,6 +4428,9 @@ class TaskStore {
     if (successor is! Map<String, dynamic> ||
         type != 'task.completedWithText' &&
             type != 'task.completedWithChecklist') {
+      return data;
+    }
+    if (_derivedLinksBefore(entity) + 1 >= successorKeyframeInterval) {
       return data;
     }
     final parent = state['schedule'] as Map;
