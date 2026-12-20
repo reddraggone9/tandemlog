@@ -35,7 +35,8 @@ void main() {
         sealedCount: manifest.convertedCount(writer),
       );
       final restored = UnifiedDecodedCache.restoreStored([
-        for (final r in records) (r.encode(), UnifiedDecodedCache.typedFields(r)),
+        for (final r in records)
+          (r.encode(), UnifiedDecodedCache.typedFields(r)),
       ]);
       expect(restored, hasLength(records.length));
       for (var i = 0; i < records.length; i++) {

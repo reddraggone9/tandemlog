@@ -689,9 +689,7 @@ class UnifiedRecord {
       final kind = '${historical ? 'history.' : ''}${_moduleKinds[module]}';
       final id = item['id'];
       String idWriter = writer;
-      int idSequence = knownIds == null
-          ? logical + 1
-          : knownIds[index] as int;
+      int idSequence = knownIds == null ? logical + 1 : knownIds[index] as int;
       if (id != null) {
         if (id is! Map ||
             id.length != 2 ||
