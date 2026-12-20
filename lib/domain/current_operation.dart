@@ -234,6 +234,8 @@ class CurrentOperation {
       if (derived !=
               (values.containsKey('next') &&
                   !values.containsKey('successor')) ||
+          derived != values.containsKey('successorDigest') ||
+          derived && values['successorDigest'] is! String ||
           derived && !{'text', 'checklist'}.contains(value['mode'])) {
         throw const FormatException(
           'Completion fields do not match required revision.',
@@ -416,9 +418,14 @@ TaskOperationPayload normalizeTaskAction(
         'task.completedKeepingSuccessor' => 'retained',
         _ => 'snapshot',
       },
-      // A derived successor (revision 5) is held in memory as its id only;
-      // the operation stores `next` instead.
-      'values': data.containsKey('next') ? without({'successor'}) : data,
+      // A derived successor (revision 5/6) is held in memory as its id and
+      // digest; the operation stores `next` and the digest instead.
+      'values': data.containsKey('next')
+          ? {
+              ...without({'successor'}),
+              'successorDigest': (data['successor'] as Map)['digest'],
+            }
+          : data,
     }),
     'task.completionUndone' ||
     'task.recurringCompletionUndone' ||
@@ -507,7 +514,10 @@ TaskOperationPayload normalizeTaskAction(
       };
       final values = Map<String, dynamic>.from(d['values'] as Map);
       if (op.revision == 5 || op.revision == 6) {
-        values['successor'] = {'id': const Uuid().v5(op.subject, 'successor')};
+        values['successor'] = {
+          'id': const Uuid().v5(op.subject, 'successor'),
+          'digest': values.remove('successorDigest'),
+        };
       }
       return (type, values);
     case 'task.retract':

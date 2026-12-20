@@ -11,6 +11,9 @@ import 'schedule.dart' hide validateSchedule;
 import 'wall_time.dart';
 import 'checklist.dart';
 
+/// 128 bits as unpadded base64url (projection.dart successorDigest).
+final _successorDigestShape = RegExp(r'^[A-Za-z0-9_-]{21}[AQgw]$');
+
 const protocolVersion = 3;
 
 /// Native commands whose prepared bytes survive an uncertain append outcome.
@@ -316,7 +319,9 @@ class LogEvent {
                 next.isEmpty ||
                 next.keys.any((k) => !scheduleFieldNames.contains(k)) ||
                 successor is! Map ||
-                successor.length != 1) {
+                successor.length != 2 ||
+                successor['digest'] is! String ||
+                !_successorDigestShape.hasMatch(successor['digest'])) {
               throw FormatFailure('Invalid derived successor.');
             }
             final proof = d['inheritance'] ?? d['checklist'];

@@ -3640,10 +3640,30 @@ class TaskStore {
     }
     Map<String, dynamic>? snapshot;
     for (final link in missing.reversed) {
-      snapshot = _deriveSuccessor(link);
-      _rememberSuccessor(_derivedKey(link), snapshot);
+      final admitted = _frontierAdmitted(link);
+      snapshot = _deriveSuccessor(link, frontierAdmitted: admitted);
+      // A provisional rebuild (frontier not all here yet) is never kept.
+      if (admitted) _rememberSuccessor(_derivedKey(link), snapshot);
     }
     return snapshot!;
+  }
+
+  /// Whether this store has admitted the operation at every head of
+  /// [completion]'s frontier (and so, a writer's operations arriving in
+  /// order, everything inside it).
+  bool _frontierAdmitted(LogEvent completion) {
+    final proof =
+        completion.data['inheritance'] ?? completion.data['checklist'];
+    final frontiers = proof is Map ? proof['frontiers'] : null;
+    if (frontiers is! Map) return false;
+    for (final MapEntry(:key, :value) in frontiers.entries) {
+      if (db.select('SELECT 1 FROM ${tables.events} WHERE id=? LIMIT 1', [
+        '$key:${proofFrontierSeq(value)}',
+      ]).isEmpty) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// The completions naming [entity] as their successor.
@@ -3659,7 +3679,10 @@ class TaskStore {
   LogEvent _creationOf(LogEvent seed) =>
       successorCreation(seed, snapshot: _successorOf(seed));
 
-  Map<String, dynamic> _deriveSuccessor(LogEvent completion) {
+  Map<String, dynamic> _deriveSuccessor(
+    LogEvent completion, {
+    bool frontierAdmitted = true,
+  }) {
     final parent = completion.entity;
     List<LogEvent> decode(ResultSet rows) => [
       for (final row in rows)
@@ -3675,6 +3698,7 @@ class TaskStore {
         ),
         _seedsOf(parent),
         _successorOf,
+        frontierAdmitted: frontierAdmitted,
       ),
     );
   }
@@ -4401,8 +4425,12 @@ class TaskStore {
         type,
         slim,
       );
-      if (canonicalDataJson(_deriveSuccessor(probe)) ==
-          canonicalDataJson(successor)) {
+      final rebuilt = _deriveSuccessor(probe);
+      if (canonicalDataJson(rebuilt) == canonicalDataJson(successor)) {
+        slim['successor'] = {
+          'id': successor['id'],
+          'digest': successorDigest(rebuilt),
+        };
         return _leanProofForm(entity, slim) ?? slim;
       }
     } on FormatFailure {
