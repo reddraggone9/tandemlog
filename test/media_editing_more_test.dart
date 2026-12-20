@@ -577,7 +577,8 @@ void main() {
       find.byKey(ValueKey('media-entry-list-${lib.series}')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Back in order in Solo run'), findsOneWidget);
+    expect(find.text('Put back in order in Solo run'), findsOneWidget);
+    await captureUx(tester, 'rc11-save-for-last-menu-saved');
     await _tap(tester, 'media-entry-list-last-Solo');
     expect(r().last, isEmpty);
     expect(lib.state.runProgress(r()).next?.id, first.id);

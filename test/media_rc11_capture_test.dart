@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/ui/media_entry_page.dart';
@@ -91,5 +90,22 @@ void main() {
     expect(find.text('Harbor Origins - Deluxe Edition'), findsOneWidget);
     expect(find.text('Harbor Knight'), findsOneWidget);
     await captureUx(tester, 'rc11-list-trademark-title');
+    // The source title, ™ and all, on the entry page.
+    await pump(
+      tester,
+      lib,
+      (s, w) => MediaEntryPage(
+        state: s,
+        entryId: a,
+        person: kim,
+        people: people,
+        onApply: w,
+        onOpenList: (_, {runId}) {},
+        textEngine: mediaTestEngine,
+      ),
+      height: 700,
+    );
+    expect(find.textContaining('Nightwing™'), findsWidgets);
+    await captureUx(tester, 'rc11-list-trademark-source');
   });
 }

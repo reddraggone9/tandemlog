@@ -417,10 +417,16 @@ void main() {
     await _choose(tester, 'media-slots');
     await tester.tap(find.byKey(const ValueKey('media-slots-new')));
     await tester.pumpAndSettle();
+    // The radio itself: the row's middle is its series line, which opens
+    // the picker.
     await tester.tap(
-      find.byKey(const ValueKey('media-slot-candidates-item-one')),
+      find.descendant(
+        of: find.byKey(const ValueKey('media-slot-candidates-item-one')),
+        matching: find.byType(Radio<String>),
+      ),
     );
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-pick-dialog')), findsNothing);
     expect(find.text('Choose…'), findsOneWidget);
     final save = find.byKey(const ValueKey('media-slot-save'));
     expect(
@@ -428,8 +434,13 @@ void main() {
       isNull,
       reason: 'Save waits for a series',
     );
-    await tester.tap(find.byKey(const ValueKey('media-slot-series')));
+    await captureUx(tester, 'rc11-slot-choose');
+    final line = find.byKey(
+      const ValueKey('media-slot-candidates-item-one-line'),
+    );
+    await tester.tap(line);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-pick-dialog')), findsOneWidget);
     await tester.tap(find.text('Orbit Saga').last);
     await tester.pumpAndSettle();
     // An empty name takes the series's name.
@@ -437,7 +448,22 @@ void main() {
     await captureUx(tester, 'rc11-slot-one-series');
     await tester.tap(save);
     await tester.pumpAndSettle();
+    // Named after the series it follows, the row says it once.
+    expect(find.textContaining('Orbit Saga: Orbit Saga'), findsNothing);
     final slot = f.state.slots.singleWhere((s) => s.name == 'Orbit Saga');
+    final row = find.byKey(ValueKey('media-slot-${slot.id}'));
+    // The page's list, not the search field's own Scrollable.
+    await tester.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: row, matching: find.text('Orbit Saga · Open')),
+      findsOneWidget,
+    );
+    await captureUx(tester, 'rc11-slot-one-series-row');
     expect(slot.candidates, 'series');
     expect(
       slot.list,
@@ -449,7 +475,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('media-slot-series')),
+        of: find.byKey(const ValueKey('media-slot-candidates-item-one-line')),
         matching: find.text('Orbit Saga'),
       ),
       findsOneWidget,

@@ -1717,7 +1717,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
             MediaMenuItem(
               'last:${r.id}',
               r.last.contains(e.id)
-                  ? 'Back in order in ${r.queue} run'
+                  ? 'Put back in order in ${r.queue} run'
                   : 'Save for last in ${r.queue} run',
               icon: r.last.contains(e.id)
                   ? Icons.format_list_numbered

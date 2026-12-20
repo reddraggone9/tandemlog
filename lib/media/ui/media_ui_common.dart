@@ -414,6 +414,7 @@ class MediaChoiceField<T> extends StatelessWidget {
     required this.choices,
     required this.onChanged,
     this.keyPrefix,
+    this.subtitleTaps = const {},
   });
   final String label;
   final T value;
@@ -422,6 +423,11 @@ class MediaChoiceField<T> extends StatelessWidget {
   final List<(T, String, String?)> choices;
   final ValueChanged<T> onChanged;
   final String? keyPrefix;
+
+  /// Choices whose subtitle is a control of its own (rc.11: a slot's
+  /// Series): tapping it runs the callback, which also picks the choice. The
+  /// line is always there, so the rows never shift under the finger.
+  final Map<T, VoidCallback> subtitleTaps;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -447,13 +453,50 @@ class MediaChoiceField<T> extends StatelessWidget {
                   context,
                 ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(1),
                 title: Text(title),
-                subtitle: sub == null ? null : Text(sub),
+                subtitle: sub == null
+                    ? null
+                    : subtitleTaps[v] == null
+                    ? Text(sub)
+                    : _TapLine(
+                        key: keyPrefix == null
+                            ? null
+                            : ValueKey('$keyPrefix-$v-line'),
+                        text: sub,
+                        onTap: subtitleTaps[v]!,
+                      ),
               ),
           ],
         ),
       ),
     ],
   );
+}
+
+/// A choice's subtitle that opens something: the text in the primary colour
+/// with a chevron, wrapping at any text size.
+class _TapLine extends StatelessWidget {
+  const _TapLine({super.key, required this.text, required this.onTap});
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(text, style: TextStyle(color: color)),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: color),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// How many of the list's own games (add-ons aside) [run] leaves out.

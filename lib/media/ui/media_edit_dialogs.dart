@@ -1402,22 +1402,25 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
             keyPrefix: 'media-slot-candidates-item',
             label: 'When empty, suggest',
             value: _choice,
-            choices: const [
+            choices: [
               ('series', 'Next game of the top Series run', null),
-              ('one', 'Next game of one series', null),
+              (
+                'one',
+                'Next game of a chosen Series',
+                _seriesName(_list) ?? 'Choose…',
+              ),
               ('tags', 'A game planned for this slot', null),
             ],
+            // The series is that row's second line, always shown, so the
+            // dialog never changes height under the finger (rc.11 review).
+            subtitleTaps: {
+              'one': () {
+                setState(() => _choice = 'one');
+                _pickSeries();
+              },
+            },
             onChanged: (v) => setState(() => _choice = v),
           ),
-          if (_choice == 'one')
-            ListTile(
-              key: const ValueKey('media-slot-series'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Series'),
-              subtitle: Text(_seriesName(_list) ?? 'Choose…'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _pickSeries,
-            ),
         ],
       ),
     ),
