@@ -183,6 +183,82 @@ void main() {
       );
     });
 
+    test('a converted record without data ops keeps its exact clock', () {
+      // review 12-19 #5: the reverse rebuild of v5 needs every v5 byte; a
+      // v5 header action (joined/named) has its own nanosecond clock.
+      final chain = UnifiedChain(space, epoch, writer, sealedCount: 3);
+      UnifiedRecord header(int sequence, BigInt ns, List<UnifiedEffect> e) =>
+          UnifiedRecord(
+            space: space,
+            epoch: epoch,
+            writer: writer,
+            sequence: sequence,
+            clock: EventClock(ns),
+            previousHash: chain.head,
+            effects: e,
+            previousObserved: chain.observed,
+            previousLogical: chain.logical,
+            sealed: true,
+          );
+      final joined = header(1, BigInt.parse('10000123'), [
+        UnifiedEffect('writer.joined', '{}'),
+      ]);
+      final line = jsonDecode(joined.encode()) as Map<String, dynamic>;
+      expect(line['clock'], 10);
+      expect((line['ops'] as List)[0], {'clock': 123, 'type': 'writer.joined'});
+      final decoded = chain.decode(joined.encode());
+      expect(decoded.clock, EventClock(BigInt.parse('10000123')));
+      expect(decoded.hash, joined.hash);
+      final restored = UnifiedDecodedCache.restoreStored([
+        (decoded.encode(), UnifiedDecodedCache.typedFields(decoded)),
+      ]).single;
+      expect(restored.clock, decoded.clock);
+      chain.advance(decoded);
+      // Whole milliseconds: nothing extra on the line.
+      final named = header(2, BigInt.parse('20000000'), [
+        UnifiedEffect('writer.named', '{"name":"Den"}'),
+      ]);
+      expect(named.encode(), isNot(contains('"clock":0')));
+      expect(
+        chain.decode(named.encode()).clock.value,
+        BigInt.parse('20000000'),
+      );
+
+      void refused(UnifiedChain c, Object ops) {
+        final j = {'clock': 30, 'hash': 'AAAAAAAAAAAAAAAAAAAAAA', 'ops': ops};
+        expect(
+          () => c.decode(canonicalDataJson(j)),
+          throwsA(
+            isA<FormatFailure>().having(
+              (e) => e.message,
+              'message',
+              contains('clock'),
+            ),
+          ),
+        );
+      }
+
+      final sealed = UnifiedChain(space, epoch, writer, sealedCount: 3);
+      refused(sealed, [
+        {'type': 'writer.joined', 'clock': 0},
+      ]);
+      refused(sealed, [
+        {'type': 'writer.joined', 'clock': 1000000},
+      ]);
+      refused(sealed, [
+        {'type': 'writer.joined'},
+        {
+          'type': 'writer.named',
+          'value': {'name': 'x'},
+          'clock': 5,
+        },
+      ]);
+      // Live records derive every clock.
+      refused(UnifiedChain(space, epoch, writer), [
+        {'type': 'writer.joined', 'clock': 5},
+      ]);
+    });
+
     test('the store form restores the expanded record without the chain', () {
       final chain = UnifiedChain(space, epoch, writer);
       final r = chain.nextLive(
