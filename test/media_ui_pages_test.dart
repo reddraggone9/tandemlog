@@ -529,7 +529,9 @@ void main() {
         'tide',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Starfall: Tidecaller'), findsOneWidget);
+      // The subtitle after "Starfall: " is the row's title (2026-12-19,
+      // decided row by row); the entry page keeps the full title.
+      expect(find.text('Tidecaller'), findsOneWidget);
       expect(find.text('Starfall Saga II'), findsNothing);
       await tester.enterText(
         find.byKey(const ValueKey('media-list-search')),

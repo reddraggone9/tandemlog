@@ -21,10 +21,11 @@ void main() {
     });
   });
 
-  group('memberRowTitles (request 2026-12-19, N7)', () {
+  group('memberRowTitles (requests 2026-12-19, N7 and row by row)', () {
     const list = 'Is It Fine to Chase Comets from a Lighthouse?';
-    test("a series list: prefix dropped ignoring case, leftover trimmed, the "
-        'title that is only the name kept whole', () {
+    test('a subtitle after the name is shown alone, ignoring case; the '
+        'title that is only the name and a title without a separator are '
+        'kept whole', () {
       final titles = [
         'Is it Fine to Chase Comets from a Lighthouse?',
         'Is it Fine to Chase Comets from a Lighthouse?: Season 2',
@@ -38,34 +39,70 @@ void main() {
         'Season 2',
         'Season 3',
         'Tide of the Harbor',
-        'On the Side: Lantern Watch',
+        'Is It Fine to Chase Comets from a Lighthouse? On the Side: '
+            'Lantern Watch',
       ]);
     });
-    test('unchanged unless every row starts with the name', () {
-      final titles = ['Persona 3', 'Persona 4', 'Catherine'];
-      expect(memberRowTitles('Persona', titles), titles);
+    test('row by row: a list mixes subtitles and full titles', () {
+      expect(
+        memberRowTitles('The Legend of Zelda', [
+          'The Legend of Zelda',
+          'The Legend of Zelda: Ocarina of Time',
+          'Zelda II: The Adventure of Link',
+          'Hyrule Warriors',
+        ]),
+        [
+          'The Legend of Zelda',
+          'Ocarina of Time',
+          'Zelda II: The Adventure of Link',
+          'Hyrule Warriors',
+        ],
+      );
     });
-    test('only at a word end', () {
-      final titles = ['Manaketes', 'Mana Khemia'];
-      expect(memberRowTitles('Mana', titles), titles);
-      // A possessive continues the word: "Yoshi's Story" is not "'s Story".
-      final yoshi = ["Yoshi's Story", "Yoshi’s New Island"];
-      expect(memberRowTitles('Yoshi', yoshi), yoshi);
+    test('no bare numbers or fragments (the 12-19 review cases)', () {
+      final cases = {
+        'Bayonetta': ['Bayonetta 2', 'Bayonetta 3'],
+        'Sonic': ['Sonic the Hedgehog', 'Sonic the Hedgehog 2'],
+        'Super Smash Bros.': ['Super Smash Bros. for Wii U'],
+        'Mega Man': ['Mega Man & Bass', 'Mega Man X'],
+        'Kingdom Hearts': ['Kingdom Hearts III: Re Mind'],
+        'Spider': ['Spider-Man: Miles Morales'],
+        'Kingdom': ['Kingdom Hearts Re:Chain of Memories'],
+        'Mana': ['Manaketes', 'Mana Khemia'],
+        // A possessive is not a subtitle: "Yoshi's Story" stays whole.
+        'Yoshi': ["Yoshi's Story", "Yoshi’s New Island"],
+      };
+      for (final MapEntry(key: list, value: titles) in cases.entries) {
+        expect(memberRowTitles(list, titles), titles, reason: list);
+      }
     });
-    test('separators a series name leaves', () {
+    test('separators: a colon, or a spaced hyphen, en dash or em dash', () {
       expect(
         memberRowTitles('Final Fantasy', [
           'Final Fantasy VII',
           'Final Fantasy - Crystal Chronicles',
           'final fantasy: Tactics',
           'Final Fantasy — Dissidia',
+          'Final Fantasy – Type-0',
+          'Final Fantasy—Unspaced',
         ]),
-        ['VII', 'Crystal Chronicles', 'Tactics', 'Dissidia'],
+        [
+          'Final Fantasy VII',
+          'Crystal Chronicles',
+          'Tactics',
+          'Dissidia',
+          'Type-0',
+          'Final Fantasy—Unspaced',
+        ],
       );
     });
-    test('never an empty row; a single member is left alone', () {
+    test('never an empty row; one member is decided the same way', () {
       expect(memberRowTitles('Halo', ['Halo', 'halo ']), ['Halo', 'halo ']);
-      expect(memberRowTitles('Halo', ['Halo 2']), ['Halo 2']);
+      expect(memberRowTitles('Halo', ['Halo: ', 'Halo 2']), [
+        'Halo: ',
+        'Halo 2',
+      ]);
+      expect(memberRowTitles('Halo', ['Halo: Reach']), ['Reach']);
       expect(memberRowTitles('', ['A', 'B']), ['A', 'B']);
     });
   });

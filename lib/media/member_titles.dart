@@ -1,46 +1,38 @@
-/// Member rows of a list without the list's own name in front (request
-/// 2026-12-19, "That sounds like a good change": a series list cut all of
-/// its rows to the same words).
+/// Member rows of a list without the list's own name in front, where what
+/// follows is a real subtitle (requests 2026-12-19: "That sounds like a good
+/// change", then "I don't think I like that" about rows cut to "2", "the
+/// Hedgehog" or "for Wii U").
 ///
-/// Only when every title starts with the list's name: matched ignoring case
-/// ("Is It Fine…" vs "Is it Fine…") and only at a word's end, so list
-/// "Mana" leaves "Manaketes" alone and list "Yoshi" leaves "Yoshi's Story"
-/// alone (an apostrophe continues the word). The ": " or " " left in front is
-/// trimmed. A title that would be left empty (the list's name itself) keeps
-/// its full title, so no row is ever blank. Fewer than two titles: nothing
-/// to tell apart, so nothing changes. The entry page keeps the full title.
+/// Decided row by row: a title is shortened only when it starts with the
+/// list's name (ignoring case: "Is It Fine…" vs "Is it Fine…") followed by a
+/// subtitle separator, a colon or a dash with spaces around it ("-", "–",
+/// "—"). The row then shows what follows the separator: "The Legend of
+/// Zelda: Ocarina of Time" in list "The Legend of Zelda" reads "Ocarina of
+/// Time". Every other title stays whole ("Bayonetta 2", "Sonic the Hedgehog
+/// 2", "Super Smash Bros. for Wii U", "Yoshi's Story"), so a list can mix
+/// subtitles and full titles, and a full title still says which series it
+/// belongs to. A title with nothing after the separator keeps its full
+/// title, so no row is ever blank. The entry page keeps the full title.
 ///
-/// Returns a short title per input title, in order (unchanged where nothing
+/// Returns a row title per input title, in order (unchanged where nothing
 /// is dropped).
 List<String> memberRowTitles(String listName, List<String> titles) {
   final name = listName.trim();
-  if (name.isEmpty || titles.length < 2) return titles;
+  if (name.isEmpty) return titles;
   final lower = name.toLowerCase();
-  String? rest(String title) {
+  String shorten(String title) {
     final t = title.trim();
-    if (!t.toLowerCase().startsWith(lower)) return null;
-    final after = t.substring(name.length);
-    // A word continues past the list's name: not the same name.
-    if (after.isNotEmpty &&
-        _wordChar(name.codeUnitAt(name.length - 1)) &&
-        _wordChar(after.codeUnitAt(0))) {
-      return null;
-    }
-    return after.replaceFirst(_leftover, '');
+    if (!t.toLowerCase().startsWith(lower)) return title;
+    final match = _subtitle.firstMatch(t.substring(name.length));
+    final rest = match?.group(1)?.trim() ?? '';
+    return rest.isEmpty ? title : rest;
   }
 
-  final rests = [for (final t in titles) rest(t)];
-  if (rests.any((r) => r == null)) return titles;
-  return [for (final (i, r) in rests.indexed) r!.isEmpty ? titles[i] : r];
+  return [for (final t in titles) shorten(t)];
 }
 
-/// The separator a series name leaves: spaces, ":", "-", "–", "—", ",".
-final _leftover = RegExp(r'^[\s:,\-–—]+');
-
-bool _wordChar(int c) =>
-    c == 0x27 || // '
-    c == 0x2019 || // ’
-    (c >= 0x30 && c <= 0x39) ||
-    (c >= 0x41 && c <= 0x5a) ||
-    (c >= 0x61 && c <= 0x7a) ||
-    c >= 0xc0;
+/// What follows the list's name when the rest is a subtitle: a colon (any
+/// spaces before it, at least one after), or a hyphen, en dash or em dash
+/// with spaces on both sides. "Spider-Man" style joins and "Re:Mind" don't
+/// count.
+final _subtitle = RegExp(r'^(?:\s*:\s+|\s+[-–—]\s+)(.*)$', dotAll: true);

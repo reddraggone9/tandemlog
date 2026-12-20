@@ -206,17 +206,20 @@ void main() {
     await _tap(tester, 'media-addon-undecide');
     expect(_e(lib, lib.fifth).addonDecisions.containsKey('5301'), isFalse);
 
-    // List page: a row the list doesn't count. Every row starts with the
-    // list's name, so the row reads "Pinball" (2026-12-19, N7).
+    // List page: a row the list doesn't count. No subtitle separator after
+    // the list's name, so the row keeps its full title (2026-12-19).
     await _list(tester, lib);
     await tester.scrollUntilVisible(
-      find.text('Pinball'),
+      find.text('Starfall Pinball'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     await focus(
       find
-          .ancestor(of: find.text('Pinball'), matching: find.byType(InkWell))
+          .ancestor(
+            of: find.text('Starfall Pinball'),
+            matching: find.byType(InkWell),
+          )
           .first,
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);

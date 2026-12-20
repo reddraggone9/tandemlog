@@ -754,11 +754,13 @@ Question: *what's in this list, in order, where am I and what's next?*
   (`Together · 0 of 8 ▾`) and opens a Solo / Together menu; the page shows
   that run's members, count and Next.
 - Rows in list order (long-press drag to reorder; the projection keeps the
-  manual placement): cover thumbnail; line 1 title (without the list's name
-  in front when every row starts with it: `Season 2` under "Is It Fine to
-  Chase Comets from a Lighthouse?"; ignoring case, only at a word's end,
-  the ": " or " " it leaves trimmed; a row that would be empty keeps its full
-  title; the entry page always shows the full title; request 2026-12-19,
+  manual placement): cover thumbnail; line 1 title (decided row by row:
+  without the list's name in front when the name is followed by a subtitle
+  separator, a colon or a spaced "-", "–" or "—": `Season 2` under "Is It
+  Fine to Chase Comets from a Lighthouse?", `Ocarina of Time` under "The
+  Legend of Zelda"; ignoring case; every other row keeps its full title, so
+  "Bayonetta 2" never becomes "2"; a row that would be empty keeps its full
+  title; the entry page always shows the full title; requests 2026-12-19,
   ux-principles 52), the status mark on the
   right (✓ done, ▶ playing, ↻ replay planned, `Next`); line 2 only values
   that exist: year (the full date while unreleased) · version chip `[DX]`

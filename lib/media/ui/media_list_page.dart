@@ -656,9 +656,9 @@ class _MediaListPageState extends State<MediaListPage> {
   }
 }
 
-/// Each member's row title: without the list's name in front when every
-/// row starts with it (rc.10, see [memberRowTitles]). Every row the list
-/// shows counts: members, excluded and hidden by filter.
+/// Each member's row title: without the list's name in front where a
+/// subtitle follows it, decided row by row (see [memberRowTitles]). Every
+/// row the list shows: members, excluded and hidden by filter.
 Map<String, String> _rowTitles(MediaList list) {
   final entries = [
     for (final m in [...list.members, ...list.excluded, ...list.hidden])
