@@ -476,7 +476,10 @@ void main() {
       final done = await complete(store, parent, 14);
       final op = _lineOps(shared, store.writer, 'tasks.task.complete/6').single;
       final digest = (done.data['successor'] as Map)['digest'];
-      expect(((op['value'] as Map)['values'] as Map)['successorDigest'], digest);
+      expect(
+        ((op['value'] as Map)['values'] as Map)['successorDigest'],
+        digest,
+      );
       final rebuilt = deriveSuccessorSnapshot(
         done,
         parentEvents(parent),
@@ -499,8 +502,7 @@ void main() {
       // substituted peer file, or a changed projection would produce): the
       // assignee is not covered by the text proof, so only the digest sees it.
       final substituted = [
-        for (final e in events)
-          e == edit ? withData(e, {'assignee': user}) : e,
+        for (final e in events) e == edit ? withData(e, {'assignee': user}) : e,
       ];
       expect(
         () => deriveSuccessorSnapshot(

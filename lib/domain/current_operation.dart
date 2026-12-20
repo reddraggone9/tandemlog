@@ -90,16 +90,16 @@ class CurrentOperation {
       '{"family":${canonicalDataJson(family)},"revision":${canonicalDataJson(revision)}}';
   late final String _bodyJson = _checked(
     '{"author":${canonicalDataJson(author)},'
-        '"clock":${canonicalDataJson(clock)},'
-        '"format":"tandemlog.operation",'
-        '"identity":$_identityJson,'
-        '"module":${canonicalDataJson(module)},'
-        '"operation":$_operationJson,'
-        '"predecessor":${canonicalDataJson(predecessor)},'
-        '"space":${canonicalDataJson(space)},'
-        '"subject":${canonicalDataJson(subject)},'
-        '"value":$_valueJson,'
-        '"version":$currentOperationFormat}',
+    '"clock":${canonicalDataJson(clock)},'
+    '"format":"tandemlog.operation",'
+    '"identity":$_identityJson,'
+    '"module":${canonicalDataJson(module)},'
+    '"operation":$_operationJson,'
+    '"predecessor":${canonicalDataJson(predecessor)},'
+    '"space":${canonicalDataJson(space)},'
+    '"subject":${canonicalDataJson(subject)},'
+    '"value":$_valueJson,'
+    '"version":$currentOperationFormat}',
     () => _body,
   );
   static String _checked(String text, Map<String, dynamic> Function() map) {
@@ -118,18 +118,18 @@ class CurrentOperation {
   };
   late final String _encoded = _checked(
     '{"author":${canonicalDataJson(author)},'
-        '"clock":${canonicalDataJson(clock)},'
-        '"contentHash":${canonicalDataJson(contentHash)},'
-        '"format":"tandemlog.operation",'
-        '"identity":$_identityJson,'
-        '"module":${canonicalDataJson(module)},'
-        '"operation":$_operationJson,'
-        '"predecessor":${canonicalDataJson(predecessor)},'
-        '"referenceHash":${canonicalDataJson(referenceHash)},'
-        '"space":${canonicalDataJson(space)},'
-        '"subject":${canonicalDataJson(subject)},'
-        '"value":$_valueJson,'
-        '"version":$currentOperationFormat}',
+    '"clock":${canonicalDataJson(clock)},'
+    '"contentHash":${canonicalDataJson(contentHash)},'
+    '"format":"tandemlog.operation",'
+    '"identity":$_identityJson,'
+    '"module":${canonicalDataJson(module)},'
+    '"operation":$_operationJson,'
+    '"predecessor":${canonicalDataJson(predecessor)},'
+    '"referenceHash":${canonicalDataJson(referenceHash)},'
+    '"space":${canonicalDataJson(space)},'
+    '"subject":${canonicalDataJson(subject)},'
+    '"value":$_valueJson,'
+    '"version":$currentOperationFormat}',
     toJson,
   );
   String encode() => _encoded;
