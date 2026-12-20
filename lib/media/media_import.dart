@@ -407,6 +407,7 @@ class MediaImportAction {
         'scope',
         'include',
         'exclude',
+        'last',
       }, 'run');
       final key = _key(r['key'], 'run');
       final id = runIdForKey(key);
@@ -416,7 +417,19 @@ class MediaImportAction {
       }
       final include = _names(r['include'], 'run.include');
       final exclude = _names(r['exclude'], 'run.exclude');
+      final last = _names(r['last'], 'run.last');
       try {
+        // Saved for last in this run (rc.11): one member object per entry.
+        final members = <String, Map<String, Object?>>{};
+        for (final k in include) {
+          members[k] = {'entry': entryIdForKey(k), 'in': true};
+        }
+        for (final k in exclude) {
+          members[k] = {'entry': entryIdForKey(k), 'in': false};
+        }
+        for (final k in last) {
+          (members[k] ??= {'entry': entryIdForKey(k)})['last'] = true;
+        }
         out.add(
           runChange(
             id,
@@ -426,10 +439,7 @@ class MediaImportAction {
               'goal': r['goal'],
               'scope': r['scope'] ?? (include.isEmpty ? 'all' : 'chosen'),
             },
-            members: [
-              for (final k in include) {'entry': entryIdForKey(k), 'in': true},
-              for (final k in exclude) {'entry': entryIdForKey(k), 'in': false},
-            ],
+            members: [...members.values],
           ),
         );
       } on FormatException catch (error) {
@@ -497,7 +507,14 @@ class MediaImportAction {
       report.queueRows += wire.length;
     }
     for (final s in slots) {
-      _only(s, {'key', 'name', 'person', 'position', 'candidates'}, 'slot');
+      _only(s, {
+        'key',
+        'name',
+        'person',
+        'position',
+        'candidates',
+        'list',
+      }, 'slot');
       final key = _key(s['key'], 'slot');
       final id = slotIdForKey(key);
       if (state.slots.any((x) => x.id == id)) {
@@ -511,6 +528,9 @@ class MediaImportAction {
             'person': people(_name(s['person'], 'slot.person')),
             'position': s['position'] ?? 0,
             'candidates': s['candidates'] ?? 'tags',
+            // The Series list a series slot follows (rc.11), by list key.
+            if (s['list'] != null)
+              'list': listIdForKey(_key(s['list'], 'slot.list')),
           }),
         );
       } on FormatException catch (error) {

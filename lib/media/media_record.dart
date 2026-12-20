@@ -1263,13 +1263,21 @@ void validateMediaValue(
       }
       final seen = <String>{};
       for (final m in members) {
-        _keys(m, {'entry', 'in'}, required: {'entry', 'in'}, what: 'member');
+        // `last` (rc.11): saved for last in this run (true) or back in
+        // order (null). A member changes `in`, `last` or both.
+        _keys(m, {'entry', 'in', 'last'}, required: {'entry'}, what: 'member');
         final member = m as Map;
         _id(member['entry'], 'member.entry');
         if (!seen.add(member['entry'] as String)) {
           _invalid('members repeat an entry.');
         }
+        if (!member.containsKey('in') && !member.containsKey('last')) {
+          _invalid('member changes nothing.');
+        }
         if (member['in'] != null) _bool(member['in'], 'member.in');
+        if (member['last'] != null && member['last'] != true) {
+          _invalid('member.last must be true or null.');
+        }
       }
       if (values.isEmpty && members.isEmpty) {
         _invalid('run.edit changes nothing.');
@@ -1334,10 +1342,14 @@ void validateMediaValue(
         'person',
         'position',
         'candidates',
+        'list',
         'deleted',
       }, what: 'values');
       final values = v['values'] as Map;
       if (values.isEmpty) _invalid('slot.edit changes nothing.');
+      // `list` (rc.11): the Series list a `series` slot follows; null = the
+      // top Series run.
+      if (values['list'] != null) _id(values['list'], 'slot.list');
       if (values.containsKey('name')) {
         _text(values['name'], 'name', nullable: false, nonEmpty: true);
       }

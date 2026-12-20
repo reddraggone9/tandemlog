@@ -1296,25 +1296,68 @@ class _MediaRunDialogState extends State<MediaRunDialog> {
   );
 }
 
-/// What [MediaSlotDialog] pops: the slot's name and how an empty one
-/// suggests, or `deleted`.
-typedef MediaSlotValues = ({String name, String candidates, bool deleted});
+/// What [MediaSlotDialog] pops: the slot's name, how an empty one
+/// suggests and the Series list it follows (rc.11), or `deleted`.
+typedef MediaSlotValues = ({
+  String name,
+  String candidates,
+  String? list,
+  bool deleted,
+});
 
 /// A new or existing slot: name and what an open one suggests (the Next of
-/// the first Series run, or games planned for the slot); Delete for an
-/// existing one. Pops [MediaSlotValues] or null.
+/// the first Series run, of one series, or games planned for the slot);
+/// Delete for an existing one. Pops [MediaSlotValues] or null.
 class MediaSlotDialog extends StatefulWidget {
-  const MediaSlotDialog({super.key, this.name, this.candidates});
+  const MediaSlotDialog({
+    super.key,
+    this.name,
+    this.candidates,
+    this.list,
+    this.series = const [],
+  });
 
   /// Null for a new slot.
   final String? name, candidates;
+
+  /// The Series list the slot follows, if any.
+  final String? list;
+
+  /// Series lists to choose from: (id, name).
+  final List<(String, String)> series;
   @override
   State<MediaSlotDialog> createState() => _MediaSlotDialogState();
 }
 
 class _MediaSlotDialogState extends State<MediaSlotDialog> {
   late final _name = TextEditingController(text: widget.name ?? '');
-  late String _candidates = widget.candidates ?? 'tags';
+
+  /// `series`, `one` (a series slot that follows [_list]) or `tags`.
+  late String _choice = widget.candidates == 'series' && widget.list != null
+      ? 'one'
+      : widget.candidates ?? 'tags';
+  late String? _list = widget.list;
+
+  String get _candidates => _choice == 'tags' ? 'tags' : 'series';
+
+  String? _seriesName(String? id) => id == null
+      ? null
+      : widget.series.where((s) => s.$1 == id).firstOrNull?.$2;
+
+  Future<void> _pickSeries() async {
+    final id = await showDialog<String>(
+      context: context,
+      builder: (c) =>
+          MediaPickDialog(title: 'Series to follow', items: widget.series),
+    );
+    if (id == null || !mounted) return;
+    setState(() {
+      _list = id;
+      if (widget.name == null && _name.text.trim().isEmpty) {
+        _name.text = _seriesName(id) ?? '';
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -1324,7 +1367,8 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
 
   bool get _valid =>
       _name.text.trim().isNotEmpty &&
-      _name.text.trim().length <= maximumMediaText;
+      _name.text.trim().length <= maximumMediaText &&
+      (_choice != 'one' || _list != null);
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -1346,8 +1390,8 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
             onChanged: (_) => setState(() {
               // A new slot named Series follows the Series runs, as the
               // CLI's `media slot add` does.
-              if (widget.name == null) {
-                _candidates = _name.text.trim().toLowerCase() == 'series'
+              if (widget.name == null && _choice != 'one') {
+                _choice = _name.text.trim().toLowerCase() == 'series'
                     ? 'series'
                     : 'tags';
               }
@@ -1357,19 +1401,23 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
             key: const ValueKey('media-slot-candidates'),
             keyPrefix: 'media-slot-candidates-item',
             label: 'When empty, suggest',
-            value: _candidates,
-            choices: [
-              for (final c in mediaSlotCandidates)
-                (
-                  c,
-                  c == 'series'
-                      ? 'Next game of the top Series run'
-                      : 'A game planned for this slot',
-                  null,
-                ),
+            value: _choice,
+            choices: const [
+              ('series', 'Next game of the top Series run', null),
+              ('one', 'Next game of one series', null),
+              ('tags', 'A game planned for this slot', null),
             ],
-            onChanged: (v) => setState(() => _candidates = v),
+            onChanged: (v) => setState(() => _choice = v),
           ),
+          if (_choice == 'one')
+            ListTile(
+              key: const ValueKey('media-slot-series'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Series'),
+              subtitle: Text(_seriesName(_list) ?? 'Choose…'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _pickSeries,
+            ),
         ],
       ),
     ),
@@ -1382,6 +1430,7 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
                 () => Navigator.pop(context, (
                   name: widget.name!,
                   candidates: _candidates,
+                  list: _choice == 'one' ? _list : null,
                   deleted: true,
                 )),
                 key: const ValueKey('media-slot-delete'),
@@ -1395,6 +1444,7 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
                 ? () => Navigator.pop(context, (
                     name: _name.text.trim(),
                     candidates: _candidates,
+                    list: _choice == 'one' ? _list : null,
                     deleted: false,
                   ))
                 : null,

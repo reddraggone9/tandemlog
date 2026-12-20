@@ -368,15 +368,16 @@ void main() {
     p = state.runProgress(state.run(run)!);
     expect((p.done, p.total, p.next?.title), (1, 2, 'Orbit Three'));
 
-    // A replay planned on a done member: the run goes through it again, so
-    // it no longer counts done there and is Next; the list itself (no run)
-    // still counts what was finished.
+    // A replay planned on a done member, together (the run's company,
+    // rc.11): the run goes through it again, so it no longer counts done
+    // there and is Next; the list itself (no run) still counts what was
+    // finished.
     ops.apply(
       (s) => [
         playthroughChange(s, one, {
           'id': uid(0x301),
           'state': 'planned',
-          'who': [kim],
+          'who': sortedPeople([dana, kim]),
           'watchers': <String>[],
           'with': null,
           'goal': null,

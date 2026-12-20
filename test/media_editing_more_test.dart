@@ -545,6 +545,44 @@ void main() {
     expect(lib.state.queue(kim, 'Solo')?.positionOf(run), isNull);
   });
 
+  testWidgets('save for last from the entry page: Last on the list, Next '
+      'moves on; back in order (rc.11)', (tester) async {
+    final lib = Library();
+    final run = _soloRun(lib);
+    MediaRun r() => lib.state.run(run)!;
+    final first = lib.state.runProgress(r()).next!;
+    await _entry(tester, lib, first.id);
+    await tester.longPress(
+      find.byKey(ValueKey('media-entry-list-${lib.series}')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Save for last in Solo run'), findsOneWidget);
+    expect(
+      find.text('Stays in the run; Next comes to it once the rest is done'),
+      findsOneWidget,
+    );
+    await captureUx(tester, 'rc11-save-for-last-menu');
+    await _tap(tester, 'media-entry-list-last-Solo');
+    expect(r().last, {first.id});
+    expect(lib.state.runProgress(r()).next?.id, isNot(first.id));
+    expect(r().members.any((m) => m.entry.id == first.id), isTrue);
+
+    await _list(tester, lib, runId: run);
+    expect(find.byKey(const ValueKey('media-member-last')), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
+    await captureUx(tester, 'rc11-save-for-last-list');
+
+    await _entry(tester, lib, first.id);
+    await tester.longPress(
+      find.byKey(ValueKey('media-entry-list-${lib.series}')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Back in order in Solo run'), findsOneWidget);
+    await _tap(tester, 'media-entry-list-last-Solo');
+    expect(r().last, isEmpty);
+    expect(lib.state.runProgress(r()).next?.id, first.id);
+  });
+
   testWidgets('an entry opens at the run its row stands for', (tester) async {
     final lib = Library();
     // Ember Crown: Kim plays with Dana watching; a solo run starts too.

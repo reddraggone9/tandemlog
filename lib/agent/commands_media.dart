@@ -396,6 +396,13 @@ Map<String, Object?> runJson(MediaState state, MediaRun r) {
     'nextEntry': p.next == null
         ? null
         : {'id': p.next!.id, 'title': p.next!.title},
+    // Saved for last (rc.11), in run order.
+    if (r.last.isNotEmpty)
+      'last': [
+        for (final m in r.members)
+          if (r.last.contains(m.entry.id))
+            {'id': m.entry.id, 'title': m.entry.title},
+      ],
   };
 }
 
@@ -893,6 +900,7 @@ List<AgentCommand> _readCommands() => [
                 'slot': s.slot.id,
                 'name': s.slot.name,
                 'series': view.slotSeries(s.slot)?.name,
+                if (s.slot.list != null) 'follows': s.slot.list,
                 'candidate': s.candidate == null
                     ? null
                     : entryJson(
@@ -2532,7 +2540,7 @@ List<AgentCommand> _queueCommands() => [
   ),
   AgentCommand(
     'media run edit',
-    'Edit a run: goal, member include/exclude, scope, or delete it.',
+    'Edit a run: goal, member include/exclude, saved for last, scope, or delete it.',
     CommandKind.write,
     [
       const AgentArg(
@@ -2562,6 +2570,18 @@ List<AgentCommand> _queueCommands() => [
         repeated: true,
       ),
       const AgentArg(
+        'last',
+        'string',
+        'Save this member for last: it stays in the run and its count, and Next passes over it until nothing else is left; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'in-order',
+        'string',
+        'Put a member saved for last back in order; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
         'delete',
         'boolean',
         'Delete the run (its queue row goes too).',
@@ -2575,12 +2595,30 @@ List<AgentCommand> _queueCommands() => [
         if (call.string('scope') != null) 'scope': call.string('scope'),
         if (call.flag('delete')) 'deleted': true,
       };
-      final members = [
-        for (final x in call.strings('include'))
-          {'entry': resolveEntry(call, x).id, 'in': true},
-        for (final x in call.strings('exclude'))
-          {'entry': resolveEntry(call, x).id, 'in': false},
-      ];
+      // One member object per entry (a record may not repeat one).
+      final byEntry = <String, Map<String, Object?>>{};
+      Map<String, Object?> member(String x) {
+        final id = resolveEntry(call, x).id;
+        return byEntry[id] ??= {'entry': id};
+      }
+
+      for (final x in call.strings('include')) {
+        member(x)['in'] = true;
+      }
+      for (final x in call.strings('exclude')) {
+        member(x)['in'] = false;
+      }
+      for (final x in call.strings('last')) {
+        member(x)['last'] = true;
+      }
+      for (final x in call.strings('in-order')) {
+        final m = member(x);
+        if (m['last'] == true) {
+          throw _invalid('in-order', 'A member is either last or in order.');
+        }
+        m['last'] = null;
+      }
+      final members = [...byEntry.values];
       if (values.isEmpty && members.isEmpty) {
         throw const AgentFailure('validation', 'Nothing to change.');
       }
@@ -2600,7 +2638,7 @@ List<AgentCommand> _queueCommands() => [
   ),
   AgentCommand(
     'media slot add',
-    'Create a rotation slot of a person (Series takes the top Series run Next).',
+    'Create a rotation slot of a person (Series takes the top Series run Next, or one series\'s with --series).',
     CommandKind.write,
     [
       const AgentArg(
@@ -2619,6 +2657,11 @@ List<AgentCommand> _queueCommands() => [
         choices: mediaSlotCandidates,
       ),
       const AgentArg(
+        'series',
+        'string',
+        'A Series list this series slot follows (ID, prefix or name); the top Series run passes it over.',
+      ),
+      const AgentArg(
         'key',
         'string',
         'Stable key: the slot ID is derived from it, so a retry is a no-op.',
@@ -2627,6 +2670,15 @@ List<AgentCommand> _queueCommands() => [
     (call) async {
       final name = call.require('name').trim();
       final person = mediaPerson(call);
+      final series = _slotSeriesArg(call);
+      final candidates =
+          call.string('candidates') ??
+          (series != null || name.toLowerCase() == 'series'
+              ? 'series'
+              : 'tags');
+      if (series != null && candidates != 'series') {
+        throw _invalid('series', 'Only a series slot follows a series.');
+      }
       final key = call.string('key');
       final id = key == null ? newMediaId() : slotIdForKey(key);
       final before = ownHead(call);
@@ -2641,9 +2693,8 @@ List<AgentCommand> _queueCommands() => [
                   'position':
                       call.integer('position') ??
                       nextSlotPosition(state, person),
-                  'candidates':
-                      call.string('candidates') ??
-                      (name.toLowerCase() == 'series' ? 'series' : 'tags'),
+                  'candidates': candidates,
+                  'list': ?series,
                 }),
               ],
       );
@@ -2671,6 +2722,11 @@ List<AgentCommand> _queueCommands() => [
         choices: mediaSlotCandidates,
       ),
       const AgentArg(
+        'series',
+        'string',
+        'The Series list this series slot follows (ID, prefix or name); empty: the top Series run again.',
+      ),
+      const AgentArg(
         'delete',
         'boolean',
         'Delete the slot (playthroughs that carried it keep their other slots).',
@@ -2679,12 +2735,25 @@ List<AgentCommand> _queueCommands() => [
     (call) async {
       final slot = resolveSlot(call, call.require('slot'));
       final name = call.string('name')?.trim();
+      final named = _slotSeriesArg(call);
+      final candidates =
+          call.string('candidates') ??
+          (named != null ? 'series' : slot.candidates);
+      if (named != null && candidates != 'series') {
+        throw _invalid('series', 'Only a series slot follows a series.');
+      }
+      // A tags slot follows no series; `--series ""` clears it.
+      final series = candidates != 'series'
+          ? null
+          : call.string('series') == null
+          ? slot.list
+          : named;
       final values = <String, Object?>{
         if (name != null && name != slot.name) 'name': name,
         if (call.integer('position') case final p? when p != slot.position)
           'position': p,
-        if (call.string('candidates') case final c? when c != slot.candidates)
-          'candidates': c,
+        if (candidates != slot.candidates) 'candidates': candidates,
+        if (series != slot.list) 'list': series,
         if (call.flag('delete')) 'deleted': true,
       };
       if (name != null && name.isEmpty) {
@@ -2707,6 +2776,17 @@ List<AgentCommand> _queueCommands() => [
     destructive: true,
   ),
 ];
+
+/// The Series list `--series` names (null when absent or empty).
+String? _slotSeriesArg(AgentCall call) {
+  final input = call.string('series')?.trim();
+  if (input == null || input.isEmpty) return null;
+  final list = resolveList(call, input);
+  if (list.kind != 'Series') {
+    throw _invalid('series', '${list.name} is not a Series list.');
+  }
+  return list.id;
+}
 
 List<AgentCommand> _listCommands() => [
   AgentCommand(

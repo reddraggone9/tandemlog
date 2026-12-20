@@ -411,6 +411,51 @@ void main() {
     expect(find.byKey(ValueKey('media-slot-${couch.id}')), findsNothing);
   });
 
+  testWidgets('Slots: a slot that follows one series (rc.11)', (tester) async {
+    final f = MediaUiFixture().build();
+    await _pump(tester, f);
+    await _choose(tester, 'media-slots');
+    await tester.tap(find.byKey(const ValueKey('media-slots-new')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('media-slot-candidates-item-one')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Choose…'), findsOneWidget);
+    final save = find.byKey(const ValueKey('media-slot-save'));
+    expect(
+      tester.widget<FilledButton>(save).onPressed,
+      isNull,
+      reason: 'Save waits for a series',
+    );
+    await tester.tap(find.byKey(const ValueKey('media-slot-series')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Orbit Saga').last);
+    await tester.pumpAndSettle();
+    // An empty name takes the series's name.
+    expect(find.widgetWithText(TextField, 'Orbit Saga'), findsOneWidget);
+    await captureUx(tester, 'rc11-slot-one-series');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final slot = f.state.slots.singleWhere((s) => s.name == 'Orbit Saga');
+    expect(slot.candidates, 'series');
+    expect(
+      slot.list,
+      f.state.lists.singleWhere((l) => l.name == 'Orbit Saga').id,
+    );
+    // Editing shows the series it follows.
+    await _choose(tester, 'media-slots');
+    await tester.tap(find.byKey(ValueKey('media-slots-${slot.id}')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-slot-series')),
+        matching: find.text('Orbit Saga'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Slots: drag a slot up, one action reorders them', (
     tester,
   ) async {

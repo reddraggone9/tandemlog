@@ -907,6 +907,108 @@ void main() {
     expect(await open(), isEmpty);
   });
 
+  test('run edit --last/--in-order and a slot that follows one series '
+      '(rc.11)', () async {
+    await people();
+    await json(['media', 'list', 'add', 'Odyssey', '--kind', 'Series']);
+    final a = await add('Odyssey Andromeda', [
+      '--queue',
+      'none',
+      '--set',
+      'released="2001-01-01"',
+    ]);
+    final b = await add('Odyssey Legendary', [
+      '--queue',
+      'none',
+      '--set',
+      'released="2002-01-01"',
+    ]);
+    await json(['media', 'list', 'member', 'Odyssey', a]);
+    await json(['media', 'list', 'member', 'Odyssey', b]);
+    var r = await json([
+      'media',
+      'run',
+      'add',
+      'Odyssey',
+      '--queue',
+      'Solo',
+      '--for',
+      'Kim',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    Future<Map> run() async =>
+        ((await json(['media', 'list', 'Odyssey']))['runDetails'] as List)
+                .single
+            as Map;
+    expect((await run())['nextEntry']['title'], 'Odyssey Andromeda');
+    r = await json(['media', 'run', 'edit', 'Odyssey Solo', '--last', a]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    var details = await run();
+    expect(details['nextEntry']['title'], 'Odyssey Legendary');
+    expect(
+      [for (final m in details['last'] as List) m['title']],
+      ['Odyssey Andromeda'],
+    );
+    expect(details['total'], 2);
+    r = await json([
+      'media',
+      'run',
+      'edit',
+      'Odyssey Solo',
+      '--last',
+      a,
+      '--in-order',
+      a,
+    ]);
+    expect(r['error']?['kind'], 'validation', reason: '$r');
+    r = await json(['media', 'run', 'edit', 'Odyssey Solo', '--in-order', a]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    details = await run();
+    expect(details['nextEntry']['title'], 'Odyssey Andromeda');
+    expect(details.containsKey('last'), isFalse);
+
+    // A slot that follows Odyssey: named once, suggests its Next game.
+    r = await json([
+      'media',
+      'slot',
+      'add',
+      'Odyssey',
+      '--for',
+      'Kim',
+      '--series',
+      'Odyssey',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    Future<List> open() async =>
+        (await json(['media', 'inprogress', '--for', 'Kim']))['openSlots']
+            as List;
+    var slot = (await open()).single as Map;
+    expect(slot['candidate']['title'], 'Odyssey Andromeda');
+    expect(slot['follows'], isNotNull);
+    final (_, text) = await cli(['media', 'inprogress', '--for', 'Kim']);
+    expect(text, contains('Odyssey · open · next: Odyssey Andromeda'));
+    // Not a Series list: refused. Empty: back to the top Series run.
+    await json(['media', 'list', 'add', 'Shelf', '--kind', 'Other']);
+    r = await json(['media', 'slot', 'edit', 'Odyssey', '--series', 'Shelf']);
+    expect(r['error']?['kind'], 'validation', reason: '$r');
+    r = await json(['media', 'slot', 'edit', 'Odyssey', '--series', '']);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    slot = (await open()).single as Map;
+    expect(slot.containsKey('follows'), isFalse);
+    // A tags slot follows nothing.
+    r = await json([
+      'media',
+      'slot',
+      'edit',
+      'Odyssey',
+      '--candidates',
+      'tags',
+      '--series',
+      'Odyssey',
+    ]);
+    expect(r['error']?['kind'], 'validation', reason: '$r');
+  });
+
   test(
     'queue move --to-queue moves a row to the other queue as one action',
     () async {

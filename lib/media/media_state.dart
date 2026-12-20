@@ -808,6 +808,28 @@ class MediaEntry {
       .where((p) => p.state == 'planned' && p.involves(person))
       .lastOrNull;
 
+  /// [person]'s planned playthrough as queue [queue] counts it (rc.11,
+  /// request 2026-12-20: co-op replays planned with the other household
+  /// person kept making a planned replay Next of a finished solo run).
+  /// Solo: a plan they
+  /// play without another household player (solo or watched), the
+  /// company [playingFor] counts. Together: a plan shared with another
+  /// person (two or more household players or watchers, or people from
+  /// outside), the company [MediaState.doneTogether] counts.
+  MediaPlaythrough? plannedFor(String person, String queue) => playthroughs
+      .where(
+        (p) =>
+            p.state == 'planned' &&
+            p.involves(person) &&
+            (queue == 'Together'
+                ? {...p.who, ...p.watchers}.length >= 2 || p.hasOutsidePeople
+                : switch (mediaCompany(p, person)) {
+                    MediaCompany.solo || MediaCompany.watched => true,
+                    _ => false,
+                  }),
+      )
+      .lastOrNull;
+
   /// Finished by [person] at least once (watching counts: they saw it).
   bool finishedBy(String person) =>
       playthroughs.any((p) => p.state == 'finished' && p.involves(person)) ||
@@ -819,7 +841,9 @@ class MediaEntry {
   /// a film, show or episode takes it out of the backlog; a drop still
   /// brings the row back).
   bool doneWithNoReplay(String person) {
-    if (plannedOf(person) != null) return false;
+    // A replay planned with another player belongs to the Together queue
+    // (rc.11, [plannedFor]).
+    if (plannedFor(person, 'Solo') != null) return false;
     final last = playthroughsOf(
       person,
     ).where((p) => p.state != 'planned').lastOrNull;
@@ -1008,6 +1032,7 @@ class MediaRun {
     this.scope,
     this.members,
     this.chosen,
+    this.last,
   );
   final String id, queue, scope;
   final String? goal;
@@ -1023,6 +1048,10 @@ class MediaRun {
   /// Per-member include (true) / exclude (false) of this run.
   final Map<String, bool> chosen;
 
+  /// Members saved for last (rc.11): they stay in the run and its count,
+  /// and Next passes over them while another member can be Next.
+  final Set<String> last;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'list': list.id,
@@ -1031,6 +1060,11 @@ class MediaRun {
     'goal': goal,
     'scope': scope,
     'members': [for (final m in members) m.entry.id],
+    if (last.isNotEmpty)
+      'last': [
+        for (final m in members)
+          if (last.contains(m.entry.id)) m.entry.id,
+      ],
   };
 }
 
@@ -1069,16 +1103,29 @@ class MediaQueue {
 }
 
 class MediaSlot {
-  MediaSlot._(this.id, this.name, this.person, this.position, this.candidates);
+  MediaSlot._(
+    this.id,
+    this.name,
+    this.person,
+    this.position,
+    this.candidates,
+    this.list,
+  );
   final String id, name, candidates;
   final String? person;
   final int position;
+
+  /// The Series list a `series` slot follows (rc.11, request 2026-12-20:
+  /// "a dedicated FF series slot"); null: the top Series run of the Solo
+  /// queue. Ignored for a `tags` slot.
+  final String? list;
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
     'person': person,
     'position': position,
     'candidates': candidates,
+    if (list != null) 'list': list,
   };
 }
 
@@ -1129,6 +1176,7 @@ class _RunBuilder {
   String scope = 'all';
   bool deleted = false;
   final chosen = <String, bool>{};
+  final last = <String>{};
 }
 
 class _QueueBuilder {
@@ -1143,7 +1191,7 @@ class _SlotBuilder {
   _SlotBuilder(this.id);
   final String id;
   String name = 'Slot', candidates = 'tags';
-  String? person;
+  String? person, list;
   int position = 0;
   bool deleted = false;
 }
@@ -1491,11 +1539,20 @@ class MediaState {
       ? doneTogetherBy(e, people)
       : people.every((p) => doneFor(e, p));
 
+  /// A replay of [e] planned by one of [people]: for a run, in the company
+  /// its queue counts ([MediaEntry.plannedFor]); for a list, any plan.
+  bool _replayPlanned(MediaEntry e, List<String> people, String? queue) =>
+      people.any(
+        (p) => queue == null
+            ? e.plannedOf(p) != null
+            : e.plannedFor(p, queue) != null,
+      );
+
   /// A member is a candidate for Next for [people]: released, played now by
   /// none of them (for a run, as its queue counts it,
   /// [MediaEntry.playingFor]: a Together run of a game doesn't stop it being
   /// a Solo run's Next), and not done (or done with a replay planned by
-  /// one).
+  /// one, in the run's company: [_replayPlanned]).
   bool _nextFor(
     MediaEntry e,
     List<String> people, {
@@ -1510,9 +1567,14 @@ class MediaState {
       return false;
     }
     return !_done(e, people, shared, together) ||
-        people.any((p) => e.plannedOf(p) != null);
+        _replayPlanned(e, people, queue);
   }
 
+  /// Done count and Next of [members]. Next is the first candidate
+  /// ([_nextFor]) not in [last]; when every candidate is saved for last,
+  /// the first of those (rc.11: "a member that stays in a run but is
+  /// skipped for Next"). [games] limits Next to games (a Series slot's
+  /// suggestion, rc.11: it picked the Sonic films).
   ({int done, int total, MediaEntry? next}) _progress(
     List<MediaMember> members,
     List<String> people, {
@@ -1520,16 +1582,19 @@ class MediaState {
     bool together = false,
     String? queue,
     bool replayUndoes = false,
+    Set<String> last = const {},
+    bool games = false,
   }) {
     var done = 0;
-    MediaEntry? next;
+    MediaEntry? next, nextLast;
     for (final m in members) {
       final e = m.entry;
       final d =
           _done(e, people, shared, together) &&
-          !(replayUndoes && people.any((p) => e.plannedOf(p) != null));
+          !(replayUndoes && _replayPlanned(e, people, queue));
       if (d) done++;
-      if (next == null &&
+      if ((next == null || (nextLast == null && last.isNotEmpty)) &&
+          (!games || !mediaWatchType(e.type)) &&
           _nextFor(
             e,
             people,
@@ -1537,10 +1602,14 @@ class MediaState {
             together: together,
             queue: queue,
           )) {
-        next = e;
+        if (!last.contains(e.id)) {
+          next ??= e;
+        } else {
+          nextLast ??= e;
+        }
       }
     }
-    return (done: done, total: members.length, next: next);
+    return (done: done, total: members.length, next: next ?? nextLast);
   }
 
   /// The rewatch of show or season [e] that [person] has going or planned
@@ -1626,8 +1695,28 @@ class MediaState {
           together: run.queue == 'Together',
           queue: run.queue,
           replayUndoes: true,
+          last: run.last,
         ),
       );
+
+  final _runNextGame = <String, MediaEntry?>{};
+
+  /// The game a Series slot suggests from [run]: its Next among games only
+  /// (rc.11: a slot holds a game, so a run of films offers nothing and a
+  /// mixed list's films are passed over).
+  MediaEntry? runNextGame(MediaRun run) => _runNextGame.putIfAbsent(
+    run.id,
+    () => _progress(
+      run.members,
+      run.people,
+      shared: run.list.shared ? run.list.owners : null,
+      together: run.queue == 'Together',
+      queue: run.queue,
+      replayUndoes: true,
+      last: run.last,
+      games: true,
+    ).next,
+  );
 
   final _listProgress = <String, ({int done, int total, MediaEntry? next})>{};
 
@@ -1827,6 +1916,12 @@ class MediaPersonView {
       }
     }
     final solo = backlog('Solo');
+    // Series lists a slot of this person follows by name: the top-Series
+    // slot passes over them, so the dedicated slot has them to itself.
+    final followed = {
+      for (final s in mine)
+        if (s.candidates == 'series' && s.list != null) s.list!,
+    };
     final out = <MediaOpenSlot>[];
     for (final s in mine) {
       if (filled.contains(s.id)) continue;
@@ -1836,12 +1931,18 @@ class MediaPersonView {
         if (s.candidates == 'series') {
           final run = row.run;
           if (run == null || run.list.kind != 'Series') continue;
-          final next = state.runProgress(run).next;
+          if (s.list != null
+              ? run.list.id != s.list
+              : followed.contains(run.list.id)) {
+            continue;
+          }
+          final next = state.runNextGame(run);
           if (next != null) {
             candidate = next;
             from = run;
             break;
           }
+          if (s.list != null) break;
         } else {
           final e =
               row.entry ??
@@ -1865,6 +1966,7 @@ class MediaPersonView {
   /// else its first. Null for a `tags` slot or a game in no Series list.
   MediaList? slotSeries(MediaSlot slot, {MediaEntry? entry}) {
     if (slot.candidates != 'series') return null;
+    if (slot.list != null) return state.list(slot.list!);
     if (entry == null) {
       return openSlots
           .where((o) => o.slot.id == slot.id)
@@ -1892,7 +1994,13 @@ class MediaPersonView {
   /// one Series slot tell apart.
   String slotLabel(MediaSlot slot, {MediaEntry? entry}) {
     final series = slotSeries(slot, entry: entry);
-    return series == null ? slot.name : '${slot.name}: ${series.name}';
+    // A slot named after the series it follows says it once
+    // ("Final Fantasy", not "Final Fantasy: Final Fantasy").
+    if (series == null ||
+        series.name.trim().toLowerCase() == slot.name.trim().toLowerCase()) {
+      return slot.name;
+    }
+    return '${slot.name}: ${series.name}';
   }
 
   /// Whether row [row] of [queue] is hidden: its entry is being played
@@ -1912,7 +2020,7 @@ class MediaPersonView {
       if (people.any((p) => e.playingFor(p, 'Together'))) return true;
       if (people.every((p) => e.watchingOf(p) != null)) return true;
       return state.doneTogetherBy(e, people) &&
-          !people.any((p) => e.plannedOf(p) != null);
+          !people.any((p) => e.plannedFor(p, 'Together') != null);
     }
     if (e.playingFor(person, 'Solo')) return true;
     return e.doneWithNoReplay(person);
@@ -2440,10 +2548,21 @@ class MediaProjection {
         }
         for (final m in v['members'] as List) {
           final member = m as Map;
-          if (member['in'] == null) {
-            r.chosen.remove(member['entry']);
-          } else {
-            r.chosen[member['entry'] as String] = member['in'] as bool;
+          final entry = member['entry'] as String;
+          // Records before rc.11 always carry `in`; `last` came with rc.11.
+          if (member.containsKey('in')) {
+            if (member['in'] == null) {
+              r.chosen.remove(entry);
+            } else {
+              r.chosen[entry] = member['in'] as bool;
+            }
+          }
+          if (member.containsKey('last')) {
+            if (member['last'] == true) {
+              r.last.add(entry);
+            } else {
+              r.last.remove(entry);
+            }
           }
         }
       case 'queue.edit':
@@ -2472,6 +2591,7 @@ class MediaProjection {
         if (values.containsKey('candidates')) {
           s.candidates = values['candidates'] as String;
         }
+        if (values.containsKey('list')) s.list = values['list'] as String?;
         if (values.containsKey('deleted')) {
           s.deleted = values['deleted'] as bool;
         }
@@ -2714,6 +2834,7 @@ class MediaProjection {
           r.scope,
           List.unmodifiable(members),
           Map.unmodifiable(r.chosen),
+          Set.unmodifiable(r.last),
         ),
       );
     }
@@ -2749,7 +2870,14 @@ class MediaProjection {
         [
           for (final s in _slots.values)
             if (!s.deleted)
-              MediaSlot._(s.id, s.name, s.person, s.position, s.candidates),
+              MediaSlot._(
+                s.id,
+                s.name,
+                s.person,
+                s.position,
+                s.candidates,
+                s.candidates == 'series' ? s.list : null,
+              ),
         ]..sort((a, b) {
           final p = (a.person ?? '').compareTo(b.person ?? '');
           if (p != 0) return p;

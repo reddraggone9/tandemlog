@@ -790,15 +790,21 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   app's Add to Solo / Add to Together do (design/media.md §12).
 - `media run add <list> [--queue] [--for] [--goal] [--include …] [--exclude
   …] [--key]` (row at the top of the queue), `media run edit <run> [--goal]
-  [--scope all|chosen] [--include …] [--exclude …] [--delete]`.
+  [--scope all|chosen] [--include …] [--exclude …] [--last …] [--in-order …]
+  [--delete]` (`--last` saves a member for last: it stays in the run and its
+  count, and Next passes over it until nothing else is left; `--in-order`
+  puts it back; rc.11, design/media.md §3).
 - `media list add <name> [--kind] [--notes] [--owner …] [--key]`, `media list
   edit <list> [--name] [--kind] [--notes] [--owner … | --no-owners]
   [--delete]` (deleting removes its runs; `--notes` sets the list's notes
   field, merged like `media notes set --list`), `media list member <list> <entry>
   [--remove] [--excluded true|false] [--after <entry> | --top]`.
 - `media slot add <name> [--for] [--position] [--candidates tags|series]
-  [--key]` (`--key` derives the ID, so a retry is a no-op); `media slot edit
-  <slot> [--name] [--position] [--candidates tags|series] [--delete]`.
+  [--series <list>] [--key]` (`--key` derives the ID, so a retry is a no-op;
+  `--series` makes a series slot that follows that Series list, rc.11);
+  `media slot edit <slot> [--name] [--position] [--candidates tags|series]
+  [--series <list>|""] [--delete]` (`--series ""` follows the top Series run
+  again). `media inprogress` gives an open slot's `follows` list ID.
 - `media source set <key> [--name] [--description] [--schedule] [--notes]
   [--last-run ISO] [--last-change ISO] [--status]`: an outside source
   registers and updates its own record (shown verbatim on the entry page);

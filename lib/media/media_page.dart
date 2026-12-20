@@ -1130,8 +1130,15 @@ class MediaPageState extends State<MediaPage> {
     if (person == null) return;
     final r = await showDialog<MediaSlotValues>(
       context: context,
-      builder: (c) =>
-          MediaSlotDialog(name: slot?.name, candidates: slot?.candidates),
+      builder: (c) => MediaSlotDialog(
+        name: slot?.name,
+        candidates: slot?.candidates,
+        list: slot?.list,
+        series: [
+          for (final l in widget.state.lists)
+            if (l.kind == 'Series') (l.id, l.name),
+        ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase())),
+      ),
     );
     if (r == null) return;
     if (slot == null) {
@@ -1144,6 +1151,7 @@ class MediaPageState extends State<MediaPage> {
             'person': person,
             'position': nextSlotPosition(s, person),
             'candidates': r.candidates,
+            'list': ?r.list,
           }),
         ],
       );
@@ -1154,6 +1162,7 @@ class MediaPageState extends State<MediaPage> {
         : {
             if (r.name != slot.name) 'name': r.name,
             if (r.candidates != slot.candidates) 'candidates': r.candidates,
+            if (r.list != slot.list) 'list': r.list,
           };
     if (values.isEmpty) return;
     await _apply(

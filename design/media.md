@@ -85,7 +85,7 @@ setting ID; the space for Undo):
 | `list.edit` | `values` (name, kind, notes, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
 | `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, deleted) and `members[]` `{entry, in}` |
 | `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?}` |
-| `slot.edit` | `values` (name, person, position, candidates `tags`/`series`, deleted) |
+| `slot.edit` | `values` (name, person, position, candidates `tags`/`series`, list, deleted) |
 | `source.edit` | `key` and `values` (name, description, schedule, notes, lastRun, lastChange, status) |
 | `setting.edit` | `name` (`igdb.clientId`, `igdb.clientSecret`, `tmdb.apiKey`) and `value` (null removes) |
 | `media.undo` | `retracts: writer:sequence` |
@@ -343,18 +343,54 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   above: any run for a Together run; a solo or watched run for a Solo run,
   so a game being played together can still be a Solo run's Next) and not
   done (or done with a replay planned by one of them).
+- **A planned replay counts in the run's company** (rc.11, request
+  2026-12-20: a series' co-op replays planned with the other household
+  person kept a planned replay as Next of the owner's finished solo run, so
+  they had to be split into queue rows of their own). A Solo run (and a Solo queue row) counts a plan its person
+  plays without another household player, solo or watched, the company
+  its hiding rule counts; a Together run (and row) a plan shared with
+  another person, as a finish done together. So a solo replay still
+  restarts a run ("Kingdom Hearts from KH1", "FF I replay", Halo 100% in
+  release order, request 2026-12-20), and a co-op plan stays out of a solo
+  run's count and Next. `MediaEntry.plannedFor`.
+- **Saved for last** (rc.11, request 2026-12-20: "a member that stays in a
+  run but is skipped for Next": Japan-only releases the owner wants to be
+  asked about when they come up, and a spin-off that belongs after a
+  remastered collection though it was released before it). A run member saved for last stays in the run, in
+  its place and in `N of M`; Next passes over it while any other member
+  can be Next, then takes the saved ones in order. Format: a `run.edit`
+  member `{entry, in?, last?}` changes `in`, `last` or both; `last: true`
+  saves it, `last: null` puts it back in order. Added after r2 shipped:
+  optional, written only when set; an older install refuses a record
+  carrying it by its closed key set, with the update message (§2). No
+  revision change. Import plan: a run's `last[]` (entry keys); CLI `media
+  run edit --last/--in-order`.
 - **Add-ons.** Offered once released, when rated 10+ times or released
   within a year; a decided add-on always stays. "Undecided" = offered with no
   decision. Including one writes its own entry (catalogue-derived ID) with
   `addonOf`; Leave off skips every undecided one.
 - **Slots** belong to a person. A slot is open when none of the person's
-  active playthroughs carries it; an open `series` slot suggests the Next of
-  the first Series run in the Solo queue; a `tags` slot the first Solo row
-  (an entry, or a run's Next) whose planned playthrough carries the slot.
+  active playthroughs carries it; an open `series` slot suggests the Next
+  game of the first Series run in the Solo queue that has one (rc.11: a
+  slot holds a game, so films and shows are passed over; with the Sonic
+  films' run above the game series it suggested a film); a `tags` slot the
+  first Solo row (an entry, or a run's Next) whose planned playthrough
+  carries the slot.
+- **A series slot can follow one series** (rc.11, request 2026-12-20: "I'd
+  imagine a dedicated FF series slot rather than competing for the modern
+  games slot"): `slot.edit` `list` names a Series list; the open slot
+  suggests the Next game of the person's Solo run of that list (nothing
+  when it has none), and a slot following the top Series run passes over
+  every list another of the person's slots follows. `list` is optional and
+  only read for a `series` slot (null: the top Series run); added after r2
+  shipped, no revision change (as `last` above). Import plan: a slot's
+  `list` (list key); CLI `media slot add/edit --series`.
   A `series` slot **names the series it follows** wherever it shows (row
   tag, open line, entry page, slot picker, CLI): `Series: Zelda`, the
   slot's name and the list's (request, 2026-12-12: "On the row it just says
-  'Series', with no hint that it follows Zelda"). For an open slot it is the
+  'Series', with no hint that it follows Zelda"); a slot named after the
+  series it follows says it once (`Final Fantasy`, not `Final Fantasy:
+  Final Fantasy`). For an open slot it is the
   list of the run its suggestion comes from; for a game, its Series list,
   the one with a run in the person's Solo queue first, else its first; a
   game in no Series list shows the plain slot name.
@@ -758,11 +794,15 @@ Question: *what's in this list, in order, where am I and what's next?*
   without the list's name in front when the name is followed by a subtitle
   separator, a colon or a spaced "-", "–" or "—": `Season 2` under "Is It
   Fine to Chase Comets from a Lighthouse?", `Ocarina of Time` under "The
-  Legend of Zelda"; ignoring case; every other row keeps its full title, so
+  Legend of Zelda"; ignoring case and trademark signs, so `Batman™: Arkham
+  Origins` reads `Arkham Origins` in "Batman" (rc.11, rc.10 review); every
+  other row keeps its full title, so
   "Bayonetta 2" never becomes "2"; a row that would be empty keeps its full
   title; the entry page always shows the full title; requests 2026-12-19,
   ux-principles 52), the status mark on the
-  right (✓ done, ▶ playing, ↻ replay planned, `Next`); line 2 only values
+  right (✓ done, ▶ playing, ↻ replay planned, `Next`, and `Last` on a
+  member the run shown saves for last, in the muted colour, until it is
+  Next); line 2 only values
   that exist: year (the full date while unreleased) · version chip `[DX]`
   · `Remake of X`. Unreleased rows are dimmed. At large text the marks
   stay whole and the title gives way; line 2 keeps its values in order and
@@ -829,7 +869,10 @@ where do its facts come from?*
   when a catalogue search is available). See §12.
 - Header: cover, then the whole title wrapped when the app bar cuts it
   (rc.9, ux-principles 49), year · platforms, developers, genres (several
-  values joined with " · ", ux-principles 51), the first list
+  values joined with " · ", ux-principles 51; at most 3 platforms, 2
+  developers, 2 genres, then `+N` for the rest, ux-principles 17: rc.10
+  review, the header read as the whole list and left out a platform the
+  owner owns it on; Details shows them all), the first list
   as a link, `Ongoing` for a no-finish-line game.
 - **Choose match** (only while the catalogue found several): candidates
   with poster, year · type (Film/Show for TMDB) · votes, and one line of
@@ -919,9 +962,19 @@ where do its facts come from?*
   else the list's (`MediaState.progressFor`; the lists chooser too, and
   Next skips games that run leaves out). Tap opens it; long-press (sheet
   titled `<game> in <list>`): Leave out of / Include in <queue> run (each
-  of the person's runs of that list), Don't count in <list> ("Stays
-  listed; no run includes it") / Count in <list> again, Remove from
-  <list>.
+  of the person's runs of that list), Save for last in <queue> run
+  ("Stays in the run; Next comes to it once the rest is done") / Back in
+  order in <queue> run (each run the game is in; rc.11), Don't count in
+  <list> ("Stays listed; no run includes it") / Count in <list> again,
+  Remove from <list>.
+  UX brief (rc.11, written before building). Question: *which games in
+  this run should wait until the rest is done?* Shown: one line per run
+  the game is in, worded by what it does, the subtitle saying it stays
+  counted. Left out: any ordering control (release order stays the list's
+  own), a reason field (list notes hold the reason). Next action: the
+  sheet closes, the list page shows `Last` on the row and Next moves on;
+  Undo "Save <game> for last in <queue> run" / "Put <game> back in order
+  in <queue> run".
 - **Owned**: platform · format · store; tap edits or deletes the copy.
 - **Earlier playthroughs**: finished/dropped, newest first: date · level
   · goal · verdict · hours · company; tap opens the playthrough editor. The
@@ -1110,10 +1163,19 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
 - **Add-on back to not decided**: long-press a decided add-on → Mark not
   decided.
 - **Slots** (Filter → Slots…, or long-press an open slot's row): New slot,
-  then name and "When empty, suggest" (Next game of the top Series run / A
-  game planned for this slot, as radio rows; a new slot named Series picks
-  the first, as
+  then name and "When empty, suggest" (Next game of the top Series run /
+  Next game of one series / A game planned for this slot, as radio rows; a
+  new slot named Series picks the first, as
   `media slot add` does); Delete; drag a slot's handle to reorder.
+  UX brief for "one series" (rc.11, written before building). Question:
+  *which series does this slot keep me going in?* Choosing it shows one
+  `Series` line under the radio rows, `Choose…` until picked, which opens
+  the searchable picker of Series lists (by name); Save stays disabled
+  until a series is picked. A new slot picking a series whose name is
+  empty takes the series's name. Left out: lists of other kinds (only a
+  Series list has release order to follow), the run's details. Next
+  action: Save; the open slot's line reads `<slot> · Open · next:
+  <game>`.
   `media slot edit` is the CLI's.
 - **Values no source has**: one `Not set` line at the end of Details names
   them all, each name a button that opens the same editor as a filled

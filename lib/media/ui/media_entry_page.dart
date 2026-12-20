@@ -1687,8 +1687,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   /// Long-press a list on the page: only actions that change something
   /// (rule 24), each naming what it acts on: leave the game out of one of
   /// [me]'s runs or include it again (`media run edit --exclude/--include`),
-  /// stop counting it in the list (it stays listed) or count it again, or
-  /// remove it from the list.
+  /// save it for last in a run it is in or put it back in order (rc.11,
+  /// `--last/--in-order`), stop counting it in the list (it stays listed)
+  /// or count it again, or remove it from the list.
   Future<void> _listMenu(MediaEntry e, MediaList l) async {
     final excluded = l.excluded.any((m) => m.entry.id == e.id);
     final runs = [
@@ -1711,6 +1712,21 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                 : Icons.add_circle_outline,
             key: ValueKey('media-entry-list-run-${r.queue}'),
           ),
+        for (final r in runs)
+          if (inRun(r))
+            MediaMenuItem(
+              'last:${r.id}',
+              r.last.contains(e.id)
+                  ? 'Back in order in ${r.queue} run'
+                  : 'Save for last in ${r.queue} run',
+              icon: r.last.contains(e.id)
+                  ? Icons.format_list_numbered
+                  : Icons.low_priority,
+              subtitle: r.last.contains(e.id)
+                  ? null
+                  : 'Stays in the run; Next comes to it once the rest is done',
+              key: ValueKey('media-entry-list-last-${r.queue}'),
+            ),
         MediaMenuItem(
           'exclude',
           excluded ? 'Count in ${l.name} again' : "Don't count in ${l.name}",
@@ -1727,6 +1743,24 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       ],
     );
     if (choice == null) return;
+    if (choice.startsWith('last:')) {
+      final r = runs.firstWhere((r) => r.id == choice.substring(5));
+      final saved = r.last.contains(e.id);
+      await _apply(
+        saved
+            ? 'Put ${e.title} back in order in ${r.queue} run'
+            : 'Save ${e.title} for last in ${r.queue} run',
+        (st) => [
+          runChange(
+            r.id,
+            members: [
+              {'entry': e.id, 'last': saved ? null : true},
+            ],
+          ),
+        ],
+      );
+      return;
+    }
     if (choice.startsWith('run:')) {
       final r = runs.firstWhere((r) => r.id == choice.substring(4));
       final going = inRun(r);

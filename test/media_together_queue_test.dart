@@ -147,7 +147,11 @@ void main() {
     );
     ops.apply((s) => finishChanges(s, a, person: kim, date: '2026-12-09'));
     expect(_together(ops.state, dana), ['Kite Run']);
+    // A replay Dana plans alone belongs to her Solo queue (rc.11: a plan
+    // counts in the queue's company); one planned together brings it back.
     ops.apply((s) => [planChange(s, a, person: dana)]);
+    expect(_together(ops.state, kim), ['Kite Run']);
+    ops.apply((s) => [planChange(s, a, person: dana, who: _household)]);
     expect(_together(ops.state, kim), ['Harbor Lights', 'Kite Run']);
   });
 

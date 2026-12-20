@@ -199,6 +199,7 @@ class _MediaListPageState extends State<MediaListPage> {
       person: widget.person,
       list: list,
       next: progress.next,
+      run: run,
       people: widget.people,
       coverImage: widget.coverImage,
       onOpenEntry: widget.onOpenEntry,
@@ -675,6 +676,7 @@ class _RowContext {
     required this.person,
     required this.list,
     required this.next,
+    required this.run,
     required this.people,
     required this.coverImage,
     required this.onOpenEntry,
@@ -685,6 +687,10 @@ class _RowContext {
   final String person;
   final MediaList list;
   final MediaEntry? next;
+
+  /// The run shown, if any: its company decides which planned replay
+  /// counts, and it marks members saved for last (rc.11).
+  final MediaRun? run;
   final Map<String, String> people;
   final MediaCoverImage? coverImage;
   final MediaOpenEntry onOpenEntry;
@@ -769,7 +775,11 @@ class _MemberRow extends StatelessWidget {
       );
     }
     final done = s.doneFor(e, p);
-    if (done && e.plannedOf(p) != null) {
+    final run = ctx.run;
+    final replay = run == null
+        ? e.plannedOf(p) != null
+        : e.plannedFor(p, run.queue) != null;
+    if (done && replay) {
       return Icon(
         Icons.replay,
         color: scheme.primary,
@@ -784,6 +794,7 @@ class _MemberRow extends StatelessWidget {
       );
     }
     if (identical(e, ctx.next)) return _nextLabel(context);
+    if (run != null && run.last.contains(e.id)) return _lastLabel(context);
     return null;
   }
 
@@ -791,6 +802,16 @@ class _MemberRow extends StatelessWidget {
     'Next',
     style: Theme.of(context).textTheme.labelLarge?.copyWith(
       color: Theme.of(context).colorScheme.primary,
+    ),
+  );
+
+  /// A member the run shown saves for last (rc.11), until it is Next.
+  Widget _lastLabel(BuildContext context) => Text(
+    'Last',
+    key: const ValueKey('media-member-last'),
+    semanticsLabel: 'Saved for last',
+    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
   );
 
