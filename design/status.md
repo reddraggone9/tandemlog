@@ -160,6 +160,19 @@ name only where a subtitle separator follows it, decided row by row
 (`memberRowTitles`).
 [Evidence](../evidence/prerelease-2026.12.1-rc.10/README.md).
 
+2026.12.1-rc.11 (build 140, branch `vex/rc11`): the slim history format
+v6 (ADR0039: packed lines, derived successors with a digest and a keyframe
+every 64 links, store generation 3, no 32 MiB per-file cap; existing
+workspaces convert offline with the conversion record in the manifest) and
+the owner's 2026-12-20 Media Next rules: a Series slot suggests games only
+(`runNextGame`), a planned replay counts in the run's company
+(`plannedFor`), run members saved for last (`run.edit` member `last`), a
+series slot that follows one Series list (`slot.edit` `list`); the entry
+header's cut value lists end with `+N`; trademark signs don't stop list
+row shortening. Build 140 was first written for a stable promotion of rc.10
+that was stopped before any candidate finished (8a61a69c, reverted by
+1a064d6c); nothing with build 140 was published before this RC.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that

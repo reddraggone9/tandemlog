@@ -1,6 +1,10 @@
-# 2026.12.1-rc.10
+# 2026.12.1-rc.11
 
-- The toolbar at the top of Tasks, Food and Media now lays out the same way in all three: at a given window width and text size, its buttons and your name sit in the same places, so switching sections no longer moves them.
-- With enlarged text, the toolbar's Add, Undo and Filter buttons now switch to icons when their labels don't fit, instead of running off the edge of the window.
-- Fields with several values, such as Developer, Publisher, Genres, Platforms, Slot, and store links or tags in Activity, now separate them with " · " instead of commas, so a name that contains a comma stays readable.
-- In a Media list, a row now leaves out the list's name when a subtitle follows it: in the list "The Legend of Zelda", "The Legend of Zelda: Ocarina of Time" shows as "Ocarina of Time". Other rows keep their full title.
+- Tandemlog's history in your synced folder now takes about a third of the space it did, and the app's own storage on each device about half.
+- A device's history file is no longer limited to 32 MiB.
+- A Series slot now only suggests games: a series of films or shows is passed over.
+- A slot can now follow one series: in Slots, choose "Next game of one series" and pick it. The slot that follows the top Series run then leaves that series to it.
+- A game in a run can be saved for last: it stays in the run and its count, and Next comes to it once the rest is done. Long-press the list on the game's page and choose "Save for last".
+- A replay planned with someone else no longer becomes the Next game of your solo run, and a replay planned alone no longer brings a game back to the Together queue.
+- A game page's header now ends a shortened list of platforms, developers or genres with "+N".
+- A list row now drops the list's name even when the title has a ™ or ® after it: in the list "Batman", "Batman™: Arkham Origins" shows as "Arkham Origins".
