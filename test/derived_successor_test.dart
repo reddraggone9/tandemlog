@@ -397,6 +397,37 @@ void main() {
   );
 
   test(
+    'every 64th link of a chain stores the full snapshot (keyframe)',
+    () async {
+      // review 12-19 #7: rebuilding the current task walks at most 63
+      // derived completions back to a stored snapshot.
+      var id = await chore(store);
+      final revisions = <int>[];
+      const n = TaskStore.successorKeyframeInterval;
+      for (var day = 14; day < 14 + n + 2; day++) {
+        final done = await complete(store, id, day);
+        revisions.add(done.operationRevision!);
+        if (revisions.length == n) {
+          expect(done.data.containsKey('next'), isFalse);
+          expect((done.data['successor'] as Map).keys, contains('title'));
+        }
+        id = _successorId(id);
+      }
+      expect(revisions.take(n - 1), everyElement(6));
+      expect(revisions[n - 1], lessThan(5), reason: 'link $n is a keyframe');
+      expect(revisions.skip(n), everyElement(6), reason: 'then derived again');
+      final row = _shape(store.visibleTaskRow(id));
+      store.forgetDerivedSuccessors();
+      await store.rebuildCache();
+      expect(_shape(store.visibleTaskRow(id)), row);
+      final reader = await open(shared, 'reader');
+      expect(_shape(reader.visibleTaskRow(id)), row);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test(
     'undo and recompletion of a derived completion; two seeds fall back',
     () async {
       final parent = await chore(store);
