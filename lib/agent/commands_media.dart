@@ -67,12 +67,13 @@ T _pick<T>(
   String Function(T) name,
   String noun,
 ) {
-  final lower = input.trim().toLowerCase();
+  final named = input.trim().toLowerCase();
+  final lower = unpackedIdInput(input).trim().toLowerCase();
   if (_hex.hasMatch(lower)) {
     final byId = items.where((i) => id(i).startsWith(lower)).toList();
     if (byId.length == 1) return byId.single;
   }
-  final byName = items.where((i) => name(i).toLowerCase() == lower).toList();
+  final byName = items.where((i) => name(i).toLowerCase() == named).toList();
   if (byName.length == 1) return byName.single;
   if (byName.length > 1) {
     throw AgentFailure(
@@ -2233,11 +2234,12 @@ List<AgentCommand> _playCommands() => [
 /// `<list name> <queue>` for a run).
 ({String id, String kind}) _rowTarget(AgentCall call, String input) {
   final state = mediaState(call);
-  final lower = input.trim().toLowerCase();
+  final lower = unpackedIdInput(input).trim().toLowerCase();
+  final named = input.trim().toLowerCase();
   final runs = [
     for (final r in state.runs)
       if (r.id.startsWith(lower) && lower.length >= 8 ||
-          '${r.list.name} ${r.queue}'.toLowerCase() == lower)
+          '${r.list.name} ${r.queue}'.toLowerCase() == named)
         r,
   ];
   if (runs.length == 1) return (id: runs.single.id, kind: 'run');

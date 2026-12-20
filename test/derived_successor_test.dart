@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
+import 'package:tandemlog/storage/history_wire_codec.dart' show unpackWire;
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:uuid/uuid.dart';
@@ -145,8 +146,14 @@ void main() {
       final done = await complete(store, parent, 14);
       expect(done.operationRevision, 6);
       final op = _lineOps(shared, store.writer, 'tasks.task.complete/6').single;
-      final proof =
+      final packed =
           ((op['value'] as Map)['values'] as Map)['inheritance'] as Map;
+      // On the line, namespace UUIDs and hashes are packed (# + 22 / 43).
+      expect(
+        (packed['frontiers'] as Map).keys,
+        everyElement(matches(RegExp(r'^#[A-Za-z0-9_-]{22}$'))),
+      );
+      final proof = unpackWire(packed) as Map;
       expect((proof['frontiers'] as Map).values, everyElement(isA<int>()));
       expect(proof['fields'], {
         for (final field in ['title', 'description'])
