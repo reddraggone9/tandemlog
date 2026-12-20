@@ -13,8 +13,15 @@
 const valueSeparator = ' · ';
 
 /// [values] trimmed, blanks dropped, at most [limit] of them, joined with
-/// [valueSeparator]. Empty when nothing is left.
+/// [valueSeparator]. Empty when nothing is left. When [limit] leaves values
+/// out it says how many (`PC · PS4 · Switch +2`: ux-principles 17, rc.10
+/// review: the entry header looked like the whole list and left out a
+/// platform the owner owns it on).
 String joinValues(Iterable<String> values, {int? limit}) {
-  final shown = values.map((v) => v.trim()).where((v) => v.isNotEmpty);
-  return (limit == null ? shown : shown.take(limit)).join(valueSeparator);
+  final all = [
+    for (final v in values)
+      if (v.trim().isNotEmpty) v.trim(),
+  ];
+  if (limit == null || all.length <= limit) return all.join(valueSeparator);
+  return '${all.take(limit).join(valueSeparator)} +${all.length - limit}';
 }

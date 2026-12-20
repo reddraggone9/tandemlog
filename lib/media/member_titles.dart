@@ -17,18 +17,46 @@
 /// Returns a row title per input title, in order (unchanged where nothing
 /// is dropped).
 List<String> memberRowTitles(String listName, List<String> titles) {
-  final name = listName.trim();
+  final name = listName.trim().replaceAll(_marks, '');
   if (name.isEmpty) return titles;
   final lower = name.toLowerCase();
   String shorten(String title) {
     final t = title.trim();
-    if (!t.toLowerCase().startsWith(lower)) return title;
-    final match = _subtitle.firstMatch(t.substring(name.length));
+    final end = _prefixEnd(t, lower);
+    if (end == null) return title;
+    final match = _subtitle.firstMatch(t.substring(end));
     final rest = match?.group(1)?.trim() ?? '';
     return rest.isEmpty ? title : rest;
   }
 
   return [for (final t in titles) shorten(t)];
+}
+
+/// Trademark signs a title carries and a list name usually doesn't
+/// ("Batman™: Arkham Origins" in list "Batman"; rc.10 review: the ™ kept
+/// that row whole while its siblings were shortened).
+final _marks = RegExp('[™®©]');
+
+/// Where [lower] (a lower-case name without trademark signs) ends at the
+/// start of [title], skipping trademark signs in the title and any right
+/// after the name; null when the title doesn't start with it.
+int? _prefixEnd(String title, String lower) {
+  var i = 0;
+  void skipMarks() {
+    while (i < title.length && _marks.hasMatch(title[i])) {
+      i++;
+    }
+  }
+
+  for (var j = 0; j < lower.length; j++) {
+    skipMarks();
+    // A character whose lower case changes length never matches: the row
+    // keeps its full title, as for any other mismatch.
+    if (i >= title.length || title[i].toLowerCase() != lower[j]) return null;
+    i++;
+  }
+  skipMarks();
+  return i;
 }
 
 /// What follows the list's name when the rest is a subtitle: a colon (any

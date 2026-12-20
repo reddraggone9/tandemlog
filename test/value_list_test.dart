@@ -13,6 +13,11 @@ void main() {
     test('trims, drops blanks, limits, one line', () {
       expect(
         joinValues([' PC ', '', 'PS4', 'Switch', 'Xbox'], limit: 3),
+        'PC · PS4 · Switch +1',
+        reason: 'a cut list says how many it leaves out (rc.11)',
+      );
+      expect(
+        joinValues(['PC', 'PS4', 'Switch'], limit: 3),
         'PC · PS4 · Switch',
       );
       expect(joinValues(const []), '');
@@ -20,6 +25,29 @@ void main() {
       expect(joinValues(['A', 'B']).contains('\n'), isFalse);
     });
   });
+
+  test(
+    'memberRowTitles: a trademark sign does not stop shortening (rc.11)',
+    () {
+      expect(
+        memberRowTitles('Batman', [
+          'Batman™: Arkham Origins Blackgate - Deluxe Edition',
+          'Batman: Arkham Knight',
+          'Batman® - Return to Arkham',
+          'Batmanaster: Not It',
+        ]),
+        [
+          'Arkham Origins Blackgate - Deluxe Edition',
+          'Arkham Knight',
+          'Return to Arkham',
+          'Batmanaster: Not It',
+        ],
+      );
+      expect(memberRowTitles('Batman™', ['Batman: Arkham City']), [
+        'Arkham City',
+      ]);
+    },
+  );
 
   group('memberRowTitles (requests 2026-12-19, N7 and row by row)', () {
     const list = 'Is It Fine to Chase Comets from a Lighthouse?';
