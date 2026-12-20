@@ -297,15 +297,19 @@ Future<Map<String, dynamic>> buildSyntheticFixture(
         growthWriters[i]: writers[i],
       },
     },
-    sourceEpoch: benchmarkId('source-epoch:$baseIdentity'),
-    converted: {
+    anchored: {
       for (var i = 0; i < 3; i++)
-        writers[i]: {
-          'count': physicalSeq[i],
-          'head': physicalHead[i],
-          'source': {'count': physicalSeq[i], 'head': physicalHead[i]},
-        },
+        writers[i]: {'count': physicalSeq[i], 'head': physicalHead[i]},
     },
+    conversions: [
+      {
+        'from': benchmarkId('source-epoch:$baseIdentity'),
+        'sources': {
+          for (var i = 0; i < 3; i++)
+            writers[i]: {'count': physicalSeq[i], 'head': physicalHead[i]},
+        },
+      },
+    ],
   );
   for (var i = 0; i < 3; i++) {
     final f = File('${shared.path}/${unifiedLogName(writers[i])}');

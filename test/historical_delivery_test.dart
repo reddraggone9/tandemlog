@@ -231,7 +231,7 @@ void main() {
             manifest.epoch,
             c.writer,
             lines,
-            sealedCount: manifest.convertedCount(c.writer),
+            sealedCount: manifest.anchoredCount(c.writer),
           );
           final originalAction = records.last;
           // The same action (same ms, ids and frontier), holding the invalid
@@ -243,7 +243,7 @@ void main() {
                 manifest.epoch,
                 c.writer,
                 records.take(records.length - 1),
-                sealedCount: manifest.convertedCount(c.writer),
+                sealedCount: manifest.anchoredCount(c.writer),
               ).nextLive(
                 [(s, clock, head) => UnifiedEffect('task', invalid)],
                 ms: msOf(originalAction.clock),

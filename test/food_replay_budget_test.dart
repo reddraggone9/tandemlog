@@ -112,6 +112,12 @@ void main() {
           ),
         );
         final bytes = Uint8List.fromList(utf8.encode('${lines.join('\n')}\n'));
+        final prefix = convertedPrefix(
+          '00000000-0000-4000-8000-0000000000f6',
+          writer,
+          lines.length,
+          head,
+        );
         final manifest = UnifiedManifest(
           space,
           epoch,
@@ -124,8 +130,8 @@ void main() {
             },
           },
           {writer: writer},
-          sourceEpoch: '00000000-0000-4000-8000-0000000000f6',
-          converted: {writer: convertedPrefix(lines.length, head)},
+          anchored: prefix.anchored,
+          conversions: prefix.conversions,
         );
         await folder.create(unifiedLogName(writer), bytes);
         await folder.create(

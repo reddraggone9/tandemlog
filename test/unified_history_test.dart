@@ -276,7 +276,7 @@ void main() {
         h.manifest.epoch,
         writer,
         records.take(records.indexWhere((r) => r.hash == head) + 1),
-        sealedCount: h.manifest.convertedCount(writer),
+        sealedCount: h.manifest.anchoredCount(writer),
       );
     };
   }

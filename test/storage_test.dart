@@ -97,7 +97,7 @@ void main() {
       manifest.epoch,
       event.writer,
       existing,
-      sealedCount: manifest.convertedCount(event.writer),
+      sealedCount: manifest.anchoredCount(event.writer),
     );
     final out = <UnifiedRecord>[];
     if (newPeer) {
