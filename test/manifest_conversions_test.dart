@@ -170,18 +170,48 @@ void main() {
     });
   }
 
-  test('a profile bound to the latest source epoch adopts', () async {
+  test('a profile bound to the latest source epoch adopts and drops the old '
+      'epoch task cache', () async {
     await putManifest(base);
     final src = (current()['sources'] as Map)[owner] as Map;
-    final h = await open(
-      await boundProfile(
-        current()['from'] as String,
-        src['count'] as int,
-        src['head'] as String,
-      ),
+    final p = await boundProfile(
+      current()['from'] as String,
+      src['count'] as int,
+      src['head'] as String,
     );
+    // The v5 app's task cache for this folder (TaskStore.openUnified key).
+    final oldKey = bytesDigest(
+      utf8.encode('${folder.location}#app5:${current()['from']}'),
+    );
+    final otherKey = bytesDigest(utf8.encode('/elsewhere#app5:x'));
+    p.transaction(() {
+      for (final k in [oldKey, otherKey]) {
+        p.database.execute('CREATE TABLE tasks_${k}_events (x)');
+        p.database.execute('INSERT INTO profile_metadata VALUES (?,?)', [
+          'app5.task.cache.$k',
+          '{}',
+        ]);
+      }
+    });
+    final h = await open(p);
     expect(h.adoptedConversion, isTrue);
     expect(h.manifest.epoch, base.epoch);
+    List<String> names(String k) => [
+      for (final r in p.database.select(
+        "SELECT name FROM sqlite_schema WHERE name GLOB ?",
+        ['tasks_${k}_*'],
+      ))
+        r['name'] as String,
+    ];
+    expect(names(oldKey), isEmpty);
+    expect(
+      p.database.select('SELECT 1 FROM profile_metadata WHERE key=?', [
+        'app5.task.cache.$oldKey',
+      ]),
+      isEmpty,
+    );
+    // Another folder's cache is not this adoption's to drop.
+    expect(names(otherKey), isNotEmpty);
   });
 
   test('a profile bound to an earlier conversion\'s epoch adopts by that '

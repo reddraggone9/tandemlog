@@ -2445,6 +2445,18 @@ final class UnifiedHistory {
       profile.database.execute('DELETE FROM profile_metadata WHERE key=?', [
         _locationKey,
       ]);
+      // The task cache of the old epoch at this folder (TaskStore.openUnified
+      // keys it by folder and epoch) would otherwise stay in the profile.
+      final oldTasks = bytesDigest(utf8.encode('${folder.location}#app5:$old'));
+      for (final row in profile.database.select(
+        "SELECT name FROM sqlite_schema WHERE type='table' AND name GLOB ?",
+        ['tasks_${oldTasks}_*'],
+      )) {
+        profile.database.execute('DROP TABLE "${row['name']}"');
+      }
+      profile.database.execute('DELETE FROM profile_metadata WHERE key=?', [
+        'app5.task.cache.$oldTasks',
+      ]);
       _storeSeals = null;
       _store.drop();
     });
