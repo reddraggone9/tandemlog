@@ -2,12 +2,13 @@
 
 Status: approved direction (owner, 2026-12-18); implemented on branch `vex/slim-history-v6`, unreleased. The live conversion needs the owner's separate approval, after an RC.
 
-## Owner decisions (2026-12-18)
+## Owner decisions (2026-12-18, 2026-12-19)
 
 These are the owner's. Changing them needs the owner's approval.
 
 - **Goal:** history records close to the size of the change they carry. A 1,405-byte record for a 58-byte edit "seems like not enough. What else can we cut? Be aggressive, and let's reconsider past decisions rather than blindly stand by them."
-- **Plain JSON:** yes. Keep readable field names and full UUIDs ("If we want to save bytes like that, we should probably move away from JSON. I don't think I'm there yet").
+- **Plain JSON:** yes, with readable field names ("If we want to save bytes like that, we should probably move away from JSON. I don't think I'm there yet").
+- **Hashes and IDs packed on the line** (2026-12-19; replaces reading the 12-18 answer as "keep full UUIDs"): "For hashes and IDs, they're already fairly unreadable; I'm not going to remember them either way, and I'd just look for exact matches, which shouldn't be affected by packing them tighter." File names, the manifest and everything shown to people keep standard UUIDs and hex; the agent CLI accepts either spelling of a full ID.
 - **Rewrite existing files** in the new format, in one coordinated cutover that includes writers with no active owner ("I'm fine with both; let's proceed"; "I don't see why the original writer can't safely rewrite them in a newer format").
 - **Observed frontier:** keep it, as changed writers only. **Clocks:** milliseconds.
 - **Per-file cap:** "If you don't find a good reason for the cap, please remove it."
@@ -46,7 +47,7 @@ On each device's first open the app compares its protected head for its own writ
 The owner asked for the format to shrink as far as is safe, in one release. The value-level spelling is part of v6, not a later version:
 
 - Registered defaults are left out of op values per type and position, restored on read; an op whose value is not restored exactly is stored verbatim (`exact`). Rules are frozen per op revision.
-- Strings are written as they are: hashes stay lowercase hex (the stored record hash is its first 128 bits, 32 hex characters) and UUIDs stay hyphenated. Earlier drafts packed hashes and then UUIDs into base64url; both were reverted under the owner's "keep it readable" (packing bytes is a reason to leave JSON, not a JSON spelling). Cost on the copies: see the round-3 numbers below.
+- Identifiers are packed (owner 2026-12-19, above): a lowercase hyphenated UUID is written as `#` + 22 base64url characters and a 64-character lowercase hex hash as `#` + 43, in values (object keys too), `subject`, anchors and `observed` keys. A string that starts with `#` gets one more `#`, so every string reads back exactly, including a title that is itself a UUID, a hash or 22 base64url characters; uppercase or other spellings are not packed. The stored record hash is its first 128 bits as 22 base64url characters. Only the line changes: in-memory operations keep hyphenated UUIDs and hex, so every operation hash, proof and reference is unchanged. (Round 3 drafts unpacked both under the 12-18 reading; the 12-19 words reverse that before any release wrote v6.)
 - Converted op clocks are integer ns steps.
 
 The in-memory operations and their hashes are unchanged, so proofs, references and replay are unchanged; conversion still requires every op to rebuild byte-identical. Measured on copies: trial 13.2 → 10.7 MB, live 4.36 → 3.24 MB (v5: 40.9 and 9.39 MB).
@@ -64,7 +65,7 @@ Falls back to revision 3: plain completions (no frontier), a parent whose plain 
 
 ## Addendum: lean completion proofs (task.complete/6)
 
-With hashes back in hex, the text-inheritance proof is about 70% of a new text completion: 7 frontier entries of `{"hash": <64 hex>, "seq": n}` (one per op namespace with task history) and, per field, `parentContext`, `seedHash` and `historyHash`. Revision 6 is revision 5 (derived successor) with a lean proof:
+With hashes in hex (as in the round 3 drafts), the text-inheritance proof was about 70% of a new text completion: 7 frontier entries of `{"hash": <64 hex>, "seq": n}` (one per op namespace with task history) and, per field, `parentContext`, `seedHash` and `historyHash`. Revision 6 is revision 5 (derived successor) with a lean proof:
 
 - **Stored:** in `inheritance` and in a checklist copy, `frontiers` maps each namespace to its sequence only (`{"<uuid>": 230}`, at least 1). Each field proof (`inheritance.fields.title/description`, and each copied checklist item's fields) holds only `historyHash`. Everything else is unchanged.
 - **What readers rebuild:** the frontier still means exactly what it meant: the task operations the completing writer had admitted, namespace by namespace. A reader takes the operation at each `namespace:seq` from its own verified files instead of comparing a stored hash; if it has not admitted that operation yet, the completion waits (pending), as it does today. The forward-clock checks are unchanged. A field's `parentContext` and `seedHash` are the reader's own resolution of the parent; the stored `historyHash` must equal the reader's.

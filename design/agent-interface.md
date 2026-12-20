@@ -136,8 +136,9 @@ Media Undo is listed under the item it reverted), and `verify` (the Settings int
 - **`context`** gives the agent its vocabulary in one small call: people, tags,
   locations, brands, counts per view, Running low, writer names, and versions.
 - **Stable IDs.** JSON carries full UUIDs. Text output shows 8-character
-  prefixes, and input accepts any unique prefix of 8 or more characters;
-  ambiguity is an error, never a guess. Each entity also carries `rev`, a short
+  prefixes, and input accepts any unique prefix of 8 or more characters, or
+  a full ID as a history line spells it (`#` + 22 base64url characters, the
+  `#` optional); ambiguity is an error, never a guess. Each entity also carries `rev`, a short
   hash of its admitted operation set, for preconditions (section 6).
 - **Bounded output.** Default `--limit 50`, an opaque `--cursor`, `total`
   always, and a 32 KB output cap with an explicit `truncated` marker. Notes and

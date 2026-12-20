@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../food/inventory.dart';
+import '../storage/history_wire_codec.dart' show unpackWireString;
 import 'agent_profile.dart';
 
 /// Output contract version; additive within v1, renames/removals bump it.
@@ -17,10 +18,26 @@ String revOf(Object? canonical) => sha256
     .toString()
     .substring(0, 8);
 
-/// Unique prefix of 8+ characters, or the full ID. Ambiguity is an error,
-/// never a guess.
+final _packedUuid = RegExp(r'^#?[A-Za-z0-9_-]{22}$');
+
+/// The hyphenated UUID for an ID copied from a history line, where UUIDs are
+/// packed as `#` + 22 base64url characters (design/schema.md "History format
+/// v6"). The `#` may be left off. Anything else is returned unchanged, so
+/// both spellings of a full ID find the same thing.
+String unpackedIdInput(String input) {
+  final t = input.trim();
+  if (!_packedUuid.hasMatch(t)) return input;
+  try {
+    return unpackWireString(t.startsWith('#') ? t : '#$t');
+  } on Object {
+    return input;
+  }
+}
+
+/// Unique prefix of 8+ characters, or the full ID (hyphenated, or packed as
+/// on a history line). Ambiguity is an error, never a guess.
 String resolveId(String input, Iterable<String> ids, String noun) {
-  final needle = input.toLowerCase();
+  final needle = unpackedIdInput(input).toLowerCase();
   if (needle.length < 8) {
     throw AgentFailure(
       'validation',

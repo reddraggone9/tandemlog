@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import '../domain/event.dart' show FormatFailure;
 import '../domain/event_chain.dart' show canonicalDataJson;
 
 /// Lossless value-level spelling of history v6 lines (design/schema.md
@@ -9,9 +12,10 @@ import '../domain/event_chain.dart' show canonicalDataJson;
 ///   A value is written this way only when every registered key is present at
 ///   every registered position and the restored value is identical;
 ///   otherwise the op stores its value verbatim under `exact`.
-/// * Every string is written as it is: hashes stay lowercase hex and UUIDs
-///   stay hyphenated, so the line reads like the data (owner decision 12-18:
-///   keep it readable; byte packing would mean moving away from JSON).
+/// * **Identifiers.** Anywhere in a value (object keys included) and in op
+///   anchors, a 64-character lowercase hex string is written as `#` + 43
+///   base64url characters and a lowercase hyphenated UUID as `#` + 22; a
+///   string that itself starts with `#` gets one more `#`.
 ///
 /// The rules are part of the format: changing a type's rules changes how its
 /// existing lines read, so a new rule needs a new op revision.
@@ -217,5 +221,88 @@ Object? _expand(
     return out;
   }
   if (v is List) return [for (final x in v) _expand(rules, '$path[]', x)];
+  return v;
+}
+
+bool _isHex(String s, int from, int to) {
+  for (var i = from; i < to; i++) {
+    final c = s.codeUnitAt(i);
+    if (!(c >= 0x30 && c <= 0x39 || c >= 0x61 && c <= 0x66)) return false;
+  }
+  return true;
+}
+
+bool _isUuidShape(String s) =>
+    s.length == 36 &&
+    s.codeUnitAt(8) == 0x2d &&
+    s.codeUnitAt(13) == 0x2d &&
+    s.codeUnitAt(18) == 0x2d &&
+    s.codeUnitAt(23) == 0x2d &&
+    _isHex(s, 0, 8) &&
+    _isHex(s, 9, 13) &&
+    _isHex(s, 14, 18) &&
+    _isHex(s, 19, 23) &&
+    _isHex(s, 24, 36);
+
+List<int> _hexBytes(String hex) => [
+  for (var i = 0; i < hex.length; i += 2)
+    int.parse(hex.substring(i, i + 2), radix: 16),
+];
+
+String _b64(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
+
+String _hex(List<int> bytes) =>
+    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+List<int> _unb64(String s, int length) {
+  final List<int> bytes;
+  try {
+    bytes = base64Url.decode(s + '=' * ((4 - s.length % 4) % 4));
+  } on FormatException {
+    throw FormatFailure('Invalid packed identifier.');
+  }
+  if (bytes.length != length || _b64(bytes) != s) {
+    throw FormatFailure('Invalid packed identifier.');
+  }
+  return bytes;
+}
+
+/// The first 128 bits of a hex record hash, as stored on each line.
+String packStoredHash(String hexHash) =>
+    _b64(_hexBytes(hexHash.substring(0, 32)));
+
+String packWireString(String s) {
+  if (s.isEmpty) return s;
+  if (s.codeUnitAt(0) == 0x23) return '#$s';
+  if (s.length == 64 && _isHex(s, 0, 64)) return '#${_b64(_hexBytes(s))}';
+  if (_isUuidShape(s)) return '#${_b64(_hexBytes(s.replaceAll('-', '')))}';
+  return s;
+}
+
+String unpackWireString(String s) {
+  if (s.isEmpty || s.codeUnitAt(0) != 0x23) return s;
+  if (s.startsWith('##')) return s.substring(1);
+  if (s.length == 44) return _hex(_unb64(s.substring(1), 32));
+  if (s.length == 23) {
+    final h = _hex(_unb64(s.substring(1), 16));
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+        '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+  }
+  throw FormatFailure('Invalid packed identifier.');
+}
+
+Object? packWire(Object? v) => _map(v, packWireString);
+
+Object? unpackWire(Object? v) => _map(v, unpackWireString);
+
+Object? _map(Object? v, String Function(String) f) {
+  if (v is String) return f(v);
+  if (v is Map) {
+    return <String, dynamic>{
+      for (final MapEntry(:key, :value) in v.entries)
+        f(key as String): _map(value, f),
+    };
+  }
+  if (v is List) return [for (final x in v) _map(x, f)];
   return v;
 }

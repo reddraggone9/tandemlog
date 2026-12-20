@@ -18,6 +18,7 @@ import 'package:tandemlog/agent/render.dart' show revOf;
 import 'package:tandemlog/domain/wall_time.dart' show timeZoneLocation;
 import 'package:tandemlog/food/shelf_life.dart' show FoodKeepsFor;
 import 'package:tandemlog/food/food_store.dart' show StaleFoodState;
+import 'package:tandemlog/storage/history_wire_codec.dart' show packWireString;
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/domain/event.dart' show LogEvent;
 import 'package:tandemlog/storage/unified_record.dart';
@@ -124,6 +125,13 @@ void main() {
     final (code, text) = await cli(['tasks', 'show', id.substring(0, 8)]);
     expect(code, 0);
     expect(text, contains('rev '));
+    // The ID as it is spelled on a history line (packed, with or without
+    // the #) finds the same task (owner 12-19: exact matches).
+    final packed = packWireString(id);
+    expect(packed, matches(RegExp(r'^#[A-Za-z0-9_-]{22}$')));
+    for (final spelling in [packed, packed.substring(1)]) {
+      expect((await json(['tasks', 'show', spelling]))['id'], id);
+    }
     expect((await cli(['context'])).$1, 0);
     expect((await cli(['verify'])).$1, 0);
     expect(await bytes(), before);
