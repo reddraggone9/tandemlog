@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 import 'event.dart';
 
 /// A completion embeds the single authoritative seed for a derived occurrence.
@@ -45,12 +49,17 @@ bool hasDerivedSuccessor(LogEvent completion) =>
 /// frontier count. [seedSnapshot] gives a seed's full snapshot. The writer
 /// stores revision 5 only when this rebuilds exactly the snapshot it would
 /// otherwise store, so every reader with the same frontier rebuilds it too.
+///
+/// [frontierAdmitted] says whether the reader has every operation inside the
+/// frontier. Only then is the rebuild compared with the stored digest; before
+/// that the completion is waiting for them and the rebuild is provisional.
 Map<String, dynamic> deriveSuccessorSnapshot(
   LogEvent completion,
   Iterable<LogEvent> parentEvents,
   Iterable<LogEvent> parentSeeds,
-  Map<String, dynamic> Function(LogEvent seed) seedSnapshot,
-) {
+  Map<String, dynamic> Function(LogEvent seed) seedSnapshot, {
+  bool frontierAdmitted = true,
+}) {
   final proof = completion.data['inheritance'] ?? completion.data['checklist'];
   final frontiers = proof is Map ? proof['frontiers'] : null;
   final next = completion.data['next'];
@@ -98,8 +107,37 @@ Map<String, dynamic> deriveSuccessorSnapshot(
     },
   };
   validateTask(snapshot, successor: true);
+  final stored = (completion.data['successor'] as Map)['digest'];
+  if (frontierAdmitted &&
+      stored != null &&
+      stored != successorDigest(snapshot)) {
+    // What the completing writer saw differs from this rebuild: a peer file
+    // with other operations at the same positions, or a projection that no
+    // longer rebuilds old completions the same way (ADR0039).
+    throw FormatFailure(
+      'Derived successor differs from what its writer saw in ${completion.id}.',
+    );
+  }
   return snapshot;
 }
+
+/// The digest a derived-successor completion (`task.complete/5` and `/6`)
+/// stores beside the successor id: the first 128 bits of SHA-256 over the
+/// canonical successor snapshot, as 22 base64url characters. Readers compare
+/// it with their rebuild, so the snapshot's non-text fields (assignee, tags,
+/// schedule) are checked as the text proof checks title and notes.
+String successorDigest(Map<String, dynamic> snapshot) => base64Url
+    .encode(
+      sha256
+          .convert(
+            utf8.encode(
+              'tandemlog:derived-successor:v1\n${canonicalDataJson(snapshot)}',
+            ),
+          )
+          .bytes
+          .sublist(0, 16),
+    )
+    .replaceAll('=', '');
 
 /// Minimal input used by both SQLite materialization and standalone exporters.
 /// Callers provide actions in canonical event order (clock, writer, sequence).

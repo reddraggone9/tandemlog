@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
+import 'package:tandemlog/domain/projection.dart'
+    show deriveSuccessorSnapshot, successorDigest;
 import 'package:tandemlog/storage/history_wire_codec.dart' show unpackWire;
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
@@ -101,7 +103,10 @@ void main() {
       final done = await complete(store, parent, 14);
       expect(done.type, 'task.completedWithText');
       expect(done.operationRevision, 6);
-      expect(done.data['successor'], {'id': _successorId(parent)});
+      expect(done.data['successor'], {
+        'id': _successorId(parent),
+        'digest': matches(RegExp(r'^[A-Za-z0-9_-]{22}$')),
+      });
       expect(done.data['next'], {
         'dueDate': '2030-05-15',
         'startDate': '2030-05-15',
@@ -448,6 +453,100 @@ void main() {
     },
     skip: skip,
   );
+
+  group('successor digest (review: non-text fields)', () {
+    List<LogEvent> parentEvents(String parent) => [
+      for (final r in decodeFolderLog(shared, store.writer))
+        for (final e in r.effects)
+          if (e.task?.entity == parent) e.task!,
+    ];
+    LogEvent withData(LogEvent e, Map<String, dynamic> data) => LogEvent(
+      e.space,
+      e.writer,
+      e.sequence,
+      e.clock,
+      e.entity,
+      e.type,
+      data,
+      operationRevision: e.operationRevision,
+    );
+
+    test('the completion stores the digest of the rebuilt snapshot', () async {
+      final parent = await chore(store);
+      final done = await complete(store, parent, 14);
+      final op = _lineOps(shared, store.writer, 'tasks.task.complete/6').single;
+      final digest = (done.data['successor'] as Map)['digest'];
+      expect(((op['value'] as Map)['values'] as Map)['successorDigest'], digest);
+      final rebuilt = deriveSuccessorSnapshot(
+        done,
+        parentEvents(parent),
+        const [],
+        (_) => throw StateError('no seeds'),
+      );
+      expect(successorDigest(rebuilt), digest);
+    }, skip: skip);
+
+    test('a rebuild that differs from what the writer saw stops', () async {
+      final parent = await chore(store);
+      final other = const Uuid().v4();
+      await store.command(other, 'user.created', {'name': 'Other'});
+      await store.command(parent, 'task.edited', {'assignee': other});
+      final done = await complete(store, parent, 14);
+      expect(done.operationRevision, 6);
+      final events = parentEvents(parent);
+      final edit = events.singleWhere((e) => e.type == 'task.edited');
+      // Same positions, other content (what a fresh device would read from a
+      // substituted peer file, or a changed projection would produce): the
+      // assignee is not covered by the text proof, so only the digest sees it.
+      final substituted = [
+        for (final e in events)
+          e == edit ? withData(e, {'assignee': user}) : e,
+      ];
+      expect(
+        () => deriveSuccessorSnapshot(
+          done,
+          substituted,
+          const [],
+          (_) => throw StateError('no seeds'),
+        ),
+        throwsA(
+          isA<FormatFailure>().having(
+            (f) => f.message,
+            'message',
+            contains('differs from what its writer saw'),
+          ),
+        ),
+      );
+      // A tampered digest stops the same way.
+      final forged = withData(done, {
+        ...done.data,
+        'successor': {
+          ...(done.data['successor'] as Map),
+          'digest': 'AAAAAAAAAAAAAAAAAAAAAA',
+        },
+      });
+      expect(
+        () => deriveSuccessorSnapshot(
+          forged,
+          events,
+          const [],
+          (_) => throw StateError('no seeds'),
+        ),
+        throwsA(isA<FormatFailure>()),
+      );
+      // Before the frontier has all arrived, the rebuild is provisional.
+      expect(
+        deriveSuccessorSnapshot(
+          done,
+          substituted,
+          const [],
+          (_) => throw StateError('no seeds'),
+          frontierAdmitted: false,
+        )['assignee'],
+        user,
+      );
+    }, skip: skip);
+  });
 
   group('a reader that gets the completion before what it depends on', () {
     // Writer B edits the parent; A sees the edit and completes (revision 5,
