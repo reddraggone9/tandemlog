@@ -16,7 +16,48 @@ import 'package:uuid/uuid.dart';
 
 import 'current_history_fixture.dart';
 
+import 'support/v6_history.dart';
+
 void main() {
+  test('trimmed store rows restore exactly what a strict decode gives', () {
+    const dir = 'test/fixtures/completion-instant-v3/converted-stable-v3';
+    final manifest = folderManifest(dir);
+    var checked = 0;
+    for (final file in Directory(dir).listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (!name.endsWith('.applog')) continue;
+      final writer = name.substring(0, name.length - '.applog'.length);
+      final records = decodeAppLines(
+        manifest.space,
+        manifest.epoch,
+        writer,
+        file.readAsLinesSync(),
+        sealedCount: manifest.convertedCount(writer),
+      );
+      final restored = UnifiedDecodedCache.restoreStored([
+        for (final r in records) (r.encode(), UnifiedDecodedCache.typedFields(r)),
+      ]);
+      expect(restored, hasLength(records.length));
+      for (var i = 0; i < records.length; i++) {
+        final strict = records[i], trimmed = restored[i];
+        expect(trimmed.encode(), strict.encode());
+        expect(
+          jsonEncode(trimmed.expandedJson()),
+          jsonEncode(strict.expandedJson()),
+        );
+        expect(
+          UnifiedDecodedCache.typedFields(trimmed),
+          UnifiedDecodedCache.typedFields(strict),
+        );
+        // The row holds no operation envelope (history-store.md).
+        final row = jsonDecode(UnifiedDecodedCache.typedFields(strict)) as List;
+        expect((row[0] as Map).containsKey('effects'), isFalse);
+        checked += strict.sealed ? 1 : 0;
+      }
+    }
+    expect(checked, greaterThan(0), reason: 'covers sealed (converted) rows');
+  });
+
   String storeKey(LogFolder folder) =>
       sha256.convert(utf8.encode(folder.location)).toString();
 
@@ -31,6 +72,7 @@ void main() {
     'lastRaw',
     'seal',
     'typed',
+    'opHashes',
   ]) {
     test('history store damage "$damage" keeps canonical authority', () async {
       final root = await Directory.systemTemp.createTemp('decoded-clean-');
@@ -90,14 +132,28 @@ void main() {
                 db.execute(
                   'UPDATE history_${key}_seals SET sequence=sequence+1',
                 );
+              case 'opHashes':
+                // A trimmed row whose operation list no longer matches its
+                // line: the restore refuses it and the open is strict.
+                final row = db
+                    .select(
+                      'SELECT writer,seq,typed FROM history_${key}_records ORDER BY seq DESC LIMIT 1',
+                    )
+                    .single;
+                final column = jsonDecode(row['typed'] as String) as List;
+                ((column[0] as Map)['opHashes'] as List).removeLast();
+                db.execute(
+                  'UPDATE history_${key}_records SET typed=? WHERE writer=? AND seq=?',
+                  [jsonEncode(column), row['writer'], row['seq']],
+                );
               case 'typed':
                 final row = db
                     .select(
                       "SELECT writer,seq,typed FROM history_${key}_records WHERE typed LIKE '%Canonical title%'",
                     )
                     .single;
-                // The pre-decoded effect fields (v6: the second element;
-                // the first is the expanded record, see history-store.md).
+                // The pre-decoded effect fields (the second element; the
+                // first is the record header, see history-store.md).
                 final column = jsonDecode(row['typed'] as String) as List;
                 column[1] = jsonDecode(
                   jsonEncode(
@@ -167,9 +223,19 @@ void main() {
           food.state.containers.map((v) => v.toJson()).toList(),
         );
         final records = tasks.unified!.snapshot.records;
+        // Rows as the cache checks them: the stored row with its operation
+        // envelopes rebuilt from the line (generation 3 store layout).
         List<(String, String)> rowsOf(Iterable<UnifiedRecord> records) => [
           for (final r in records)
-            (r.encode(), UnifiedDecodedCache.typedFields(r)),
+            (
+              r.encode(),
+              jsonEncode(
+                UnifiedDecodedCache.expandStoredRow(
+                  r.encode(),
+                  UnifiedDecodedCache.typedFields(r),
+                ).$2,
+              ),
+            ),
         ];
         final batch = ValidatedActionCache.fromStoredRows(rowsOf(records));
         final receipts = batch.records

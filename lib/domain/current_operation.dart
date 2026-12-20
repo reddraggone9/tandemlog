@@ -47,8 +47,10 @@ class CurrentOperation {
     required Map<String, dynamic> value,
     required this.predecessor,
     String? referenceHash,
+    String? contentHash,
   }) : value = _freezeOperationValue(value) as Map<String, dynamic>,
-       retainedReferenceHash = referenceHash;
+       retainedReferenceHash = referenceHash,
+       _knownContentHash = contentHash;
   final String module,
       space,
       author,
@@ -60,6 +62,11 @@ class CurrentOperation {
   final int sequence, revision;
   final Map<String, dynamic> value;
   final String? retainedReferenceHash;
+
+  /// The content hash as already verified elsewhere (the local history store
+  /// keeps it per operation, design/history-store.md), so a warm restore
+  /// rebuilds the envelope without hashing it again.
+  final String? _knownContentHash;
   Map<String, dynamic> get _body => {
     'format': 'tandemlog.operation',
     'version': currentOperationFormat,
@@ -73,16 +80,58 @@ class CurrentOperation {
     'value': value,
     'predecessor': predecessor,
   };
-  late final String contentHash = sha256
-      .convert(utf8.encode('$_domain${canonicalDataJson(_body)}'))
-      .toString();
+  // The canonical texts, written in their sorted key order with only the
+  // value going through the generic encoder (checked against it in debug
+  // builds and tests): a warm restore encodes tens of thousands of these.
+  late final String _valueJson = canonicalDataJson(value);
+  String get _identityJson =>
+      '{"sequence":${canonicalDataJson(sequence)},"writer":${canonicalDataJson(writer)}}';
+  String get _operationJson =>
+      '{"family":${canonicalDataJson(family)},"revision":${canonicalDataJson(revision)}}';
+  late final String _bodyJson = _checked(
+    '{"author":${canonicalDataJson(author)},'
+        '"clock":${canonicalDataJson(clock)},'
+        '"format":"tandemlog.operation",'
+        '"identity":$_identityJson,'
+        '"module":${canonicalDataJson(module)},'
+        '"operation":$_operationJson,'
+        '"predecessor":${canonicalDataJson(predecessor)},'
+        '"space":${canonicalDataJson(space)},'
+        '"subject":${canonicalDataJson(subject)},'
+        '"value":$_valueJson,'
+        '"version":$currentOperationFormat}',
+    () => _body,
+  );
+  static String _checked(String text, Map<String, dynamic> Function() map) {
+    assert(text == canonicalDataJson(map()), 'Operation text order differs.');
+    return text;
+  }
+
+  late final String contentHash =
+      _knownContentHash ??
+      sha256.convert(utf8.encode('$_domain$_bodyJson')).toString();
   String get referenceHash => retainedReferenceHash ?? contentHash;
   Map<String, dynamic> toJson() => {
     ..._body,
     'referenceHash': referenceHash,
     'contentHash': contentHash,
   };
-  late final String _encoded = canonicalDataJson(toJson());
+  late final String _encoded = _checked(
+    '{"author":${canonicalDataJson(author)},'
+        '"clock":${canonicalDataJson(clock)},'
+        '"contentHash":${canonicalDataJson(contentHash)},'
+        '"format":"tandemlog.operation",'
+        '"identity":$_identityJson,'
+        '"module":${canonicalDataJson(module)},'
+        '"operation":$_operationJson,'
+        '"predecessor":${canonicalDataJson(predecessor)},'
+        '"referenceHash":${canonicalDataJson(referenceHash)},'
+        '"space":${canonicalDataJson(space)},'
+        '"subject":${canonicalDataJson(subject)},'
+        '"value":$_valueJson,'
+        '"version":$currentOperationFormat}',
+    toJson,
+  );
   String encode() => _encoded;
 
   static CurrentOperation? _prepared;

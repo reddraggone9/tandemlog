@@ -39,7 +39,7 @@ final class HistoryStore {
 
   /// Bump when record decoding, the typed field layout or admission rules
   /// change so that stored rows are no longer equivalent to a strict decode.
-  static const generation = 2;
+  static const generation = 3;
 
   final Database db;
   final String key;

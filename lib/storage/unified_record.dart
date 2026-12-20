@@ -549,117 +549,34 @@ class UnifiedRecord {
       final sealed = sequence <= context.sealedCount;
       final space = context.space, writer = context.writer;
       final base = BigInt.from(ms) * _million;
-      var logical = context.logical;
-      String? prior;
-      var priorClock = base;
-      var dataIndex = 0;
-      EventClock? lastOpClock;
+      final built = _buildOps(
+        wireOps,
+        space: space,
+        writer: writer,
+        sealed: sealed,
+        base: base,
+        logical: context.logical,
+        head: context.head,
+      );
+      final dataIndex = built.dataCount;
+      final lastOpClock = built.lastClock == null
+          ? null
+          : EventClock(BigInt.parse(built.lastClock!));
       final effects = <UnifiedEffect>[];
       final decodedOperations = <(CurrentOperation, bool)?>[];
-      for (final item in wireOps) {
-        if (item is! Map<String, dynamic>) {
-          throw FormatFailure('Invalid operation.');
-        }
-        final type = item['type'];
-        if (type == 'writer.joined') {
-          if (item.length != 1) throw FormatFailure('Invalid header event.');
-          effects.add(UnifiedEffect.joined());
+      for (final (kind, operation, raw, exact) in built.ops) {
+        if (operation == null) {
+          effects.add(UnifiedEffect(kind, raw!));
           decodedOperations.add(null);
           continue;
         }
-        if (type == 'writer.named') {
-          if (item.length != 2 || item['value'] is! Map) {
-            throw FormatFailure('Invalid device name event.');
-          }
-          effects.add(
-            UnifiedEffect('writer.named', canonicalDataJson(item['value'])),
-          );
-          decodedOperations.add(null);
-          continue;
-        }
-        final match = type is String ? _opType.firstMatch(type) : null;
-        final slim = item['value'], exact = item['exact'];
-        if (match == null ||
-            !item.keys.every((sealed ? _sealedOpKeys : _liveOpKeys).contains) ||
-            (slim == null) == (exact == null) ||
-            (slim ?? exact) is! Map<String, dynamic>) {
-          throw FormatFailure(
-            'Unknown operation or fields. Update the app; history was preserved.',
-          );
-        }
-        final historical = match.group(1) != null;
-        final module = match.group(2)!;
-        final kind = '${historical ? 'history.' : ''}${_moduleKinds[module]}';
-        final id = item['id'];
-        String idWriter = writer;
-        int idSequence = logical + 1;
-        if (id != null) {
-          if (id is! Map ||
-              id.length != 2 ||
-              id['writer'] is! String ||
-              id['sequence'] is! int) {
-            throw FormatFailure('Invalid operation id.');
-          }
-          idWriter = unpackWireString(id['writer'] as String);
-          idSequence = id['sequence'] as int;
-        }
-        final String opClock;
-        if (sealed) {
-          final explicit = item['clock'];
-          final BigInt value;
-          if (explicit is int) {
-            value = priorClock + BigInt.from(explicit);
-          } else if (explicit is String) {
-            value = BigInt.parse(explicit);
-          } else {
-            throw FormatFailure('Converted operation lacks its clock.');
-          }
-          priorClock = value;
-          opClock = value.toString();
-        } else {
-          opClock = (base + BigInt.from(dataIndex)).toString();
-        }
-        Object? unpack(Object? v) => v is String ? unpackWireString(v) : v;
-        final author = unpack(item['author']) ?? writer;
-        final subject = unpack(item['subject']) ?? space;
-        final predecessor =
-            unpack(item['predecessor']) ?? prior ?? context.head;
-        final reference = unpack(item['referenceHash']);
-        if (author is! String ||
-            subject is! String ||
-            predecessor is! String ||
-            reference != null && reference is! String) {
-          throw FormatFailure('Invalid operation anchors.');
-        }
-        final operation = CurrentOperation(
-          module: module,
-          space: space,
-          author: author,
-          writer: idWriter,
-          sequence: idSequence,
-          clock: opClock,
-          subject: subject,
-          family: match.group(3)!,
-          revision: int.parse(match.group(4)!),
-          value: exact != null
-              ? unpackWire(exact) as Map<String, dynamic>
-              : expandOpValue(
-                  type as String,
-                  unpackWire(slim) as Map<String, dynamic>,
-                ),
-          predecessor: predecessor,
-          referenceHash: reference as String?,
+        effects.add(
+          CurrentOperation.withPrepared(
+            operation,
+            () => UnifiedEffect(kind, operation.encode()),
+          ),
         );
-        final effect = CurrentOperation.withPrepared(
-          operation,
-          () => UnifiedEffect(kind, operation.encode()),
-        );
-        effects.add(effect);
-        decodedOperations.add((operation, exact != null));
-        prior = effect.integrityHash;
-        lastOpClock = effect.clock;
-        if (idWriter == writer) logical = math.max(logical, idSequence);
-        dataIndex++;
+        decodedOperations.add((operation, exact));
       }
       final historical = effects.every((e) => e.historical);
       final delta = j['observed'];
@@ -705,6 +622,178 @@ class UnifiedRecord {
     } catch (e) {
       throw FormatFailure('Invalid atomic action: $e');
     }
+  }
+
+  /// The operations of one line at its chain position, built as the app
+  /// reads them: (effect kind, operation or null for `writer.*`, raw of a
+  /// `writer.*` effect, stored `exact`). [decode] checks them and the line;
+  /// the history store restore passes the content hash and id of each
+  /// operation it stored ([knownHashes], [knownIds], aligned with the ops;
+  /// an id given on the line wins), so nothing is hashed again.
+  static ({
+    List<(String, CurrentOperation?, String?, bool)> ops,
+    int dataCount,
+    String? lastClock,
+  })
+  _buildOps(
+    List<Object?> wireOps, {
+    required String space,
+    required String writer,
+    required bool sealed,
+    required BigInt base,
+    required int logical,
+    required String head,
+    List<Object?>? knownHashes,
+    List<Object?>? knownIds,
+  }) {
+    String? prior;
+    var priorClock = base;
+    var dataIndex = 0;
+    String? lastClock;
+    final ops = <(String, CurrentOperation?, String?, bool)>[];
+    for (var index = 0; index < wireOps.length; index++) {
+      final item = wireOps[index];
+      if (item is! Map<String, dynamic>) {
+        throw FormatFailure('Invalid operation.');
+      }
+      final type = item['type'];
+      if (type == 'writer.joined') {
+        if (item.length != 1) throw FormatFailure('Invalid header event.');
+        ops.add(('writer.joined', null, '{}', false));
+        continue;
+      }
+      if (type == 'writer.named') {
+        if (item.length != 2 || item['value'] is! Map) {
+          throw FormatFailure('Invalid device name event.');
+        }
+        ops.add((
+          'writer.named',
+          null,
+          canonicalDataJson(item['value']),
+          false,
+        ));
+        continue;
+      }
+      final match = type is String ? _opType.firstMatch(type) : null;
+      final slim = item['value'], exact = item['exact'];
+      if (match == null ||
+          !item.keys.every((sealed ? _sealedOpKeys : _liveOpKeys).contains) ||
+          (slim == null) == (exact == null) ||
+          (slim ?? exact) is! Map<String, dynamic>) {
+        throw FormatFailure(
+          'Unknown operation or fields. Update the app; history was preserved.',
+        );
+      }
+      final historical = match.group(1) != null;
+      final module = match.group(2)!;
+      final kind = '${historical ? 'history.' : ''}${_moduleKinds[module]}';
+      final id = item['id'];
+      String idWriter = writer;
+      int idSequence = knownIds == null
+          ? logical + 1
+          : knownIds[index] as int;
+      if (id != null) {
+        if (id is! Map ||
+            id.length != 2 ||
+            id['writer'] is! String ||
+            id['sequence'] is! int) {
+          throw FormatFailure('Invalid operation id.');
+        }
+        idWriter = unpackWireString(id['writer'] as String);
+        idSequence = id['sequence'] as int;
+      }
+      final String opClock;
+      if (sealed) {
+        final explicit = item['clock'];
+        final BigInt value;
+        if (explicit is int) {
+          value = priorClock + BigInt.from(explicit);
+        } else if (explicit is String) {
+          value = BigInt.parse(explicit);
+        } else {
+          throw FormatFailure('Converted operation lacks its clock.');
+        }
+        priorClock = value;
+        opClock = value.toString();
+      } else {
+        opClock = (base + BigInt.from(dataIndex)).toString();
+      }
+      Object? unpack(Object? v) => v is String ? unpackWireString(v) : v;
+      final author = unpack(item['author']) ?? writer;
+      final subject = unpack(item['subject']) ?? space;
+      final predecessor = unpack(item['predecessor']) ?? prior ?? head;
+      final reference = unpack(item['referenceHash']);
+      if (author is! String ||
+          subject is! String ||
+          predecessor is! String ||
+          reference != null && reference is! String) {
+        throw FormatFailure('Invalid operation anchors.');
+      }
+      final operation = CurrentOperation(
+        module: module,
+        space: space,
+        author: author,
+        writer: idWriter,
+        sequence: idSequence,
+        clock: opClock,
+        subject: subject,
+        family: match.group(3)!,
+        revision: int.parse(match.group(4)!),
+        value: exact != null
+            ? unpackWire(exact) as Map<String, dynamic>
+            : expandOpValue(
+                type as String,
+                unpackWire(slim) as Map<String, dynamic>,
+              ),
+        predecessor: predecessor,
+        referenceHash: reference as String?,
+        contentHash: knownHashes?[index] as String?,
+      );
+      ops.add((kind, operation, null, exact != null));
+      prior = operation.contentHash;
+      lastClock = opClock;
+      if (idWriter == writer) logical = math.max(logical, idSequence);
+      dataIndex++;
+    }
+    return (ops: ops, dataCount: dataIndex, lastClock: lastClock);
+  }
+
+  /// The expanded record (as [expandedJson]) of a stored row: its line [raw]
+  /// and the row's [header] ([UnifiedDecodedCache.typedFields]), with every
+  /// operation envelope rebuilt from the line and the stored hashes and ids.
+  static Map<String, dynamic> restoreExpanded(
+    String raw,
+    Map<String, dynamic> header,
+  ) {
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    final hashes = header['opHashes'] as List;
+    final ids = header['opIds'] as List;
+    final wireOps = j['ops'] as List;
+    if (hashes.length != wireOps.length || ids.length != wireOps.length) {
+      throw const FormatException('Invalid stored operation mapping.');
+    }
+    final built = _buildOps(
+      wireOps,
+      space: header['space'] as String,
+      writer: header['writer'] as String,
+      sealed: header['sealed'] as bool,
+      base: BigInt.from(j['clock'] as int) * _million,
+      logical: 0,
+      head: header['previousHash'] as String,
+      knownHashes: hashes,
+      knownIds: ids,
+    );
+    return <String, dynamic>{
+      for (final MapEntry(:key, :value) in header.entries)
+        if (key != 'opHashes' && key != 'opIds') key: value,
+      'effects': <dynamic>[
+        for (final (kind, operation, effectRaw, _) in built.ops)
+          <String, dynamic>{
+            'kind': kind,
+            'raw': operation?.encode() ?? effectRaw,
+          },
+      ],
+    };
   }
 
   static void _keys(Map<String, dynamic> value, Set<String> keys) {
@@ -829,7 +918,16 @@ class UnifiedDecodedCache {
   /// The in-memory record (op envelopes, full frontier and hash) plus the
   /// typed effect fields: the line alone needs its chain context to decode.
   static String typedFields(UnifiedRecord record) => jsonEncode([
-    record.expandedJson(),
+    {
+      for (final MapEntry(:key, :value) in record.expandedJson().entries)
+        if (key != 'effects') key: value,
+      // Per operation (null for writer.* effects): its content hash and id,
+      // so a restore rebuilds the envelopes from the line without hashing.
+      'opHashes': [
+        for (final e in record.effects) e.isData ? _contentHashOf(e.raw) : null,
+      ],
+      'opIds': [for (final e in record.effects) e.isData ? e.sequence : null],
+    },
     [
       for (final effect in record.effects)
         if (effect.task != null)
@@ -845,7 +943,39 @@ class UnifiedDecodedCache {
 
   /// Records from store rows of (canonical text, [typedFields]) pairs.
   static List<UnifiedRecord> restoreStored(List<(String, String)> rows) =>
-      restoreVerifiedBatch(ValidatedActionCache.fromStoredRows(rows));
+      restoreVerifiedBatch(
+        ValidatedActionCache.fromStoredValues([
+          for (final (raw, typed) in rows) expandStoredRow(raw, typed),
+        ]),
+      );
+
+  /// A store row as (line, `[expanded record, typed effect fields]`): the
+  /// form [ValidatedActionCache.fromStoredValues] checks.
+  static (String, Object?) expandStoredRow(String raw, String typed) {
+    final stored = jsonDecode(typed);
+    if (stored is! List || stored.length != 2 || stored[0] is! Map) {
+      throw const FormatException('Invalid stored record mapping.');
+    }
+    return (
+      raw,
+      <dynamic>[
+        UnifiedRecord.restoreExpanded(
+          raw,
+          (stored[0] as Map).cast<String, dynamic>(),
+        ),
+        stored[1],
+      ],
+    );
+  }
+
+  /// The top-level `contentHash` of a canonical operation envelope: keys are
+  /// sorted, so it is the first `"contentHash":"` (strings escape quotes).
+  static String _contentHashOf(String raw) {
+    const key = '"contentHash":"';
+    final at = raw.indexOf(key);
+    if (at < 0) throw FormatFailure('Operation without content hash.');
+    return raw.substring(at + key.length, at + key.length + 64);
+  }
 
   static List<Object?> _task(LogEvent event) => [
     event.space,

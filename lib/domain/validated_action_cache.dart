@@ -37,13 +37,20 @@ final class ValidatedActionCache {
   final List<ValidatedCachedAction> records;
 
   /// [rows] are (canonical record text, typed effect fields JSON) pairs.
-  static ValidatedActionCache fromStoredRows(List<(String, String)> rows) {
+  static ValidatedActionCache fromStoredRows(List<(String, String)> rows) =>
+      fromStoredValues([
+        for (final (raw, typedJson) in rows) (raw, jsonDecode(typedJson)),
+      ]);
+
+  /// [rows] are (canonical record text, `[expanded record, typed effect
+  /// fields]`) pairs, already decoded from JSON.
+  static ValidatedActionCache fromStoredValues(List<(String, Object?)> rows) {
     final result = <ValidatedCachedAction>[];
     for (var index = 0; index < rows.length; index++) {
-      final (raw, typedJson) = rows[index];
-      // The typed column holds the expanded record and the typed effect
-      // fields; [raw] is the record's line (checked by the open's fast check).
-      final stored = _freeze(jsonDecode(typedJson)) as List;
+      final (raw, decoded) = rows[index];
+      // The expanded record and the typed effect fields; [raw] is the
+      // record's line (checked by the open's fast check).
+      final stored = _freeze(decoded) as List;
       if (stored.length != 2) {
         throw const FormatException('Invalid stored record mapping.');
       }
