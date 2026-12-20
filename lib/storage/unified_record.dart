@@ -204,7 +204,9 @@ const _sealedOpKeys = {
 ///   integer: nanoseconds after the previous op, the first after the record's
 ///   millisecond; a decimal string when that is out of range), and `id`,
 ///   `author`, `predecessor`, `referenceHash` when they differ from what would
-///   be derived. Live records may not carry anchors.
+///   be derived. A converted record without data ops keeps its exact clock:
+///   its first op carries `clock`, the nanoseconds after the record's
+///   millisecond (omitted when zero). Live records may not carry anchors.
 class UnifiedRecord {
   UnifiedRecord({
     required this.space,
@@ -288,9 +290,7 @@ class UnifiedRecord {
     // Millisecond clocks: a live record's ops are clock*10^6 + index.
     final BigInt base;
     if (sealed) {
-      if (data.isEmpty
-          ? clock.value % _million != BigInt.zero
-          : clock != data.last.clock) {
+      if (data.isNotEmpty && clock != data.last.clock) {
         throw FormatFailure('Converted record clock differs from its ops.');
       }
       base = clock.value - clock.value % _million;
@@ -341,14 +341,19 @@ class UnifiedRecord {
     String? prior;
     var priorClock = base;
     final ops = <Map<String, dynamic>>[];
+    // A converted record without data ops keeps its exact clock: the first
+    // op carries the nanoseconds after the record's millisecond (nonzero).
+    final headerClock = sealed && !this.effects.any((e) => e.isData)
+        ? (clock.value % _million).toInt()
+        : 0;
     for (var index = 0; index < this.effects.length; index++) {
       final e = this.effects[index];
-      if (e.kind == 'writer.joined') {
-        ops.add({'type': 'writer.joined'});
-        continue;
-      }
-      if (e.kind == 'writer.named') {
-        ops.add({'type': 'writer.named', 'value': jsonDecode(e.raw)});
+      if (e.kind == 'writer.joined' || e.kind == 'writer.named') {
+        ops.add({
+          'type': e.kind,
+          if (e.kind == 'writer.named') 'value': jsonDecode(e.raw),
+          if (index == 0 && headerClock != 0) 'clock': headerClock,
+        });
         continue;
       }
       // From a line: the operation the reader just built (and whether the
@@ -650,6 +655,7 @@ class UnifiedRecord {
     var priorClock = base;
     var dataIndex = 0;
     String? lastClock;
+    int? headerClock;
     final ops = <(String, CurrentOperation?, String?, bool)>[];
     for (var index = 0; index < wireOps.length; index++) {
       final item = wireOps[index];
@@ -657,13 +663,27 @@ class UnifiedRecord {
         throw FormatFailure('Invalid operation.');
       }
       final type = item['type'];
+      if (type == 'writer.joined' || type == 'writer.named') {
+        // Converted records without data ops: the first op may carry the
+        // record's nanoseconds after its millisecond (1..999999).
+        final c = item['clock'];
+        if (c != null) {
+          if (!sealed || index != 0 || c is! int || c < 1 || c >= 1000000) {
+            throw FormatFailure('Invalid header event clock.');
+          }
+          headerClock = c;
+        }
+      }
+      final extra = item.containsKey('clock') ? 1 : 0;
       if (type == 'writer.joined') {
-        if (item.length != 1) throw FormatFailure('Invalid header event.');
+        if (item.length != 1 + extra) {
+          throw FormatFailure('Invalid header event.');
+        }
         ops.add(('writer.joined', null, '{}', false));
         continue;
       }
       if (type == 'writer.named') {
-        if (item.length != 2 || item['value'] is! Map) {
+        if (item.length != 2 + extra || item['value'] is! Map) {
           throw FormatFailure('Invalid device name event.');
         }
         ops.add((
@@ -753,7 +773,18 @@ class UnifiedRecord {
       if (idWriter == writer) logical = math.max(logical, idSequence);
       dataIndex++;
     }
-    return (ops: ops, dataCount: dataIndex, lastClock: lastClock);
+    if (headerClock != null && dataIndex > 0) {
+      throw FormatFailure('Invalid header event clock.');
+    }
+    return (
+      ops: ops,
+      dataCount: dataIndex,
+      lastClock:
+          lastClock ??
+          (headerClock == null
+              ? null
+              : (base + BigInt.from(headerClock)).toString()),
+    );
   }
 
   /// The expanded record (as [expandedJson]) of a stored row: its line [raw]
