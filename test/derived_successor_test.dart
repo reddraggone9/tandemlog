@@ -212,6 +212,25 @@ void main() {
             },
           },
         },
+        // review 12-19 #6: the revision decides the spelling, not the
+        // first frontier value.
+        'empty frontier at revision 6': {
+          ...lean,
+          'inheritance': {...inheritance, 'frontiers': <String, dynamic>{}},
+        },
+        'a full entry after lean ones': {
+          ...lean,
+          'inheritance': {
+            ...inheritance,
+            'frontiers': {
+              ...(inheritance['frontiers'] as Map<String, dynamic>),
+              'ffffffff-ffff-4fff-8fff-ffffffffffff': {
+                'seq': 1,
+                'hash': 'a' * 64,
+              },
+            },
+          },
+        },
         'context kept in a lean field': {
           ...lean,
           'inheritance': {
@@ -238,6 +257,34 @@ void main() {
         throwsA(isA<FormatFailure>()),
         reason: 'lean proof at revision 5',
       );
+      expect(
+        () => LogEvent.decode(
+          raw({
+            ...lean,
+            'inheritance': {
+              ...full,
+              'frontiers': {
+                '00000000-ffff-4fff-8fff-ffffffffffff': 1,
+                ...(full['frontiers'] as Map<String, dynamic>),
+              },
+            },
+          }, 5),
+        ),
+        throwsA(isA<FormatFailure>()),
+        reason: 'a lean entry first in a revision 5 proof',
+      );
+      // The writer picks revision 6 only when every proof it has is lean.
+      expect(
+        hasLeanCompletionProof({
+          'inheritance': {'frontiers': <String, dynamic>{}},
+          'checklist': {
+            'frontiers': {'ffffffff-ffff-4fff-8fff-ffffffffffff': 1},
+          },
+        }),
+        isFalse,
+      );
+      expect(hasLeanCompletionProof(lean), isTrue);
+      expect(hasLeanCompletionProof({...lean, 'inheritance': full}), isFalse);
     }, skip: skip);
 
     test('a lean proof with another history hash is refused', () async {

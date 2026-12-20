@@ -4479,10 +4479,23 @@ class TaskStore {
         }
         lean[name] = slim;
       }
+      if (!hasLeanCompletionProof(lean)) return null;
+      // Write revision 6 only if its own admission accepts it, exactly as a
+      // reader's would (review 12-19 #6); otherwise keep revision 5.
+      if (lean['inheritance'] case final Map<String, dynamic> proof) {
+        validateTextInheritance(proof, lean: true);
+      }
+      if (lean['checklist'] != null) {
+        validateChecklistCopy(
+          lean['checklist'],
+          (lean['successor'] as Map)['id'] as String,
+          lean: true,
+        );
+      }
     } on FormatFailure {
       return null;
     }
-    return hasLeanCompletionProof(lean) ? lean : null;
+    return lean;
   }
 
   /// Immutable comparison token for current task content and global order.

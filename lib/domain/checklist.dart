@@ -31,7 +31,7 @@ bool hasDurableChecklistActivity(List<LogEvent> history, String parent) {
 }
 
 /// Required additive copy meaning; old successor snapshots remain unchanged.
-void validateChecklistCopy(Object? value, String successor) {
+void validateChecklistCopy(Object? value, String successor, {bool? lean}) {
   if (value is! Map<String, dynamic> ||
       value.length != 4 ||
       !value.keys.toSet().containsAll({
@@ -47,9 +47,10 @@ void validateChecklistCopy(Object? value, String successor) {
     throw FormatFailure('Invalid checklist inheritance descriptor.');
   }
   final seen = <String>{};
-  final lean = isLeanCompletionProof(value);
+  // [lean] comes from the operation revision at admission (review 12-19 #6).
+  final isLean = lean ?? isLeanCompletionProof(value);
   // Validate frontiers even for a legitimately empty observed checklist.
-  validateProofFrontiers(value['frontiers'], lean: lean);
+  validateProofFrontiers(value['frontiers'], lean: isLean);
   if ((value['frontiers'] as Map).isEmpty) {
     throw FormatFailure('Checklist inheritance requires observed history.');
   }
@@ -74,7 +75,7 @@ void validateChecklistCopy(Object? value, String successor) {
       throw FormatFailure('Invalid copied checklist item.');
     }
     // The common frontier map above belongs to the whole copy, not each item.
-    validateTextInheritanceFields(item['fields'], 2, lean: lean);
+    validateTextInheritanceFields(item['fields'], 2, lean: isLean);
   }
 }
 
