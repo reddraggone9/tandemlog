@@ -150,6 +150,14 @@ row, makes room once the lifted row covers half of the next, and a drop
 doesn't slide in again.
 [Evidence](../evidence/prerelease-2026.12.1-rc.9/README.md).
 
+2026.12.1-rc.10 (build 139, branch `vex/ui-batch-1219`): the owner's
+2026-12-19 rc.9 round. Tasks, Food and Media lay the toolbar out by width,
+text size and the person's name only, so the same controls sit in the same
+places at every width (`TaskToolbar`); fields with several values show on
+one line joined with " · " (`joinValues`); Media list rows drop the list's
+name only where a subtitle separator follows it, decided row by row
+(`memberRowTitles`).
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
