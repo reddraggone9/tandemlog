@@ -175,6 +175,16 @@ that was stopped before any candidate finished (8a61a69c, reverted by
 1a064d6c); nothing with build 140 was published before this RC.
 [Evidence](../evidence/prerelease-2026.12.1-rc.11/README.md).
 
+2026.12.1-rc.12 (build 141, branch `vex/rc12-app`): Media covers from the
+Bulbagarden Archives (`cover.provider` `bulbagarden`, a new choice in a closed
+list: rc.11 and earlier refuse such a record with the update message; ids
+written in URL form, review 12-21); a list page folds its leading finished
+rows into `N finished`; a planned replay belongs to the run it names
+(playthrough `run`, refused when the run doesn't hold the entry) or to the
+runs that reach it from their start past done, planned or being-played
+members, else to every run as in rc.7; a planned first playthrough is not a
+replay.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
