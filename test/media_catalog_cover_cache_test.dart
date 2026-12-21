@@ -111,18 +111,17 @@ void main() {
   });
 
   // rc.12 (request 2026-12-20): Pokémon manga covers from the Bulbagarden
-  // Archives, by file name, through MediaWiki's hashed thumbnail path.
+  // Archives, by file name, through MediaWiki's thumb.php (any width on request).
   test('a Bulbagarden cover is a thumbnail of the archived file', () async {
     const file = 'Pokémon_Adventures_VIZ_volume_50.png';
     expect(
       coverUrl(file, CoverSize.small, provider: 'bulbagarden').toString(),
-      'https://archives.bulbagarden.net/media/upload/thumb/0/0e/'
-      'Pok%C3%A9mon_Adventures_VIZ_volume_50.png/'
-      '185px-Pok%C3%A9mon_Adventures_VIZ_volume_50.png',
+      'https://archives.bulbagarden.net/w/thumb.php?'
+      'f=Pok%C3%A9mon_Adventures_VIZ_volume_50.png&w=185',
     );
     expect(
-      coverUrl(file, CoverSize.big, provider: 'bulbagarden').path,
-      endsWith('/500px-Pok%C3%A9mon_Adventures_VIZ_volume_50.png'),
+      coverUrl(file, CoverSize.big, provider: 'bulbagarden').queryParameters,
+      {'f': file, 'w': '500'},
     );
     for (final bad in [
       '../x.png',

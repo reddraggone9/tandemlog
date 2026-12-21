@@ -741,7 +741,9 @@ just the title; it links later.
 **Covers.** The history holds only the image id: `{provider: igdb|tmdb,
 id}`, or `{provider: bulbagarden, id: <file name>}` (rc.12, request
 2026-12-20: Pokémon manga chapters had no picture; a Bulbagarden Archives
-file name in its URL form, fetched as a 185 or 500 px MediaWiki thumbnail;
+file name in its URL form, fetched as a 185 or 500 px thumbnail from
+MediaWiki's `thumb.php` (the hashed thumbnail paths exist only for sizes
+already rendered);
 written by an import or source, as the agent's Bulbapedia cover pass, not by
 the app's catalogue passes). The new provider is a new choice in a closed
 list: an install before rc.12 refuses a record carrying it with the update

@@ -47,7 +47,7 @@ bool isCoverImageId(String id, {String provider = 'igdb'}) =>
     };
 
 /// Keyless image URL: IGDB's CDN, TMDB's, or a Bulbagarden Archives
-/// thumbnail (MediaWiki's hashed upload path; widths as TMDB's presets).
+/// thumbnail (MediaWiki's thumb.php; widths as TMDB's presets).
 Uri coverUrl(String imageId, CoverSize size, {String provider = 'igdb'}) {
   if (!isCoverImageId(imageId, provider: provider)) {
     throw ArgumentError.value(imageId, 'imageId');
@@ -57,15 +57,14 @@ Uri coverUrl(String imageId, CoverSize size, {String provider = 'igdb'}) {
       'image.tmdb.org',
       '/t/p/${size.tmdbPreset}/$imageId.jpg',
     ),
-    'bulbagarden' => () {
-      final h = md5.convert(utf8.encode(imageId)).toString();
-      final width = size.tmdbPreset.substring(1);
-      return Uri.https(
-        'archives.bulbagarden.net',
-        '/media/upload/thumb/${h[0]}/${h.substring(0, 2)}/$imageId/'
-            '${width}px-$imageId',
-      );
-    }(),
+    // MediaWiki renders a thumbnail of any width on request here; the
+    // hashed /thumb/ paths exist only for widths something already asked
+    // for (rc.12: many were 404). Wider than the file: refused (the entry
+    // page then keeps the small cover).
+    'bulbagarden' => Uri.https('archives.bulbagarden.net', '/w/thumb.php', {
+      'f': imageId,
+      'w': size.tmdbPreset.substring(1),
+    }),
     _ => Uri.https(
       'images.igdb.com',
       '/igdb/image/upload/${size.preset}/$imageId.jpg',
