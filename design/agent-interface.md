@@ -691,7 +691,9 @@ Reads (MCP `readOnlyHint`), all with `--format json`:
   variables); writes nothing.
 
 Entry rows carry `rev` (8 hex), and for a person `state`, `playthrough`,
-`goal`, `slots`, `replayPlanned`, `activity`; plus released, target,
+`goal`, `slots`, `planned` (a planned playthrough of theirs) and
+`replayPlanned` (one of something they already did; rc.12: a planned first
+playthrough read as a replay), `activity`; plus released, target,
 version, `hltbMainHours`/`hltb100Hours`, `metacritic`, `lastPlayed` (as
 the app shows it: the latest of the sources, a person's date and the
 person's playthroughs' ends and starts, everyone's without `--for`) with

@@ -1559,6 +1559,7 @@ class MediaState {
     List<String>? shared,
     bool together = false,
     String? queue,
+    MediaRun? run,
   }) {
     if (!mediaReleased(e.released, today)) return false;
     if (people.any(
@@ -1567,7 +1568,7 @@ class MediaState {
       return false;
     }
     return !_done(e, people, shared, together) ||
-        _replayPlanned(e, people, queue);
+        (run != null ? runReplay(run, e) : _replayPlanned(e, people, queue));
   }
 
   /// Done count and Next of [members]. Next is the first candidate
@@ -1581,7 +1582,7 @@ class MediaState {
     List<String>? shared,
     bool together = false,
     String? queue,
-    bool replayUndoes = false,
+    MediaRun? run,
     Set<String> last = const {},
     bool games = false,
   }) {
@@ -1591,7 +1592,7 @@ class MediaState {
       final e = m.entry;
       final d =
           _done(e, people, shared, together) &&
-          !(replayUndoes && _replayPlanned(e, people, queue));
+          !(run != null && runReplay(run, e));
       if (d) done++;
       if ((next == null || (nextLast == null && last.isNotEmpty)) &&
           (!games || !mediaWatchType(e.type)) &&
@@ -1601,6 +1602,7 @@ class MediaState {
             shared: shared,
             together: together,
             queue: queue,
+            run: run,
           )) {
         if (!last.contains(e.id)) {
           next ??= e;
@@ -1678,6 +1680,59 @@ class MediaState {
     return own > synced ? own : synced;
   }
 
+  /// Runs holding each entry as a member.
+  late final Map<String, List<MediaRun>> _runsWith = () {
+    final out = <String, List<MediaRun>>{};
+    for (final r in runs) {
+      for (final m in r.members) {
+        (out[m.entry.id] ??= []).add(r);
+      }
+    }
+    return out;
+  }();
+
+  final _runHead = <String, Set<String>>{};
+
+  /// The members [run] reaches from its start: every member before them
+  /// is done as the run counts it before replays ([_done]); a member saved
+  /// for last that is not done is passed over, as Next passes over it.
+  Set<String> _reachedFromStart(MediaRun run) =>
+      _runHead.putIfAbsent(run.id, () {
+        final shared = run.list.shared ? run.list.owners : null;
+        final together = run.queue == 'Together';
+        final out = <String>{};
+        for (final m in run.members) {
+          final e = m.entry;
+          if (_done(e, run.people, shared, together)) {
+            out.add(e.id);
+          } else if (!run.last.contains(e.id)) {
+            break;
+          }
+        }
+        return out;
+      });
+
+  /// Whether [run] counts the planned replay of done member [e] (rc.12,
+  /// request 2026-12-20: Halo 2's replay in the Halo run made it not done
+  /// in a best-of list; "where applicable, it's in the run but completed"):
+  /// a replay planned in the run's company ([_replayPlanned]) belongs to the
+  /// runs that reach it from their start ([_reachedFromStart]), a series
+  /// replayed in order. A run that doesn't reach it counts it only when no
+  /// other run of that company does (the rc.7 rule: the run means to go
+  /// through it again).
+  bool runReplay(MediaRun run, MediaEntry e) {
+    if (!_replayPlanned(e, run.people, run.queue)) return false;
+    if (_reachedFromStart(run).contains(e.id)) return true;
+    return !(_runsWith[e.id] ?? const <MediaRun>[]).any(
+      (o) =>
+          o.id != run.id &&
+          o.queue == run.queue &&
+          o.people.any(run.people.contains) &&
+          _replayPlanned(e, o.people, o.queue) &&
+          _reachedFromStart(o).contains(e.id),
+    );
+  }
+
   final _runProgress = <String, ({int done, int total, MediaEntry? next})>{};
 
   /// "N of M" and Next of [run] for its people. A Together run counts a
@@ -1694,7 +1749,7 @@ class MediaState {
           shared: run.list.shared ? run.list.owners : null,
           together: run.queue == 'Together',
           queue: run.queue,
-          replayUndoes: true,
+          run: run,
           last: run.last,
         ),
       );
@@ -1712,7 +1767,7 @@ class MediaState {
       shared: run.list.shared ? run.list.owners : null,
       together: run.queue == 'Together',
       queue: run.queue,
-      replayUndoes: true,
+      run: run,
       last: run.last,
       games: true,
     ).next,

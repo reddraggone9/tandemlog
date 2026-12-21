@@ -223,7 +223,11 @@ Map<String, Object?> entryJson(
       'slots': [
         for (final s in active?.slots ?? const <String>{}) slotNames[s] ?? s,
       ],
-      'replayPlanned': planned != null,
+      // A planned playthrough of any kind, and a planned replay: one of
+      // something already done (rc.12: a planned first playthrough read as
+      // a replay).
+      'planned': planned != null,
+      'replayPlanned': planned != null && state.doneFor(e, person),
       'activity': e.activity(person),
       if (e.activesOf(person) case final runs when runs.length > 1)
         'runsInProgress': [

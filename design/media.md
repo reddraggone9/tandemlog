@@ -353,6 +353,17 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   restarts a run ("Kingdom Hearts from KH1", "FF I replay", Halo 100% in
   release order, request 2026-12-20), and a co-op plan stays out of a solo
   run's count and Next. `MediaEntry.plannedFor`.
+- **A planned replay belongs to the run that reaches it** (rc.12, request
+  2026-12-20: Halo 2's MCC replay in the Halo run made Halo 2 not done in
+  a best-of list's run; "where applicable, it's in the run but
+  completed"). A run reaches a member from its start when every member
+  before it is done (a member saved for last that is not done is passed
+  over, as Next passes over it): a series replayed in order. A run counts a
+  planned replay of a done member (not done, Next, ↻) when it reaches it,
+  or when no other run of the same queue and people reaches it (the rc.7
+  rule, so a replay with no run of its own still restarts every run that
+  holds it). Nothing new is stored: a plan names no run, and this reads
+  the plan's run from the runs' order. `MediaState.runReplay`.
 - **Saved for last** (rc.11, request 2026-12-20: "a member that stays in a
   run but is skipped for Next": Japan-only releases the owner wants to be
   asked about when they come up, and a spin-off that belongs after a

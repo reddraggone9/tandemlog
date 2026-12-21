@@ -776,9 +776,8 @@ class _MemberRow extends StatelessWidget {
     }
     final done = s.doneFor(e, p);
     final run = ctx.run;
-    final replay = run == null
-        ? e.plannedOf(p) != null
-        : e.plannedFor(p, run.queue) != null;
+    // A run shows ↻ only for a replay it counts (rc.12, [MediaState.runReplay]).
+    final replay = run == null ? e.plannedOf(p) != null : s.runReplay(run, e);
     if (done && replay) {
       return Icon(
         Icons.replay,
