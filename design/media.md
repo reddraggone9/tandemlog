@@ -42,34 +42,27 @@ same v5 action. Same per-writer chain, logical sequence, frontier, admission,
 size limits and provenance; one user action is one record and one Undo. No
 manifest change, epoch or conversion.
 
-**Format r2 replaces r1.** The first Media format (r1: one status per entry,
-Parked, `who` names on the entry) was carried only by the 2026.12.1-rc.1 test
-build and was replaced before any stable release (request, 2026-12-10). Every
-r2 family is revision 2. A revision-1 Media record is refused whole with
-`mediaRetiredR1Message` ("This folder holds Media records from the
-2026.12.1-rc.1 test build…"), never read with r2 meaning; r1 data is not
-converted (the trial copies that held it are rebuilt from the import plan).
+**Revision 2 is the first released format.** Revision 1 was a test build's
+and no stable release wrote Media, so readers keep no path for what only
+prerelease builds wrote (decided 2026-12-21: "There's no point in hanging
+onto code to support a format that the stable logs will never see"); test
+workspaces are rebuilt from the import plan. Once a stable release writes
+Media, the compatibility rule of [AGENTS.md](../AGENTS.md) applies in full.
 
 **Older installs fail closed.** A release before Media does not know the
-`media` effect kind and the r1 test build does not know revision 2; both
-raise "…Update the app; history was preserved." and the unified admission
-stops Tasks and Food at the last good state without writing.
-`test/media_old_reader_test.dart` runs the published stable 2026.12.0
-`lib/` (f4be8389) and the r1 test build's `lib/` (343e2de7) in their own
-processes against an r2 app Add and an r2 import action: refused whole, own
-and peer, running and on reopen, every byte kept. Within Media every value
+`media` effect kind and raises "…Update the app; history was preserved.";
+the unified admission stops Tasks and Food at the last good state without
+writing. `test/media_old_reader_test.dart` runs the published stable
+2026.12.0 `lib/` (f4be8389) in its own process against an app Add and an
+import action: refused whole, own and peer, running and on reopen, every
+byte kept. Within Media every value
 object has a closed key set and every choice a closed list, so a later
 revision or field stops an r2 install with the update message; the record
 passed its content hash, so only a hash or chain failure reads as damage.
-**Revision rule:** a new choice, a wider bound or a new date shape is
-revision 3 of every family that can carry it, so installs that predate it
-refuse it by revision rather than by value, unless the older installs
-already refuse the new value whole with the update message (the decoder's
-value check, tested against the older build) and nothing they accept
-changes meaning: then it ships without a revision change, as new keys do
-(Vex 2026-12-20, rc.12's `bulbagarden` cover provider: revision 3 of
-`entry.import`/`entry.edit`/`entry.auto` would have stopped rc.11 on every
-entry write, not just on the records with the new value, for no gain).
+**Revision rule:** a change that alters what an accepted record means is a
+new revision of its families; a new key, choice or bound that older
+installs already refuse whole with the update message (tested against the
+older build) ships without one.
 
 **People are person IDs** (the workspace's people, as task assignees), never
 names: playthrough `who`/`watchers`, list `owners`, run/queue/slot `person`,
@@ -82,13 +75,13 @@ setting ID; the space for Undo):
 
 | Family | Value |
 |---|---|
-| `entry.import` | one complete entry: `values` (type, title, partOf, added, addonOf), `manual`, `auto` (by source), `addons` (decisions), `owned[]`, `notes[]`, `playthroughs[]` |
+| `entry.import` | one complete entry: `values` (type, title, partOf, added, addonOf), `manual`, `auto` (by source), `addons` (decisions), `owned[]`, `playthroughs[]` |
 | `entry.edit` | base fields and manual layer, fieldwise: `values` (incl. `deleted`), `manual`, `useAuto` (fields, or `ids.<key>` / `watched.<person>`, whose manual value is removed), `addons` (catalogue id → included / skipped / null); an edit that sets the title creates the entry |
 | `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
-| `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}`; `note.edit` is the older dated notes, written now only to remove them (Notes, below) |
-| `entry.notes`, `list.notes` | one save of the entry's or list's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back), `takeIn` (true: the save that takes older notes into the field) |
-| `list.edit` | `values` (name, kind, notes, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
+| `owned.edit` | one item `{id, …fields, deleted?}` |
+| `entry.notes`, `list.notes` | one save of the entry's or list's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back) |
+| `list.edit` | `values` (name, kind, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
 | `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, `since` a day or null, deleted) and `members[]` `{entry, in?, last?, since?}` (`since` a day, `ever` or null) |
 | `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?, since?}` (`since` a day or null, entry rows only) |
 | `slot.edit` | `values` (name, person, position, candidates `tags`/`series`, list, deleted) |
@@ -132,21 +125,7 @@ trial data, over the 10,000 of task notes). Short labels stay whole-value,
 last writer wins, because merging two renames of a short label gives
 garbage: an entry's title, list and slot names, run and playthrough goals
 and the platform reason.
-Older notes stay readable: dated `note.edit` notes and a list's whole-value
-`notes` are shown after the field (newest first, undated last, a blank line
-between, without dates), and the first save, or `media notes migrate`, takes
-them into the field and removes them in the same action (one Undo). Taking
-them in is its own save (`takeIn`), made only from the view (the field's
-saves and the older notes), and the person's edit is a second save on top:
-two devices that take the same older notes in from the same view (a
-migration beside a person's edit, two people's first edits) write the same
-take-in bytes, so the merge keeps one copy and both edits (review 12-14).
-An edit right after its own take-in still counts as one chain. Residual:
-two devices whose views differ in the field's saves as well as having the
-same older notes still take them in twice; older notes only arrive by
-import, so run `media notes migrate` right after an import. The
-families were added after r2 shipped in test builds; an r2 install that
-predates them refuses them as an unknown operation with the update message.
+An import plan's `notes` are the first save of the field.
 
 **Platform and why** (request 2026-12-12: "do we have the ability to
 indicate the platform I intend to play a game on and what platform each
@@ -157,17 +136,14 @@ case it changes"). The intended platform is the planned playthrough's
 stays on the run when the plan starts, so a finished playthrough keeps why
 it was played there. It sits on the playthrough, not the entry: a platform
 is chosen per playthrough, and a reason only means something beside the
-choice it explains. It was added after r2 shipped in test builds, so it is
-optional in a complete playthrough (earlier records stay complete) and
-written only when set; an r2 install that predates it refuses a record
-carrying it by its closed key set, with the update message (above). No
-revision change: nothing an older install accepts changes meaning.
+choice it explains.
 
 **Layer fields.** Both layers: `target`, `released`, `genres`, `developers`,
 `publishers`, `platforms`, `hltbMainMinutes`, `hltb100Minutes`, `metacritic`
 (0–100), `ids` (per catalogue key), `cover` `{provider igdb/tmdb/bulbagarden, id}`,
 `gameType`, `remakeOf`, `lastPlayed`, `playMinutes`, `objectives`
 `{open, label}`, `episodes`, `watched` (per person). Automatic only:
+`watches` (each watch a source saw, §3 "Watches"),
 `igdbRatings`, `versions`, `addons`, `matches` (catalogue items `{id, name,
 label?, released?, ratings?, gameType?, platforms?, cover?}`; `cover` only
 in `matches`), `owned` (copies a source reports, §13). Manual only:
@@ -203,8 +179,8 @@ renders a value (Activity: "IGDB key changed"). The setting record's value
 is one field of one family.
 
 Frozen synthetic bytes for every r2 family, their projection and one
-complete action are in `test/fixtures/media/` (README there; never
-regenerated). The r1 fixtures stay as refusal fixtures.
+complete action are in `test/fixtures/media/` (README there; not
+regenerated once a stable release writes Media).
 
 ## 3. Projection and merge rules
 
@@ -375,11 +351,14 @@ regenerated). The r1 fixtures stay as refusal fixtures.
     separately, on or after the day. With no day a run credits anything
     its people ever finished. A film, show or episode counts whoever it
     was watched with, as a source's count does.
-  - **Synced watches.** Sources keep a count and one last-watched date per
-    title, not each viewing: a film or an episode counts from a day when
-    the person's count is full and the title's last-watched date is on or
-    after it. A show or season counts from a day only by a dated finished
-    viewing. Known limit: the date is per title, not per person.
+  - **Watched** titles count by the watches recorded for that person
+    (Watches, below), with no Finish: a film or an episode watched on or
+    after the day; a show or season once every episode was (specials aside,
+    as in the episode total; its Episode entries' watches and finished
+    viewings count too). Another person's rewatch ticks nothing. A dated
+    finished viewing counts as before. Only a title with no recorded watch
+    at all (imported, not synced since) falls back to its watched count and
+    its one last-watched date.
   - **Started or dropped** playthroughs don't count: a member the run
     waits for stays not done until it is finished again.
   - A member done before that the run waits for shows ↻
@@ -389,6 +368,25 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   member not done; it counts in the run's company; it belongs to the run
   that reaches it; a plan can name its run) are gone with their format key
   (`playthrough.run` was never published).
+- **Watches** (rc.12; request 2026-12-21: "I would have thought the …
+  watched sync would record when each episode was watched and who watched
+  it, so there wouldn't be any confusion about the date for each individual
+  watch of an episode or the person who watched it"). Goal: a date and a
+  person for every watch, without anyone entering it. Method: the automatic
+  field `watches`, a map per source merged per key, one key per watch:
+  `<person>/<YYYY-MM-DD>` on a film or episode, `<person>/<day>/s1e3` on a
+  show or season, value `true` (null takes it back). A source adds a key
+  when it sees a new watch and leaves the earlier ones, so the record grows
+  by one small key a watch, and a show needs no Episode entries. A day, as
+  everywhere (two watches of one episode on one day are one). Only sources
+  write it; a person records a finished viewing. It also keeps a title done
+  while its source's count drops for a rewatch, gives a rewatch its own
+  person's episodes, and makes Last watched the viewer's own (a source that
+  records watches counts for a person only by their watches). CLI: `media
+  auto --set watches.<person>/<day>[/s1e3]=true`, `media show` gives
+  `lastWatched` and `watches[]`. Import plan: `watches` in an `auto` layer,
+  people by name. An install that predates it refuses the record whole with
+  the update message.
 - **Saved for last** (rc.11, request 2026-12-20: "a member that stays in a
   run but is skipped for Next": Japan-only releases the owner wants to be
   asked about when they come up, and a spin-off that belongs after a
@@ -428,8 +426,7 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   the one with a run in the person's Solo queue first, else its first; a
   game in no Series list shows the plain slot name.
 - **Dates of differing precision** sort a year before its months and a month
-  before its days. Older dated notes, shown after the notes field, come
-  newest date first; same-day notes by first write in canonical order.
+  before its days.
 - **Incremental.** A new operation that is the newest of its subject is
   applied in place; an Undo or an earlier peer clock replays only that
   subject; dependants are rebuilt. Source order is compared within a
@@ -455,7 +452,7 @@ them.
 ## 5. Import plan
 
 `tandemlog.media-import-plan` **version 2** (`lib/media/media_import.dart`;
-version 1 wrote r1 and is refused):
+version 1 is refused):
 
 ```
 {format, version: 2, inputs: [{kind, path, sha256}],
@@ -472,7 +469,7 @@ plan before anything is written).
 
 - `sources[]`: `{id, name, description?, schedule?, notes?}` (source records).
 - `entries[]`: `{key, type?, title, partOf?, added?, addonOf?, manual?,
-  auto?, source?, addons?, owned[], notes[], playthroughs[]}`. `auto` is one
+  auto?, source?, addons?, owned[], notes?, playthroughs[]}`. `auto` is one
   layer from `source` (default `import`); with `source: "*"` it is keyed by
   source. Playthroughs `{key, state, who[], watchers?, with?, goal?,
   started?, finished?, level?, verdict?, hours?|minutes?, platform?,
@@ -480,13 +477,14 @@ plan before anything is written).
   person?}` (`person` a name, rc.6: whose copy it is; none = shared).
   Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
   become whole minutes, numeric catalogue ids become text, `watched` maps
-  names to counts.
+  names to counts. `notes` is the Markdown of the notes field.
 - `lists[]`: `{key, name, kind, notes?, owners?, catalog?, members[{entry,
   auto?, excluded?, manualPosition?, after?}]}`.
 - `runs[]`: `{key, list, queue, person (Solo) | people[] (Together), goal?,
   scope?, include?[], exclude?[], last?[], since?, replay?{entry: day},
   countEarlier?[]}` (`since` the run's day; `replay` members with a day of
-  their own; `countEarlier` members whose earlier plays count).
+  their own; `countEarlier` members whose earlier plays count; both
+  must be in the run's list).
 - `queues[]`: `{queue: "Solo", person, rows[…]}` or `{queue: "Together",
   people[], rows[…]}`; rows `{entry}|{run}` with `saved?` and, for an
   entry, `since?` (the day the row counts from), top first. A
@@ -1082,7 +1080,7 @@ of guide links showed as raw text, every URL wrapping over ~30 lines, in the
 right half of the row beside a half-width date column). Question: *what did
 I write down for this game, and can I get to the guide I linked?*
 - The notes: the formatted text across the row (rc.7: one field, no date
-  line, no dividers; older notes join it after a blank line). Links show their label
+  line, no dividers). Links show their label
   (link colour, underlined); a bare URL shows as its site name
   (`myanimelist.net`; a trailing `/…` added nothing, 2026-12-12). A list item that is
   only a link opens it from the whole line, at least 40 px tall (a guide
@@ -1239,13 +1237,16 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
 - **Which plays a run counts** (rc.12, §3 "Counting from a date"). UX
   brief: the question is "does this run still wait for this game?". The
   answer is the member's mark on the list page (✓ done, ↻ done before and
-  waited for again); the controls sit where the run's other member choices
-  are (long-press a member on the list page while the run is shown; the
-  entry page's Lists row long-press, one item per run it is in), and only
+  waited for again, with Next beside it when it is next; a shared list's
+  person marks count from the run's day too); the controls sit where the run's other member choices
+  are (right-click or the menu key on a member of the list page while the
+  run is shown, where a long press drags the row; long-press the entry
+  page's Lists row, one item per run it is in), and only
   the one that changes something is offered (principle 24): **Replay in
   <queue> run** ("Counts from today") on a member the run counts done;
   **Count earlier play in <queue> run** ("Done before this run started
-  over") on a ↻ member of a run that started over; **Don't replay in
+  over") on a ↻ member of a run that started over (films and shows say
+  watch and Rewatch); **Don't replay in
   <queue> run** ("Waiting since <day>") or **Replay with the <queue>
   run** to take either back. Left out: a per-member date picker (the CLI's
   `--replay ENTRY=DAY` covers a back-dated one) and any wording on backlog

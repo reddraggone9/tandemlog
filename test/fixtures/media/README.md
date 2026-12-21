@@ -1,121 +1,39 @@
 # Frozen synthetic Media fixtures
 
-Frozen on 2026-12-09 with the first Media build (branch `vex/media-tracker`,
-design/media.md). Synthetic data only. Do not regenerate these bytes to make a
-later reader pass; add a separately attributed fixture instead.
+Invented data only (people Kim and Dana by fixed test IDs). Written once by
+`media_r2_fixture_freeze_test.dart`; the fixture test reads only these bytes.
 
-- `families-v1.operations` — SHA-256
-  `d3eae54740912ac3759894a6cbb3d43c1bbe33a9df9c4bf0cb9edbb1308c82fe`.
-  Twelve canonical Media effects (module `media`, `tandemlog.operation` v1,
-  revision 1) from two synthetic writers, covering all ten families:
-  slot.edit (tags and series candidates), entry.import (every layer field,
-  slot override, automatic slots, owned, a note linked to a playthrough, a
-  finished playthrough with verdict), a second entry.import, entry.edit
-  (values, manual incl. partial `ids`, `useAuto`, slot on/remove),
-  entry.auto, entry.status (Start with an open playthrough),
-  playthrough.edit, note.edit, owned.edit, list.edit (Developer list with
-  members) and media.undo (retracting the playthrough.edit). These are Media
-  effect payloads, not a physical log.
-- `families-v1.projection.json` — SHA-256
-  `5e07150ed422ed109b000b370667f22e18a03371a50f468d494725a00042d2f7`.
-  The projection of the operations above as of 2026-12-09 (display and both
-  layers, slots, replay, list order/Next, slot fill/candidates, Undo).
-- `import-action-v1.applog` — SHA-256
-  `eb39efa701f517afa8af1c9abbde94932e1059b8a3fed12f34aa39f2d0822fe5`.
-  One complete v5 action whose single effect has kind `media`
-  (`entry.import`) with `media.import` provenance.
-
-Added with the r1 format review (2026-12-09, before any release carried
-Media; the files above are unchanged):
-
-- `families-v1.projection-r1.json` — SHA-256
-  `8d7346763af0c11e41e60175ada19adf1d062abe8768f4e1c88b897d775b3db1`.
-  The projection of `families-v1.operations` under the reviewed rules. It
-  differs from `families-v1.projection.json` only in the list: a replay is
-  never a list's Next (the replay Bastion was Next before) and the list
-  counts `done` (Finished or replay) instead of `finished`.
-- `review-r1.operations` — SHA-256
-  `2e1abecb8ebf64ee97896375a20323ee77408fc0ca68a66a7de4e8969323a40b`.
-  Ten effects: an import with partial playthrough dates (`2015`,
-  `2014-12`), a peer's entry.auto, an app Add (`entry.edit` with a title)
-  that a peer then writes a note to, a list naming all three, Undo of the
-  Add, and two same-day notes whose IDs sort opposite to their write order.
-- `review-r1.projection.json` — SHA-256
-  `0925132326f05107a796abc5001e0f17c48527918b4114e6d9911833969e7144`.
-  Its projection: no ghost entry for the undone Add, the replay not Next,
-  playthroughs in date order with a year before its days, same-day notes by
-  first write (newest first).
-- `import-families-v1.applog` — SHA-256
-  `01788b3ddd7ab1b263680ff0dd99885a02ed7b751f8ffe7550ca30a490c7408f`.
-  One v5 action with `media.import` provenance carrying note.edit,
-  playthrough.edit (finished `2021-02`), owned.edit and entry.auto: every
-  Media family but media.undo may arrive by import.
-
-## Format r1 is retired (2026-12-10)
-
-Format r1 (Media operations at revision 1) was replaced by r2 before any
-stable release carried Media (request, 2026-12-10). The r1 files above stay
-byte-for-byte as they were; they now prove that every r1 record and action
-is refused whole with the r1 message (`mediaRetiredR1Message`), never read
-with r2 meaning. Their projections are no longer replayed.
-
-## Format r2 (frozen 2026-12-10, re-frozen the same day)
-
-Re-frozen on 2026-12-10, before any release carried r2, when the Together
-queue became one queue shared by the household people in it (`queue.edit`
-and Together `run.edit` carry `people[]`; design/media.md §2–§3). This was
-allowed only because no release had carried r2 (stable refuses it whole).
-
-Invented data only (people Kim and Dana by fixed test IDs, invented titles,
-an invented setting value). Written once by
-`media_r2_fixture_freeze_test.dart` with `TANDEMLOG_FREEZE_MEDIA_R2=1`; the
-fixture test reads only these bytes.
+Re-frozen 2026-12-21 (rc.12) when the formats only prerelease test builds
+wrote were removed (revision 1, dated notes, whole-value list notes): allowed
+only because no stable release had written Media (decided 2026-12-21). Once
+one has, never regenerate these bytes to make a later reader pass; add a
+separately attributed fixture instead.
 
 - `families-r2.operations` — SHA-256
-  `3f286a9f753220a450895b925ddc126b34d3e6f552f53860059976645c6bf23b`.
-  Seventeen Media effects (revision 2) from two writers covering all thirteen
-  families: an entry.import from a v2 plan (people, playthrough with two
-  players, owned copy, note, automatic facts from `import`), slot.edit with a
-  person, an app Add with its Solo queue row, source.edit, entry.auto from an
-  outside source (objectives, last played, play time), entry.edit (manual
-  value) from the other writer, an Ongoing playthrough with a slot tag,
-  note.edit, owned.edit, a shared Series list (list.edit), a Together run
-  of Kim and Dana with its row in their one shared Together queue (run.edit +
-  queue.edit with `people`), setting.edit, and media.undo
-  retracting a title edit.
+  `4bce339c30d31e2051bd2e19c203f1c410849e0d124df9c0ca4409e7649db47a`.
+  One operation or more of every family except the notes fields: an
+  entry.import from a v2 plan, slot, app Add with its Solo row, source,
+  entry.auto, a peer's entry.edit, an Ongoing playthrough, owned copy, a
+  shared Series list, a Together run and queue, a setting and media.undo.
 - `families-r2.projection.json` — SHA-256
-  `ac9a701c2052cde631f00d6f7dbf829c939541f9be2a7832dee687b33797e265`.
-  Their projection as of 2026-12-10: entries, lists, runs, queues, slots,
-  sources, which settings are set (never values), and each person's views.
+  `dfcb889c85aea075259cf046dc50501235713ef706b46452d67114e76354bddc`.
 - `import-action-r2.applog` — SHA-256
-  `387f3a7867efd3f54f2a3a588dfbca46119dff453307824ff5a5451ff364ff18`.
-  One complete action written by the real store: the plan's entry.import with
-  `media.import` provenance.
-
-`media_format_fixture_test.dart` pins every file, refuses r1, decodes and
-re-encodes each r2 record byte-for-byte, checks family coverage, replays the
-r2 projection in canonical, reversed and shuffled order, and restores the
-action from the history-store cache without re-hashing.
-
-## Notes fields (rc.7, frozen 2026-12-13)
-
-Added when an entry's and a list's notes became one undated collaborative
-field (design/media.md §2 "Notes"); the files above are unchanged. Written
-once by `media_r2_fixture_freeze_test.dart` with
-`TANDEMLOG_FREEZE_MEDIA_NOTES=1` (needs `TANDEMLOG_TEXT_LIBRARY`).
-
+  `4343c15949ba1e5277993a68329c454b32d457e2c08c7f3c109760bb70209b29`.
+  Line 1: the space, epoch and writer of the chain; line 2: one complete
+  history-format-v6 action as the store wrote it, with `media.import`
+  provenance.
 - `notes-r2.operations` — SHA-256
-  `41350924d874794a79d896d0bb5181b37d51d5a3ad828ebffd83a77c7d5773fd`.
-  Thirteen effects (revision 2) from two writers: two app Adds, a chain of
-  two `entry.notes` saves, two concurrent saves from the same base (one per
-  writer), an Undo of the second chained save (`undoes`, keeping the later
-  edits), an older dated `note.edit` taken into the other entry's field by
-  a save (the same action deletes it), a list created with older whole-value
-  notes and a `list.notes` save that takes them in.
+  `ef22032d06cc299af7767bf9dd9b46a068c6c749e4664ea92b57a03630703bc6`.
+  Notes saves: a chain, a concurrent pair, an Undo of an earlier save, a
+  list created with notes and a later list save.
 - `notes-r2.projection.json` — SHA-256
-  `c669366c1c16040ce14104489aa150e87f3427aa21cb8996967ecd01fd5568ce`.
-  Each entry's and list's shown notes, field and remaining older notes, the
-  concurrent pair merged natively.
+  `ef29ec963456d8d51873dd93540b2ca64cdad067eaf01661505bcb1be9d57459`.
+- `watches-r2.operations` — SHA-256
+  `719f46711e617b6f8eb292b0fab3dd9420257ef2d409b671d6c585c0444bcc01`.
+  rc.12: watches of two people, one taken back, a run counting from a date
+  with a member counting earlier plays, a Solo row with a date.
+- `watches-r2.projection.json` — SHA-256
+  `da88122f29a35883047ba7e20a308b605af3165a7725c76198ddac9f2d339783`.
 
 ## rc.8: a rewatch's own count (2026-12-16)
 
@@ -136,20 +54,3 @@ once by `media_r2_fixture_freeze_test.dart` with
   `e910df2eceff402ea971809987412928cefdbd852aafc3e22b1d887adb9a9773`.
   An import link `movie:796` and the TMDB source's automatic `linkGone`
   naming it (rc.8: a link the catalogue no longer has).
-
-Added with history format v6 (2026-12-19, ADR0039; the files above are
-unchanged). `tool/normalization/media_fixtures_v6.py` re-expresses each
-frozen v5 action as record 1 of a converted (sealed) v6 prefix of the same
-space, epoch and writer:
-
-- `import-action-v1.v6.applog` — SHA-256
-  `71bdd55ffe79efd16d73ab397510b88b29e5bbc6b4b9dd0089ff4753fa0addd8`.
-  The r1 import action; refused whole with the r1 message. Person names in
-  its value are the neutral test names.
-- `import-families-v1.v6.applog` — SHA-256
-  `35f9449e6e5d45f2ace502d4d6be90b49eee01ffc5fbf1e366cc69b47372033c`.
-  The four-effect r1 import action; refused whole with the r1 message.
-- `import-action-r2.v6.applog` — SHA-256
-  `29a40d5da755882856ed9839287455f5190d2b109c23459b3f61fe752b228318`.
-  The r2 import action with `media.import` provenance; its operation is
-  byte-identical to the one in `import-action-r2.applog`.

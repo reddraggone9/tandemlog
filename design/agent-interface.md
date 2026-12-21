@@ -760,17 +760,7 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   entry and per list, merging concurrent edits like task notes): `media
   notes get <entry> | --list <list>`, `media notes set <entry> | --list
   <list> (--text <whole text> | --append <text>)` (`--append` adds after a
-  blank line; older dated notes still shown are taken into the field in the
-  same action), `media notes migrate [--decisions <file>] [--batch N]`
-  (dry run first, `--expect-plan` to commit: every entry and list still
-  showing older notes gets them joined into the field without dates, one
-  action per batch of 200; the decisions file `{"version": 1, "notes":
-  {"<note id>": {"playthrough": {…}} | {"text": "…"} | {"drop": true}}}`
-  turns a note into playthrough facts (a `playthrough.edit`; no `id` makes
-  a new playthrough whose ID derives from the note's), replaces its text,
-  or drops it). `media note add` / `media note edit` are gone (rc.7).
-  `media show` gives `notes` as the field's text (plus `olderNotes` while
-  any are waiting). `media owned <entry> [--id]
+  blank line). `media show` gives `notes` as the field's text. `media owned <entry> [--id]
   [--platform] [--copy-format physical|digital] [--via] [--owner <person> |
   --shared] [--delete]`. `--owner` / `--shared` say whose copy it is
   (design/media.md §13 "Whose copy"); a new copy without either is the
@@ -851,7 +841,7 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
 `ids.igdb=1036`, `watched.<person>=4`, `owned=[…]`); hours become whole minutes. MCP marks
 every Media tool that can delete, remove, clear or replace what a person
 entered destructive: `media edit`, `notes set` (replaces or clears the
-notes), `notes migrate` (drop decisions), `playthrough edit`, `owned`,
+notes), `playthrough edit`, `owned`,
 `queue remove`, `run edit`, `slot edit`, `list edit`, `list member`
 (`--remove`), `auto` (`--clear`, `--replace`), `setting set` and `media
 undo`.
