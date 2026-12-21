@@ -363,8 +363,10 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   2026-12-20: Halo 2's MCC replay in the Halo run made Halo 2 not done in
   a best-of list's run; "where applicable, it's in the run but
   completed"). A run reaches a member from its start when every member
-  before it is done (a member saved for last that is not done is passed
-  over, as Next passes over it): a series replayed in order. A run counts a
+  before it is done or planned in the run's company (a first playthrough
+  it means to play on the way: Lost Coast before Portal 2 in the Half-Life
+  run), a member saved for last that is not done being passed over, as
+  Next passes over it: a series replayed in order. A run counts a
   planned replay of a done member (not done, Next, ↻) when it reaches it,
   or when no other run of the same queue and people reaches it (the rc.7
   rule, so a replay with no run of its own still restarts every run that

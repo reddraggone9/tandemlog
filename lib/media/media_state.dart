@@ -1694,8 +1694,11 @@ class MediaState {
   final _runHead = <String, Set<String>>{};
 
   /// The members [run] reaches from its start: every member before them
-  /// is done as the run counts it before replays ([_done]); a member saved
-  /// for last that is not done is passed over, as Next passes over it.
+  /// is done as the run counts it before replays ([_done]) or planned in
+  /// the run's company (a first playthrough the run means to play on the
+  /// way, rc.12: Half-Life 2: Lost Coast in the Half-Life run before Portal
+  /// 2); a member saved for last that is not done is passed over, as Next
+  /// passes over it.
   Set<String> _reachedFromStart(MediaRun run) =>
       _runHead.putIfAbsent(run.id, () {
         final shared = run.list.shared ? run.list.owners : null;
@@ -1703,7 +1706,8 @@ class MediaState {
         final out = <String>{};
         for (final m in run.members) {
           final e = m.entry;
-          if (_done(e, run.people, shared, together)) {
+          if (_done(e, run.people, shared, together) ||
+              _replayPlanned(e, run.people, run.queue)) {
             out.add(e.id);
           } else if (!run.last.contains(e.id)) {
             break;

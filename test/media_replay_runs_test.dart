@@ -78,6 +78,33 @@ void main() {
     expect(s.runReplay(s.run(series.run)!, s.entries[two]!), isTrue);
   });
 
+  test('a planned first playthrough on the way keeps the replay the '
+      "series run's", () {
+    // Half-Life (rc.12 data): Lost Coast, planned and never played, sits
+    // before Portal 2 in the series run; Portal 2's replay is still that
+    // run's, so a best-of list counts Portal 2 done.
+    final ops = MediaOps();
+    final one = _game(ops, 'Ring One', 2001);
+    final side = _game(ops, 'Ring Side Story', 2002);
+    final two = _game(ops, 'Ring Two', 2004);
+    final best = _game(ops, 'Best Game', 1998);
+    _finish(ops, one);
+    _finish(ops, two);
+    final series = _run(ops, 'Ring', [one, side, two], base: 0x400);
+    final picks = _run(ops, 'Top picks', [best, two], base: 0x500);
+    for (final e in [side, two]) {
+      ops.apply(
+        (s) => [
+          planChange(s, e, person: kim, who: [kim]),
+        ],
+      );
+    }
+    final s = ops.state;
+    expect(s.runReplay(s.run(series.run)!, s.entries[two]!), isTrue);
+    expect(s.runReplay(s.run(picks.run)!, s.entries[two]!), isFalse);
+    expect(s.runProgress(s.run(picks.run)!).done, 1);
+  });
+
   test('a replay no other run reaches from its start still counts', () {
     // The rc.7 rule stands where no run owns the replay: a run that has an
     // unplayed game before it still restarts it.
