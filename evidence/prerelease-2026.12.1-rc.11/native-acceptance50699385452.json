@@ -1,0 +1,165 @@
+{
+ "candidateRun": "50699385452",
+ "source": "14cfd4ebabd73c41ee7558a43c14333728b94879",
+ "apkSha256": "fceb3dd8129738c04fa27c229ddc1f38e0ca5635d22cac49e8d8a476036ff8bb",
+ "flatpakSha256": "960b03ef7fb009b664f4eb6fec10270ac7d7b000b00d7cd51d396e92b2ca3e2b",
+ "androidUpgradeFromStable129": {
+  "stable": [
+   "129",
+   "2026.12.0"
+  ],
+  "installed": [
+   "140",
+   "2026.12.1-rc.11"
+  ],
+  "conversion": {
+   "sourceEpoch": "c896cee2-7f5e-41e7-ac9b-b50bc4e9787e",
+   "epoch": "c04d6a96-f288-4c44-9a7a-1f9d45b28569",
+   "writers": {
+    "d0720a2d-1170-4000-8000-000000000117": {
+     "records": 6,
+     "ops": 18,
+     "v5Bytes": 23739,
+     "v6Bytes": 6746,
+     "v5Sha256": "adc7d58438362545561e9443cca1206de76b66e1280eb5b77522fff94e8a66c9",
+     "v6Sha256": "cdcb4bd4f8eb6616f01269c7cad53e51a4ea5c6b3aba225b8a54057ba76b242f"
+    },
+    "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f": {
+     "records": 53,
+     "ops": 65,
+     "v5Bytes": 95341,
+     "v6Bytes": 24515,
+     "v5Sha256": "69180e4c8715196a36978ba6089cc239a89615eb90b26ffd3439f55463f19a85",
+     "v6Sha256": "fe015c2067b77a4754fce2dff4e5bc1f2de148eac9c141c1ade0229da7c826d4"
+    }
+   },
+   "anchors": {
+    "predecessor": 58
+   },
+   "totalV5Bytes": 119080,
+   "totalV6Bytes": 31261
+  },
+  "replayEqual": {
+   "records": true,
+   "effects": true,
+   "effectsDigest": true,
+   "published": true,
+   "pendingEffects": true,
+   "incomplete": true,
+   "readyTasks": true,
+   "readyTaskCount": true,
+   "readyFood": true,
+   "readyFoodCount": true,
+   "taskRows": true,
+   "taskRowsDigest": true,
+   "mediaRecords": true
+  },
+  "stableOnV6WroteNothing": true,
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "identitySame": true,
+  "grantSurvives": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "stableOnV6Shows": [
+   "Can’t open your data folder",
+   "Settings"
+  ],
+  "adoption": {
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    24,
+    24
+   ]
+  },
+  "rcFirstList": "TANDEMLOG_FIRST_LIST at=2026-12-20T18:49:49.903816 ms=808 phases={\"settings\":303,\"folderList\":359,\"history\":787,\"tasks\":791,\"food\":792,\"media\":792,\"migration\":792,\"bound\":792} stall_ms=290 stalls=[[0,290],[492,128],[741,37]]",
+  "appendedLines": {
+   "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f.applog": 1
+  },
+  "afterWriteReplay": {
+   "records": 60,
+   "recordsBefore": 59,
+   "taskRows": 13,
+   "taskRowsBefore": 12
+  },
+  "coldReopens": [
+   true,
+   true
+  ]
+ },
+ "androidBigFolderV6": {
+  "largestFileMiB": 34.01,
+  "format": 6,
+  "allTasksPresent": true,
+  "writeSurvivesReopen": true,
+  "result": "PASS",
+  "onboardingReadyMs": 29107,
+  "openCount": "3453",
+  "warmSecondsToFirstList": [
+   41.4,
+   37.1
+  ],
+  "warmStallMs": [
+   20988,
+   21606
+  ],
+  "appendedLines": {
+   "3218471f-94e5-4dce-af08-6765dbc36c2e.applog": 1
+  }
+ },
+ "gtkUpgradeFromStable129": {
+  "baseline": "exact public 129 Flatpak + RC130 from-stable129/before/gtk",
+  "installed": "2026.12.1-rc.11",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097157",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "openUnchangedCanonical": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "conversionWriters": 2,
+  "adoption": {
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    40,
+    40
+   ]
+  },
+  "firstList": [
+   [
+    "TANDEMLOG_FIRST_LIST at=2026-12-20T19:08:55.282176 ms=299 process_ms=740 phases={\"settings\":71,\"folderList\":77,\"history\":201,\"tasks\":210,\"food\":221,\"media\":222,\"migration\":223,\"bound\":223} stall_ms=70 stalls=[[0,51],[151,43],[229,70]]"
+   ],
+   [
+    "TANDEMLOG_FIRST_LIST at=2026-12-20T19:09:06.811596 ms=202 process_ms=390 phases={\"settings\":53,\"folderList\":61,\"history\":122,\"tasks\":132,\"food\":132,\"media\":133,\"migration\":134,\"bound\":134} stall_ms=64 stalls=[[0,36],[138,64]]"
+   ]
+  ]
+ },
+ "gtkOnUnconvertedV5": {
+  "shows": [
+   "Can’t open your data folder",
+   "Your data wasn’t changed. Try again, or choose a different folder in Settings.",
+   "Unsupported workspace. Use the coordinated offline conversion before opening it."
+  ],
+  "folderUnchanged": true
+ },
+ "mediaCliOnHandoffCopy": {
+  "viewsCompared": 13,
+  "viewsDiffering": [],
+  "handoffUnchanged": true,
+  "copyDeleted": true,
+  "result": "PASS",
+  "verifyPassed": true
+ },
+ "notCovered": [
+  "Windows GUI (owner trial; hosted install/portable gates passed)",
+  "Android install over published rc.10 (same v5 format and conversion path as stable129)"
+ ]
+}
