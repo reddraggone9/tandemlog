@@ -14,7 +14,9 @@ List<AgentCommand> mediaDumpCommands() => [
     'media dump',
     'Dev: the whole Media projection as JSON (entries incl. deleted, lists, runs, queues, slots, sources, setting names). Writes nothing.',
     CommandKind.read,
-    const [AgentArg('out', 'string', 'File to write the JSON to.', required: true)],
+    const [
+      AgentArg('out', 'string', 'File to write the JSON to.', required: true),
+    ],
     (call) async {
       final s = mediaState(call);
       Map<String, Object?> member(MediaMember m) => {
@@ -72,6 +74,10 @@ List<AgentCommand> mediaDumpCommands() => [
                 r.chosen.entries.toList()
                   ..sort((a, b) => a.key.compareTo(b.key)),
               ),
+              // Every entry saved for last (rc.11), members or not: toJson()
+              // lists only current members, so a hidden list member's mark
+              // would not survive a dataset readback.
+              if (r.last.isNotEmpty) 'last': (r.last.toList()..sort()),
             },
         ],
         'queues': [
@@ -99,7 +105,9 @@ List<AgentCommand> mediaDumpCommands() => [
         'settingsSet': [...s.settingsSet]..sort(),
       };
       final out = call.string('out')!;
-      File(out).writeAsStringSync(const JsonEncoder.withIndent(' ').convert(doc));
+      File(
+        out,
+      ).writeAsStringSync(const JsonEncoder.withIndent(' ').convert(doc));
       final summary = <String, Object?>{
         'out': out,
         'entries': entries.length,
