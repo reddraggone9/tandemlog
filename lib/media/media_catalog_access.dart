@@ -140,6 +140,12 @@ class AppMediaCatalog extends ChangeNotifier implements MediaCatalogAccess {
         }),
       );
     }
+    // The row's small cover meanwhile, and when no large one exists (rc.12:
+    // a Bulbagarden file narrower than the large thumbnail).
+    if (big) {
+      final small = covers.cached(id, CoverSize.small, provider: provider);
+      if (small != null) return FileImage(small);
+    }
     return null;
   }
 
