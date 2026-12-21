@@ -892,10 +892,18 @@ class _MemberRow extends StatelessWidget {
     if (list.shared) {
       final marks = <Widget>[];
       var any = false;
-      final together = s.doneBy(e, list.owners);
+      // From the day the run shown counts this member, if any (rc.12).
+      final since = ctx.run?.sinceOf(e.id);
+      final together = since == null && s.doneBy(e, list.owners);
       for (final (i, owner) in list.owners.indexed) {
-        final done = together || s.doneFor(e, owner);
-        final watched = e.watched[owner];
+        final done =
+            together ||
+            (since == null
+                ? s.doneFor(e, owner)
+                : s.doneSince(e, owner, since));
+        final watched = since == null
+            ? e.watched[owner]
+            : s.episodesSince(e, owner, since).length;
         if (!done && (watched == null || watched == 0 || e.episodes == null)) {
           marks.add(SizedBox(width: ctx.markWidth));
           continue;
@@ -933,14 +941,24 @@ class _MemberRow extends StatelessWidget {
     final done = s.doneFor(e, p);
     final run = ctx.run;
     // A run shows ↻ for a member it waits to see played again (rc.12,
-    // [MediaState.runReplay]); a list with no run, for a planned replay.
-    final replay = run == null ? e.plannedOf(p) != null : s.runReplay(run, e);
+    // [MediaState.runReplay]; also when only this person has); a list with
+    // no run, for a planned replay.
+    final replay = run == null
+        ? e.plannedOf(p) != null
+        : run.sinceOf(e.id) != null && !s.runDone(run, e);
     if (done && replay) {
-      return Icon(
+      final icon = Icon(
         Icons.replay,
         color: scheme.primary,
         semanticLabel: run == null ? 'Replay planned' : 'To replay',
       );
+      return run != null && identical(e, ctx.next)
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [_nextLabel(context), icon],
+            )
+          : icon;
     }
     if (done) {
       return Icon(

@@ -962,6 +962,77 @@ void main() {
     expect(details['nextEntry']['title'], 'Odyssey Andromeda');
     expect(details.containsKey('last'), isFalse);
 
+    // Counting from a date (rc.12): the run's day, members of their own.
+    await json(['media', 'start', a, '--for', 'Kim']);
+    await json(['media', 'finish', a, '--for', 'Kim', '--date', '2024-02-10']);
+    expect((await run())['done'], 1);
+    Future<Map> edit(List<String> args) async {
+      final r = await json(['media', 'run', 'edit', 'Odyssey Solo', ...args]);
+      expect(r['actions'], hasLength(1), reason: '$r');
+      return run();
+    }
+
+    details = await edit(['--since', '2025-01-01']);
+    expect((details['since'], details['done']), ('2025-01-01', 0));
+    expect(details['toReplay'], 1);
+    details = await edit(['--count-earlier', a]);
+    expect(details['done'], 1);
+    expect((details['countEarlier'] as List).single['id'], a);
+    details = await edit(['--as-run', a]);
+    expect(details['done'], 0);
+    details = await edit(['--since', 'none', '--replay', '$a=2025-02-01']);
+    expect(details['since'], isNull);
+    expect(details['done'], 0);
+    expect((details['replay'] as List).single['since'], '2025-02-01');
+    details = await edit(['--as-run', a]);
+    expect(details['done'], 1);
+    for (final bad in [
+      ['--since', '2025-01'],
+      ['--replay', a, '--count-earlier', a],
+    ]) {
+      r = await json(['media', 'run', 'edit', 'Odyssey Solo', ...bad]);
+      expect(r['error']?['kind'], 'validation', reason: '$bad: $r');
+    }
+    // Waiting again, it is the run's Next below.
+    await edit(['--replay', a]);
+    // A finished game added to the backlog waits from today on.
+    await json(['media', 'queue', 'add', a, '--queue', 'Solo', '--for', 'Kim']);
+    final solo = await json(['media', 'backlog', '--for', 'Kim']);
+    expect(
+      jsonEncode(solo),
+      contains(RegExp('"since":"\\d{4}-\\d\\d-\\d\\d"')),
+      reason: '$solo',
+    );
+    // A source's watches: who, which day; names in, names out.
+    final film = await add('Paper Comet', ['--type', 'Movie', '--for', 'Kim']);
+    r = await json([
+      'media',
+      'auto',
+      film,
+      '--source',
+      'example',
+      '--set',
+      'watches.Kim/2025-03-01=true',
+      '--set',
+      'watches.Dana/2025-03-02=true',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    var shown = await json(['media', 'show', film]);
+    expect(shown['lastWatched'], {'Dana': '2025-03-02', 'Kim': '2025-03-01'});
+    await json([
+      'media',
+      'auto',
+      film,
+      '--source',
+      'example',
+      '--clear',
+      'watches.Dana/2025-03-02',
+    ]);
+    shown = await json(['media', 'show', film]);
+    expect(shown['watches'], [
+      {'person': 'Kim', 'day': '2025-03-01'},
+    ]);
+
     // A slot that follows Odyssey: named once, suggests its Next game.
     r = await json([
       'media',

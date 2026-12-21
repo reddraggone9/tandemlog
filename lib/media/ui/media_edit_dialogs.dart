@@ -71,8 +71,8 @@ class MediaDateField extends StatelessWidget {
       labelText: label,
       hintText: 'YYYY-MM-DD',
       helperText: helper,
-      helperMaxLines: 3,
-      errorMaxLines: 3,
+      helperMaxLines: 6,
+      errorMaxLines: 6,
       errorText: error(controller.text, partial: partial) ?? rangeError,
       suffixIcon: IconButton(
         tooltip: 'Pick a date',
@@ -1286,8 +1286,8 @@ class _MediaRunDialogState extends State<MediaRunDialog> {
             today: widget.today,
             partial: false,
             helper:
-                'Only plays on or after this day count. '
-                'Empty: every play counts.',
+                'Only what was played or watched on or after this day '
+                'counts. Empty: everything counts.',
             onChanged: () => setState(() {}),
           ),
         ],

@@ -1012,6 +1012,10 @@ class MediaList {
   /// Excluded members, shown as a group at the end.
   final List<MediaMember> excluded;
 
+  /// [entry] is in this list: shown, excluded or hidden.
+  bool holds(String entry) =>
+      [members, excluded, hidden].any((g) => g.any((m) => m.entry.id == entry));
+
   /// Catalogue-filled members hidden by the age/ratings filter.
   final List<MediaMember> hidden;
 

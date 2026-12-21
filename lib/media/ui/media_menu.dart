@@ -111,11 +111,14 @@ List<MediaMenuItem<String>> mediaMemberSinceItems(
   if (!state.holdsMember(run.id, e.id)) return const [];
   final own = run.memberSince[e.id];
   final suffix = keyPrefix == 'media-member' ? '' : '-${run.queue}';
+  final (replay, again, play) = mediaWatchType(e.type)
+      ? ('Rewatch', 'rewatch', 'watch')
+      : ('Replay', 'replay', 'play');
   return [
     if (own == null && state.doneBy(e, run.people) && state.runDone(run, e))
       MediaMenuItem(
         'since-replay:${run.id}',
-        'Replay in ${run.queue} run',
+        '$replay in ${run.queue} run',
         icon: Icons.replay,
         subtitle: 'Counts from today',
         key: ValueKey('$keyPrefix-replay$suffix'),
@@ -123,7 +126,7 @@ List<MediaMenuItem<String>> mediaMemberSinceItems(
     if (own == null && state.runReplay(run, e))
       MediaMenuItem(
         'since-ever:${run.id}',
-        'Count earlier play in ${run.queue} run',
+        'Count earlier $play in ${run.queue} run',
         icon: Icons.check_circle_outline,
         subtitle: 'Done before this run started over',
         key: ValueKey('$keyPrefix-count-earlier$suffix'),
@@ -133,14 +136,14 @@ List<MediaMenuItem<String>> mediaMemberSinceItems(
         'since-run:${run.id}',
         run.since == null
             ? 'Count as the ${run.queue} run does'
-            : 'Replay with the ${run.queue} run',
+            : '$replay with the ${run.queue} run',
         icon: Icons.replay,
         key: ValueKey('$keyPrefix-as-run$suffix'),
       )
     else if (own != null)
       MediaMenuItem(
         'since-run:${run.id}',
-        "Don't replay in ${run.queue} run",
+        "Don't $again in ${run.queue} run",
         icon: Icons.undo,
         subtitle: 'Waiting since ${mediaDate(own, today: state.today)}',
         key: ValueKey('$keyPrefix-as-run$suffix'),

@@ -243,6 +243,7 @@ void main() {
       expect(actions[1].effects.map((e) => e.media!.family).toSet(), {
         'entry.edit',
         'list.edit',
+        'list.notes',
         'run.edit',
         'queue.edit',
         'slot.edit',
@@ -519,6 +520,53 @@ void main() {
       await peer.close();
       await peerTasks.close();
       await peerProfile.close();
+    }
+  });
+
+  test('an import run that replays a game outside its list is refused', () {
+    for (final field in ['replay', 'countEarlier']) {
+      MediaImportPlan plan(String key) => MediaImportPlan.decode(
+        utf8.encode(
+          jsonEncode({
+            'format': 'tandemlog.media-import-plan',
+            'version': 2,
+            'inputs': [
+              {'kind': 'test', 'path': 'synthetic', 'sha256': 'c' * 64},
+            ],
+            'actions': [
+              {
+                'label': 'Runs',
+                'entries': [
+                  {'key': 'in', 'title': 'In'},
+                  {'key': 'out', 'title': 'Out'},
+                ],
+                'lists': [
+                  {
+                    'key': 'l',
+                    'name': 'L',
+                    'members': [
+                      {'entry': 'in'},
+                    ],
+                  },
+                ],
+                'runs': [
+                  {
+                    'key': 'r',
+                    'list': 'l',
+                    'queue': 'Solo',
+                    'person': 'Kim',
+                    field: field == 'replay' ? {key: '2025-01-01'} : [key],
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
+      );
+      List<MediaChange> run(String key) =>
+          plan(key).actions.single.changes(media.state, people: testPerson).$1;
+      expect(run('in').last.family, 'run.edit');
+      expect(() => run('out'), throwsA(isA<MediaInputFailure>()));
     }
   });
 

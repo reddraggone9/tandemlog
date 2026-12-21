@@ -443,6 +443,24 @@ class MediaImportAction {
         // Counting dates (rc.12): `since` the run's day; `replay` members
         // with a day of their own; `countEarlier` members whose earlier
         // plays count whatever the run's day.
+        final listId = listIdForKey(_key(r['list'], 'run.list'));
+        void member(String what, String k) {
+          final e = entryIdForKey(k);
+          if (deletedKey(e, k) != null) return;
+          final inPlan = out.any(
+            (c) =>
+                c.family == 'list.edit' &&
+                c.subject == listId &&
+                ((c.value['members'] as List?) ?? const []).any(
+                  (m) => (m as Map)['entry'] == e,
+                ),
+          );
+          if (inPlan || (state.list(listId)?.holds(e) ?? false)) return;
+          throw MediaInputFailure(
+            'Run $key: $what names $k, which is not in its list.',
+          );
+        }
+
         final replay = r['replay'] ?? const <String, Object?>{};
         if (replay is! Map) {
           throw const MediaInputFailure('run.replay maps entries to days.');
@@ -452,6 +470,7 @@ class MediaImportAction {
           if (x.value is! String || !isMediaCivilDate(x.value)) {
             throw MediaInputFailure('run.replay $k needs a YYYY-MM-DD day.');
           }
+          member('replay', k);
           (members[k] ??= {'entry': entryIdForKey(k)})['since'] = x.value;
         }
         for (final k in _names(r['countEarlier'], 'run.countEarlier')) {
@@ -460,6 +479,7 @@ class MediaImportAction {
               'Run $key both replays $k and counts its earlier plays.',
             );
           }
+          member('countEarlier', k);
           (members[k] ??= {'entry': entryIdForKey(k)})['since'] =
               mediaSinceEver;
         }
@@ -467,7 +487,7 @@ class MediaImportAction {
           runChange(
             id,
             values: {
-              'list': listIdForKey(_key(r['list'], 'run.list')),
+              'list': listId,
               ..._owner(r, 'run', people),
               'goal': r['goal'],
               'scope': r['scope'] ?? (include.isEmpty ? 'all' : 'chosen'),
