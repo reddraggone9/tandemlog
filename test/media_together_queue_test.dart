@@ -135,7 +135,7 @@ void main() {
     );
     expect(_together(ops.state, kim), ['Harbor Lights', 'Kite Run']);
 
-    // Finished together: hidden for both until a replay is planned.
+    // Finished together: hidden for both until it is added again.
     ops.apply(
       (s) => startChanges(
         s,
@@ -147,12 +147,28 @@ void main() {
     );
     ops.apply((s) => finishChanges(s, a, person: kim, date: '2026-12-09'));
     expect(_together(ops.state, dana), ['Kite Run']);
-    // A replay Dana plans alone belongs to her Solo queue (rc.11: a plan
-    // counts in the queue's company); one planned together brings it back.
+    // A plan decides nothing (rc.12); planning a replay together from the
+    // entry page makes the row wait again, counting from that day.
     ops.apply((s) => [planChange(s, a, person: dana)]);
     expect(_together(ops.state, kim), ['Kite Run']);
-    ops.apply((s) => [planChange(s, a, person: dana, who: _household)]);
+    ops.apply(
+      (s) => [
+        planChange(s, a, person: dana, who: _household),
+        ...replayRowChanges(
+          s,
+          a,
+          person: dana,
+          who: _household,
+          today: '2026-12-10',
+        ),
+      ],
+    );
     expect(_together(ops.state, kim), ['Harbor Lights', 'Kite Run']);
+    // A solo plan leaves the Together row alone.
+    expect(
+      replayRowChanges(ops.state, a, person: kim, today: '2026-12-10'),
+      isEmpty,
+    );
   });
 
   test('a Together run is the shared queue\'s, counted done together', () {

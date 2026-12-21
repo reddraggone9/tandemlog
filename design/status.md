@@ -179,11 +179,11 @@ that was stopped before any candidate finished (8a61a69c, reverted by
 Bulbagarden Archives (`cover.provider` `bulbagarden`, a new choice in a closed
 list: rc.11 and earlier refuse such a record with the update message; ids
 written in URL form, review 12-21); a list page folds its leading finished
-rows into `N finished`; a planned replay belongs to the run it names
-(playthrough `run`, refused when the run doesn't hold the entry) or to the
-runs that reach it from their start past done, planned or being-played
-members, else to every run as in rc.7; a planned first playthrough is not a
-replay.
+rows into `N finished`; which plays a run counts is said on the run
+(media.md §3 "Counting from a date": a run's `since` day, a member's own day
+or `ever`, a row's `since`; a planned playthrough decides no count; the
+reach rule and the unpublished playthrough `run` key are gone); done by
+several people is one rule (each finished it, together or separately).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one

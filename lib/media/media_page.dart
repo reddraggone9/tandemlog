@@ -631,7 +631,7 @@ class MediaPageState extends State<MediaPage> {
       return [
         ...built.changes,
         // An entry already there may be a done game: its row would stay
-        // hidden, so the Add plans the replay (as the entry page does).
+        // hidden, so it counts from today (as the entry page's Add does).
         if (have != null && !have.deleted)
           ...queueEntryChanges(
             state,
@@ -1024,6 +1024,8 @@ class MediaPageState extends State<MediaPage> {
         title: '${run.list.name} · ${run.queue}',
         goal: run.goal,
         scope: run.scope,
+        since: run.since,
+        today: widget.today(),
         leftOut: mediaRunLeftOut(run),
       ),
     );
@@ -1509,7 +1511,7 @@ class MediaPageState extends State<MediaPage> {
     final person = widget.person!;
     return _apply(
       'Add ${e.title} to $q backlog',
-      // A done game's row would stay hidden: it plans the replay.
+      // A done game's row counts from today (it would stay hidden).
       (state) => queueEntryChanges(
         state,
         person,
@@ -1646,7 +1648,8 @@ class MediaPageState extends State<MediaPage> {
       title: e.title,
       cover: e.cover,
       catalog: widget.catalog,
-      replay: widget.state.doneFor(e, person) && e.plannedOf(person) != null,
+      // A row that counts from a day waits for a new playthrough (rc.12).
+      replay: r.row.since != null && widget.state.doneFor(e, person),
       dimmed: !mediaReleased(e.released, widget.state.today),
       line2: mediaBacklogLine(e, person: person),
       line3: mediaLatestNote(e),

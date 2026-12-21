@@ -609,6 +609,9 @@ bool isMediaInstant(Object? value) {
   return h < 24 && mi < 60 && s < 60;
 }
 
+/// A run member's `since` that counts every play, whatever the run's date.
+const mediaSinceEver = 'ever';
+
 void _date(Object? value, String what, {bool partial = false}) {
   if (value == null) return;
   if (!(partial ? isMediaPartialDate(value) : isMediaCivilDate(value))) {
@@ -880,7 +883,6 @@ const _playthroughFields = {
   'platformReason',
   'episodes',
   'slots',
-  'run',
   'deleted',
 };
 
@@ -889,14 +891,11 @@ const _playthroughFields = {
 /// An older r2 install refuses a record that carries it with the update
 /// message (closed key set, design/media.md §2). `episodes` (rc.8): a
 /// rewatch's own episode count, which rc.7 and earlier refuse the same way.
-/// `run` (rc.12): the run a planned replay is for; rc.11 and earlier refuse
-/// it the same way.
 const _playthroughOptional = {
   'deleted',
   'platformReason',
   'platformIgdb',
   'episodes',
-  'run',
 };
 
 void _playthrough(Object? value, {required bool complete}) {
@@ -939,8 +938,6 @@ void _playthrough(Object? value, {required bool complete}) {
         _int(e.value, 'playthrough.episodes', 0, 100000);
       case 'slots':
         _sortedIds(e.value, 'playthrough.slots', maxItems: maximumMediaSlots);
-      case 'run':
-        if (e.value != null) _id(e.value, 'playthrough.run');
       case 'deleted':
         _bool(e.value, 'playthrough.deleted');
     }
@@ -1301,9 +1298,13 @@ void validateMediaValue(
         'queue',
         'goal',
         'scope',
+        'since',
         'deleted',
       }, what: 'values');
       final values = v['values'] as Map;
+      // `since` (rc.12): the day this pass through the list started; the
+      // run counts only plays on or after it. Null: every play counts.
+      if (values.containsKey('since')) _date(values['since'], 'run.since');
       if (values.containsKey('list')) _id(values['list'], 'run.list');
       if (values.containsKey('person')) _id(values['person'], 'run.person');
       if (values.containsKey('people')) {
@@ -1327,15 +1328,27 @@ void validateMediaValue(
       final seen = <String>{};
       for (final m in members) {
         // `last` (rc.11): saved for last in this run (true) or back in
-        // order (null). A member changes `in`, `last` or both.
-        _keys(m, {'entry', 'in', 'last'}, required: {'entry'}, what: 'member');
+        // order (null). `since` (rc.12): the day this member counts from in
+        // this run, `ever` (earlier plays count whatever the run's date) or
+        // null (the run's date). A member changes at least one of them.
+        _keys(
+          m,
+          {'entry', 'in', 'last', 'since'},
+          required: {'entry'},
+          what: 'member',
+        );
         final member = m as Map;
         _id(member['entry'], 'member.entry');
         if (!seen.add(member['entry'] as String)) {
           _invalid('members repeat an entry.');
         }
-        if (!member.containsKey('in') && !member.containsKey('last')) {
+        if (!member.containsKey('in') &&
+            !member.containsKey('last') &&
+            !member.containsKey('since')) {
           _invalid('member changes nothing.');
+        }
+        if (member['since'] != mediaSinceEver) {
+          _date(member['since'], 'member.since');
         }
         if (member['in'] != null) _bool(member['in'], 'member.in');
         if (member['last'] != null && member['last'] != true) {
@@ -1381,7 +1394,7 @@ void validateMediaValue(
       for (final r in rows) {
         _keys(
           r,
-          {'target', 'kind', 'position', 'saved', 'removed'},
+          {'target', 'kind', 'position', 'saved', 'removed', 'since'},
           required: {'target', 'kind'},
           what: 'row',
         );
@@ -1397,6 +1410,12 @@ void validateMediaValue(
         }
         if (row.containsKey('saved')) _bool(row['saved'], 'row.saved');
         if (row.containsKey('removed')) _bool(row['removed'], 'row.removed');
+        // `since` (rc.12): the day an entry's row counts from (a game added
+        // when already finished waits for a playthrough from that day on).
+        if (row.containsKey('since')) {
+          if (row['kind'] != 'entry') _invalid('row.since is for an entry.');
+          _date(row['since'], 'row.since');
+        }
       }
     case 'slot.edit':
       _keys(v, {'values'}, required: {'values'}, what: family);

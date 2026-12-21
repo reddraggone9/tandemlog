@@ -369,19 +369,26 @@ void main() {
 
   group('Queues and lists', () {
     testWidgets(
-      'add to and remove from a queue; a done game plans its replay',
+      'add to and remove from a queue; a done game\'s row counts from today',
       (tester) async {
         final lib = Library();
         // Starfall Saga is finished by Kim with nothing planned.
         await _entry(tester, lib, lib.first);
         await _menu(tester, 'add-Solo');
         expect(lib.state.queue(kim, 'Solo')!.positionOf(lib.first), isNotNull);
-        expect(_e(lib, lib.first).plannedOf(kim), isNotNull);
+        expect(_e(lib, lib.first).plannedOf(kim), isNull);
+        expect(
+          lib.state
+              .queue(kim, 'Solo')!
+              .rows
+              .firstWhere((r) => r.target == lib.first)
+              .since,
+          lib.state.today,
+        );
         expect([
           for (final r in lib.state.view(kim).backlog('Solo')) r.entry?.id,
         ], contains(lib.first));
-        expect(find.text('Next playthrough'), findsOneWidget);
-        // A Together row of a game not done together needs no plan.
+        // A Together row of a game not done by both needs no date.
         final second = Library();
         final t = queueEntryChanges(
           second.state,

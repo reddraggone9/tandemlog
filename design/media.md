@@ -89,8 +89,8 @@ setting ID; the space for Undo):
 | `note.edit`, `owned.edit` | one item `{id, …fields, deleted?}`; `note.edit` is the older dated notes, written now only to remove them (Notes, below) |
 | `entry.notes`, `list.notes` | one save of the entry's or list's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back), `takeIn` (true: the save that takes older notes into the field) |
 | `list.edit` | `values` (name, kind, notes, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
-| `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, deleted) and `members[]` `{entry, in}` |
-| `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?}` |
+| `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, `since` a day or null, deleted) and `members[]` `{entry, in?, last?, since?}` (`since` a day, `ever` or null) |
+| `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?, since?}` (`since` a day or null, entry rows only) |
 | `slot.edit` | `values` (name, person, position, candidates `tags`/`series`, list, deleted) |
 | `source.edit` | `key` and `values` (name, description, schedule, notes, lastRun, lastChange, status) |
 | `setting.edit` | `name` (`igdb.clientId`, `igdb.clientSecret`, `tmdb.apiKey`) and `value` (null removes) |
@@ -103,9 +103,9 @@ watch), `with` (free text: people outside the household), `goal` (Credits,
 `level` (Credits, Credits + extras, 100%, Watched, Read, unknown), `verdict`
 (Loved it / Glad I played it / Wish I'd spent the time elsewhere), `minutes`,
 `platform`, `slots` (slot IDs), and optional `platformReason` and
-`platformIgdb` (§13), and `run` (rc.12: the run a planned replay is for; a
-new optional key, so rc.11 and earlier refuse a record carrying it with the
-update message, as `platformReason`).
+`platformIgdb` (§13). A planned playthrough holds the details of the next
+playthrough (company, goal, platform and why, slots) and decides no count
+(rc.12, §3 "Counting from a date").
 
 **Notes** (request 2026-12-13, 19:40: "I don't *do* these [journal notes], do
 I? I was imagining more of a single, undated notes field"; at 19:36: dates
@@ -296,26 +296,30 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   renumbers. A Solo row is hidden (not removed) while that person plays the
   entry solo or watched (a Together run, or watching someone else play it,
   leaves the row there, so the solo run can start beside the together one),
-  and while it is finished by them with no replay planned. A Together row
+  and while it is finished by them (their last playthrough). A Together row
   is hidden while any of the queue's people has an active playthrough of
   the entry (whatever its company: "a Together row hides while either of
   you is playing that game"; the together run can still start beside a solo
   one from the entry page), and
-  while it is done together by all of them (the Runs rule below)
-  with no replay planned by any of them; so a solo finish brings it back
-  (they still mean to play it together). Drop makes a row reappear where it
+  while it is done by each of them, together or separately (Done, below).
+  A row with a date (`since`) counts only finishes on or after it, as a
+  run does (Counting from a date, below): adding a game that is already
+  done there writes the row with today's date, so it waits for a new
+  playthrough; a planned playthrough decides nothing. Drop makes a row reappear where it
   was; a dropped game with no row goes to the top of the queue that fits its
   company. "Saved for watching" is a flag on a Solo row.
 - **Done** for P: a finished playthrough involving P, all episodes watched by
   P (a film or an episode counts as one episode, so a source's watched 1
   makes it done: rc.8, a Jellyfin-watched film stayed in backlogs), or a
-  remake marked "Counts for" it finished. On a **shared list**
-  (two or more owners) a member is done when finished together or by each
-  owner. A Together queue also counts a title done together when every
-  one of its people has watched all of it (sources keep per-person counts
-  only). A Solo row hides once P's last playthrough is finished, or P has
-  none and has watched all of it, with no replay planned (rc.7's Solo rule
-  read only playthroughs, so fully watched shows stayed in the backlog).
+  remake marked "Counts for" it finished. **Done by several people** is one
+  rule everywhere (decided 2026-12-21: "a Together run (any list) counts a
+  member when each person finished it, together or separately"): a shared
+  list (two or more owners), a Together run and a Together row count a
+  title done when each of their people is done with it; one finish by all
+  of them counts for all (`MediaState.doneBy`). A Solo row hides once P's
+  last playthrough is finished, or P has none and has watched all of it
+  (rc.7's Solo rule read only playthroughs, so fully watched shows stayed
+  in the backlog).
 - **Watching without a run** (rc.8, request 2026-12-14: "I would expect
   almost all of my plays to sync in automatically, so it would be cool if I
   could start something that's already had a few episodes synced in"): a
@@ -339,49 +343,52 @@ regenerated). The r1 fixtures stay as refusal fixtures.
 - **Runs.** A run is a list's row in one queue with its own goal and
   members (all, or chosen; per-member include/exclude): a Solo run belongs
   to its `person`, a Together run to the shared queue's `people` (moving a
-  run between queues rewrites its owner). "N of M" counts done members,
-  except one with a replay planned by any of the run's people (rc.7: the
-  run means to go through it again, e.g. a rewatch "from the beginning",
-  so it reads 0 of M until it is finished again; a list's own count with
-  no run still counts it); a Together run counts a member done when each of its people has a finish
-  done together (two or more household people, or people from outside; a
-  solo finish is not done together), so one finish by all of them counts
-  for all. **Next** is the first member that is released, played now by
-  none of the run's people as its queue counts it (the queue's hiding rule
-  above: any run for a Together run; a solo or watched run for a Solo run,
-  so a game being played together can still be a Solo run's Next) and not
-  done (or done with a replay planned by one of them).
-- **A planned replay counts in the run's company** (rc.11, request
-  2026-12-20: a series' co-op replays planned with the other household
-  person kept a planned replay as Next of the owner's finished solo run, so
-  they had to be split into queue rows of their own). A Solo run (and a Solo queue row) counts a plan its person
-  plays without another household player, solo or watched, the company
-  its hiding rule counts; a Together run (and row) a plan shared with
-  another person, as a finish done together. So a solo replay still
-  restarts a run ("Kingdom Hearts from KH1", "FF I replay", Halo 100% in
-  release order, request 2026-12-20), and a co-op plan stays out of a solo
-  run's count and Next. `MediaEntry.plannedFor`.
-- **A planned replay belongs to the run that reaches it** (rc.12, request
-  2026-12-20: Halo 2's MCC replay in the Halo run made Halo 2 not done in
-  a best-of list's run; "where applicable, it's in the run but
-  completed"). A run reaches a member from its start when every member
-  before it is done or planned in the run's company (a first playthrough
-  it means to play on the way: Lost Coast before Portal 2 in the Half-Life
-  run, or being played in that company: the same plan started, review
-  12-21), a member saved for last that is not done being passed over, as
-  Next passes over it: a series replayed in order. A run counts a
-  planned replay of a done member (not done, Next, ↻) when it reaches it,
-  or when no other run of the same queue and people reaches it (the rc.7
-  rule, so a replay with no run of its own still restarts every run that
-  holds it). A plan can name its run (`run`, set by an import plan or
-  `media plan --run`): it then counts in that run only, whichever runs
-  reach it (request 2026-12-20 on a console list: "replay from the
-  beginning" there, while the game's series run also reaches it). A plan
-  names only a run that holds the entry (`media plan --run` and the import
-  refuse others, review 12-21); a pin whose run is gone or no longer holds
-  it (Leave out of the run) is ignored, so the replay counts as an unpinned
-  one instead of in no run. The
-  app's own Plan a replay names no run. `MediaState.runReplay`.
+  run between queues rewrites its owner). "N of M" counts the members done
+  by the run's people (Done, above; a Together run by each of its people),
+  from the day the member counts from in that run when it has one
+  (Counting from a date, below). **Next** is the first member that is
+  released, played now by none of the run's people as its queue counts it
+  (the queue's hiding rule above: any run for a Together run; a solo or
+  watched run for a Solo run, so a game being played together can still be
+  a Solo run's Next) and not done as the run counts it.
+- **Counting from a date** (rc.12; request 2026-12-21: "What if we just
+  have the planned replay ignore plays before <current timestamp when
+  they're planned>?" … "I was thinking of that 'don't count plays before
+  <time>' being a per-run thing because I thought 'replay this' was part
+  of the run"). Goal: which plays a run counts is said on the run, so a
+  best-of list keeps a game done while its series run replays it, one new
+  playthrough ticks every run that waits for it, and nothing is inferred.
+  Method: a run has an optional day, `since` ("this pass started on…"): it
+  counts only plays on or after it; with none, every play counts. A member
+  can say otherwise in that run: its own day (replay this one here, in a
+  run that otherwise counts everything) or `ever` (its earlier plays count
+  whatever the run's day: a series from the start except the games just
+  finished). `MediaRun.sinceOf`, `MediaState.runDone`.
+  - **A day, not a time.** Finishes are stored as days: a finish on the
+    day counts; a finish with no full date (a year, a month, unknown) never
+    counts, since nobody can say it was after. The day can be in the past
+    (a pass that started last year counts the finishes since).
+  - **Company** (decided 2026-12-21). A Solo run that counts from a day
+    counts only games its person played without another household player
+    (solo, or with someone watching): a co-op finish doesn't tick a solo
+    replay run. A Together run counts each person's finish, together or
+    separately, on or after the day. With no day a run credits anything
+    its people ever finished. A film, show or episode counts whoever it
+    was watched with, as a source's count does.
+  - **Synced watches.** Sources keep a count and one last-watched date per
+    title, not each viewing: a film or an episode counts from a day when
+    the person's count is full and the title's last-watched date is on or
+    after it. A show or season counts from a day only by a dated finished
+    viewing. Known limit: the date is per title, not per person.
+  - **Started or dropped** playthroughs don't count: a member the run
+    waits for stays not done until it is finished again.
+  - A member done before that the run waits for shows ↻
+    (`MediaState.runReplay`).
+  - A backlog row of one entry has the same optional day (Queues, above).
+  The rc.7–rc.12-candidate rules this replaces (a planned replay makes a
+  member not done; it counts in the run's company; it belongs to the run
+  that reaches it; a plan can name its run) are gone with their format key
+  (`playthrough.run` was never published).
 - **Saved for last** (rc.11, request 2026-12-20: "a member that stays in a
   run but is skipped for Next": Japan-only releases the owner wants to be
   asked about when they come up, and a spin-off that belongs after a
@@ -389,11 +396,8 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   its place and in `N of M`; Next passes over it while any other member
   can be Next, then takes the saved ones in order. Format: a `run.edit`
   member `{entry, in?, last?}` changes `in`, `last` or both; `last: true`
-  saves it, `last: null` puts it back in order. Added after r2 shipped:
-  optional, written only when set; an older install refuses a record
-  carrying it by its closed key set, with the update message (§2). No
-  revision change. Import plan: a run's `last[]` (entry keys); CLI `media
-  run edit --last/--in-order`.
+  saves it, `last: null` puts it back in order. Import plan: a run's
+  `last[]` (entry keys); CLI `media run edit --last/--in-order`.
 - **Add-ons.** Offered once released, when rated 10+ times or released
   within a year; a decided add-on always stays. "Undecided" = offered with no
   decision. Including one writes its own entry (catalogue-derived ID) with
@@ -472,7 +476,7 @@ plan before anything is written).
   layer from `source` (default `import`); with `source: "*"` it is keyed by
   source. Playthroughs `{key, state, who[], watchers?, with?, goal?,
   started?, finished?, level?, verdict?, hours?|minutes?, platform?,
-  slots?, run?}` (`run` a run key: the run a planned replay is for, rc.12). Owned copies `{platform, platformIgdb?, format?, via?,
+  slots?}`. Owned copies `{platform, platformIgdb?, format?, via?,
   person?}` (`person` a name, rc.6: whose copy it is; none = shared).
   Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
   become whole minutes, numeric catalogue ids become text, `watched` maps
@@ -480,9 +484,12 @@ plan before anything is written).
 - `lists[]`: `{key, name, kind, notes?, owners?, catalog?, members[{entry,
   auto?, excluded?, manualPosition?, after?}]}`.
 - `runs[]`: `{key, list, queue, person (Solo) | people[] (Together), goal?,
-  scope?, include?[], exclude?[]}`.
+  scope?, include?[], exclude?[], last?[], since?, replay?{entry: day},
+  countEarlier?[]}` (`since` the run's day; `replay` members with a day of
+  their own; `countEarlier` members whose earlier plays count).
 - `queues[]`: `{queue: "Solo", person, rows[…]}` or `{queue: "Together",
-  people[], rows[…]}`; rows `{entry}|{run}` with `saved?`, top first. A
+  people[], rows[…]}`; rows `{entry}|{run}` with `saved?` and, for an
+  entry, `since?` (the day the row counts from), top first. A
   Together queue names every person who shares it (names, any order); a
   Solo queue with `people` or a Together queue with `person` is refused.
 - `slots[]`: `{key, name, person?, position?, candidates?}`.
@@ -843,7 +850,7 @@ Question: *what's in this list, in order, where am I and what's next?*
   "Bayonetta 2" never becomes "2"; a row that would be empty keeps its full
   title; the entry page always shows the full title; requests 2026-12-19,
   ux-principles 52), the status mark on the
-  right (✓ done, ▶ playing, ↻ replay planned, `Next`, and `Last` on a
+  right (✓ done, ▶ playing, ↻ to replay in the run shown (rc.12; with no run: replay planned), `Next`, and `Last` on a
   member the run shown saves for last, in the muted colour, until it is
   Next); line 2 only values
   that exist: year (the full date while unreleased) · version chip `[DX]`
@@ -861,9 +868,8 @@ Question: *what's in this list, in order, where am I and what's next?*
   up until the first item that isn't complete"; 21:33 "Yes, please" to
   one expandable row). UX brief, written before building: the question is
   still *what's next?*, so Next is the first row under the notes. The
-  leading rows done as the page counts them (the run shown: a replay it
-  counts is not done, a Together run counts only finishes together; with
-  no run, the list's own count) fold into one row, `183 finished`, when
+  leading rows done as the page counts them (the run shown, from the day
+  each member counts from there; with no run, the list's own count) fold into one row, `183 finished`, when
   there are five or more: a ✓ in the cover column (the done mark), the
   count, a chevron at the end. Tap opens them in place, as ordinary rows
   (same marks, drag, menus) right under it; tap again folds them. It
@@ -1198,9 +1204,9 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   2026-12-10: no manual watch entry).
 - **Queues from the entry**: ⋮ Add to Solo / Add to Together puts it at the
   top; for a game already done there (Solo: finished by the person;
-  Together: done together by the queue's people) that row would stay
-  hidden, so the same action plans the replay (with the person, or with
-  the queue's people). `media queue add`, Add's "In your media" and a
+  Together: by each of the queue's people) that row would stay hidden, so
+  the row counts from today (§3 "Queues"; rc.12, no planned playthrough is
+  written). `media queue add`, Add's "In your media" and a
   catalogue result that names an entry already there (and Owned's Add to
   <queue> backlog) do the same. ⋮ Remove from
   <queue>; the Backlog row's long-press has Remove from <queue> too.
@@ -1219,13 +1225,33 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   long-press): Goal, Games (The list's games, "Games added later join ·
   N left out" / Only games I pick, "Games added later stay out"), Delete
   run (the run and its row; the list stays, Undo "Delete <list> run (list
-  kept)"). A game in or out of a run: the entry page's Lists row
+  kept)"), and **Start over from** (rc.12): a day, typed or picked; the run
+  counts only plays on or after it, and empty counts every play again. A game in or out of a run: the entry page's Lists row
   long-press, or a `Left out of <queue> run` row on the list page. The
   Backlog run row's sheet is titled `<list> · <queue> run`; its Remove is
   "Delete run · <list> stays", and it has no Saved for watching (a game's).
 - **Plan a replay** (entry page, a done game with nothing planned; **Plan**
   on a game not done yet): the company asked like Start; `media plan` does
-  the same, and takes `--platform` / `--platform-reason`.
+  the same, and takes `--platform` / `--platform-reason`. It holds the
+  next playthrough's details and changes no run's count (rc.12); the
+  game's own backlog row in the queue that fits the company, when hidden
+  as done, waits again from today (same action).
+- **Which plays a run counts** (rc.12, §3 "Counting from a date"). UX
+  brief: the question is "does this run still wait for this game?". The
+  answer is the member's mark on the list page (✓ done, ↻ done before and
+  waited for again); the controls sit where the run's other member choices
+  are (long-press a member on the list page while the run is shown; the
+  entry page's Lists row long-press, one item per run it is in), and only
+  the one that changes something is offered (principle 24): **Replay in
+  <queue> run** ("Counts from today") on a member the run counts done;
+  **Count earlier play in <queue> run** ("Done before this run started
+  over") on a ↻ member of a run that started over; **Don't replay in
+  <queue> run** ("Waiting since <day>") or **Replay with the <queue>
+  run** to take either back. Left out: a per-member date picker (the CLI's
+  `--replay ENTRY=DAY` covers a back-dated one) and any wording on backlog
+  rows beyond the count. CLI: `media run edit --since DAY|today|none
+  --replay ENTRY[=DAY] --count-earlier ENTRY --as-run ENTRY`; `media run`
+  output carries `since`, `replay[]`, `countEarlier[]` and `toReplay`.
 - **Counts for** (⋮ Edit, only on a game the catalogue says is a remake):
   "Finishing it counts for <original> (<year>)" (the year tells it from a
   remake of the same name); off removes the choice.
@@ -1267,7 +1293,8 @@ app now; the "no" rows are by design.
 |---|---|---|
 | Playthrough: start, finish (verdict), drop, set a goal | yes | |
 | Playthrough: every field, state, delete | yes (12-12) | editor |
-| Planned (next) playthrough: create | yes (rc.3; any game rc.4) | Plan / Plan a replay; queue add of a done game |
+| Planned (next) playthrough: create | yes (rc.3; any game rc.4) | Plan / Plan a replay |
+| Run: start over from a day; member replay / count earlier play | yes (rc.12) | Edit run "Start over from"; member long-press |
 | Platform meant to be used, and why | yes (rc.4) | playthrough editor; Next playthrough's Platform line |
 | Notes | yes (12-12; one undated merging field rc.7) | Markdown |
 | Entry title, type, released, part of, delete | yes (12-12) | |

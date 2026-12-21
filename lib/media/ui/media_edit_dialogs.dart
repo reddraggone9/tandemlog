@@ -1200,11 +1200,17 @@ class MediaRunDialog extends StatefulWidget {
     required this.title,
     required this.goal,
     required this.scope,
+    required this.today,
+    this.since,
     this.leftOut = 0,
   });
   final String title;
   final String? goal;
   final String scope;
+
+  /// The day the run counts from (rc.12, "start over"); null: every play.
+  final String? since;
+  final String today;
 
   /// How many of the list's games the run leaves out now: said under "The
   /// list's games" so it doesn't read as every game.
@@ -1215,19 +1221,23 @@ class MediaRunDialog extends StatefulWidget {
 
 class _MediaRunDialogState extends State<MediaRunDialog> {
   late final _goal = TextEditingController(text: widget.goal ?? '');
+  late final _since = TextEditingController(text: widget.since ?? '');
   late String _scope = widget.scope;
 
   @override
   void dispose() {
     _goal.dispose();
+    _since.dispose();
     super.dispose();
   }
 
   Map<String, Object?> _changes() {
     final goal = _goal.text.trim().isEmpty ? null : _goal.text.trim();
+    final since = _since.text.trim().isEmpty ? null : _since.text.trim();
     return {
       if (goal != widget.goal) 'goal': goal,
       if (_scope != widget.scope) 'scope': _scope,
+      if (since != widget.since) 'since': since,
     };
   }
 
@@ -1269,6 +1279,17 @@ class _MediaRunDialogState extends State<MediaRunDialog> {
             ],
             onChanged: (v) => setState(() => _scope = v),
           ),
+          MediaDateField(
+            key: const ValueKey('media-run-since'),
+            controller: _since,
+            label: 'Start over from',
+            today: widget.today,
+            partial: false,
+            helper:
+                'Only plays on or after this day count. '
+                'Empty: every play counts.',
+            onChanged: () => setState(() {}),
+          ),
         ],
       ),
     ),
@@ -1284,7 +1305,8 @@ class _MediaRunDialogState extends State<MediaRunDialog> {
           mediaButton('Cancel', () => Navigator.pop(context)),
           mediaButton(
             'Save',
-            _goal.text.trim().length > maximumMediaText
+            _goal.text.trim().length > maximumMediaText ||
+                    MediaDateField.error(_since.text, partial: false) != null
                 ? null
                 : () => Navigator.pop(context, _changes()),
             key: const ValueKey('media-run-save'),

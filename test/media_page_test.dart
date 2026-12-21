@@ -1214,7 +1214,7 @@ void main() {
 
   // media.md §3/§12: a done game's queue row stays hidden, so every Add of
   // one plans the replay (as the entry page and `media queue add` do).
-  group('Add on a finished game plans the replay', () {
+  group('Add on a finished game shows its row (it counts from today)', () {
     testWidgets('from "In your media"', (tester) async {
       final f = MediaUiFixture()..build();
       final id = f.ops.add('Quiet Harbor Finale');
@@ -1230,7 +1230,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('media-own-add-$id')));
       await tester.pumpAndSettle();
-      expect(f.state.entries[id]!.plannedOf(kim), isNotNull);
+      expect(f.state.entries[id]!.plannedOf(kim), isNull);
       expect(
         f.state.view(kim).backlog('Solo').map((r) => r.entry?.id),
         contains(id),
@@ -1275,7 +1275,7 @@ void main() {
         await tester.tap(result);
       }
       await tester.pumpAndSettle();
-      expect(f.state.entries[id]!.plannedOf(kim), isNotNull);
+      expect(f.state.entries[id]!.plannedOf(kim), isNull);
       expect(
         f.state.view(kim).backlog('Solo').map((r) => r.entry?.id),
         contains(id),

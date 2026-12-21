@@ -114,6 +114,8 @@ List<int> planBytes({
           'runs': [
             {
               'key': 'run:studio',
+              // The run waits for Lantern Road again (rc.12).
+              'replay': {'lib:1': '2026-01-01'},
               'list': 'dev:invented',
               'person': 'Kim',
               'queue': 'Solo',
@@ -267,8 +269,8 @@ void main() {
       );
       final run = state.runs.single;
       final p = state.runProgress(run);
-      // Lantern Road is done but has a replay planned: the run counts it
-      // as not done and it is Next.
+      // Lantern Road is done but the run replays it from a day: the run
+      // counts it as not done and it is Next.
       expect((p.done, p.total, p.next?.title), (1, 3, 'Lantern Road'));
       expect(state.slots.single.person, kim);
 

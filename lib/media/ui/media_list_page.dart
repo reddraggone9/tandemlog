@@ -208,7 +208,7 @@ class _MediaListPageState extends State<MediaListPage> {
     if (list.shared) {
       final together = <String>{
         for (final m in list.members)
-          if (state.doneShared(m.entry, list.owners)) m.entry.id,
+          if (state.doneBy(m.entry, list.owners)) m.entry.id,
       };
       for (final m in [...list.members, ...list.excluded]) {
         final e = m.entry;
@@ -564,6 +564,8 @@ class _MediaListPageState extends State<MediaListPage> {
         title: '${list.name} · ${run.queue}',
         goal: run.goal,
         scope: run.scope,
+        since: run.since,
+        today: widget.state.today,
         leftOut: mediaRunLeftOut(run),
       ),
     );
@@ -594,6 +596,8 @@ class _MediaListPageState extends State<MediaListPage> {
     final choice = await showMediaMenu<String>(
       context,
       items: [
+        // Which plays of this game the run shown counts (rc.12).
+        if (run != null) ...mediaMemberSinceItems(widget.state, run, e),
         if (run != null && inList)
           MediaMenuItem(
             'run',
@@ -625,6 +629,10 @@ class _MediaListPageState extends State<MediaListPage> {
         ),
       ],
     );
+    if (mediaMemberSinceAction(widget.state, e, choice) case final a?) {
+      await widget.onApply(a.label, a.changes);
+      return;
+    }
     switch (choice) {
       case 'run':
         await widget.onApply(
@@ -884,7 +892,7 @@ class _MemberRow extends StatelessWidget {
     if (list.shared) {
       final marks = <Widget>[];
       var any = false;
-      final together = s.doneShared(e, list.owners);
+      final together = s.doneBy(e, list.owners);
       for (final (i, owner) in list.owners.indexed) {
         final done = together || s.doneFor(e, owner);
         final watched = e.watched[owner];
@@ -924,13 +932,14 @@ class _MemberRow extends StatelessWidget {
     }
     final done = s.doneFor(e, p);
     final run = ctx.run;
-    // A run shows ↻ only for a replay it counts (rc.12, [MediaState.runReplay]).
+    // A run shows ↻ for a member it waits to see played again (rc.12,
+    // [MediaState.runReplay]); a list with no run, for a planned replay.
     final replay = run == null ? e.plannedOf(p) != null : s.runReplay(run, e);
     if (done && replay) {
       return Icon(
         Icons.replay,
         color: scheme.primary,
-        semanticLabel: 'Replay planned',
+        semanticLabel: run == null ? 'Replay planned' : 'To replay',
       );
     }
     if (done) {

@@ -410,6 +410,26 @@ Map<String, Object?> runJson(MediaState state, MediaRun r) {
           if (r.last.contains(m.entry.id))
             {'id': m.entry.id, 'title': m.entry.title},
       ],
+    // Counting dates (rc.12): the run's day, members with a day of their
+    // own (`replay`) and members whose earlier plays count (`countEarlier`).
+    'since': ?r.since,
+    if (r.memberSince.values.any((d) => d != mediaSinceEver))
+      'replay': [
+        for (final m in r.members)
+          if (r.memberSince[m.entry.id] case final d? when d != mediaSinceEver)
+            {'id': m.entry.id, 'title': m.entry.title, 'since': d},
+      ],
+    if (r.memberSince.containsValue(mediaSinceEver))
+      'countEarlier': [
+        for (final m in r.members)
+          if (r.memberSince[m.entry.id] == mediaSinceEver)
+            {'id': m.entry.id, 'title': m.entry.title},
+      ],
+    // Done before and waiting for a playthrough from its day on (↻).
+    'toReplay': [
+      for (final m in r.members)
+        if (state.runReplay(r, m.entry)) m.entry.id,
+    ].length,
   };
 }
 
@@ -867,6 +887,7 @@ Map<String, Object?> _backlogRowJson(
   'kind': r.row.kind,
   'position': r.row.position,
   'saved': r.row.saved,
+  'since': ?r.row.since,
   if (r.entry != null)
     'entry': entryJson(state, r.entry!, person: person, names: names),
   if (r.run != null) 'run': runJson(state, r.run!),
@@ -2032,7 +2053,7 @@ List<AgentCommand> _playCommands() => [
   ),
   AgentCommand(
     'media plan',
-    'Plan the next playthrough (a replay, or a goal for later); planning again edits it.',
+    'Plan the next playthrough (its company, goal, platform, slots); planning again edits it. It changes no count: see media run edit --since/--replay and media queue add.',
     CommandKind.write,
     [
       _entryArg,
@@ -2042,11 +2063,6 @@ List<AgentCommand> _playCommands() => [
       _slotArg,
       ..._platformArgs,
       _platformReasonArg,
-      const AgentArg(
-        'run',
-        'string',
-        'The run this replay is for (id, or "" to clear): it then counts as not done in that run only; without one, the runs that reach it from their start count it.',
-      ),
       _ifRev,
     ],
     (call) async {
@@ -2057,12 +2073,6 @@ List<AgentCommand> _playCommands() => [
       final watchers = _persons(call, 'watcher');
       final slots = _slotIds(call);
       final platform = platformArg(call);
-      final runText = call.string('run');
-      final run = runText == null
-          ? null
-          : runText.isEmpty
-          ? ''
-          : resolveRun(call, runText).id;
       final before = ownHead(call);
       await _apply(
         call,
@@ -2079,7 +2089,6 @@ List<AgentCommand> _playCommands() => [
             platform: platform == null ? null : (platform.name ?? ''),
             platformIgdb: platform?.igdb,
             platformReason: call.string('platform-reason'),
-            run: run,
           ),
         ],
         guard: guard,
@@ -2309,12 +2318,13 @@ List<AgentCommand> _queueCommands() => [
       await _apply(
         call,
         (state) => t.kind == 'entry'
-            // A done game's row would stay hidden: it plans the replay.
+            // A done game's row counts from today (it would stay hidden).
             ? queueEntryChanges(
                 state,
                 person,
                 queue,
                 t.id,
+                today: mediaStore(call).today(),
                 bottom: call.flag('bottom'),
                 saved: call.flag('saved'),
                 household: _household(call),
@@ -2569,7 +2579,7 @@ List<AgentCommand> _queueCommands() => [
   ),
   AgentCommand(
     'media run edit',
-    'Edit a run: goal, member include/exclude, saved for last, scope, or delete it.',
+    'Edit a run: goal, member include/exclude, saved for last, scope, which plays count (--since, --replay, --count-earlier), or delete it.',
     CommandKind.write,
     [
       const AgentArg(
@@ -2611,6 +2621,29 @@ List<AgentCommand> _queueCommands() => [
         repeated: true,
       ),
       const AgentArg(
+        'since',
+        'string',
+        'Start over: the run counts only plays on or after this day (YYYY-MM-DD or today); none: every play counts again.',
+      ),
+      const AgentArg(
+        'replay',
+        'string',
+        'Replay this member in this run: it counts from today, or from ENTRY=YYYY-MM-DD; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'count-earlier',
+        'string',
+        'Count this member\'s earlier plays whatever the run\'s day; repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
+        'as-run',
+        'string',
+        'This member counts as the run does again (clears --replay / --count-earlier); repeat.',
+        repeated: true,
+      ),
+      const AgentArg(
         'delete',
         'boolean',
         'Delete the run (its queue row goes too).',
@@ -2619,7 +2652,19 @@ List<AgentCommand> _queueCommands() => [
     (call) async {
       final r = resolveRun(call, call.require('run'));
       final goal = call.string('goal');
+      final today = mediaStore(call).today();
+      String day(String arg, String text) {
+        final d = text == 'today' ? today : text;
+        if (!isMediaCivilDate(d)) {
+          throw _invalid(arg, 'A day is YYYY-MM-DD or today.');
+        }
+        return d;
+      }
+
+      final since = call.string('since');
       final values = <String, Object?>{
+        if (since != null)
+          'since': since == 'none' ? null : day('since', since),
         if (goal != null) 'goal': goal.trim().isEmpty ? null : goal.trim(),
         if (call.string('scope') != null) 'scope': call.string('scope'),
         if (call.flag('delete')) 'deleted': true,
@@ -2646,6 +2691,33 @@ List<AgentCommand> _queueCommands() => [
           throw _invalid('in-order', 'A member is either last or in order.');
         }
         m['last'] = null;
+      }
+      void count(String arg, String x, Object? since) {
+        final m = member(x);
+        if (m.containsKey('since')) {
+          throw _invalid(arg, 'A member counts one way.');
+        }
+        if (!mediaState(call).holdsMember(r.id, m['entry'] as String) &&
+            m['in'] != true) {
+          throw _invalid(arg, '$x is not in this run.');
+        }
+        m['since'] = since;
+      }
+
+      for (final x in call.strings('replay')) {
+        final at = x.lastIndexOf('=');
+        final dated = at > 0 && isMediaCivilDate(x.substring(at + 1));
+        count(
+          'replay',
+          dated ? x.substring(0, at) : x,
+          dated ? x.substring(at + 1) : today,
+        );
+      }
+      for (final x in call.strings('count-earlier')) {
+        count('count-earlier', x, mediaSinceEver);
+      }
+      for (final x in call.strings('as-run')) {
+        count('as-run', x, null);
       }
       final members = [...byEntry.values];
       if (values.isEmpty && members.isEmpty) {

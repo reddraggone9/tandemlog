@@ -9,10 +9,8 @@ import 'package:tandemlog/media/media_state.dart';
 import 'support/media_ops.dart';
 
 // rc.11 Next rules (design/media.md §3 "Runs", "Slots"), on invented data:
-// a Series slot suggests games only, a planned replay counts in the run's
-// company, a member saved for last, and a slot that follows one series.
-
-const _household = [kim, dana];
+// a Series slot suggests games only, a member saved for last, and a slot
+// that follows one series.
 
 /// A Series list of [titles] (released in order) with a Solo run of Kim's.
 ({String list, String run, List<String> entries}) _series(
@@ -115,62 +113,6 @@ void main() {
     expect(_open(s, slot), 'Starfall');
     expect(s.view(kim).slotLabel(s.slots.single), 'Series: Starfall');
     expect(games.entries, hasLength(2));
-  });
-
-  test('a planned replay counts in the run\'s company', () {
-    final ops = MediaOps();
-    final r = _series(ops, 'Rift', ['Rift One', 'Rift Two']);
-    for (final e in r.entries) {
-      _finish(ops, e);
-    }
-    var s = ops.state;
-    var p = s.runProgress(s.run(r.run)!);
-    expect((p.done, p.total, p.next), (2, 2, null));
-
-    // A co-op replay with Dana: not Kim's solo run's Next or count, and the
-    // finished Solo row stays hidden.
-    ops.apply(
-      (s) => [planChange(s, r.entries[0], person: kim, who: _household)],
-    );
-    ops.apply(
-      (s) => [
-        queueAddChange(s, kim, 'Solo', r.entries[0], kind: 'entry'),
-        queueAddChange(
-          s,
-          kim,
-          'Together',
-          r.entries[0],
-          kind: 'entry',
-          household: _household,
-        ),
-      ],
-    );
-    s = ops.state;
-    p = s.runProgress(s.run(r.run)!);
-    expect((p.done, p.next), (2, null));
-    expect(s.entries[r.entries[0]]!.plannedFor(kim, 'Solo'), isNull);
-    expect(s.entries[r.entries[0]]!.plannedFor(kim, 'Together'), isNotNull);
-    expect(
-      [for (final x in s.view(kim).backlog('Solo')) x.run?.list.name ?? '-'],
-      ['Rift'],
-      reason: 'the finished entry row stays hidden in Solo',
-    );
-    expect(
-      [for (final x in s.view(kim).backlog('Together')) x.entry?.title],
-      ['Rift One'],
-      reason: 'not done together: the Together row shows',
-    );
-
-    // A solo replay restarts the run there (rc.7; request 2026-12-20: a
-    // series replayed from its first game).
-    ops.apply(
-      (s) => [
-        planChange(s, r.entries[0], person: kim, who: [kim]),
-      ],
-    );
-    s = ops.state;
-    p = s.runProgress(s.run(r.run)!);
-    expect((p.done, p.next?.title), (1, 'Rift One'));
   });
 
   test(

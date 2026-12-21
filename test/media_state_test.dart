@@ -271,10 +271,13 @@ void main() {
     ops.apply((s) => dropChanges(s, b, person: kim));
     expect(titles(), ['Amber Steps', 'Brass Lantern', 'Cedar Hollow']);
 
-    // Finished: hidden until a replay is planned.
+    // Finished: hidden. A plan alone decides nothing (rc.12); planning a
+    // replay from the entry page dates the row, so it waits again.
     ops.apply((s) => finishChanges(s, a, person: kim, date: '2026-12-01'));
     expect(titles(), ['Brass Lantern', 'Cedar Hollow']);
     ops.apply((s) => [planChange(s, a, person: kim)]);
+    expect(titles(), ['Brass Lantern', 'Cedar Hollow']);
+    ops.apply((s) => replayRowChanges(s, a, person: kim, today: '2026-12-10'));
     expect(titles(), ['Amber Steps', 'Brass Lantern', 'Cedar Hollow']);
     expect(ops.state.view(kim).finished.single.entry.id, a);
 
@@ -368,10 +371,10 @@ void main() {
     p = state.runProgress(state.run(run)!);
     expect((p.done, p.total, p.next?.title), (1, 2, 'Orbit Three'));
 
-    // A replay planned on a done member, together (the run's company,
-    // rc.11): the run goes through it again, so it no longer counts done
-    // there and is Next; the list itself (no run) still counts what was
-    // finished.
+    // The run starts over from a day (rc.12; a planned replay decides
+    // nothing): it no longer counts the earlier finish and the member is
+    // Next; the list itself (no run) still counts what was finished.
+    ops.apply((s) => [runSinceChange(s, run, '2026-06-01')]);
     ops.apply(
       (s) => [
         playthroughChange(s, one, {
@@ -504,15 +507,15 @@ void main() {
     expect(s.doneFor(f, dana), isFalse);
     expect(s.doneFor(s.entries[ep]!, kim), isTrue);
     expect(s.doneFor(s.entries[unseen]!, kim), isFalse);
+    expect(s.doneBy(sh, [kim, dana]), isTrue, reason: 'both watched all');
+    expect(s.doneBy(f, [kim, dana]), isFalse);
+    // Adding a done entry dates its row so it shows; the rows of the ones
+    // done before they were queued are therefore visible...
+    expect(s.entries[film]!.plannedOf(kim), isNull);
     expect(
-      s.doneTogetherBy(sh, [kim, dana]),
-      isTrue,
-      reason: 'both watched all',
+      s.queue(kim, 'Solo')!.rows.firstWhere((r) => r.target == film).since,
+      s.today,
     );
-    expect(s.doneTogetherBy(f, [kim, dana]), isFalse);
-    // Adding a done entry plans the replay so its row shows; the rows of
-    // the ones done before they were queued are therefore visible...
-    expect(s.entries[film]!.plannedOf(kim), isNotNull);
     // ...and a watch synced after queueing takes the row out.
     final later = ops.add('Brass Meadow', type: 'Movie');
     ops.apply((s) => queueEntryChanges(s, kim, 'Solo', later));
@@ -691,7 +694,7 @@ void main() {
     expect([for (final m in l.hidden) m.entry.title], ['Old Rare']);
   });
 
-  test('a Together run counts only finishes done together', () {
+  test('a Together run counts a member each person finished', () {
     final ops = MediaOps();
     final a = ops.add('Rift One', auto: {'released': '2001-01-01'});
     final b = ops.add('Rift Two', auto: {'released': '2002-01-01'});
@@ -716,13 +719,14 @@ void main() {
         list: list,
         person: kim,
         queue: 'Together',
+        household: [kim, dana],
       ),
     );
     ops.apply(
       (s) =>
           createRunChanges(s, id: solo, list: list, person: kim, queue: 'Solo'),
     );
-    // Kim finished all three alone: done solo, not together.
+    // Kim finished all three alone: done solo, not by both.
     for (final e in [a, b, c]) {
       ops.apply((s) => finishChanges(s, e, person: kim, date: '2025-01-01'));
     }
@@ -748,6 +752,15 @@ void main() {
       ),
     );
     ops.apply((s) => finishChanges(s, b, person: kim, date: '2026-04'));
+    state = ops.state;
+    t = state.runProgress(state.run(together)!);
+    expect(
+      (t.done, t.next?.title),
+      (1, 'Rift Two'),
+      reason: 'Dana has not finished Rift Two',
+    );
+    // Each of them, separately, counts too (decided 2026-12-21).
+    ops.apply((s) => finishChanges(s, b, person: dana, date: '2026-05-01'));
     state = ops.state;
     t = state.runProgress(state.run(together)!);
     expect((t.done, t.next?.title), (2, 'Rift Three'));

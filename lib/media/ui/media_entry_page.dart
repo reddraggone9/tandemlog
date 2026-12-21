@@ -769,6 +769,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       '$what ${e.title}',
       (st) => [
         planChange(st, e.id, person: me, who: c.who, watchers: c.watchers),
+        // A plan decides no count (rc.12): the backlog row of a game done
+        // before waits again by counting from today.
+        ...replayRowChanges(st, e.id, person: me, who: c.who, today: today),
       ],
     );
   }
@@ -1727,6 +1730,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                   : 'Stays in the run; Next comes to it once the rest is done',
               key: ValueKey('media-entry-list-last-${r.queue}'),
             ),
+        // Which plays of this game each run counts (rc.12).
+        for (final r in runs)
+          ...mediaMemberSinceItems(s, r, e, keyPrefix: 'media-entry-list'),
         MediaMenuItem(
           'exclude',
           excluded ? 'Count in ${l.name} again' : "Don't count in ${l.name}",
@@ -1743,6 +1749,10 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       ],
     );
     if (choice == null) return;
+    if (mediaMemberSinceAction(s, e, choice) case final a?) {
+      await _apply(a.label, a.changes);
+      return;
+    }
     if (choice.startsWith('last:')) {
       final r = runs.firstWhere((r) => r.id == choice.substring(5));
       final saved = r.last.contains(e.id);

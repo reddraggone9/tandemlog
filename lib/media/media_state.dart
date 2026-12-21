@@ -50,14 +50,8 @@ class MediaPlaythrough {
     this.order, {
     this.platformIgdb,
     this.episodes,
-    this.run,
     this.derived = false,
   });
-
-  /// The run a planned replay is for (rc.12, request 2026-12-20: a replay
-  /// planned in the Halo run made Halo 2 not done in another run): it
-  /// counts there only ([MediaState.runReplay]). Null: no run named.
-  final String? run;
 
   /// Episodes this viewing has covered when a person said so ("Watched up
   /// to…" during a rewatch; rc.8): the run's own count, apart from the
@@ -123,7 +117,6 @@ class MediaPlaythrough {
     'platformIgdb': ?platformIgdb,
     'platformReason': ?platformReason,
     'episodes': ?episodes,
-    'run': ?run,
     'slots': [...slots]..sort(),
   };
 }
@@ -815,42 +808,17 @@ class MediaEntry {
       .where((p) => p.state == 'planned' && p.involves(person))
       .lastOrNull;
 
-  /// [person]'s planned playthrough as queue [queue] counts it (rc.11,
-  /// request 2026-12-20: co-op replays planned with the other household
-  /// person kept making a planned replay Next of a finished solo run).
-  /// Solo: a plan they
-  /// play without another household player (solo or watched), the
-  /// company [playingFor] counts. Together: a plan shared with another
-  /// person (two or more household players or watchers, or people from
-  /// outside), the company [MediaState.doneTogether] counts.
-  MediaPlaythrough? plannedFor(String person, String queue) => playthroughs
-      .where(
-        (p) =>
-            p.state == 'planned' &&
-            p.involves(person) &&
-            (queue == 'Together'
-                ? {...p.who, ...p.watchers}.length >= 2 || p.hasOutsidePeople
-                : switch (mediaCompany(p, person)) {
-                    MediaCompany.solo || MediaCompany.watched => true,
-                    _ => false,
-                  }),
-      )
-      .lastOrNull;
-
   /// Finished by [person] at least once (watching counts: they saw it).
   bool finishedBy(String person) =>
       playthroughs.any((p) => p.state == 'finished' && p.involves(person)) ||
       watchedAllBy(person);
 
-  /// Done by [person] for their Solo queue with no replay planned: their
-  /// last playthrough (not counting a plan) is finished, or they have none
-  /// and their watched count covers every episode (rc.8: a synced watch of
-  /// a film, show or episode takes it out of the backlog; a drop still
-  /// brings the row back).
-  bool doneWithNoReplay(String person) {
-    // A replay planned with another player belongs to the Together queue
-    // (rc.11, [plannedFor]).
-    if (plannedFor(person, 'Solo') != null) return false;
+  /// Done by [person] for their Solo queue: their last playthrough (not
+  /// counting a plan) is finished, or they have none and their watched
+  /// count covers every episode (rc.8: a synced watch of a film, show or
+  /// episode takes it out of the backlog; a drop still brings the row
+  /// back).
+  bool doneLast(String person) {
     final last = playthroughsOf(
       person,
     ).where((p) => p.state != 'planned').lastOrNull;
@@ -1039,11 +1007,31 @@ class MediaRun {
     this.scope,
     this.members,
     this.chosen,
-    this.last,
-  );
+    this.last, {
+    this.since,
+    this.memberSince = const {},
+  });
   final String id, queue, scope;
   final String? goal;
   final MediaList list;
+
+  /// The day this pass through the list started (rc.12, request
+  /// 2026-12-21: "count only plays after <time>", a per-run thing): the run
+  /// counts only plays on or after it. Null: every play counts.
+  final String? since;
+
+  /// Members with a date of their own in this run: a day (replay this one
+  /// here, counting from it) or [mediaSinceEver] (earlier plays count
+  /// whatever [since] says). A member not named follows [since].
+  final Map<String, String> memberSince;
+
+  /// The day [entry] counts from in this run ([memberSince], else
+  /// [since]); null: every play of it counts.
+  String? sinceOf(String entry) => switch (memberSince[entry]) {
+    mediaSinceEver => null,
+    final String d => d,
+    null => since,
+  };
 
   /// Whose run it is: the Solo run's person, or the Together queue's people
   /// (sorted).
@@ -1072,13 +1060,29 @@ class MediaRun {
         for (final m in members)
           if (last.contains(m.entry.id)) m.entry.id,
       ],
+    'since': ?since,
+    if (memberSince.isNotEmpty)
+      'memberSince': {
+        for (final m in members) m.entry.id: ?memberSince[m.entry.id],
+      },
   };
 }
 
 class MediaQueueRow {
-  const MediaQueueRow(this.target, this.kind, this.position, this.saved);
+  const MediaQueueRow(
+    this.target,
+    this.kind,
+    this.position,
+    this.saved, {
+    this.since,
+  });
   final String target, kind;
   final int position;
+
+  /// The day an entry's row counts from (rc.12): set when a game already
+  /// finished is added, so the row waits for a playthrough from that day
+  /// on. Null: any finish hides the row.
+  final String? since;
 
   /// "Saved for watching" (Solo rows).
   final bool saved;
@@ -1182,8 +1186,10 @@ class _RunBuilder {
   List<String>? people;
   String scope = 'all';
   bool deleted = false;
+  String? since;
   final chosen = <String, bool>{};
   final last = <String>{};
+  final memberSince = <String, String>{};
 }
 
 class _QueueBuilder {
@@ -1469,14 +1475,51 @@ class MediaState {
     return false;
   }
 
-  /// Done on a shared list: watched together, or by each owner.
-  bool doneShared(MediaEntry entry, List<String> owners) {
-    if (entry.playthroughs.any(
-      (p) => p.state == 'finished' && owners.every(p.involves),
-    )) {
-      return true;
+  /// [entry] done by [person] counting from [since] (rc.12, design/media.md
+  /// §3 "Counting from a date"): a finish of theirs on or after that day,
+  /// or a remake marked "Counts for" it finished so. A finish with no full
+  /// date never counts (nobody can say it was after). [company]: only a
+  /// game they played without another household player (solo, or with
+  /// someone watching), the company a Solo run and a Solo row count; a
+  /// film, show or episode counts whoever it was watched with, as a
+  /// source's count does. A film or an episode a source reports watched
+  /// counts when its last-watched date is on or after the day (sources keep
+  /// a count and one date per title, not each viewing).
+  bool doneSince(
+    MediaEntry entry,
+    String person,
+    String since, {
+    bool company = false,
+  }) {
+    bool finished(MediaEntry e) {
+      final watch = mediaWatchType(e.type);
+      for (final p in e.playthroughs) {
+        if (p.state != 'finished' || !p.involves(person)) continue;
+        final f = p.finished;
+        if (f == null || f.length != 10 || f.compareTo(since) < 0) continue;
+        if (company && !watch) {
+          final c = mediaCompany(p, person);
+          if (c != MediaCompany.solo && c != MediaCompany.watched) continue;
+        }
+        return true;
+      }
+      if (e.type == 'Movie' || e.type == 'Episode') {
+        final last = e.lastPlayed;
+        return e.watchedAllBy(person) &&
+            last != null &&
+            last.length >= 10 &&
+            last.substring(0, 10).compareTo(since) >= 0;
+      }
+      return false;
     }
-    return owners.every((o) => doneFor(entry, o));
+
+    if (finished(entry)) return true;
+    final key = entry.ids['igdb'];
+    if (key == null) return false;
+    for (final r in _remakesOf[key] ?? const <MediaEntry>[]) {
+      if (r.countsFor && finished(r)) return true;
+    }
+    return false;
   }
 
   late final Map<String, List<MediaEntry>> _remakesOf = () {
@@ -1516,109 +1559,70 @@ class MediaState {
           ? 'tmdb:${mediaTmdbKey(id) ?? id}'
           : '$provider:$id'];
 
-  /// Done together by [person] (a Together run): a finish involving them
-  /// with at least two household people (players or watchers) or people
-  /// from outside the household. A solo finish does not count.
-  bool doneTogether(MediaEntry entry, String person) => entry.playthroughs.any(
-    (p) =>
-        p.state == 'finished' &&
-        p.involves(person) &&
-        ({...p.who, ...p.watchers}.length >= 2 || p.hasOutsidePeople),
+  /// Done by all of [people] (design/media.md §3 "Done"; decided
+  /// 2026-12-21: one rule for shared lists, Together runs and Together
+  /// rows): each of them has finished it, together or separately. With
+  /// [since], each on or after that day ([doneSince]); [company] then holds
+  /// a single person to plays in a Solo run's or row's company.
+  bool doneBy(
+    MediaEntry e,
+    List<String> people, {
+    String? since,
+    bool company = false,
+  }) => since == null
+      ? people.every((p) => doneFor(e, p))
+      : people.every((p) => doneSince(e, p, since, company: company));
+
+  /// Whether [run] counts member [e] done: by the run's people, from the
+  /// day the member counts from there ([MediaRun.sinceOf]), in the run's
+  /// company when it is a Solo run counting from a day (decided 2026-12-21:
+  /// a co-op finish doesn't tick a solo replay run).
+  bool runDone(MediaRun run, MediaEntry e) => doneBy(
+    e,
+    run.people,
+    since: run.sinceOf(e.id),
+    company: run.queue != 'Together',
   );
 
-  /// Done together by all of [people] (the people of a Together queue):
-  /// each has a finish done together ([doneTogether]); one finish with all
-  /// of them counts for everyone.
-  bool doneTogetherBy(MediaEntry entry, List<String> people) =>
-      people.every((p) => doneTogether(entry, p)) ||
-      // Watched by every one of them (synced or entered counts): the app's
-      // reading of "watched together" (sources keep per-person counts only).
-      (people.length >= 2 && people.every(entry.watchedAllBy));
-
-  bool _done(
-    MediaEntry e,
-    List<String> people,
-    List<String>? shared,
-    bool together,
-  ) => shared != null
-      ? doneShared(e, shared)
-      : together
-      ? doneTogetherBy(e, people)
-      : people.every((p) => doneFor(e, p));
-
-  /// A replay of [e] planned by one of [people]: for a run, in the company
-  /// its queue counts ([MediaEntry.plannedFor]); for a list, any plan.
-  bool _replayPlanned(MediaEntry e, List<String> people, String? queue) =>
-      people.any(
-        (p) => queue == null
-            ? e.plannedOf(p) != null
-            : e.plannedFor(p, queue) != null,
-      );
-
-  /// A member is a candidate for Next for [people]: released, played now by
-  /// none of them (for a run, as its queue counts it,
-  /// [MediaEntry.playingFor]: a Together run of a game doesn't stop it being
-  /// a Solo run's Next), and not done (or done with a replay planned by
-  /// one, in the run's company: [_replayPlanned]).
-  bool _nextFor(
-    MediaEntry e,
-    List<String> people, {
-    List<String>? shared,
-    bool together = false,
-    String? queue,
-    MediaRun? run,
-  }) {
-    if (!mediaReleased(e.released, today)) return false;
-    if (people.any(
-      (p) => queue == null ? e.activeOf(p) != null : e.playingFor(p, queue),
-    )) {
-      return false;
-    }
-    return !_done(e, people, shared, together) ||
-        (run != null ? runReplay(run, e) : _replayPlanned(e, people, queue));
-  }
-
-  /// Done count and Next of [members]. Next is the first candidate
-  /// ([_nextFor]) not in [last]; when every candidate is saved for last,
-  /// the first of those (rc.11: "a member that stays in a run but is
-  /// skipped for Next"). [games] limits Next to games (a Series slot's
-  /// suggestion, rc.11: it picked the Sonic films).
+  /// Done count and Next of [members] as [done] counts them. Next is the
+  /// first member that is released, played now by none of [people] (for a
+  /// run, as its queue counts it, [MediaEntry.playingFor]: a Together run
+  /// of a game doesn't stop it being a Solo run's Next) and not done, and
+  /// not in [last]; when every candidate is saved for last, the first of
+  /// those (rc.11: "a member that stays in a run but is skipped for
+  /// Next"). [games] limits Next to games (a Series slot's suggestion,
+  /// rc.11: it picked the Sonic films).
   ({int done, int total, MediaEntry? next}) _progress(
     List<MediaMember> members,
-    List<String> people, {
-    List<String>? shared,
-    bool together = false,
+    List<String> people,
+    bool Function(MediaEntry) done, {
     String? queue,
-    MediaRun? run,
     Set<String> last = const {},
     bool games = false,
   }) {
-    var done = 0;
+    var count = 0;
     MediaEntry? next, nextLast;
     for (final m in members) {
       final e = m.entry;
-      final d =
-          _done(e, people, shared, together) &&
-          !(run != null && runReplay(run, e));
-      if (d) done++;
-      if ((next == null || (nextLast == null && last.isNotEmpty)) &&
-          (!games || !mediaWatchType(e.type)) &&
-          _nextFor(
-            e,
-            people,
-            shared: shared,
-            together: together,
-            queue: queue,
-            run: run,
+      final d = done(e);
+      if (d) count++;
+      if (d ||
+          !(next == null || (nextLast == null && last.isNotEmpty)) ||
+          (games && mediaWatchType(e.type)) ||
+          !mediaReleased(e.released, today) ||
+          people.any(
+            (p) =>
+                queue == null ? e.activeOf(p) != null : e.playingFor(p, queue),
           )) {
-        if (!last.contains(e.id)) {
-          next ??= e;
-        } else {
-          nextLast ??= e;
-        }
+        continue;
+      }
+      if (!last.contains(e.id)) {
+        next ??= e;
+      } else {
+        nextLast ??= e;
       }
     }
-    return (done: done, total: members.length, next: next ?? nextLast);
+    return (done: count, total: members.length, next: next ?? nextLast);
   }
 
   /// The rewatch of show or season [e] that [person] has going or planned
@@ -1702,80 +1706,24 @@ class MediaState {
   bool holdsMember(String runId, String entryId) =>
       _runsWith[entryId]?.any((r) => r.id == runId) ?? false;
 
-  final _runHead = <String, Set<String>>{};
-
-  /// The members [run] reaches from its start: every member before them
-  /// is done as the run counts it before replays ([_done]) or planned in
-  /// the run's company (a first playthrough the run means to play on the
-  /// way, rc.12: Half-Life 2: Lost Coast in the Half-Life run before Portal
-  /// 2) or being played in that company (the same plan, started: review
-  /// 12-21); a member saved for last that is not done is passed over, as
-  /// Next passes over it.
-  Set<String> _reachedFromStart(MediaRun run) =>
-      _runHead.putIfAbsent(run.id, () {
-        final shared = run.list.shared ? run.list.owners : null;
-        final together = run.queue == 'Together';
-        final out = <String>{};
-        for (final m in run.members) {
-          final e = m.entry;
-          if (_done(e, run.people, shared, together) ||
-              _replayPlanned(e, run.people, run.queue) ||
-              run.people.any((p) => e.playingFor(p, run.queue))) {
-            out.add(e.id);
-          } else if (!run.last.contains(e.id)) {
-            break;
-          }
-        }
-        return out;
-      });
-
-  /// Whether [run] counts the planned replay of done member [e] (rc.12,
-  /// request 2026-12-20: Halo 2's replay in the Halo run made it not done
-  /// in a best-of list; "where applicable, it's in the run but completed"):
-  /// a replay planned in the run's company ([_replayPlanned]) belongs to the
-  /// runs that reach it from their start ([_reachedFromStart]), a series
-  /// replayed in order. A run that doesn't reach it counts it only when no
-  /// other run of that company does (the rc.7 rule: the run means to go
-  /// through it again).
-  /// A plan that names a run holding the entry (`run`, rc.12) counts in that
-  /// run only; a pin whose run is gone or no longer holds it ("Leave out of
-  /// Solo run", review 12-21) is ignored.
-  bool runReplay(MediaRun run, MediaEntry e) {
-    if (!_replayPlanned(e, run.people, run.queue)) return false;
-    final named = {
-      for (final p in run.people)
-        if (e.plannedFor(p, run.queue)?.run case final r?)
-          if (holdsMember(r, e.id)) r,
-    };
-    if (named.isNotEmpty) return named.contains(run.id);
-    if (_reachedFromStart(run).contains(e.id)) return true;
-    return !(_runsWith[e.id] ?? const <MediaRun>[]).any(
-      (o) =>
-          o.id != run.id &&
-          o.queue == run.queue &&
-          o.people.any(run.people.contains) &&
-          _replayPlanned(e, o.people, o.queue) &&
-          _reachedFromStart(o).contains(e.id),
-    );
-  }
+  /// Whether member [e] is to be played again in [run] (↻): its people
+  /// have done it before, and the run counts from a day it hasn't been
+  /// finished since ([runDone]).
+  bool runReplay(MediaRun run, MediaEntry e) =>
+      run.sinceOf(e.id) != null && doneBy(e, run.people) && !runDone(run, e);
 
   final _runProgress = <String, ({int done, int total, MediaEntry? next})>{};
 
-  /// "N of M" and Next of [run] for its people. A Together run counts a
-  /// member done once every person of its queue finished it together
-  /// ([doneTogetherBy]). A done member with a replay planned by one of the
-  /// run's people counts as not done: the run means to go through it again
-  /// ("rewatch from the beginning"), so it reads 0 of M until they do.
+  /// "N of M" and Next of [run] for its people, as the run counts each
+  /// member ([runDone]).
   ({int done, int total, MediaEntry? next}) runProgress(MediaRun run) =>
       _runProgress.putIfAbsent(
         run.id,
         () => _progress(
           run.members,
           run.people,
-          shared: run.list.shared ? run.list.owners : null,
-          together: run.queue == 'Together',
+          (e) => runDone(run, e),
           queue: run.queue,
-          run: run,
           last: run.last,
         ),
       );
@@ -1790,10 +1738,8 @@ class MediaState {
     () => _progress(
       run.members,
       run.people,
-      shared: run.list.shared ? run.list.owners : null,
-      together: run.queue == 'Together',
+      (e) => runDone(run, e),
       queue: run.queue,
-      run: run,
       last: run.last,
       games: true,
     ).next,
@@ -1806,12 +1752,10 @@ class MediaState {
   ({int done, int total, MediaEntry? next}) listProgress(
     MediaList list,
     String person,
-  ) => _listProgress.putIfAbsent(
-    '${list.id}\n$person',
-    () => _progress(list.members, [
-      person,
-    ], shared: list.shared ? list.owners : null),
-  );
+  ) => _listProgress.putIfAbsent('${list.id}\n$person', () {
+    final people = list.shared ? list.owners : [person];
+    return _progress(list.members, [person], (e) => doneBy(e, people));
+  });
 
   /// The count a page shows for [list] to [person]: their first run of it
   /// (Solo before Together, as the list page opens) when they have one, so
@@ -1831,29 +1775,19 @@ class MediaState {
   /// The members a list page collapses into `N finished` (rc.12, request
   /// 2026-12-20: "the sheer number of completed entries in the list also
   /// makes it hard to find the next item"): its leading members done as
-  /// the view counts them, [run]'s count when a run is shown
-  /// ([runProgress]: a replay it counts is not done; a Together run counts
-  /// only finishes together), else [listProgress]'s for [person]. It stops
-  /// at the first member that is not done, and at Next (a list's Next can
-  /// be a done member with a replay planned), so Next always shows.
+  /// the view counts them, [run]'s count when a run is shown ([runDone]),
+  /// else [listProgress]'s for [person]. It stops at the first member that
+  /// is not done.
   List<MediaMember> finishedHead(
     MediaList list,
     String person, {
     MediaRun? run,
   }) {
-    final next = run == null
-        ? listProgress(list, person).next
-        : runProgress(run).next;
-    final shared = (run?.list ?? list).shared ? list.owners : null;
+    final people = list.shared ? list.owners : [person];
     final out = <MediaMember>[];
     for (final m in run?.members ?? list.members) {
       final e = m.entry;
-      if (identical(e, next)) break;
-      final done = run == null
-          ? _done(e, [person], shared, false)
-          : _done(e, run.people, shared, run.queue == 'Together') &&
-                !runReplay(run, e);
-      if (!done) break;
+      if (!(run == null ? doneBy(e, people) : runDone(run, e))) break;
       out.add(m);
     }
     return out;
@@ -2119,23 +2053,26 @@ class MediaPersonView {
   /// (hidden, not removed; [MediaEntry.playingFor]: Together while any of
   /// the queue's people plays it in any company, Solo while this person
   /// plays it solo or watched, so a Together run leaves the Solo row there
-  /// to start the solo run beside it), or done with no replay planned (Solo:
-  /// their last playthrough finished; Together: finished together by all of
-  /// the queue's people, [MediaState.doneTogetherBy]); a run whose list is
-  /// gone.
+  /// to start the solo run beside it), or done (Solo: their last
+  /// playthrough finished; Together: finished by each of the queue's
+  /// people, [MediaState.doneBy]; a row with a date, [MediaQueueRow.since]:
+  /// finished on or after it, as a run counts from a day); a run whose list
+  /// is gone. A planned playthrough decides nothing here (rc.12).
   bool hidden(MediaQueueRow row, MediaQueue queue) {
     if (row.kind == 'run') return state.run(row.target) == null;
     final e = state.entries[row.target];
     if (e == null || e.deleted) return true;
+    final since = row.since;
     if (queue.queue == 'Together') {
       final people = queue.people;
       if (people.any((p) => e.playingFor(p, 'Together'))) return true;
       if (people.every((p) => e.watchingOf(p) != null)) return true;
-      return state.doneTogetherBy(e, people) &&
-          !people.any((p) => e.plannedFor(p, 'Together') != null);
+      return state.doneBy(e, people, since: since);
     }
     if (e.playingFor(person, 'Solo')) return true;
-    return e.doneWithNoReplay(person);
+    return since == null
+        ? e.doneLast(person)
+        : state.doneSince(e, person, since, company: true);
   }
 
   final _backlog = <String, List<MediaBacklogRow>>{};
@@ -2655,13 +2592,20 @@ class MediaProjection {
         if (values.containsKey('queue')) r.queue = values['queue'] as String;
         if (values.containsKey('goal')) r.goal = values['goal'] as String?;
         if (values.containsKey('scope')) r.scope = values['scope'] as String;
+        if (values.containsKey('since')) r.since = values['since'] as String?;
         if (values.containsKey('deleted')) {
           r.deleted = values['deleted'] as bool;
         }
         for (final m in v['members'] as List) {
           final member = m as Map;
           final entry = member['entry'] as String;
-          // Records before rc.11 always carry `in`; `last` came with rc.11.
+          if (member.containsKey('since')) {
+            if (member['since'] case final String d) {
+              r.memberSince[entry] = d;
+            } else {
+              r.memberSince.remove(entry);
+            }
+          }
           if (member.containsKey('in')) {
             if (member['in'] == null) {
               r.chosen.remove(entry);
@@ -2757,7 +2701,6 @@ class MediaProjection {
           b.playOrder[p.key] ?? 0,
           platformIgdb: _pairedIgdb(f),
           episodes: f['episodes'] as int?,
-          run: f['run'] as String?,
         ),
       );
     }
@@ -2948,6 +2891,8 @@ class MediaProjection {
           List.unmodifiable(members),
           Map.unmodifiable(r.chosen),
           Set.unmodifiable(r.last),
+          since: r.since,
+          memberSince: Map.unmodifiable(r.memberSince),
         ),
       );
     }
@@ -2963,6 +2908,7 @@ class MediaProjection {
                   r.value['kind'] as String,
                   (r.value['position'] as int?) ?? 0,
                   r.value['saved'] == true,
+                  since: r.value['since'] as String?,
                 ),
           ]..sort((a, b) {
             final c = a.position.compareTo(b.position);

@@ -604,8 +604,11 @@ List<MediaChange> watchedUpToChanges(
   ];
 }
 
-/// Plan a next playthrough (a replay, or a goal for later). An entry has at
-/// most one planned playthrough per person; planning again edits it.
+/// Plan a next playthrough (a replay, or a goal for later): its details
+/// (company, goal, platform and why, slots). It decides no count: what a
+/// run or a row waits for is said there ([runSinceChange],
+/// [runMemberSinceChange], a row's date). An entry has at most one planned
+/// playthrough per person; planning again edits it.
 MediaChange planChange(
   MediaState state,
   String entry, {
@@ -619,22 +622,9 @@ MediaChange planChange(
   String? platform,
   String? platformIgdb,
   String? platformReason,
-  String? run,
 }) {
   final e = requireEntry(state, entry);
   final planned = e.plannedOf(person);
-  // The run the replay is for (rc.12): given = set ('' clears); not given =
-  // kept.
-  if (run != null && run.isNotEmpty) {
-    final r = state.run(run);
-    if (r == null) throw MediaInputFailure('No run $run.');
-    // A pin to a run without the entry would count in no run (review 12-21).
-    if (!state.holdsMember(run, e.id)) {
-      throw MediaInputFailure(
-        '${e.title} is not in the ${r.list.name} ${r.queue} run.',
-      );
-    }
-  }
   // Platform and why: given = set (empty clears); not given = kept. A
   // platform's IGDB id goes in the same write as its name (the pair is
   // atomic); clearing the platform clears the reason (no reason without a
@@ -665,8 +655,6 @@ MediaChange planChange(
         'platformReason': null
       else if (platformReason != null && !clears)
         'platformReason': clean(platformReason),
-      if (run != null && (run.isNotEmpty || planned.run != null))
-        'run': run.isEmpty ? null : run,
     });
   }
   return playthroughChange(state, entry, {
@@ -685,7 +673,6 @@ MediaChange planChange(
     'platformIgdb': ?igdb,
     if (name != null && platformReason != null && clean(platformReason) != null)
       'platformReason': clean(platformReason),
-    if (run != null && run.isNotEmpty) 'run': run,
     'slots': [...slots.toSet()]..sort(),
   });
 }
@@ -862,6 +849,50 @@ MediaChange runChange(
   List<Map<String, Object?>> members = const [],
 }) => _change('run.edit', run, {'values': values, 'members': members});
 
+MediaRun requireRun(MediaState state, String id) =>
+    state.run(id) ?? (throw const MediaInputFailure('No such run.'));
+
+String? _sinceDay(String? since) {
+  if (since != null && !isMediaCivilDate(since)) {
+    throw const MediaInputFailure('The date must be a YYYY-MM-DD day.');
+  }
+  return since;
+}
+
+/// The day [run] counts from ("Start over, counting from…"): only plays on
+/// or after [since] count in it. Null: every play counts again.
+MediaChange runSinceChange(MediaState state, String run, String? since) {
+  requireRun(state, run);
+  return runChange(run, values: {'since': _sinceDay(since)});
+}
+
+/// How member [entry] counts in [run]: from the day [since] ("Replay in
+/// this run"), [mediaSinceEver] ("Count earlier play": whatever the run's
+/// date says), or null (as the run counts).
+MediaChange runMemberSinceChange(
+  MediaState state,
+  String run,
+  String entry,
+  String? since,
+) {
+  final r = requireRun(state, run);
+  if (!state.holdsMember(run, entry)) {
+    throw MediaInputFailure(
+      '${state.entries[entry]?.title ?? 'That'} is not in the '
+      '${r.list.name} ${r.queue} run.',
+    );
+  }
+  return runChange(
+    run,
+    members: [
+      {
+        'entry': entry,
+        'since': since == mediaSinceEver ? since : _sinceDay(since),
+      },
+    ],
+  );
+}
+
 /// A run of [list] in [person]'s [queue] and its row at the top of that
 /// queue, as one action.
 List<MediaChange> createRunChanges(
@@ -969,6 +1000,7 @@ MediaChange queueAddChange(
   required String kind,
   bool bottom = false,
   bool saved = false,
+  String? since,
   Iterable<String> household = const [],
 }) {
   final rows = state.queue(person, queue)?.rows ?? const <MediaQueueRow>[];
@@ -988,6 +1020,11 @@ MediaChange queueAddChange(
         'position': position,
         'removed': false,
         if (saved) 'saved': true,
+        // A row put back starts without its old date.
+        if (kind == 'entry' &&
+            (since != null ||
+                rows.any((r) => r.target == target && r.since != null)))
+          'since': since,
       },
     ],
   );
@@ -1185,15 +1222,16 @@ List<MediaChange> moveQueueBlockChanges(
 }
 
 /// Put [entry] in [person]'s [queue] (the entry page's "Add to Solo" /
-/// "Add to Together", `media queue add`) as one action. A row of a game already done there
-/// would stay hidden (design/media.md §3 "Queues"), so adding one also
-/// plans the replay: with [person] for Solo, with the queue's people for
-/// Together.
+/// "Add to Together", `media queue add`). A row of a game already done
+/// there would stay hidden (design/media.md §3 "Queues"), so its row counts
+/// from [today] (the state's day when not given): it waits for a playthrough from that day on (rc.12; no
+/// planned playthrough is written).
 List<MediaChange> queueEntryChanges(
   MediaState state,
   String person,
   String queue,
   String entry, {
+  String? today,
   bool bottom = false,
   bool saved = false,
   Iterable<String> household = const [],
@@ -1201,9 +1239,8 @@ List<MediaChange> queueEntryChanges(
   final e = requireEntry(state, entry);
   final people = queuePeople(state, person, queue, household: household);
   final done = queue == 'Together'
-      ? state.doneTogetherBy(e, people) &&
-            !people.any((p) => e.plannedOf(p) != null)
-      : e.doneWithNoReplay(person);
+      ? state.doneBy(e, people)
+      : e.doneLast(person);
   return [
     queueAddChange(
       state,
@@ -1213,9 +1250,44 @@ List<MediaChange> queueEntryChanges(
       kind: 'entry',
       bottom: bottom,
       saved: saved,
+      since: done ? _sinceDay(today ?? state.today) : null,
       household: household,
     ),
-    if (done) planChange(state, entry, person: person, who: people),
+  ];
+}
+
+/// Planning a replay of [entry] played by [who] makes its
+/// backlog row wait again: the row [person] has for it in the queue that
+/// fits that company (Solo without another household player, else
+/// Together), when it is hidden as done, counts from [today]. No row, a
+/// row still showing, or a first playthrough: nothing.
+List<MediaChange> replayRowChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  List<String>? who,
+  required String today,
+}) {
+  final e = requireEntry(state, entry);
+  final players = who ?? [person];
+  final queue = players.length == 1 && players.single == person
+      ? 'Solo'
+      : 'Together';
+  final q = state.queue(person, queue);
+  final row = q?.rows
+      .where((r) => r.kind == 'entry' && r.target == entry)
+      .firstOrNull;
+  if (q == null || row == null) return const [];
+  final done = queue == 'Together'
+      ? state.doneBy(e, q.people, since: row.since)
+      : row.since == null
+      ? e.doneLast(person)
+      : state.doneSince(e, person, row.since!, company: true);
+  if (!done) return const [];
+  return [
+    queueChange(q.people, queue, [
+      {'target': entry, 'kind': 'entry', 'since': _sinceDay(today)},
+    ]),
   ];
 }
 

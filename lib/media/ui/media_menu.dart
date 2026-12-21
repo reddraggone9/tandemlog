@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../media_changes.dart';
+import '../media_record.dart' show mediaSinceEver;
+import '../media_state.dart';
+import 'media_ui_common.dart' show mediaDate;
+
 /// Where a Media row's menu opens: the point the person pressed (long press,
 /// right click) or, from the keyboard, the row's own corner. Rows set it
 /// just before they open their menu; [showMediaMenu] takes it.
@@ -88,5 +93,81 @@ Future<T?> showMediaMenu<T>(
             ),
           ),
     ],
+  );
+}
+
+/// The menu items that say which plays of member [e] run [run] counts
+/// (rc.12, design/media.md §12 "Which plays a run counts"), only where one
+/// changes what the run waits for: a game done before can be replayed in
+/// this run (it counts from today); in a run that started over it can keep
+/// its earlier play; and either choice can be taken back. Values are
+/// `since-…:<run id>` ([mediaMemberSinceAction]).
+List<MediaMenuItem<String>> mediaMemberSinceItems(
+  MediaState state,
+  MediaRun run,
+  MediaEntry e, {
+  String keyPrefix = 'media-member',
+}) {
+  if (!state.holdsMember(run.id, e.id)) return const [];
+  final own = run.memberSince[e.id];
+  final suffix = keyPrefix == 'media-member' ? '' : '-${run.queue}';
+  return [
+    if (own == null && state.doneBy(e, run.people) && state.runDone(run, e))
+      MediaMenuItem(
+        'since-replay:${run.id}',
+        'Replay in ${run.queue} run',
+        icon: Icons.replay,
+        subtitle: 'Counts from today',
+        key: ValueKey('$keyPrefix-replay$suffix'),
+      ),
+    if (own == null && state.runReplay(run, e))
+      MediaMenuItem(
+        'since-ever:${run.id}',
+        'Count earlier play in ${run.queue} run',
+        icon: Icons.check_circle_outline,
+        subtitle: 'Done before this run started over',
+        key: ValueKey('$keyPrefix-count-earlier$suffix'),
+      ),
+    if (own == mediaSinceEver)
+      MediaMenuItem(
+        'since-run:${run.id}',
+        run.since == null
+            ? 'Count as the ${run.queue} run does'
+            : 'Replay with the ${run.queue} run',
+        icon: Icons.replay,
+        key: ValueKey('$keyPrefix-as-run$suffix'),
+      )
+    else if (own != null)
+      MediaMenuItem(
+        'since-run:${run.id}',
+        "Don't replay in ${run.queue} run",
+        icon: Icons.undo,
+        subtitle: 'Waiting since ${mediaDate(own, today: state.today)}',
+        key: ValueKey('$keyPrefix-as-run$suffix'),
+      ),
+  ];
+}
+
+/// The action of a [mediaMemberSinceItems] choice: its Undo label and its
+/// changes; null for any other menu value.
+({String label, List<MediaChange> Function(MediaState) changes})?
+mediaMemberSinceAction(MediaState state, MediaEntry e, String? choice) {
+  if (choice == null || !choice.startsWith('since-')) return null;
+  final at = choice.indexOf(':');
+  final kind = choice.substring(0, at);
+  final run = state.run(choice.substring(at + 1));
+  if (run == null) return null;
+  final since = switch (kind) {
+    'since-replay' => state.today,
+    'since-ever' => mediaSinceEver,
+    _ => null,
+  };
+  return (
+    label: switch (kind) {
+      'since-replay' => 'Replay ${e.title} in ${run.queue} run',
+      'since-ever' => 'Count earlier play of ${e.title} in ${run.queue} run',
+      _ => 'Count ${e.title} as the ${run.queue} run does',
+    },
+    changes: (s) => [runMemberSinceChange(s, run.id, e.id, since)],
   );
 }

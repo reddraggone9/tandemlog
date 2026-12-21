@@ -152,13 +152,11 @@ void main() {
     expect(_row(f.ids[1]), findsOneWidget);
   });
 
-  testWidgets('a run folds only up to a replay it counts', (tester) async {
+  testWidgets('a run folds only up to a member it replays', (tester) async {
     final f = _Fixture(7, run: true);
-    // A replay of the sixth: the run means to play it again from there.
+    // The run replays the sixth: it waits for it again from there.
     f.ops.apply(
-      (s) => [
-        planChange(s, f.ids[5], person: kim, who: [kim]),
-      ],
+      (s) => [runMemberSinceChange(s, f.runId, f.ids[5], '2026-12-10')],
     );
     await _pump(tester, f);
     expect(find.text('5 finished'), findsOneWidget);

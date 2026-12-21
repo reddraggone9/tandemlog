@@ -63,9 +63,6 @@ class MediaImportPlan {
           MediaImportAction._decode(i, a, planHash),
       ],
     );
-    for (final a in plan.actions) {
-      a._plan = plan.actions;
-    }
     // Each key names one item across the whole plan: a repeat would be
     // reported as written twice while only one survives.
     for (final (what, items) in [
@@ -151,9 +148,6 @@ class MediaImportAction {
   );
   final int index;
   final String label, planHash;
-
-  /// Every action of the plan (a pin may name a run a later action adds).
-  List<MediaImportAction> _plan = const [];
   final List<Map<String, Object?>> entries,
       lists,
       runs,
@@ -297,11 +291,6 @@ class MediaImportAction {
         report.entriesPresent.add(key);
         continue;
       }
-      for (final p in value['playthroughs'] as List) {
-        if ((p as Map)['run'] case final String run) {
-          _checkPin(state, key, run);
-        }
-      }
       out.add(_import(id, key, value));
       known.add(id);
       report.entriesNew.add(key);
@@ -419,6 +408,9 @@ class MediaImportAction {
         'include',
         'exclude',
         'last',
+        'since',
+        'replay',
+        'countEarlier',
       }, 'run');
       final key = _key(r['key'], 'run');
       final id = runIdForKey(key);
@@ -441,6 +433,29 @@ class MediaImportAction {
         for (final k in last) {
           (members[k] ??= {'entry': entryIdForKey(k)})['last'] = true;
         }
+        // Counting dates (rc.12): `since` the run's day; `replay` members
+        // with a day of their own; `countEarlier` members whose earlier
+        // plays count whatever the run's day.
+        final replay = r['replay'] ?? const <String, Object?>{};
+        if (replay is! Map) {
+          throw const MediaInputFailure('run.replay maps entries to days.');
+        }
+        for (final x in replay.entries) {
+          final k = _key(x.key, 'run.replay');
+          if (x.value is! String || !isMediaCivilDate(x.value)) {
+            throw MediaInputFailure('run.replay $k needs a YYYY-MM-DD day.');
+          }
+          (members[k] ??= {'entry': entryIdForKey(k)})['since'] = x.value;
+        }
+        for (final k in _names(r['countEarlier'], 'run.countEarlier')) {
+          if (replay.containsKey(k)) {
+            throw MediaInputFailure(
+              'Run $key both replays $k and counts its earlier plays.',
+            );
+          }
+          (members[k] ??= {'entry': entryIdForKey(k)})['since'] =
+              mediaSinceEver;
+        }
         out.add(
           runChange(
             id,
@@ -449,6 +464,7 @@ class MediaImportAction {
               ..._owner(r, 'run', people),
               'goal': r['goal'],
               'scope': r['scope'] ?? (include.isEmpty ? 'all' : 'chosen'),
+              if (r['since'] != null) 'since': r['since'],
             },
             members: [...members.values],
           ),
@@ -482,7 +498,7 @@ class MediaImportAction {
       final wire = <Map<String, Object?>>[];
       final seen = <String>{};
       for (final row in rows) {
-        _only(row, {'entry', 'run', 'saved'}, 'queue row');
+        _only(row, {'entry', 'run', 'saved', 'since'}, 'queue row');
         final r = row as Map;
         if ((r['entry'] == null) == (r['run'] == null)) {
           throw const MediaInputFailure('A queue row names an entry or a run.');
@@ -510,6 +526,8 @@ class MediaImportAction {
           'kind': kind,
           'position': next,
           if (r['saved'] == true) 'saved': true,
+          // The day an entry's row counts from (rc.12).
+          if (r['since'] != null) 'since': r['since'],
         });
         next += 1024;
       }
@@ -633,49 +651,6 @@ class MediaImportAction {
 
   /// Plan layer fields → wire layer fields: hours become whole minutes,
   /// numeric IDs text, `watched` person names person IDs.
-  /// A planned replay of new entry [entryKey] may name run [runId] only when
-  /// that run will hold the entry (review 12-21: a pin to a run without it
-  /// counts in no run). A run in the data keeps its list, which a plan
-  /// doesn't extend (a present list is skipped), so it can't hold a new
-  /// entry; a run the plan adds (in any action: the dataset build writes
-  /// entries before lists and runs) must be of a list the plan adds that
-  /// counts the entry, and include it when it names its members.
-  void _checkPin(MediaState state, String entryKey, String runId) {
-    Never refuse(String why) => throw MediaInputFailure(
-      'The planned replay of $entryKey names a run $why; plan it with '
-      '`media plan --run` once the entry is in that run.',
-    );
-    final all = _plan.isEmpty ? [this] : _plan;
-    final run = [
-      for (final a in all) ...a.runs,
-    ].where((r) => runIdForKey(_key(r['key'], 'run')) == runId);
-    if (run.isEmpty) {
-      final existing = state.run(runId);
-      if (existing == null) refuse('that is not in the data or this action');
-      refuse("that doesn't hold it (${existing.list.name})");
-    }
-    final r = run.first;
-    final listId = listIdForKey(_key(r['list'], 'run.list'));
-    final list = [for (final a in all) ...a.lists].where(
-      (l) =>
-          listIdForKey(_key(l['key'], 'list')) == listId &&
-          state.list(listId) == null,
-    );
-    bool names(Object? keys) =>
-        keys is List && keys.whereType<String>().contains(entryKey);
-    final listed =
-        list.isNotEmpty &&
-        ((list.first['members'] as List?) ?? const []).any(
-          (m) => m is Map && m['entry'] == entryKey && m['excluded'] != true,
-        );
-    final include = r['include'];
-    if (!listed ||
-        names(r['exclude']) ||
-        (include is List && include.isNotEmpty && !names(include))) {
-      refuse("that doesn't hold it");
-    }
-  }
-
   Map<String, Object?> _layer(
     Object? value,
     String what,
@@ -831,7 +806,6 @@ class MediaImportAction {
         'platformIgdb',
         'platformReason',
         'slots',
-        'run',
       }, 'playthrough');
       if ((p as Map)['platformReason'] != null && p['platform'] == null) {
         throw MediaInputFailure(
@@ -867,9 +841,6 @@ class MediaImportAction {
         // Optional (rc.4): only written when the plan gives one, so plans
         // without it import exactly as before.
         if (p['platformReason'] != null) 'platformReason': p['platformReason'],
-        // Optional (rc.12): the run (plan key) a planned replay is for.
-        if (p['run'] != null)
-          'run': runIdForKey(_key(p['run'], 'playthrough.run')),
         'slots': [
           for (final s in _names(p['slots'], 'playthrough.slots'))
             slotIdForKey(s),
