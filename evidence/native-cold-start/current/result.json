@@ -18,10 +18,10 @@
       "purchaseLines": 34
     }
   },
-  "sourceRevision": "746d0831b304ba97c0cb3711366c78bc4b73eee5",
+  "sourceRevision": "08f2ae44eb33955fd3d40ad43127b283c9e9df04",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "b596f3b5f723256e5db39154afaf00999a72179bb2299bdf65820a5723876a90",
+    "sha256": "408eea710998df0be37c820e93e05f58e8880d945fe7192d2eb2f2cabfac2b6e",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -32,7 +32,7 @@
         "mode": "100644"
       },
       "lib/agent/cli.dart": {
-        "sha256": "1152379d2e6119f5d74c279c3f1703ba35b7091c44c0ac092fcc861c928a4e3e",
+        "sha256": "b3b9d1943f0fd37158833f516c2ab2d379b9cd1d774395b22adffb9cdf48573b",
         "mode": "100644"
       },
       "lib/agent/command.dart": {
@@ -40,7 +40,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "f41d52e6813839a4d3bad927b56f1ef0ffba57f7ee410896af7f7a8a874b4ec7",
+        "sha256": "e7ededda1f1e59bb50828a4a4c0c7eeaf7f0b858abb92eafbae20aca868d03fd",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -72,7 +72,7 @@
         "mode": "100644"
       },
       "lib/agent/render.dart": {
-        "sha256": "1f737fc1634abc23d67bcd93051d0e41a7417cb88f020982d8cd14e0c2fa4fbe",
+        "sha256": "19666e1377e464da69d32ad28c85fa8a35f9ef1b0ae97bcfb95042a2620f1e2e",
         "mode": "100644"
       },
       "lib/agent/text_undo.dart": {
@@ -120,7 +120,7 @@
         "mode": "100644"
       },
       "lib/domain/checklist.dart": {
-        "sha256": "c51fc52455f212158d5294ea4d0ff4eca53098f20e3a7bb47bb9aa3998d79657",
+        "sha256": "685eb707573cb6ef345920f10b3099482fc37d3bb6ee1ef0190f59b09c0bfce4",
         "mode": "100644"
       },
       "lib/domain/completion_instant.dart": {
@@ -128,15 +128,15 @@
         "mode": "100644"
       },
       "lib/domain/current_operation.dart": {
-        "sha256": "906f3e2a00f86cdefb605a942ebc0be6a67b72f69fad2a607bed113031f1a54d",
+        "sha256": "0d922e284b7108a4a2385cfe686fb154da7e6755533523aa82c99b6833d50f98",
         "mode": "100644"
       },
       "lib/domain/event.dart": {
-        "sha256": "89ce1b1b2a2627cae67a98b2810ae71ef37a5f1d95f26009c1f105a53047a595",
+        "sha256": "e7723d6cfef7d73a8babfe01b38c9805cf7a60d61af93c80cbdedf25ff4dcbf1",
         "mode": "100644"
       },
       "lib/domain/event_chain.dart": {
-        "sha256": "b48037b9b4c00dd5847f2fa18ec48baf8cb86c74b639012efc3f92abcefb8e1e",
+        "sha256": "f388df6487edb7eae95eed713c97c30ecadb72cf0a8f48be662a3c46f0647b6b",
         "mode": "100644"
       },
       "lib/domain/event_clock.dart": {
@@ -152,7 +152,7 @@
         "mode": "100644"
       },
       "lib/domain/projection.dart": {
-        "sha256": "6c3620363c814f2b0112cb2c6e76aeebbb699a4cd840185163083620b3e662b0",
+        "sha256": "f8d8da09ca08e518355ab8c331f443553b1a1d921b0b02f6a0a26ca2e2642122",
         "mode": "100644"
       },
       "lib/domain/schedule.dart": {
@@ -172,11 +172,11 @@
         "mode": "100644"
       },
       "lib/domain/text_inheritance.dart": {
-        "sha256": "a00bfbbd9d957e7fb59cc392aca8318b38e19db3f69a8792833e5bd66451eb62",
+        "sha256": "ec502a748c562ad884828e78afc2c5a98b9ac4e40fbb7dab5c277a90f09504b3",
         "mode": "100644"
       },
       "lib/domain/time_zone_policy.dart": {
-        "sha256": "e6c264f115756b6835cc5068ea7925f2e84a22fbdd27a72177d17ac077dfb468",
+        "sha256": "2a326a1b1170e070d98146e1debe4d42c1e35446d719e80c05f06bb6aa331ee0",
         "mode": "100644"
       },
       "lib/domain/timed_view.dart": {
@@ -200,7 +200,7 @@
         "mode": "100644"
       },
       "lib/domain/validated_action_cache.dart": {
-        "sha256": "be57d7c713418d2863215ce7893a35f4946c351a5bb5ee55909d023a4fee4026",
+        "sha256": "b8719be1a912e54411ed8c665147dfe20e0633d38925a2f9b2a0c7818c049bb6",
         "mode": "100644"
       },
       "lib/domain/wall_time.dart": {
@@ -292,7 +292,7 @@
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
-        "sha256": "12909044d9440e1f520740a565be06ab7b36d519ef55920901100b3a9fdeb62e",
+        "sha256": "d3545fd3f184e9fd911fd9349291a0f62afe611d06528d9a848cd91b19b8d848",
         "mode": "100644"
       },
       "lib/media/media_notes.dart": {
@@ -312,11 +312,11 @@
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
-        "sha256": "570a641713934063e4e3fe145cc57e71a510623b15b5db278d36a5a9f22434a7",
+        "sha256": "79cc83ef1e2053ca411167e6f3c778aa9300b70b30b8a959423a6ec5bc502f6f",
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "e147417061e0568d5fac8c526db2e9a609f86bd37567ca51c2594cfd71809d10",
+        "sha256": "1db58f5e30c258cec55b06900dd0878a613763a877793981ca0da873522002b6",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
@@ -336,7 +336,7 @@
         "mode": "100644"
       },
       "lib/storage/checklist_store.dart": {
-        "sha256": "027f31af14a48afbeadf0fd1984330dbc0609f4766a6d90bae01e98d6d841980",
+        "sha256": "7dadad3835fe70fa151beb8b3b5a0b42d02bab3730b6da5eb505c5f149f2e6ec",
         "mode": "100644"
       },
       "lib/storage/diagnostic_database.dart": {
@@ -344,7 +344,11 @@
         "mode": "100644"
       },
       "lib/storage/history_store.dart": {
-        "sha256": "5ba9cb6bb72c9a437a234590a31fe78ef45f2ee26aca5eed40380ddc5055d661",
+        "sha256": "2e36d715ea5cb189a193de5857a30370fdff4671fce54c829e3e7ada170ab75f",
+        "mode": "100644"
+      },
+      "lib/storage/history_wire_codec.dart": {
+        "sha256": "83f83cbc5bf3cae3792d306a37b42e8e5101f18b56e0e01b2af0868d83a29076",
         "mode": "100644"
       },
       "lib/storage/local_durability.dart": {
@@ -372,7 +376,7 @@
         "mode": "100644"
       },
       "lib/storage/task_store.dart": {
-        "sha256": "c8a617f6b656bc7ad6c118ba5f33ba3d683d72446d91cd5234d0603fbf8ecdc2",
+        "sha256": "28ee8da070b2c1af2556f3569a39f39e14a1b9c1e1b293e2692cc7339b169eba",
         "mode": "100644"
       },
       "lib/storage/task_tables.dart": {
@@ -384,15 +388,15 @@
         "mode": "100644"
       },
       "lib/storage/unified_history.dart": {
-        "sha256": "cdd9f6370ed28088e253cb91e1119d78b93adeb5670ddd25540bb2939c4ac03d",
+        "sha256": "b05fc94cd80b6b82e06e22e73bfca5bb69d6a6bc12710eb0f853dad983f244f9",
         "mode": "100644"
       },
       "lib/storage/unified_manifest.dart": {
-        "sha256": "f3a34d5aa0ae69d8f55de9a4c0ec2eb6da3d887510d0a78b29f03e92782a5ce1",
+        "sha256": "2ba4bec025226356483862e82396ddfa3e1eee0908681815a296aa17a781d982",
         "mode": "100644"
       },
       "lib/storage/unified_record.dart": {
-        "sha256": "83d84ba94582daedd35ff9e79d0872c7eb6127a166a1a5cb6e8d16ba7c3c17a8",
+        "sha256": "2f12a9a15b93d4b2b369aa34af662e4c826fb2a66ce3d54d89844a361f6908fe",
         "mode": "100644"
       },
       "lib/storage/workspace_view.dart": {
@@ -408,7 +412,7 @@
         "mode": "100644"
       },
       "lib/text/recurring_text.dart": {
-        "sha256": "6f1016ceb0e1fe9f11da5218b7dbc873ea0276ed8fbe165a11757feb31807c50",
+        "sha256": "ce5c9d80a42604c8635538337793d5e5a38a386893c4891274fc10500e2d0bc6",
         "mode": "100644"
       },
       "lib/text/shared_text_history.dart": {
@@ -720,7 +724,7 @@
         "mode": "100644"
       },
       "tool/performance/benchmark.dart": {
-        "sha256": "e3ed103d4fdb92a915b3fd61d9cd3d333c01587d2cc684e87e895f6b4b252a32",
+        "sha256": "ad93ae735799bae324c9d35c203994cc69bca01fb3a8c6bcffeb74f11f2fffbe",
         "mode": "100644"
       },
       "tool/performance/cost_trace.dart": {
@@ -764,7 +768,7 @@
         "mode": "100644"
       },
       "tool/performance/reference-host-v1.json": {
-        "sha256": "1b316beec43bc6387379b7ad386d69ad0b83eec2372249b6329dc487ba5d37e0",
+        "sha256": "e37f80dcecff2294aeb190e16570f652f4169c134930a6c6155169ddcb728835",
         "mode": "100644"
       },
       "tool/performance/reference_receipt.py": {
@@ -784,17 +788,17 @@
         "mode": "100644"
       },
       "tool/performance/synthetic_fixture.dart": {
-        "sha256": "022694fbb35b3cc929798178bcc7347e69191f161e33cdc66b44855f8a2f8dd1",
+        "sha256": "f71331ceef74bfc132796680d1d305aa8726f40721b1a6256211ce603d99c3c1",
         "mode": "100644"
       }
     }
   },
-  "binarySHA256": "c49d5b71367f9b5cc21dcb3ca910e9446430f116cffa69efbad5a91dba82b028",
-  "appSHA256": "98deff033b168361a3443a7ed79b4d67ea9ed620271ddcfb25375343d0a3871e",
-  "hostProfileSHA256": "1b316beec43bc6387379b7ad386d69ad0b83eec2372249b6329dc487ba5d37e0",
+  "binarySHA256": "fe6b47542ce9a5d8753927beeca4f09d442f1bcc3b0f26ed5814661b24b16019",
+  "appSHA256": "6c904743a211582b2728266629fa8cf7a1b62f3db7877f5137b683907795aa31",
+  "hostProfileSHA256": "e37f80dcecff2294aeb190e16570f652f4169c134930a6c6155169ddcb728835",
   "host": {
     "architecture": "x86_64",
-    "kernel": "7.3.8-arch1-1",
+    "kernel": "7.3.9-arch1-1",
     "python": "3.14.10",
     "logicalCPUs": 16,
     "cpuModel": "12th Gen Intel(R) Core(TM) i5-12600KF",
@@ -806,8 +810,8 @@
     "initialized": true,
     "format": "app-action-v5",
     "workload": "mixed-v2",
-    "writer": "199cb6c9-c53b-4d1d-ad27-1ecbae43d448",
-    "user": "6e8f3695-c4c3-436e-afb4-3961d264bd08",
+    "writer": "11cec029-5f30-440e-9d16-2cc4b7b2f844",
+    "user": "36e3c795-e66b-41a5-bdb6-2dad678a0955",
     "rows": 2001,
     "records": 3667,
     "effectFamilies": {
@@ -825,111 +829,111 @@
     },
     "food": {
       "activeContainers": 522,
-      "groups": 482,
+      "groups": 476,
       "products": 550,
       "purchases": 34
     },
     "files": 4,
-    "historyBytes": 6418579,
-    "settings_sha256": "01903cdd4348c1b54f61eb2e2474969f614aa4285dd328095ef68281acb3dc13",
+    "historyBytes": 998706,
+    "settings_sha256": "d7d37e4460179faa79ba68d63893508de55d49f5fc9ee482389c2a3df50bc4e9",
     "native_sha256": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201"
   },
   "loadAverage1m": {
-    "before": 1.30419921875,
-    "after": 1.5205078125
+    "before": 1.75439453125,
+    "after": 1.69384765625
   },
   "strictFirstLaunch": {
     "run": 1,
-    "processMs": 2630,
-    "appMs": 2274,
+    "processMs": 1720,
+    "appMs": 1463,
     "food": {
       "activeContainers": 522,
-      "groups": 482,
+      "groups": 476,
       "products": 550,
       "purchases": 34
     },
-    "externalMs": 2628,
+    "externalMs": 1719,
     "cleanWitnessVerified": false
   },
   "warmStarts": [
     {
       "run": 2,
-      "processMs": 470,
-      "appMs": 354,
+      "processMs": 500,
+      "appMs": 382,
       "food": {
         "activeContainers": 522,
-        "groups": 482,
+        "groups": 476,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 479,
+      "externalMs": 500,
       "cleanWitnessVerified": true
     },
     {
       "run": 3,
-      "processMs": 460,
-      "appMs": 339,
+      "processMs": 470,
+      "appMs": 356,
       "food": {
         "activeContainers": 522,
-        "groups": 482,
+        "groups": 476,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 457,
+      "externalMs": 471,
       "cleanWitnessVerified": true
     },
     {
       "run": 4,
-      "processMs": 490,
-      "appMs": 362,
+      "processMs": 450,
+      "appMs": 337,
       "food": {
         "activeContainers": 522,
-        "groups": 482,
+        "groups": 476,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 489,
+      "externalMs": 458,
       "cleanWitnessVerified": true
     },
     {
       "run": 5,
-      "processMs": 480,
-      "appMs": 356,
+      "processMs": 500,
+      "appMs": 383,
       "food": {
         "activeContainers": 522,
-        "groups": 482,
+        "groups": 476,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 478,
+      "externalMs": 503,
       "cleanWitnessVerified": true
     },
     {
       "run": 6,
-      "processMs": 470,
-      "appMs": 355,
+      "processMs": 480,
+      "appMs": 370,
       "food": {
         "activeContainers": 522,
-        "groups": 482,
+        "groups": 476,
         "products": 550,
         "purchases": 34
       },
-      "externalMs": 478,
+      "externalMs": 484,
       "cleanWitnessVerified": true
     }
   ],
   "decision": {
     "case": "native.coldStart.firstList",
-    "medianMs": 470,
+    "medianMs": 480,
     "budgetMs": 1000,
     "passed": true,
     "samplesMs": [
+      500,
       470,
-      460,
-      490,
-      480,
-      470
+      450,
+      500,
+      480
     ],
-    "strictFirstLaunchMs": 2630
+    "strictFirstLaunchMs": 1720
   }
 }
