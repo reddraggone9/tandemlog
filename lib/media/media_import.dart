@@ -693,6 +693,15 @@ class MediaImportAction {
             for (final w in (e.value as Map).entries)
               people(w.key as String): w.value,
           };
+        case 'watches':
+          if (e.value is! Map) {
+            throw MediaInputFailure('$what.watches maps watches to true.');
+          }
+          out['watches'] = {
+            for (final w in (e.value as Map).entries)
+              if ((w.key as String).split('/') case final p)
+                [people(p.first), ...p.skip(1)].join('/'): w.value,
+          };
         case 'metacritic' || 'igdbRatings' || 'episodes':
           out[key] = e.value is num ? (e.value as num).round() : e.value;
         case 'released':

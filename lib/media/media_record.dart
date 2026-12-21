@@ -141,6 +141,8 @@ const mediaAutoFields = [
   'objectives',
   'episodes',
   'watched',
+  // rc.12: each watch a source saw, with its person and day.
+  'watches',
   'matches',
   'owned',
   // rc.8 (item 6): the catalogue id a source found gone (TMDB 404); rc.7
@@ -181,8 +183,19 @@ const mediaManualFields = [
 ];
 
 /// Fields whose layer value is a map merged per key (ids per catalogue,
-/// watched per person).
-const mediaKeyedFields = {'ids', 'watched'};
+/// watched per person, watches per [mediaWatchKey]).
+const mediaKeyedFields = {'ids', 'watched', 'watches'};
+
+/// One watch in the automatic `watches` field: [person] watched the title on
+/// [day] (YYYY-MM-DD); [episode] (`s1e3`) says which one of a show or season
+/// (design/media.md §3 "Watches").
+String mediaWatchKey(String person, String day, [String? episode]) =>
+    [person, day, ?episode].join('/');
+
+final _watchEpisode = RegExp(r'^s(0|[1-9][0-9]{0,3})e(0|[1-9][0-9]{0,4})$');
+
+/// Most watches one write carries (a source's first run writes a show's).
+const maximumMediaWatches = 10000;
 
 const mediaBaseFields = [
   'type',
@@ -768,6 +781,25 @@ void validateMediaLayerField(
       for (final e in value.entries) {
         _id(e.key, 'watched person');
         if (e.value != null) _int(e.value, 'watched.count', 0, 100000);
+      }
+    case 'watches':
+      if (value is! Map ||
+          value.isEmpty ||
+          value.length > maximumMediaWatches) {
+        _invalid('watches must be an object with 1-$maximumMediaWatches keys.');
+      }
+      for (final e in value.entries) {
+        final parts = '${e.key}'.split('/');
+        if (parts.length < 2 ||
+            parts.length > 3 ||
+            (parts.length == 3 && !_watchEpisode.hasMatch(parts[2]))) {
+          _invalid('watches keys are person/YYYY-MM-DD[/s1e3].');
+        }
+        _id(parts[0], 'watches person');
+        _date(parts[1], 'watches day');
+        if (e.value != null && e.value != true) {
+          _invalid('a watch is true, or null to remove it.');
+        }
       }
     case 'cover':
       _ref(value, 'cover', providers: mediaImageProviders);

@@ -262,6 +262,21 @@ Map<String, Object?> entryJson(
     'watched': {
       for (final w in e.watched.entries) _name(names, w.key): w.value,
     },
+    // The last day each person watched it, where a source records watches.
+    if (e.watches.isNotEmpty)
+      'lastWatched': {
+        for (final p in {for (final w in e.watches) w.person})
+          _name(names, p): e.lastWatch(p),
+      },
+    if (full && e.watches.isNotEmpty)
+      'watches': [
+        for (final w in e.watches)
+          {
+            'person': _name(names, w.person),
+            'day': w.day,
+            'episode': ?w.episode,
+          },
+      ],
     // People's copies (with whose, when one person's); the sources' copies
     // by source (design/media.md §3).
     'owned': [
@@ -580,7 +595,7 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
           value = value is num ? '$value' : value;
         }
       } else {
-        key = resolvePerson(call, key);
+        key = _personKey(call, name, key);
       }
       final map = (out[name] as Map<String, Object?>?) ?? {};
       map[key] = value;
@@ -610,6 +625,15 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
     }
   }
   return out;
+}
+
+/// A `watched` or `watches` key with its person name resolved to the ID
+/// (`watches` keys are `person/YYYY-MM-DD[/s1e3]`).
+String _personKey(AgentCall call, String field, String key) {
+  final slash = field == 'watches' ? key.indexOf('/') : -1;
+  return slash < 0
+      ? resolvePerson(call, key)
+      : resolvePerson(call, key.substring(0, slash)) + key.substring(slash);
 }
 
 /// One copy of `--set owned=[…]`: the platform resolved like `--platform`
@@ -726,7 +750,8 @@ const _setArg = AgentArg(
       'genres/developers/publishers/platforms (JSON lists), hltbMainHours, '
       'hltb100Hours, metacritic, lastPlayed, playHours, objectives '
       '({"open":N,"label":"…"}), episodes, cover ({"provider","id"}), '
-      'gameType, ids.<catalogue>, watched.<person>.',
+      'gameType, ids.<catalogue>, watched.<person>; from a source also '
+      'watches.<person>/<YYYY-MM-DD>[/s1e3]=true (one watch).',
   repeated: true,
 );
 const _whoArgs = [
@@ -3147,7 +3172,7 @@ List<AgentCommand> _sourceCommands() => [
       const AgentArg(
         'clear',
         'string',
-        'Remove this source\'s value of a field (ids.<key> / watched.<person> for one key); repeat.',
+        'Remove this source\'s value of a field (ids.<key> / watched.<person> / watches.<person>/<day>[/s1e3] for one key); repeat.',
         repeated: true,
       ),
       const AgentArg(
@@ -3171,7 +3196,7 @@ List<AgentCommand> _sourceCommands() => [
         if (dot > 0 && mediaKeyedFields.contains(f.substring(0, dot))) {
           final name = f.substring(0, dot);
           var key = f.substring(dot + 1);
-          if (name == 'watched') key = resolvePerson(call, key);
+          if (name != 'ids') key = _personKey(call, name, key);
           ((auto[name] ??= <String, Object?>{}) as Map)[key] = null;
         } else if (mediaAutoFields.contains(f)) {
           auto[f] = null;
