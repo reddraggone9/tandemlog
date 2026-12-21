@@ -570,6 +570,13 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
     if ((field == 'released' || field == 'lastPlayed') && value is num) {
       value = '$value';
     }
+    if (field == 'cover') {
+      try {
+        value = mediaCoverInput(value);
+      } on FormatException catch (e) {
+        throw _invalid('cover', e.message);
+      }
+    }
     if (field == 'owned' && !manual && value is List) {
       value = [for (final o in value) _autoOwnedItem(call, o)];
     }

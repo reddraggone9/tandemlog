@@ -625,8 +625,15 @@ MediaChange planChange(
   final planned = e.plannedOf(person);
   // The run the replay is for (rc.12): given = set ('' clears); not given =
   // kept.
-  if (run != null && run.isNotEmpty && state.run(run) == null) {
-    throw MediaInputFailure('No run $run.');
+  if (run != null && run.isNotEmpty) {
+    final r = state.run(run);
+    if (r == null) throw MediaInputFailure('No run $run.');
+    // A pin to a run without the entry would count in no run (review 12-21).
+    if (!state.holdsMember(run, e.id)) {
+      throw MediaInputFailure(
+        '${e.title} is not in the ${r.list.name} ${r.queue} run.',
+      );
+    }
   }
   // Platform and why: given = set (empty clears); not given = kept. A
   // platform's IGDB id goes in the same write as its name (the pair is

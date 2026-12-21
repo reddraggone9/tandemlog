@@ -1687,8 +1687,6 @@ class MediaState {
     return own > synced ? own : synced;
   }
 
-  late final Set<String> _runIds = {for (final r in runs) r.id};
-
   /// Runs holding each entry as a member.
   late final Map<String, List<MediaRun>> _runsWith = () {
     final out = <String, List<MediaRun>>{};
@@ -1700,14 +1698,19 @@ class MediaState {
     return out;
   }();
 
+  /// Whether run [runId] exists and holds [entryId] as a member.
+  bool holdsMember(String runId, String entryId) =>
+      _runsWith[entryId]?.any((r) => r.id == runId) ?? false;
+
   final _runHead = <String, Set<String>>{};
 
   /// The members [run] reaches from its start: every member before them
   /// is done as the run counts it before replays ([_done]) or planned in
   /// the run's company (a first playthrough the run means to play on the
   /// way, rc.12: Half-Life 2: Lost Coast in the Half-Life run before Portal
-  /// 2); a member saved for last that is not done is passed over, as Next
-  /// passes over it.
+  /// 2) or being played in that company (the same plan, started: review
+  /// 12-21); a member saved for last that is not done is passed over, as
+  /// Next passes over it.
   Set<String> _reachedFromStart(MediaRun run) =>
       _runHead.putIfAbsent(run.id, () {
         final shared = run.list.shared ? run.list.owners : null;
@@ -1716,7 +1719,8 @@ class MediaState {
         for (final m in run.members) {
           final e = m.entry;
           if (_done(e, run.people, shared, together) ||
-              _replayPlanned(e, run.people, run.queue)) {
+              _replayPlanned(e, run.people, run.queue) ||
+              run.people.any((p) => e.playingFor(p, run.queue))) {
             out.add(e.id);
           } else if (!run.last.contains(e.id)) {
             break;
@@ -1733,14 +1737,15 @@ class MediaState {
   /// replayed in order. A run that doesn't reach it counts it only when no
   /// other run of that company does (the rc.7 rule: the run means to go
   /// through it again).
-  /// A plan that names a run that exists (`run`, rc.12) counts in that run
-  /// only.
+  /// A plan that names a run holding the entry (`run`, rc.12) counts in that
+  /// run only; a pin whose run is gone or no longer holds it ("Leave out of
+  /// Solo run", review 12-21) is ignored.
   bool runReplay(MediaRun run, MediaEntry e) {
     if (!_replayPlanned(e, run.people, run.queue)) return false;
     final named = {
       for (final p in run.people)
         if (e.plannedFor(p, run.queue)?.run case final r?)
-          if (_runIds.contains(r)) r,
+          if (holdsMember(r, e.id)) r,
     };
     if (named.isNotEmpty) return named.contains(run.id);
     if (_reachedFromStart(run).contains(e.id)) return true;

@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../media_record.dart' show isBulbagardenFileName;
 import 'catalog_http.dart';
 
 enum CoverSize {
@@ -27,22 +28,13 @@ enum CoverSize {
 final _imageId = RegExp(r'^[a-z0-9_]{1,64}$');
 final _tmdbImageId = RegExp(r'^[A-Za-z0-9]{1,64}$');
 
-/// A Bulbagarden Archives file name as MediaWiki writes it in a URL
-/// (underscores for spaces): letters in any script, digits and a few
-/// marks, never a slash, percent sign or space; an image extension.
-final _bulbaFile = RegExp(
-  r"^[\p{L}\p{N}_\-.,()'!&+]{1,200}\.(png|jpe?g|gif|webp)$",
-  unicode: true,
-  caseSensitive: false,
-);
-
 /// Whether [id] is a safe cover id for [provider] (`igdb`, `tmdb` or
 /// `bulbagarden`).
 bool isCoverImageId(String id, {String provider = 'igdb'}) =>
     switch (provider) {
       'igdb' => _imageId.hasMatch(id),
       'tmdb' => _tmdbImageId.hasMatch(id),
-      'bulbagarden' => _bulbaFile.hasMatch(id) && !id.contains('..'),
+      'bulbagarden' => isBulbagardenFileName(id),
       _ => false,
     };
 

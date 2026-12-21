@@ -282,6 +282,55 @@ String? mediaTmdbInput(Object? value) {
   );
 }
 
+/// A Bulbagarden Archives file name as MediaWiki writes it in a URL
+/// (underscores for spaces): any characters a file title may hold (letters
+/// in any script, signs such as ♀/♂, `?`, dashes), never a space, slash,
+/// percent sign, colon or MediaWiki's reserved `#<>[]|{}`; an image
+/// extension. thumb.php normalises the name itself (NFC).
+final _bulbaFile = RegExp(
+  r'^[^\s\p{C}/\\%#<>\[\]|{}:]{1,200}\.(png|jpe?g|gif|webp)$',
+  unicode: true,
+  caseSensitive: false,
+);
+
+/// Whether [id] is a Bulbagarden cover id in the URL form.
+bool isBulbagardenFileName(String id) =>
+    _bulbaFile.hasMatch(id) && !id.contains('..') && !id.startsWith('.');
+
+/// A `cover` value given by the agent or an import plan (review 12-21): a
+/// Bulbagarden file name is written in the URL form the cover cache
+/// fetches (the wiki title with spaces, a `File:` prefix, the address-bar
+/// percent form or a file page link are read too); one that can't name an
+/// archived image is refused rather than stored and never shown. Other
+/// providers pass through.
+Object? mediaCoverInput(Object? value) {
+  if (value is! Map || value['provider'] != 'bulbagarden') return value;
+  final given = value['id'];
+  if (given is! String) return value;
+  var id = given.trim();
+  if (RegExp(r'^https?://', caseSensitive: false).hasMatch(id)) {
+    final segments = Uri.tryParse(id)?.pathSegments ?? const <String>[];
+    id = segments.isEmpty ? '' : segments.last;
+  } else if (id.contains('%')) {
+    try {
+      id = Uri.decodeComponent(id);
+    } on ArgumentError {
+      // Not percent-encoded after all: refused below.
+    }
+  }
+  id = id
+      .replaceFirst(RegExp(r'^(file|image):', caseSensitive: false), '')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), '_');
+  if (!isBulbagardenFileName(id)) {
+    throw FormatException(
+      'cover.id for bulbagarden is an archive image file name '
+      '(Name_with_underscores.png); got "$given".',
+    );
+  }
+  return {...value, 'id': id};
+}
+
 final _sourceKey = RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$');
 final _idKey = RegExp(r'^[a-z0-9][a-z0-9_-]{0,31}$');
 bool isMediaSourceKey(Object? value) =>

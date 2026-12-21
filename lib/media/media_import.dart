@@ -63,6 +63,9 @@ class MediaImportPlan {
           MediaImportAction._decode(i, a, planHash),
       ],
     );
+    for (final a in plan.actions) {
+      a._plan = plan.actions;
+    }
     // Each key names one item across the whole plan: a repeat would be
     // reported as written twice while only one survives.
     for (final (what, items) in [
@@ -148,6 +151,9 @@ class MediaImportAction {
   );
   final int index;
   final String label, planHash;
+
+  /// Every action of the plan (a pin may name a run a later action adds).
+  List<MediaImportAction> _plan = const [];
   final List<Map<String, Object?>> entries,
       lists,
       runs,
@@ -290,6 +296,11 @@ class MediaImportAction {
       if (state.entries.containsKey(id)) {
         report.entriesPresent.add(key);
         continue;
+      }
+      for (final p in value['playthroughs'] as List) {
+        if ((p as Map)['run'] case final String run) {
+          _checkPin(state, key, run);
+        }
       }
       out.add(_import(id, key, value));
       known.add(id);
@@ -622,6 +633,49 @@ class MediaImportAction {
 
   /// Plan layer fields → wire layer fields: hours become whole minutes,
   /// numeric IDs text, `watched` person names person IDs.
+  /// A planned replay of new entry [entryKey] may name run [runId] only when
+  /// that run will hold the entry (review 12-21: a pin to a run without it
+  /// counts in no run). A run in the data keeps its list, which a plan
+  /// doesn't extend (a present list is skipped), so it can't hold a new
+  /// entry; a run the plan adds (in any action: the dataset build writes
+  /// entries before lists and runs) must be of a list the plan adds that
+  /// counts the entry, and include it when it names its members.
+  void _checkPin(MediaState state, String entryKey, String runId) {
+    Never refuse(String why) => throw MediaInputFailure(
+      'The planned replay of $entryKey names a run $why; plan it with '
+      '`media plan --run` once the entry is in that run.',
+    );
+    final all = _plan.isEmpty ? [this] : _plan;
+    final run = [
+      for (final a in all) ...a.runs,
+    ].where((r) => runIdForKey(_key(r['key'], 'run')) == runId);
+    if (run.isEmpty) {
+      final existing = state.run(runId);
+      if (existing == null) refuse('that is not in the data or this action');
+      refuse("that doesn't hold it (${existing.list.name})");
+    }
+    final r = run.first;
+    final listId = listIdForKey(_key(r['list'], 'run.list'));
+    final list = [for (final a in all) ...a.lists].where(
+      (l) =>
+          listIdForKey(_key(l['key'], 'list')) == listId &&
+          state.list(listId) == null,
+    );
+    bool names(Object? keys) =>
+        keys is List && keys.whereType<String>().contains(entryKey);
+    final listed =
+        list.isNotEmpty &&
+        ((list.first['members'] as List?) ?? const []).any(
+          (m) => m is Map && m['entry'] == entryKey && m['excluded'] != true,
+        );
+    final include = r['include'];
+    if (!listed ||
+        names(r['exclude']) ||
+        (include is List && include.isNotEmpty && !names(include))) {
+      refuse("that doesn't hold it");
+    }
+  }
+
   Map<String, Object?> _layer(
     Object? value,
     String what,
@@ -668,6 +722,12 @@ class MediaImportAction {
           out[key] = e.value is num ? (e.value as num).round() : e.value;
         case 'released':
           out[key] = e.value is num ? '${e.value}' : e.value;
+        case 'cover':
+          try {
+            out[key] = mediaCoverInput(e.value);
+          } on FormatException catch (error) {
+            throw MediaInputFailure('$what.${error.message}');
+          }
         default:
           out[key] = e.value;
       }

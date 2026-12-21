@@ -367,7 +367,8 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   completed"). A run reaches a member from its start when every member
   before it is done or planned in the run's company (a first playthrough
   it means to play on the way: Lost Coast before Portal 2 in the Half-Life
-  run), a member saved for last that is not done being passed over, as
+  run, or being played in that company: the same plan started, review
+  12-21), a member saved for last that is not done being passed over, as
   Next passes over it: a series replayed in order. A run counts a
   planned replay of a done member (not done, Next, ↻) when it reaches it,
   or when no other run of the same queue and people reaches it (the rc.7
@@ -375,7 +376,11 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   holds it). A plan can name its run (`run`, set by an import plan or
   `media plan --run`): it then counts in that run only, whichever runs
   reach it (request 2026-12-20 on a console list: "replay from the
-  beginning" there, while the game's series run also reaches it). The
+  beginning" there, while the game's series run also reaches it). A plan
+  names only a run that holds the entry (`media plan --run` and the import
+  refuse others, review 12-21); a pin whose run is gone or no longer holds
+  it (Leave out of the run) is ignored, so the replay counts as an unpinned
+  one instead of in no run. The
   app's own Plan a replay names no run. `MediaState.runReplay`.
 - **Saved for last** (rc.11, request 2026-12-20: "a member that stays in a
   run but is skipped for Next": Japan-only releases the owner wants to be
@@ -752,7 +757,10 @@ file name in its URL form, fetched as a 185 or 500 px thumbnail from
 MediaWiki's `thumb.php` (the hashed thumbnail paths exist only for sizes
 already rendered);
 written by an import or source, as the agent's Bulbapedia cover pass, not by
-the app's catalogue passes). The new provider is a new choice in a closed
+the app's catalogue passes; review 12-21: the import and the agent's field
+edits write the URL form from the wiki title with spaces, a `File:` prefix,
+the percent form or a file page link, and refuse an id that can't name an
+archived image instead of storing a cover that never shows). The new provider is a new choice in a closed
 list: an install before rc.12 refuses a record carrying it with the update
 message, and nothing it accepted changes meaning, so no revision change
 (as `platformReason` above). Bytes are cached per
