@@ -111,9 +111,25 @@ void main() {
       ),
       reason: 'they open below the row, in place',
     );
+    // Folded again from the row under them (UX review rc.12).
     await tester.tap(find.byKey(const ValueKey('media-list-finished')));
     await tester.pumpAndSettle();
     expect(_row(f.ids[0]), findsNothing);
+    expect(find.text('Hide 6 finished'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('media-list-finished')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Hide 6 finished')).dy,
+      greaterThan(tester.getTopLeft(_row(f.ids[5])).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Hide 6 finished')).dy,
+      lessThan(tester.getTopLeft(_row(f.ids[6])).dy),
+    );
+    await tester.tap(find.text('Hide 6 finished'));
+    await tester.pumpAndSettle();
+    expect(_row(f.ids[0]), findsNothing);
+    expect(find.text('6 finished'), findsOneWidget);
   });
 
   testWidgets('four finished stay rows; a search shows every match', (

@@ -80,6 +80,15 @@ class _MediaListPageState extends State<MediaListPage> {
 
   /// The leading finished rows are shown (the `N finished` row opened).
   bool _showFinished = false;
+  final _scroll = ScrollController();
+
+  /// Folds the finished rows from the row under them (UX review rc.12: 183
+  /// opened rows left no way back but scrolling up): the list goes back to
+  /// its top, where Next now follows the `N finished` row.
+  void _foldFromBelow() {
+    setState(() => _showFinished = false);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
 
   /// The app bar cuts the list's name: the page shows it whole on top.
   bool _titleCut = false;
@@ -97,6 +106,7 @@ class _MediaListPageState extends State<MediaListPage> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -324,6 +334,7 @@ class _MediaListPageState extends State<MediaListPage> {
       body = ReorderableListView.builder(
         key: const ValueKey('media-list-rows'),
         header: header,
+        scrollController: _scroll,
         buildDefaultDragHandles: false,
         itemCount: visible.length,
         footer: footer.isEmpty
@@ -338,7 +349,22 @@ class _MediaListPageState extends State<MediaListPage> {
           index: i,
           child: Material(
             type: MaterialType.transparency,
-            child: blockWidget(visible[i]),
+            child: folded > 0 && _showFinished && i == folded - 1
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      blockWidget(visible[i]),
+                      _FinishedRow(
+                        key: const ValueKey('media-list-finished-end'),
+                        count: foldedRows,
+                        open: true,
+                        end: true,
+                        onTap: _foldFromBelow,
+                      ),
+                    ],
+                  )
+                : blockWidget(visible[i]),
           ),
         ),
         onReorderItem: (from, to) => _reorder(
@@ -763,22 +789,27 @@ const _foldAtLeast = 5;
 /// opens them in place, as ordinary rows below it; tap again folds them.
 class _FinishedRow extends StatelessWidget {
   const _FinishedRow({
+    super.key,
     required this.count,
     required this.open,
     required this.onTap,
+    this.end = false,
   });
   final int count;
   final bool open;
   final VoidCallback onTap;
 
+  /// The row after the opened rows: `Hide N finished`, a divider above.
+  final bool end;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Semantics(
+    final row = Semantics(
       button: true,
       expanded: open,
       child: InkWell(
-        key: const ValueKey('media-list-finished'),
+        key: end ? null : const ValueKey('media-list-finished'),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -795,7 +826,7 @@ class _FinishedRow extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  '$count finished',
+                  end ? 'Hide $count finished' : '$count finished',
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
@@ -809,6 +840,13 @@ class _FinishedRow extends StatelessWidget {
         ),
       ),
     );
+    return end
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [const Divider(height: 1), row],
+          )
+        : row;
   }
 }
 

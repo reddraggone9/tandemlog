@@ -865,8 +865,12 @@ Question: *what's in this list, in order, where am I and what's next?*
   keeps drag in one list), a count of what's hidden in the app bar (the
   `N of M` already says it). Not folded while searching: a search shows
   every match. A drag dropped at the top of the open rows lands right
-  after the folded ones, where it shows. Reuses the expand pattern of
-  ux-principles 22 (summary row opening into ordinary rows). The CLI's
+  after the folded ones, where it shows. Opened, a `Hide N finished` row
+  under them folds them again and goes back to the top (UX review: 183
+  opened rows had no end and no way back but scrolling up). The expand
+  pattern of ux-principles 22, except that the opened rows stay ordinary
+  rows, not smaller contents: they are the list's own rows, with their
+  marks, drag and menus (ux-principles 13). The CLI's
   `finishedFirst` on a run and a list gives the same count.
   `MediaState.finishedHead`.
 - Two groups at the end, two different things (UX review 2026-12-12 F18:
