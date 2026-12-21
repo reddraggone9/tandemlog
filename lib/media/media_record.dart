@@ -80,7 +80,15 @@ const mediaSlotCandidates = ['tags', 'series'];
 const mediaQueues = ['Solo', 'Together'];
 const mediaRunScopes = ['all', 'chosen'];
 const mediaAddonDecisions = ['included', 'skipped'];
-const mediaImageProviders = ['igdb', 'tmdb'];
+
+/// Cover image sources. `bulbagarden` (rc.12, request 2026-12-20: Pokémon
+/// manga chapters had no picture): a Bulbagarden Archives file name. An
+/// install before it refuses a cover from it with the update message
+/// ([MediaRecord.decode]); nothing it accepted changes meaning.
+const mediaImageProviders = ['igdb', 'tmdb', 'bulbagarden'];
+
+/// Catalogues a list can follow.
+const mediaCatalogProviders = ['igdb', 'tmdb'];
 
 /// IGDB's game types (game_type), camel-cased, plus `other`.
 const mediaGameTypes = [
@@ -1180,7 +1188,7 @@ void validateMediaValue(
           what: 'catalog',
         );
         final c = values['catalog'] as Map;
-        _choice(c['provider'], mediaImageProviders, 'catalog.provider');
+        _choice(c['provider'], mediaCatalogProviders, 'catalog.provider');
         _choice(c['kind'], const [
           'collection',
           'franchise',

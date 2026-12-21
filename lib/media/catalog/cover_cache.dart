@@ -1,11 +1,15 @@
 /// Per-device cover cache (design/media.md "Pictures"): the history holds
-/// only the image id; bytes come from IGDB's keyless image CDN and live in
+/// only the image id; bytes come from IGDB's or TMDB's keyless image CDN (or
+/// the Bulbagarden Archives, Bulbapedia's images: rc.12) and live in
 /// a size-capped, evictable folder in the device's private profile. A
 /// cover that is not cached shows the title's initial (UI).
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 
 import 'catalog_http.dart';
 
@@ -23,25 +27,50 @@ enum CoverSize {
 final _imageId = RegExp(r'^[a-z0-9_]{1,64}$');
 final _tmdbImageId = RegExp(r'^[A-Za-z0-9]{1,64}$');
 
-/// Whether [id] is a safe cover id for [provider] (`igdb` or `tmdb`).
+/// A Bulbagarden Archives file name as MediaWiki writes it in a URL
+/// (underscores for spaces): letters in any script, digits and a few
+/// marks, never a slash, percent sign or space; an image extension.
+final _bulbaFile = RegExp(
+  r"^[\p{L}\p{N}_\-.,()'!&+]{1,200}\.(png|jpe?g|gif|webp)$",
+  unicode: true,
+  caseSensitive: false,
+);
+
+/// Whether [id] is a safe cover id for [provider] (`igdb`, `tmdb` or
+/// `bulbagarden`).
 bool isCoverImageId(String id, {String provider = 'igdb'}) =>
     switch (provider) {
       'igdb' => _imageId.hasMatch(id),
       'tmdb' => _tmdbImageId.hasMatch(id),
+      'bulbagarden' => _bulbaFile.hasMatch(id) && !id.contains('..'),
       _ => false,
     };
 
-/// Keyless image URL: IGDB's CDN or TMDB's.
+/// Keyless image URL: IGDB's CDN, TMDB's, or a Bulbagarden Archives
+/// thumbnail (MediaWiki's hashed upload path; widths as TMDB's presets).
 Uri coverUrl(String imageId, CoverSize size, {String provider = 'igdb'}) {
   if (!isCoverImageId(imageId, provider: provider)) {
     throw ArgumentError.value(imageId, 'imageId');
   }
-  return provider == 'tmdb'
-      ? Uri.https('image.tmdb.org', '/t/p/${size.tmdbPreset}/$imageId.jpg')
-      : Uri.https(
-          'images.igdb.com',
-          '/igdb/image/upload/${size.preset}/$imageId.jpg',
-        );
+  return switch (provider) {
+    'tmdb' => Uri.https(
+      'image.tmdb.org',
+      '/t/p/${size.tmdbPreset}/$imageId.jpg',
+    ),
+    'bulbagarden' => () {
+      final h = md5.convert(utf8.encode(imageId)).toString();
+      final width = size.tmdbPreset.substring(1);
+      return Uri.https(
+        'archives.bulbagarden.net',
+        '/media/upload/thumb/${h[0]}/${h.substring(0, 2)}/$imageId/'
+            '${width}px-$imageId',
+      );
+    }(),
+    _ => Uri.https(
+      'images.igdb.com',
+      '/igdb/image/upload/${size.preset}/$imageId.jpg',
+    ),
+  };
 }
 
 class CoverCache {
@@ -83,9 +112,14 @@ class CoverCache {
     return _bytes;
   }
 
-  String _name(String id, CoverSize size, String provider) => provider == 'igdb'
-      ? '${size.preset}_$id.jpg'
-      : '${provider}_${size.tmdbPreset}_$id.jpg';
+  String _name(String id, CoverSize size, String provider) =>
+      switch (provider) {
+        'igdb' => '${size.preset}_$id.jpg',
+        // A file name in any script: the cache names it by its digest.
+        'bulbagarden' =>
+          '${provider}_${size.tmdbPreset}_${md5.convert(utf8.encode(id))}.img',
+        _ => '${provider}_${size.tmdbPreset}_$id.jpg',
+      };
 
   /// Whether the folder's index has been read (tests).
   bool get indexed => _index != null;

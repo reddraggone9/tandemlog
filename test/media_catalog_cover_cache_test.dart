@@ -110,6 +110,56 @@ void main() {
     expect(dir.listSync(), isEmpty);
   });
 
+  // rc.12 (request 2026-12-20): Pokémon manga covers from the Bulbagarden
+  // Archives, by file name, through MediaWiki's hashed thumbnail path.
+  test('a Bulbagarden cover is a thumbnail of the archived file', () async {
+    const file = 'Pokémon_Adventures_VIZ_volume_50.png';
+    expect(
+      coverUrl(file, CoverSize.small, provider: 'bulbagarden').toString(),
+      'https://archives.bulbagarden.net/media/upload/thumb/0/0e/'
+      'Pok%C3%A9mon_Adventures_VIZ_volume_50.png/'
+      '185px-Pok%C3%A9mon_Adventures_VIZ_volume_50.png',
+    );
+    expect(
+      coverUrl(file, CoverSize.big, provider: 'bulbagarden').path,
+      endsWith('/500px-Pok%C3%A9mon_Adventures_VIZ_volume_50.png'),
+    );
+    for (final bad in [
+      '../x.png',
+      'a/b.png',
+      'a b.png',
+      'a%2F.png',
+      'cover.svg',
+      'x.png?y',
+    ]) {
+      expect(
+        isCoverImageId(bad, provider: 'bulbagarden'),
+        isFalse,
+        reason: bad,
+      );
+    }
+    http.intercept = (r) => r.url.host == 'archives.bulbagarden.net'
+        ? CatalogHttpResponse(200, [
+            0x89,
+            0x50,
+            0x4E,
+            0x47,
+            ...List.filled(96, 1),
+          ])
+        : null;
+    final c = cache();
+    final f = await c.get(file, CoverSize.small, provider: 'bulbagarden');
+    expect(f, isNotNull);
+    expect(
+      f!.uri.pathSegments.last,
+      matches(RegExp(r'^bulbagarden_w185_[0-9a-f]{32}\.img$')),
+    );
+    expect(
+      cache().cached(file, CoverSize.small, provider: 'bulbagarden'),
+      isNotNull,
+    );
+  });
+
   test('prefetch fills what is missing; clear empties', () async {
     final c = cache();
     await c.prefetch(['coa', 'cob', 'coc', 'cod'], CoverSize.small);

@@ -730,7 +730,7 @@ List<MediaChange> addonDecisionChanges(
     final item = e.addons.where((a) => a.id == d.key).firstOrNull;
     if (item == null) continue;
     final source = e.sourcesOf('addons').firstOrNull ?? 'igdb';
-    final provider = mediaImageProviders.contains(source) ? source : 'igdb';
+    final provider = mediaCatalogProviders.contains(source) ? source : 'igdb';
     final id = mediaCatalogEntryId(provider, item.id);
     final existing = state.entries[id];
     if (existing != null && !existing.deleted) continue;

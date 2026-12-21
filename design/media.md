@@ -63,7 +63,13 @@ revision or field stops an r2 install with the update message; the record
 passed its content hash, so only a hash or chain failure reads as damage.
 **Revision rule:** a new choice, a wider bound or a new date shape is
 revision 3 of every family that can carry it, so installs that predate it
-refuse it by revision rather than by value.
+refuse it by revision rather than by value, unless the older installs
+already refuse the new value whole with the update message (the decoder's
+value check, tested against the older build) and nothing they accept
+changes meaning: then it ships without a revision change, as new keys do
+(Vex 2026-12-20, rc.12's `bulbagarden` cover provider: revision 3 of
+`entry.import`/`entry.edit`/`entry.auto` would have stopped rc.11 on every
+entry write, not just on the records with the new value, for no gain).
 
 **People are person IDs** (the workspace's people, as task assignees), never
 names: playthrough `who`/`watchers`, list `owners`, run/queue/slot `person`,
@@ -157,7 +163,7 @@ revision change: nothing an older install accepts changes meaning.
 
 **Layer fields.** Both layers: `target`, `released`, `genres`, `developers`,
 `publishers`, `platforms`, `hltbMainMinutes`, `hltb100Minutes`, `metacritic`
-(0–100), `ids` (per catalogue key), `cover` `{provider igdb/tmdb, id}`,
+(0–100), `ids` (per catalogue key), `cover` `{provider igdb/tmdb/bulbagarden, id}`,
 `gameType`, `remakeOf`, `lastPlayed`, `playMinutes`, `objectives`
 `{open, label}`, `episodes`, `watched` (per person). Automatic only:
 `igdbRatings`, `versions`, `addons`, `matches` (catalogue items `{id, name,
@@ -658,8 +664,9 @@ Remove). With no key the app makes no request. The key goes only to Twitch
 in a form body (never a URL); the minted token lives in memory. Cover images
 come from IGDB's keyless image CDN. Android has the INTERNET permission for
 this; requests go only to `id.twitch.tv`, `api.igdb.com`,
-`images.igdb.com`, `api.themoviedb.org` and `image.tmdb.org` (a fixed host
-list in `catalog_http.dart`).
+`images.igdb.com`, `api.themoviedb.org`, `image.tmdb.org` and, for
+covers only, `archives.bulbagarden.net` (rc.12; a fixed host list in
+`catalog_http.dart`).
 
 **Linking.** Always by IGDB id (`ids.igdb`), never by title. An unlinked game
 is matched once (exact name, year as a hint): one confident match links
@@ -731,7 +738,15 @@ one): same-name games first, main games before versions, with cover, year,
 platforms and a type label (Remake, Remaster, Port…). "Add as typed" saves
 just the title; it links later.
 
-**Covers.** The history holds only the image id. Bytes are cached per
+**Covers.** The history holds only the image id: `{provider: igdb|tmdb,
+id}`, or `{provider: bulbagarden, id: <file name>}` (rc.12, request
+2026-12-20: Pokémon manga chapters had no picture; a Bulbagarden Archives
+file name in its URL form, fetched as a 185 or 500 px MediaWiki thumbnail;
+written by an import or source, as the agent's Bulbapedia cover pass, not by
+the app's catalogue passes). The new provider is a new choice in a closed
+list: an install before rc.12 refuses a record carrying it with the update
+message, and nothing it accepted changes meaning, so no revision change
+(as `platformReason` above). Bytes are cached per
 device in a size-capped (50 MB), least-recently-used folder; an uncached
 cover shows the title's initial; a failed download is retried after ten
 minutes.

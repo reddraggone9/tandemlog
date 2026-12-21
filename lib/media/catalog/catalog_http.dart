@@ -12,6 +12,8 @@ const catalogHosts = {
   'images.igdb.com',
   'api.themoviedb.org',
   'image.tmdb.org',
+  // Bulbapedia's images (rc.12: Pokémon manga covers); images only.
+  'archives.bulbagarden.net',
 };
 
 /// One HTTP answer, already read in full (bounded by the transport).
