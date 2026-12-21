@@ -1802,6 +1802,37 @@ class MediaState {
     return runs.isEmpty ? listProgress(list, person) : runProgress(runs.first);
   }
 
+  /// The members a list page collapses into `N finished` (rc.12, request
+  /// 2026-12-20: "the sheer number of completed entries in the list also
+  /// makes it hard to find the next item"): its leading members done as
+  /// the view counts them, [run]'s count when a run is shown
+  /// ([runProgress]: a replay it counts is not done; a Together run counts
+  /// only finishes together), else [listProgress]'s for [person]. It stops
+  /// at the first member that is not done, and at Next (a list's Next can
+  /// be a done member with a replay planned), so Next always shows.
+  List<MediaMember> finishedHead(
+    MediaList list,
+    String person, {
+    MediaRun? run,
+  }) {
+    final next = run == null
+        ? listProgress(list, person).next
+        : runProgress(run).next;
+    final shared = (run?.list ?? list).shared ? list.owners : null;
+    final out = <MediaMember>[];
+    for (final m in run?.members ?? list.members) {
+      final e = m.entry;
+      if (identical(e, next)) break;
+      final done = run == null
+          ? _done(e, [person], shared, false)
+          : _done(e, run.people, shared, run.queue == 'Together') &&
+                !runReplay(run, e);
+      if (!done) break;
+      out.add(m);
+    }
+    return out;
+  }
+
   /// Fold [records] (any order) into the projection as of [today] (local
   /// civil date, YYYY-MM-DD; it decides what is released).
   factory MediaState.fold(

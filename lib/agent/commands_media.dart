@@ -397,6 +397,9 @@ Map<String, Object?> runJson(MediaState state, MediaRun r) {
     'scope': r.scope,
     'done': p.done,
     'total': p.total,
+    // Leading members done as the run counts them: the list page folds
+    // five or more into `N finished` (rc.12).
+    'finishedFirst': state.finishedHead(r.list, r.people.first, run: r).length,
     'nextEntry': p.next == null
         ? null
         : {'id': p.next!.id, 'title': p.next!.title},
@@ -421,6 +424,9 @@ Map<String, Object?> listJson(MediaState state, MediaList l, String? person) {
     'catalog': l.catalog,
     'done': ?p?.done,
     'total': l.members.length,
+    'finishedFirst': ?(person == null
+        ? null
+        : state.finishedHead(l, person).length),
     'hidden': l.hidden.length,
     // Not `next`: that name is the paging cursor in every agent output.
     'nextEntry': p?.next == null

@@ -823,6 +823,28 @@ Question: *what's in this list, in order, where am I and what's next?*
   decided ›` with their names; it opens the game's page at Add-ons. No
   buttons on the line.
 - Included add-ons follow their game, indented, with their own mark.
+- **Finished first, folded** (rc.12, request 2026-12-20 21:25: "the sheer
+  number of completed entries in the list also makes it hard to find the
+  next item. The website solves that by punting those to a separate page
+  up until the first item that isn't complete"; 21:33 "Yes, please" to
+  one expandable row). UX brief, written before building: the question is
+  still *what's next?*, so Next is the first row under the notes. The
+  leading rows done as the page counts them (the run shown: a replay it
+  counts is not done, a Together run counts only finishes together; with
+  no run, the list's own count) fold into one row, `183 finished`, when
+  there are five or more: a ✓ in the cover column (the done mark), the
+  count, a chevron at the end. Tap opens them in place, as ordinary rows
+  (same marks, drag, menus) right under it; tap again folds them. It
+  stops at the first row not done and at Next, and folds whole blocks (a
+  game with its add-ons). Finished rows after the first open one stay
+  where they are. Left out: a separate page (one tap away is enough and
+  keeps drag in one list), a count of what's hidden in the app bar (the
+  `N of M` already says it). Not folded while searching: a search shows
+  every match. A drag dropped at the top of the open rows lands right
+  after the folded ones, where it shows. Reuses the expand pattern of
+  ux-principles 22 (summary row opening into ordinary rows). The CLI's
+  `finishedFirst` on a run and a list gives the same count.
+  `MediaState.finishedHead`.
 - Two groups at the end, two different things (UX review 2026-12-12 F18:
   one `Excluded` group offered "Exclude" on an excluded game and didn't
   say out of what): `Left out of <queue> run` (games the run shown leaves

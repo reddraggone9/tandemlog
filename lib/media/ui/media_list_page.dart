@@ -78,6 +78,9 @@ class _MediaListPageState extends State<MediaListPage> {
   String? _runId;
   bool _searching = false;
 
+  /// The leading finished rows are shown (the `N finished` row opened).
+  bool _showFinished = false;
+
   /// The app bar cuts the list's name: the page shows it whole on top.
   bool _titleCut = false;
   void _setTitleCut(bool cut) {
@@ -161,6 +164,30 @@ class _MediaListPageState extends State<MediaListPage> {
             for (final m in ms)
               if (matches(m)) m,
           ];
+    // The leading finished rows fold into one `N finished` row (rc.12,
+    // request 2026-12-20: "the sheer number of completed entries in the list
+    // also makes it hard to find the next item"), five or more, so Next
+    // comes first. Whole blocks only (a game with its add-ons); a search
+    // shows every match.
+    final head = q.isEmpty
+        ? {
+            for (final m in state.finishedHead(list, widget.person, run: run))
+              m.entry.id,
+          }
+        : const <String>{};
+    var folded = 0, foldedRows = 0;
+    for (final b in shown) {
+      if (!head.contains(b.member.entry.id) ||
+          !b.addons.every((a) => head.contains(a.entry.id))) {
+        break;
+      }
+      folded++;
+      foldedRows += 1 + b.addons.length;
+    }
+    if (foldedRows < _foldAtLeast) folded = foldedRows = 0;
+    final visible = folded == 0 || _showFinished
+        ? shown
+        : shown.sublist(folded);
     final shownLeftOut = filter(leftOut);
     final shownNotCounted = filter(list.excluded);
     final shownExcluded = [...shownLeftOut, ...shownNotCounted];
@@ -271,6 +298,20 @@ class _MediaListPageState extends State<MediaListPage> {
                 )
               : null);
 
+    final finishedRow = folded == 0
+        ? null
+        : _FinishedRow(
+            count: foldedRows,
+            open: _showFinished,
+            onTap: () => setState(() => _showFinished = !_showFinished),
+          );
+    final header = finishedRow == null
+        ? notes
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [?notes, finishedRow],
+          );
     final Widget body;
     if (empty != null) {
       body = ListView(children: [?notes, empty]);
@@ -282,9 +323,9 @@ class _MediaListPageState extends State<MediaListPage> {
     } else {
       body = ReorderableListView.builder(
         key: const ValueKey('media-list-rows'),
-        header: notes,
+        header: header,
         buildDefaultDragHandles: false,
-        itemCount: shown.length,
+        itemCount: visible.length,
         footer: footer.isEmpty
             ? null
             : Column(
@@ -293,14 +334,22 @@ class _MediaListPageState extends State<MediaListPage> {
                 children: footer,
               ),
         itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
-          key: ValueKey('media-member-${shown[i].member.entry.id}'),
+          key: ValueKey('media-member-${visible[i].member.entry.id}'),
           index: i,
           child: Material(
             type: MaterialType.transparency,
-            child: blockWidget(shown[i]),
+            child: blockWidget(visible[i]),
           ),
         ),
-        onReorderItem: (from, to) => _reorder(list, shown, from, to),
+        onReorderItem: (from, to) => _reorder(
+          list,
+          visible,
+          from,
+          to,
+          above: identical(visible, shown)
+              ? const []
+              : shown.sublist(0, folded),
+        ),
       );
     }
 
@@ -414,14 +463,19 @@ class _MediaListPageState extends State<MediaListPage> {
     );
   }
 
+  /// Moves a row of [shown]; [above] are the folded finished rows before
+  /// them (a drop at the top lands right after those, where it shows).
   Future<void> _reorder(
     MediaList list,
     List<_Block> shown,
     int from,
-    int to,
-  ) async {
+    int to, {
+    List<_Block> above = const [],
+  }) async {
     if (to == from) return;
-    final order = [...shown];
+    final order = [...above, ...shown];
+    from += above.length;
+    to += above.length;
     final moved = order.removeAt(from);
     order.insert(to, moved);
     final before = to == 0 ? null : order[to - 1];
@@ -700,6 +754,62 @@ class _RowContext {
   /// Entry id to row title ([_rowTitles]).
   final Map<String, String> titles;
   String titleOf(MediaEntry e) => titles[e.id] ?? e.title;
+}
+
+/// Folding starts at this many leading finished rows (request 2026-12-20).
+const _foldAtLeast = 5;
+
+/// `N finished`: the list's leading finished rows, folded (rc.12). Tap
+/// opens them in place, as ordinary rows below it; tap again folds them.
+class _FinishedRow extends StatelessWidget {
+  const _FinishedRow({
+    required this.count,
+    required this.open,
+    required this.onTap,
+  });
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        key: const ValueKey('media-list-finished'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 36,
+                child: Icon(
+                  Icons.check_circle,
+                  color: scheme.primary,
+                  semanticLabel: null,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '$count finished',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+              Icon(
+                open ? Icons.expand_less : Icons.expand_more,
+                color: scheme.onSurfaceVariant,
+                semanticLabel: open ? 'Hide' : 'Show',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Heading extends StatelessWidget {
