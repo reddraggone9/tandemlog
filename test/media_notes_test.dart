@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_notes.dart';
-import 'package:tandemlog/media/media_notes_migration.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/media_store.dart';
@@ -131,239 +130,32 @@ void main() {
     expect(ops.state.entries[id]!.notesText, 'Alpha.\nBravo.\nCharlie.');
   });
 
-  test('older dated notes show after the field; a save takes them in', () {
-    final ops = MediaOps();
-    final id = ops.add('Copper Isles');
-    ops.apply(
-      (s) => [
-        noteChange(s, id, {
-          'id': uid(0x601),
-          'date': '2026-01-02',
-          'text': 'Older: second chapter.',
-        }),
-        noteChange(s, id, {
-          'id': uid(0x602),
-          'date': null,
-          'text': 'Undated reference.',
-        }),
-      ],
-    );
-    var e = ops.state.entries[id]!;
-    expect(e.notesField, isEmpty);
-    expect(e.notesText, 'Older: second chapter.\n\nUndated reference.');
-    final base = MediaNotesBase.entry(ops.state, id);
-    expect(base.legacy, [uid(0x601), uid(0x602)]);
-    ops.apply((s) => _save(s, id, base.text));
-    e = ops.state.entries[id]!;
-    expect(e.legacyNotes, isEmpty);
-    expect(e.notesField, 'Older: second chapter.\n\nUndated reference.');
-    expect(e.notesText, e.notesField);
-  });
-
-  // Review 12-14: two different saves that take older notes in from the same
-  // view (offline, or `media notes migrate` beside a person's edit) must not
-  // write the older text twice; each keeps its own edit.
-  group('older notes taken in by two saves at once appear once', () {
-    late MediaOps ops;
-    late String id;
-    setUp(() {
-      ops = MediaOps();
-      id = ops.add('Copper Isles');
-      ops.apply(
-        (s) => [
-          noteChange(s, id, {
-            'id': uid(0x601),
-            'date': '2026-01-02',
-            'text': 'Beat the first gym.',
-          }),
-          noteChange(s, id, {
-            'id': uid(0x602),
-            'date': '2026-02-01',
-            'text': 'Trade for the ghost.',
-          }),
-        ],
-      );
-    });
-    int n(String text, String s) => s.allMatches(text).length;
-
-    test('migrate on one device, an edit on the other', () {
-      final view = ops.state;
-      final item = mediaNotesToMigrate(view).single;
-      final base = MediaNotesBase.entry(view, id);
-      ops.apply(
-        (_) => mediaNotesMigrationChanges(mediaTestEngine, view, item, {}),
-      );
-      ops.apply(
-        (_) => _save(view, id, '${base.text}\n\nPlaying on the 3DS.'),
-        writer: writerB,
-      );
-      final e = ops.state.entries[id]!;
-      expect(n(e.notesText, 'first gym'), 1);
-      expect(n(e.notesText, 'ghost'), 1);
-      expect(n(e.notesText, '3DS'), 1);
-      expect(e.legacyNotes, isEmpty);
-    });
-
-    test('two people\'s first edits', () {
-      final view = ops.state;
-      final base = MediaNotesBase.entry(view, id);
-      ops.apply((_) => _save(view, id, 'Kim: replay later.\n\n${base.text}'));
-      ops.apply(
-        (_) => _save(view, id, '${base.text}\n\nDana: watch only.'),
-        writer: writerB,
-      );
-      final t = ops.state.entries[id]!.notesText;
-      expect(n(t, 'first gym'), 1);
-      expect(n(t, 'Kim:'), 1);
-      expect(n(t, 'Dana:'), 1);
-    });
-
-    test('a dropped note stays dropped beside a plain take-in', () {
-      final view = ops.state;
-      final item = mediaNotesToMigrate(view).single;
-      ops.apply(
-        (_) => mediaNotesMigrationChanges(mediaTestEngine, view, item, {
-          uid(0x601): const MediaNoteDecision(drop: true),
-        }),
-      );
-      ops.apply(
-        (_) => mediaNotesMigrationChanges(mediaTestEngine, view, item, {}),
-        writer: writerB,
-      );
-      final t = ops.state.entries[id]!.notesText;
-      expect(n(t, 'first gym'), 0);
-      expect(n(t, 'ghost'), 1);
-    });
-
-    test('beside an existing field', () {
-      ops.setNotes(id, 'Field first.');
-      // setNotes took the older notes in; add newer older notes again.
-      ops.apply(
-        (s) => [
-          noteChange(s, id, {
-            'id': uid(0x603),
-            'date': '2026-03-01',
-            'text': 'Imported later.',
-          }),
-        ],
-      );
-      final view = ops.state;
-      final base = MediaNotesBase.entry(view, id);
-      expect(base.legacy, [uid(0x603)]);
-      ops.apply((_) => _save(view, id, '${base.text} A'));
-      ops.apply((_) => _save(view, id, 'B ${base.text}'), writer: writerB);
-      final t = ops.state.entries[id]!.notesText;
-      expect(n(t, 'Imported later.'), 1);
-      expect(n(t, 'Field first.'), 1);
-    });
-
-    test('list notes', () {
-      final list = newMediaId();
-      ops.apply(
-        (s) => [
-          createListChange(id: list, name: 'Kanto', notes: 'Release order.'),
-        ],
-      );
-      final view = ops.state;
-      final base = MediaNotesBase.list(view, list);
-      ops.apply((_) => _save(view, list, '${base.text}\nKim.', list: true));
-      ops.apply(
-        (_) => _save(view, list, '${base.text}\nDana.', list: true),
-        writer: writerB,
-      );
-      final t = ops.state.list(list)!.notes;
-      expect(n(t, 'Release order.'), 1);
-      expect(n(t, 'Kim.'), 1);
-      expect(n(t, 'Dana.'), 1);
-    });
-
-    test('one device: take-in and edit stay one chain (no merge)', () {
-      final base = MediaNotesBase.entry(ops.state, id);
-      ops.apply((s) => _save(s, id, '${base.text}\nMore.'));
-      ops.setNotes(id, 'Rewritten.');
-      final chain = ops.state.notesOps(id);
-      expect(chain.first.value['takeIn'], isTrue);
-      expect(mediaNotesChained(chain), isTrue);
-      expect(ops.state.entries[id]!.notesText, 'Rewritten.');
-    });
-
-    test('two devices with their own take-ins are merged, not chained', () {
-      final view = ops.state;
-      final base = MediaNotesBase.entry(view, id);
-      ops.apply((_) => _save(view, id, '${base.text} A'));
-      ops.apply((_) => _save(view, id, '${base.text} B'), writer: writerB);
-      expect(mediaNotesChained(ops.state.notesOps(id)), isFalse);
-    });
-
-    test('Undo of a take-in save gives the older notes back once', () {
-      final view = ops.state;
-      final base = MediaNotesBase.entry(view, id);
-      ops.apply((_) => _save(view, id, '${base.text}\nMore.'));
-      // The store's Undo: each notes operation of the action, from one view.
-      final action = ops.state.notesOps(id);
-      expect(action, hasLength(2), reason: 'the take-in, then the edit');
-      ops.apply(
-        (s) => [
-          for (final r in action)
-            mediaNotesUndo(mediaTestEngine, s.notesOps(id), r),
-        ],
-      );
-      expect(ops.state.entries[id]!.notesField, isEmpty);
-    });
-  });
-
-  test('list notes: the field, older list notes, concurrent edits', () {
+  test('list notes: a new list starts with them; concurrent edits merge', () {
     final ops = MediaOps();
     final list = newMediaId();
     ops.apply(
-      (s) => [
-        createListChange(id: list, name: 'Starfall', notes: 'Release order.'),
-      ],
+      (s) => createListWithNotes(
+        mediaTestEngine,
+        id: list,
+        name: 'Starfall',
+        notes: 'Release order.',
+      ),
     );
     expect(ops.state.list(list)!.notes, 'Release order.');
-    expect(ops.state.list(list)!.legacyNotes, 'Release order.');
-    final opened = ops.state;
-    final a = MediaNotesBase.list(opened, list);
-    final b = MediaNotesBase.list(opened, list);
-    ops.apply(
-      (s) => _save(
-        s,
-        list,
-        'Release order.\nKim: films too.',
-        list: true,
-        base: a,
-      ),
-    );
-    final l = ops.state.list(list)!;
-    expect(l.legacyNotes, isEmpty, reason: 'the save took the older notes in');
-    expect(l.notesField, 'Release order.\nKim: films too.');
-    // A second editor opened before Kim's save: its own base still had the
-    // older notes; its save merges with Kim's.
-    ops.apply(
-      (s) => _save(
-        s,
-        list,
-        'Release order.\nDana: books last.',
-        list: true,
-        base: b,
-      ),
-      writer: writerB,
-    );
+    final base = MediaNotesBase.list(ops.state, list);
+    for (final (writer, line) in [
+      (writerA, 'Kim: films too.'),
+      (writerB, 'Dana: books last.'),
+    ]) {
+      ops.apply(
+        (s) => _save(s, list, 'Release order.\n$line', list: true, base: base),
+        writer: writer,
+      );
+    }
     final merged = ops.state.list(list)!.notes;
     expect(merged, contains('Kim: films too.'));
     expect(merged, contains('Dana: books last.'));
-    // New lists with notes start in the field.
-    final other = newMediaId();
-    ops.apply(
-      (s) => createListWithNotes(
-        mediaTestEngine,
-        id: other,
-        name: 'Other',
-        notes: 'Start here.',
-      ),
-    );
-    expect(ops.state.list(other)!.notesField, 'Start here.');
-    expect(ops.state.list(other)!.legacyNotes, isEmpty);
+    expect('Release order.'.allMatches(merged), hasLength(1));
   });
 
   test('bounds: 20,000 UTF-16 code units per save', () {
@@ -390,137 +182,6 @@ void main() {
       }),
       throwsFormatException,
     );
-  });
-
-  group('migration', () {
-    MediaOps library() {
-      final ops = MediaOps();
-      final game = ops.add('Copper Isles', id: uid(0x700));
-      ops.apply(
-        (s) => [
-          noteChange(s, game, {
-            'id': uid(0x701),
-            'date': '2023-07-01',
-            'text': 'About a third of the way through.',
-          }),
-          noteChange(s, game, {
-            'id': uid(0x702),
-            'date': '2026-12-13',
-            'text': 'File: on the backup drive.',
-          }),
-          noteChange(s, game, {
-            'id': uid(0x703),
-            'date': null,
-            'text': 'Co-op with a friend.',
-          }),
-        ],
-      );
-      final film = ops.add('Copper Isles: The Film', id: uid(0x710));
-      ops.apply(
-        (s) => [
-          noteChange(s, film, {
-            'id': uid(0x711),
-            'date': null,
-            'text': 'Listed as: The Film',
-          }),
-        ],
-      );
-      ops.apply(
-        (s) => [
-          createListChange(id: uid(0x720), name: 'Isles', notes: 'Org block.'),
-        ],
-      );
-      return ops;
-    }
-
-    test('finds every entry and list with older notes', () {
-      final items = mediaNotesToMigrate(library().state);
-      expect(
-        [for (final i in items) (i.subject, i.list, i.notes.length)],
-        [(uid(0x700), false, 3), (uid(0x710), false, 1), (uid(0x720), true, 1)],
-      );
-    });
-
-    test('joins them as shown, without dates; decisions apply', () {
-      final ops = library();
-      final decisions = decodeMediaNoteDecisions(
-        utf8.encode(
-          jsonEncode({
-            'version': 1,
-            'notes': {
-              uid(0x701): {
-                'playthrough': {
-                  'state': 'dropped',
-                  'who': [kim],
-                  'watchers': <String>[],
-                  'with': 'Robin',
-                  'started': '2023-07',
-                  'finished': '2023-07',
-                  'level': 'unknown',
-                },
-              },
-              uid(0x702): {'drop': true},
-              uid(0x703): {'text': 'Co-op with Robin.'},
-            },
-          }),
-        ),
-      );
-      final items = mediaNotesToMigrate(ops.state);
-      ops.apply(
-        (s) => [
-          for (final i in items)
-            ...mediaNotesMigrationChanges(mediaTestEngine, s, i, decisions),
-        ],
-      );
-      final s = ops.state;
-      expect(mediaNotesToMigrate(s), isEmpty);
-      final game = s.entries[uid(0x700)]!;
-      expect(game.notesText, 'Co-op with Robin.');
-      final play = game.playthroughs.single;
-      expect(
-        (play.state, play.withText, play.started),
-        ('dropped', 'Robin', '2023-07'),
-      );
-      expect(
-        play.id,
-        mediaDerivedId('media-playthrough', 'notes-migration:${uid(0x701)}'),
-      );
-      expect(s.entries[uid(0x710)]!.notesText, 'Listed as: The Film');
-      expect(s.list(uid(0x720))!.notesField, 'Org block.');
-      expect(s.list(uid(0x720))!.legacyNotes, isEmpty);
-      // Running it again finds nothing more to do.
-      expect(mediaNotesToMigrate(s), isEmpty);
-    });
-
-    test('decisions are checked before anything is written', () {
-      for (final bad in [
-        {'version': 2, 'notes': {}},
-        {
-          'version': 1,
-          'notes': {
-            uid(1): {'drop': false},
-          },
-        },
-        {
-          'version': 1,
-          'notes': {
-            uid(1): {'drop': true, 'text': 'x'},
-          },
-        },
-        {
-          'version': 1,
-          'notes': {
-            'not-an-id': {'drop': true},
-          },
-        },
-      ]) {
-        expect(
-          () => decodeMediaNoteDecisions(utf8.encode(jsonEncode(bad))),
-          throwsA(isA<MediaInputFailure>()),
-          reason: '$bad',
-        );
-      }
-    });
   });
 
   test(

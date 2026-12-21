@@ -9,44 +9,30 @@ import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 
 import 'media_r2_fixture_freeze_test.dart'
-    show notesProjectionOf, projectionOf, rewatchProjectionOf;
+    show
+        notesProjectionOf,
+        projectionOf,
+        rewatchProjectionOf,
+        watchesProjectionOf;
 
 const _dir = 'test/fixtures/media';
-
-/// Format r1 (the replaced prerelease format): kept only to prove refusal.
-const _r1 = {
-  'families-v1.operations':
-      'd3eae54740912ac3759894a6cbb3d43c1bbe33a9df9c4bf0cb9edbb1308c82fe',
-  'families-v1.projection.json':
-      '5e07150ed422ed109b000b370667f22e18a03371a50f468d494725a00042d2f7',
-  'import-action-v1.applog':
-      'eb39efa701f517afa8af1c9abbde94932e1059b8a3fed12f34aa39f2d0822fe5',
-  'families-v1.projection-r1.json':
-      '8d7346763af0c11e41e60175ada19adf1d062abe8768f4e1c88b897d775b3db1',
-  'review-r1.operations':
-      '2e1abecb8ebf64ee97896375a20323ee77408fc0ca68a66a7de4e8969323a40b',
-  'review-r1.projection.json':
-      '0925132326f05107a796abc5001e0f17c48527918b4114e6d9911833969e7144',
-  'import-families-v1.applog':
-      '01788b3ddd7ab1b263680ff0dd99885a02ed7b751f8ffe7550ca30a490c7408f',
-};
 
 /// Format r2, frozen 2026-12-10 (README.md).
 const _r2 = {
   'families-r2.operations':
-      '3f286a9f753220a450895b925ddc126b34d3e6f552f53860059976645c6bf23b',
+      '4bce339c30d31e2051bd2e19c203f1c410849e0d124df9c0ca4409e7649db47a',
   'families-r2.projection.json':
-      'ac9a701c2052cde631f00d6f7dbf829c939541f9be2a7832dee687b33797e265',
+      'dfcb889c85aea075259cf046dc50501235713ef706b46452d67114e76354bddc',
   'import-action-r2.applog':
-      '387f3a7867efd3f54f2a3a588dfbca46119dff453307824ff5a5451ff364ff18',
+      '4343c15949ba1e5277993a68329c454b32d457e2c08c7f3c109760bb70209b29',
 };
 
 /// The notes-field families (rc.7), frozen 2026-12-13 (README.md).
 const _notes = {
   'notes-r2.operations':
-      '41350924d874794a79d896d0bb5181b37d51d5a3ad828ebffd83a77c7d5773fd',
+      'ef22032d06cc299af7767bf9dd9b46a068c6c749e4664ea92b57a03630703bc6',
   'notes-r2.projection.json':
-      'c669366c1c16040ce14104489aa150e87f3427aa21cb8996967ecd01fd5568ce',
+      'ef29ec963456d8d51873dd93540b2ca64cdad067eaf01661505bcb1be9d57459',
 };
 
 /// A rewatch's own episode count (rc.8), frozen 2026-12-16 (README.md).
@@ -63,37 +49,13 @@ const _rewatch = {
       'e910df2eceff402ea971809987412928cefdbd852aafc3e22b1d887adb9a9773',
 };
 
-/// The v5 action fixtures re-expressed in history format v6
-/// (tool/normalization/media_fixtures_v6.py, 2026-12-19): record 1 of a
-/// converted (sealed) prefix holding the same operations (byte-identical
-/// for r2; the refused r1 copies use neutral person names).
-const _v6 = {
-  'import-action-v1.v6.applog':
-      'aebbabf163d16511ea022de3c7ff466a536efbcdd3d35bb5a44f9c8bf5ecfbc2',
-  'import-families-v1.v6.applog':
-      '1c6baaf905263262f39c1a22875168ca8097977a6eaca583bc37c86b6ec7dbd8',
-  'import-action-r2.v6.applog':
-      'c3e0df2d78036f870f4710d11b18f9d7c150667be8e303b5c8cda4a28953af6e',
+/// Recorded watches and counting from a date (rc.12), frozen 2026-12-21.
+const _watches = {
+  'watches-r2.operations':
+      '719f46711e617b6f8eb292b0fab3dd9420257ef2d409b671d6c585c0444bcc01',
+  'watches-r2.projection.json':
+      'da88122f29a35883047ba7e20a308b605af3165a7725c76198ddac9f2d339783',
 };
-
-/// The chain a v6 action fixture decodes in: the space, epoch and writer of
-/// its v5 original, with a converted prefix of one record.
-UnifiedChain _chainOf(String v5Name) {
-  final v5 =
-      jsonDecode(File('$_dir/$v5Name').readAsLinesSync().first)
-          as Map<String, dynamic>;
-  return UnifiedChain(
-    v5['space'] as String,
-    v5['epoch'] as String,
-    v5['writer'] as String,
-    sealedCount: 1,
-  );
-}
-
-/// The v6 line of a v5 action fixture.
-String _v6Line(String v5Name) => File(
-  '$_dir/${v5Name.replaceFirst('.applog', '.v6.applog')}',
-).readAsStringSync().trimRight();
 
 List<String> _lines(String name) =>
     const LineSplitter().convert(File('$_dir/$name').readAsStringSync());
@@ -101,52 +63,14 @@ List<String> _lines(String name) =>
 void main() {
   test('fixture bytes are pinned', () {
     for (final MapEntry(key: name, value: digest) in {
-      ..._r1,
       ..._r2,
       ..._notes,
       ..._rewatch,
-      ..._v6,
+      ..._watches,
     }.entries) {
       expect(
         sha256.convert(File('$_dir/$name').readAsBytesSync()).toString(),
         digest,
-        reason: name,
-      );
-    }
-  });
-
-  test('every r1 record is refused whole with the r1 message', () {
-    for (final name in ['families-v1.operations', 'review-r1.operations']) {
-      for (final line in _lines(name)) {
-        expect(
-          () => MediaRecord.decode(line),
-          throwsA(
-            isA<FormatException>().having(
-              (e) => e.message,
-              'message',
-              mediaRetiredR1Message,
-            ),
-          ),
-          reason: name,
-        );
-      }
-    }
-    for (final name in [
-      'import-action-v1.applog',
-      'import-families-v1.applog',
-    ]) {
-      // A v5 line is refused before its operations (format v6).
-      expect(
-        () => _chainOf(
-          name,
-        ).decode(File('$_dir/$name').readAsStringSync().trimRight()),
-        throwsA(predicate((e) => '$e'.contains('Update the app'))),
-        reason: name,
-      );
-      // The same operations in a v6 action: refused whole with the r1 message.
-      expect(
-        () => _chainOf(name).decode(_v6Line(name)),
-        throwsA(predicate((e) => '$e'.contains(mediaRetiredR1Message))),
         reason: name,
       );
     }
@@ -169,7 +93,7 @@ void main() {
       expect(notes[i].operation.revision, 2);
     }
     // The r2 fixture covers the families of 2026-12-10; the notes fixture
-    // the notes fields added in rc.7 (and older notes they take in).
+    // the notes fields added in rc.7.
     expect({
       ...records.map((r) => r.family),
       ...notes.map((r) => r.family),
@@ -227,17 +151,15 @@ void main() {
   });
 
   test('a complete r2 action with import provenance decodes and restores', () {
-    final raw = _v6Line('import-action-r2.applog');
-    final action = _chainOf('import-action-r2.applog').decode(raw);
+    // The line as the store wrote it, and the chain it starts.
+    final [chain, raw] = _lines('import-action-r2.applog');
+    final c = jsonDecode(chain) as Map<String, dynamic>;
+    final action = UnifiedChain(
+      c['space'] as String,
+      c['epoch'] as String,
+      c['writer'] as String,
+    ).decode(raw);
     expect(action.encode(), raw);
-    // The operation inside is byte-identical to the frozen v5 action's.
-    final v5 =
-        jsonDecode(
-              File('$_dir/import-action-r2.applog').readAsLinesSync().first,
-            )
-            as Map<String, dynamic>;
-    expect(action.effect.raw, ((v5['effects'] as List).single as Map)['raw']);
-    expect(action.provenance, v5['provenance']);
     expect(action.provenance!['kind'], 'media.import');
     expect(action.effects.map((e) => e.media!.family).single, 'entry.import');
     final restored = UnifiedDecodedCache.restoreStored([
@@ -268,6 +190,23 @@ void main() {
     for (var seed = 0; seed < 5; seed++) {
       expect(
         rewatchProjectionOf([...records]..shuffle(Random(seed))),
+        expected,
+      );
+    }
+  });
+
+  test('frozen rc.12 watches and dates re-encode and replay in any order', () {
+    final lines = _lines('watches-r2.operations');
+    final records = [for (final line in lines) MediaRecord.decode(line)];
+    for (final (i, line) in lines.indexed) {
+      expect(records[i].encode(), line);
+    }
+    final expected = File(
+      '$_dir/watches-r2.projection.json',
+    ).readAsStringSync();
+    for (var seed = 0; seed < 5; seed++) {
+      expect(
+        watchesProjectionOf([...records]..shuffle(Random(seed))),
         expected,
       );
     }

@@ -88,6 +88,15 @@ class MediaOps {
     writer: writer,
   );
 
+  /// The change that saves [text] as [entry]'s notes, for a plan of several.
+  static MediaChange notes(MediaState s, String entry, String text) =>
+      mediaNotesChanges(
+        mediaTestEngine,
+        MediaNotesBase.entry(s, entry),
+        text,
+        list: false,
+      ).single;
+
   /// Writes the changes [plan] builds against the current state.
   List<MediaRecord> apply(
     List<MediaChange> Function(MediaState state) plan, {

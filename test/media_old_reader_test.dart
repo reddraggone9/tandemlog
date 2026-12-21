@@ -15,20 +15,15 @@ import 'package:tandemlog/text/native_text_engine.dart';
 import 'support/historical_reader_dependencies.dart';
 import 'support/v6_history.dart';
 
-// Real bytes from this build against two real older readers
-// (design/media.md "Older installs"): the published stable 2026.12.0 (no
-// Media) and the 2026.12.1-rc.1 test build (Media format r1). lib/ from each
-// commit runs in its own process with its own profile, exactly as an
-// un-updated device does, and meets the first r2 Media action. The driver is
+// Real bytes from this build against the real older reader (design/media.md
+// "Older installs"): the published stable 2026.12.0 (no Media). Its lib/
+// runs in its own process with its own profile, exactly as an un-updated
+// device does, and meets the first Media action. The driver is
 // the generic historical reader driver (Tasks + Food API unchanged since
 // 2026.11.1).
 const _readers = {
   'stable 2026.12.0': (
     'f4be8389690a2c145245bf4ac93073baa3c116d6',
-    '175fcf2df09fa7e114ec6bfcb91782c56b460f27651bc16fe9f706d00b75c3e3',
-  ),
-  'rc 2026.12.1-rc.1 (Media r1)': (
-    '343e2de7ecb8cbda446b67e5b20270ae962bcc4b',
     '175fcf2df09fa7e114ec6bfcb91782c56b460f27651bc16fe9f706d00b75c3e3',
   ),
 };

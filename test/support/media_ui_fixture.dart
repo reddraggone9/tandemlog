@@ -63,16 +63,8 @@ class MediaUiFixture {
     ),
   );
 
-  void _note(String title, String text, String date, int n) => ops.apply(
-    (s) => [
-      noteChange(s, ids[title]!, {
-        'id': uid(0x9000 + n),
-        'date': date,
-        'text': text,
-        'playthrough': null,
-      }),
-    ],
-  );
+  void _note(String title, String text) =>
+      ops.apply((s) => [MediaOps.notes(s, ids[title]!, text)]);
 
   void _queue(String person, String queue, String target, String kind) =>
       ops.apply(
@@ -138,12 +130,7 @@ class MediaUiFixture {
       auto: {'lastPlayed': '2026-11-24', 'hltbMainMinutes': 2130},
     );
     _start('Harvest Hollow', started: '2026-10-01');
-    _note(
-      'Harvest Hollow',
-      'Upgrade the backpack, then the barn',
-      '2026-11-24',
-      1,
-    );
+    _note('Harvest Hollow', 'Upgrade the backpack, then the barn');
     // Watched by Dana.
     _add(
       'Crystal Throne XI',
@@ -277,13 +264,13 @@ class MediaUiFixture {
       },
     );
     _queue(kim, 'Solo', ids['Paper Moon Rising']!, 'entry');
-    _note('Paper Moon Rising', 'A gift from a friend', '2025-12-25', 2);
+    _note('Paper Moon Rising', 'A gift from a friend');
     _add('Tide Keepers', cover: 'c5', auto: {'released': '2021-03-01'});
     _queue(kim, 'Solo', ids['Tide Keepers']!, 'entry');
     ops.apply((s) => [?queueSavedChange(s, kim, ids['Tide Keepers']!, true)]);
     _add('Twin Lanterns', cover: 'c4', auto: {'released': '2018-03-23'});
     _queue(kim, 'Together', ids['Twin Lanterns']!, 'entry');
-    _note('Twin Lanterns', 'Co-op: one controller each', '2026-11-30', 3);
+    _note('Twin Lanterns', 'Co-op: one controller each');
     _queue(kim, 'Together', togetherRun, 'run');
     _add('Cardboard Kart', cover: 'c6', auto: {'released': '2023-10-20'});
     // The Together queue is shared: Dana adds to the same one.

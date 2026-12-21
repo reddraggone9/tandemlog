@@ -12,141 +12,143 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 
-import 'support/media_ops.dart' show dana, kim, testPerson;
+import 'support/media_ops.dart'
+    show MediaOps, dana, kim, mediaTestEngine, testPerson;
 
 const installation = '00000000-0000-4000-8000-000000000001';
 
 /// A small invented plan in the shared format (design/media.md §5).
-List<int> planBytes({
-  String label = 'Library',
-  bool second = true,
-}) => utf8.encode(
-  jsonEncode({
-    'format': 'tandemlog.media-import-plan',
-    'version': 2,
-    'inputs': [
-      {'kind': 'library', 'path': 'library.json', 'sha256': 'a' * 64},
-    ],
-    'actions': [
-      {
-        'label': label,
-        'sources': [
-          {
-            'id': 'tracker',
-            'name': 'Example tracker',
-            'description': 'Invented',
-            'schedule': 'hourly',
-            'notes': '',
-          },
+List<int> planBytes({String label = 'Library', bool second = true}) =>
+    utf8.encode(
+      jsonEncode({
+        'format': 'tandemlog.media-import-plan',
+        'version': 2,
+        'inputs': [
+          {'kind': 'library', 'path': 'library.json', 'sha256': 'a' * 64},
         ],
-        'entries': [
+        'actions': [
           {
-            'key': 'lib:1',
-            'type': 'Game',
-            'title': 'Lantern Road',
-            'added': '2019-03-01',
-            'manual': {'target': '100%'},
-            'auto': {
-              'released': '2011-07-20',
-              'developers': ['Invented Studio'],
-              'hltbMainHours': 7.5,
-              'ids': {'igdb': 1234},
-            },
-            'owned': [
-              {'platform': 'PC', 'format': 'digital'},
-            ],
-            'notes': [
-              {'key': 'n1', 'date': '2019-04-01', 'text': 'Go back for 100%'},
-            ],
-            'playthroughs': [
+            'label': label,
+            'sources': [
               {
-                'key': 'p1',
-                'state': 'finished',
-                'who': ['Kim'],
-                'started': '2019-03-02',
-                'finished': '2019-03-10',
-                'level': 'Credits',
-                'hours': 8,
-                'platform': 'PC',
+                'id': 'tracker',
+                'name': 'Example tracker',
+                'description': 'Invented',
+                'schedule': 'hourly',
+                'notes': '',
+              },
+            ],
+            'entries': [
+              {
+                'key': 'lib:1',
+                'type': 'Game',
+                'title': 'Lantern Road',
+                'added': '2019-03-01',
+                'manual': {'target': '100%'},
+                'auto': {
+                  'released': '2011-07-20',
+                  'developers': ['Invented Studio'],
+                  'hltbMainHours': 7.5,
+                  'ids': {'igdb': 1234},
+                },
+                'owned': [
+                  {'platform': 'PC', 'format': 'digital'},
+                ],
+                'notes': 'Go back for 100%',
+                'playthroughs': [
+                  {
+                    'key': 'p1',
+                    'state': 'finished',
+                    'who': ['Kim'],
+                    'started': '2019-03-02',
+                    'finished': '2019-03-10',
+                    'level': 'Credits',
+                    'hours': 8,
+                    'platform': 'PC',
+                  },
+                  {
+                    'key': 'p2',
+                    'state': 'planned',
+                    'who': ['Kim'],
+                  },
+                ],
               },
               {
-                'key': 'p2',
-                'state': 'planned',
-                'who': ['Kim'],
+                'key': 'lib:2',
+                'title': 'Copper Isles',
+                'source': '*',
+                'auto': {
+                  'import': {'released': '2014-05-20'},
+                  'tracker': {'playHours': 3},
+                },
+                'playthroughs': [
+                  {
+                    'key': 'p1',
+                    'state': 'finished',
+                    'who': ['Kim'],
+                  },
+                ],
               },
+              {'key': 'note:3', 'title': 'Glass Harbor'},
             ],
           },
-          {
-            'key': 'lib:2',
-            'title': 'Copper Isles',
-            'source': '*',
-            'auto': {
-              'import': {'released': '2014-05-20'},
-              'tracker': {'playHours': 3},
-            },
-            'playthroughs': [
-              {
-                'key': 'p1',
-                'state': 'finished',
-                'who': ['Kim'],
-              },
-            ],
-          },
-          {'key': 'note:3', 'title': 'Glass Harbor'},
-        ],
-      },
-      if (second)
-        {
-          'label': 'Lists, queues and slots',
-          'lists': [
+          if (second)
             {
-              'key': 'dev:invented',
-              'name': 'Invented Studio',
-              'kind': 'Developer',
-              'notes': 'Lantern Road first',
-              'members': [
-                {'entry': 'note:3'},
-                {'entry': 'lib:2'},
-                {'entry': 'lib:1'},
+              'label': 'Lists, queues and slots',
+              'lists': [
+                {
+                  'key': 'dev:invented',
+                  'name': 'Invented Studio',
+                  'kind': 'Developer',
+                  'notes': 'Lantern Road first',
+                  'members': [
+                    {'entry': 'note:3'},
+                    {'entry': 'lib:2'},
+                    {'entry': 'lib:1'},
+                  ],
+                },
+              ],
+              'runs': [
+                {
+                  'key': 'run:studio',
+                  // The run waits for Lantern Road again (rc.12).
+                  'replay': {'lib:1': '2026-01-01'},
+                  'list': 'dev:invented',
+                  'person': 'Kim',
+                  'queue': 'Solo',
+                  'goal': 'all',
+                },
+              ],
+              'queues': [
+                {
+                  'person': 'Kim',
+                  'queue': 'Solo',
+                  'rows': [
+                    {'run': 'run:studio'},
+                    {'entry': 'note:3'},
+                  ],
+                },
+              ],
+              'slots': [
+                {
+                  'key': 'modern',
+                  'name': 'Modern',
+                  'person': 'Kim',
+                  'position': 1,
+                },
+              ],
+              'edits': [
+                {
+                  'entry': 'note:3',
+                  'manual': {
+                    'watched': {'Dana': 2},
+                  },
+                },
               ],
             },
-          ],
-          'runs': [
-            {
-              'key': 'run:studio',
-              // The run waits for Lantern Road again (rc.12).
-              'replay': {'lib:1': '2026-01-01'},
-              'list': 'dev:invented',
-              'person': 'Kim',
-              'queue': 'Solo',
-              'goal': 'all',
-            },
-          ],
-          'queues': [
-            {
-              'person': 'Kim',
-              'queue': 'Solo',
-              'rows': [
-                {'run': 'run:studio'},
-                {'entry': 'note:3'},
-              ],
-            },
-          ],
-          'slots': [
-            {'key': 'modern', 'name': 'Modern', 'person': 'Kim', 'position': 1},
-          ],
-          'edits': [
-            {
-              'entry': 'note:3',
-              'manual': {
-                'watched': {'Dana': 2},
-              },
-            },
-          ],
-        },
-    ],
-  }),
-);
+        ],
+      }),
+    );
 
 void main() {
   late Directory root;
@@ -161,6 +163,7 @@ void main() {
       profile.root,
       profileDatabase: profile,
       writerIdentity: installation,
+      textEngine: mediaTestEngine,
     );
     if (create) await folder.create('$installation.applog', Uint8List(0));
     await tasks.refresh();
@@ -190,7 +193,9 @@ void main() {
     final written = <String>[];
     for (final action in plan.actions) {
       final records = await media.apply(
-        (state) => action.changes(state, people: testPerson).$1,
+        (state) => action
+            .changes(state, people: testPerson, textEngine: mediaTestEngine)
+            .$1,
         provenance: plan.provenance(action.index),
       );
       if (records.isNotEmpty) written.add(records.first.id);
@@ -205,10 +210,12 @@ void main() {
       final (planned, report) = plan.actions.first.changes(
         media.state,
         people: testPerson,
+        textEngine: mediaTestEngine,
       );
       expect(report.entriesNew, ['lib:1', 'lib:2', 'note:3']);
       expect(planned.map((c) => c.family).toSet(), {
         'entry.import',
+        'entry.notes',
         'source.edit',
       });
       // Dry validation through the same append path writes nothing.
@@ -216,7 +223,9 @@ void main() {
         '${folder.location}/$installation.applog',
       ).readAsBytes();
       await media.apply(
-        (state) => plan.actions.first.changes(state, people: testPerson).$1,
+        (state) => plan.actions.first
+            .changes(state, people: testPerson, textEngine: mediaTestEngine)
+            .$1,
         provenance: plan.provenance(0),
         validateOnly: true,
       );
@@ -313,6 +322,7 @@ void main() {
     final (changes, _) = plan.actions.single.changes(
       media.state,
       people: testPerson,
+      textEngine: mediaTestEngine,
     );
     expect(changes.single.family, 'entry.import');
     expect((changes.single.value['manual'] as Map)['target'], 'Credits');
@@ -353,6 +363,7 @@ void main() {
     final (changes, _) = plan.actions[0].changes(
       media.state,
       people: testPerson,
+      textEngine: mediaTestEngine,
     );
     final copies = [
       for (final c in changes)
@@ -373,9 +384,12 @@ void main() {
       {'platform': 'Wii', 'format': 'physical', 'person': 'Ezra'},
     ];
     expect(
-      () => MediaImportPlan.decode(
-        utf8.encode(jsonEncode(good)),
-      ).actions[0].changes(media.state, people: testPerson),
+      () => MediaImportPlan.decode(utf8.encode(jsonEncode(good))).actions[0]
+          .changes(
+            media.state,
+            people: testPerson,
+            textEngine: mediaTestEngine,
+          ),
       throwsA(isA<MediaInputFailure>()),
     );
   });
@@ -388,9 +402,12 @@ void main() {
     });
     await importPlan(MediaImportPlan.decode(planBytes(second: false)));
     expect(
-      () => MediaImportPlan.decode(
-        utf8.encode(jsonEncode(bad)),
-      ).actions[1].changes(media.state, people: testPerson),
+      () => MediaImportPlan.decode(utf8.encode(jsonEncode(bad))).actions[1]
+          .changes(
+            media.state,
+            people: testPerson,
+            textEngine: mediaTestEngine,
+          ),
       throwsA(isA<MediaInputFailure>()),
     );
     final stranger = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
@@ -400,15 +417,22 @@ void main() {
     );
     expect(strangerPlan.people, contains('Ezra'));
     expect(
-      () => strangerPlan.actions[1].changes(media.state, people: testPerson),
+      () => strangerPlan.actions[1].changes(
+        media.state,
+        people: testPerson,
+        textEngine: mediaTestEngine,
+      ),
       throwsA(isA<MediaInputFailure>()),
     );
     final extra = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
     ((extra['actions'] as List)[0]['entries'] as List)[0]['rating'] = 5;
     expect(
-      () => MediaImportPlan.decode(
-        utf8.encode(jsonEncode(extra)),
-      ).actions[0].changes(media.state, people: testPerson),
+      () => MediaImportPlan.decode(utf8.encode(jsonEncode(extra))).actions[0]
+          .changes(
+            media.state,
+            people: testPerson,
+            textEngine: mediaTestEngine,
+          ),
       throwsA(isA<MediaInputFailure>()),
     );
     final v1 = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
@@ -429,12 +453,7 @@ void main() {
     await media.apply(
       (s) => [
         editEntryChange(s, id, manual: {'target': '100%'})!,
-        noteChange(s, id, {
-          'id': newMediaId(),
-          'date': '2026-12-09',
-          'text': 'Try the lighting mod',
-          'playthrough': null,
-        }),
+        MediaOps.notes(s, id, 'Try the lighting mod'),
       ],
     );
     final edited = media.records.last;
@@ -458,7 +477,8 @@ void main() {
     expect(mediaActions().length, count + 1, reason: 'one Undo action');
     expect(mediaActions().last.effects.map((e) => e.media!.family), [
       'media.undo',
-      'media.undo',
+      // A notes save is taken back by a compensating save.
+      'entry.notes',
     ]);
     final e = media.state.entries[id]!;
     expect(e.target, isNull);
@@ -510,12 +530,7 @@ void main() {
     // playthrough fixes) writes these families under import provenance.
     final records = await media.apply(
       (s) => [
-        noteChange(s, road, {
-          'id': newMediaId(),
-          'date': '2019-05-01',
-          'text': 'Comment history',
-          'playthrough': null,
-        }),
+        MediaOps.notes(s, road, 'Comment history'),
         playthroughChange(s, road, {
           'id': newMediaId(),
           'state': 'finished',

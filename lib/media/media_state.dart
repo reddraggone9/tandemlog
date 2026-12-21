@@ -177,19 +177,6 @@ String? mediaCompanyKey({
   return null;
 }
 
-class MediaNote {
-  const MediaNote(this.id, this.date, this.text, this.playthrough);
-  final String id;
-  final String? date, playthrough;
-  final String text;
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'date': date,
-    'text': text,
-    'playthrough': playthrough,
-  };
-}
-
 /// An owned copy: a person's (`owned.edit`, [source] null) or one a source
 /// reports in the automatic `owned` field ([source] set; design/media.md §3
 /// "Ownership from sources"). Either kind can belong to one person
@@ -371,15 +358,7 @@ class MediaEntry {
   final Map<String, String> addonDecisions = {};
   List<MediaPlaythrough> playthroughs = const [];
 
-  /// Dated notes from before the single notes field (design/media.md §2
-  /// "Notes"); shown after the field until a save or the migration takes
-  /// them into it.
-  List<MediaNote> legacyNotes = const [];
-
-  /// The collaborative notes field alone.
-  String notesField = '';
-
-  /// The notes as shown and edited: the field, then any older notes.
+  /// The notes field (design/media.md §2 "Notes").
   String notesText = '';
   List<MediaOwned> owned = const [];
 
@@ -955,10 +934,7 @@ class MediaEntry {
       addonDecisions.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
     ),
     'playthroughs': [for (final p in playthroughs) p.toJson()],
-    // Older dated notes; the notes field is added only when set, so the
-    // frozen r2 projection (test/fixtures/media) reads unchanged.
-    'notes': [for (final n in legacyNotes) n.toJson()],
-    if (notesField.isNotEmpty) 'notesField': notesField,
+    'notes': notesText,
     'owned': [for (final o in owned) o.toJson()],
   };
 }
@@ -1012,8 +988,6 @@ class MediaList {
     this.members,
     this.excluded,
     this.hidden, {
-    this.notesField = '',
-    this.legacyNotes = '',
     this.automatic = const {},
   });
   final String id, name, kind;
@@ -1023,12 +997,8 @@ class MediaList {
   /// the list, so a refresh doesn't flag them again (review 12-14).
   final Set<String> automatic;
 
-  /// The notes as shown and edited: the field, then any older notes text.
+  /// The notes field (design/media.md §2 "Notes").
   final String notes;
-
-  /// The collaborative notes field alone, and the list's older whole-value
-  /// notes still shown after it (design/media.md §2 "Notes").
-  final String notesField, legacyNotes;
 
   /// People who share the list (progress per person on each row).
   final List<String> owners;
@@ -1052,7 +1022,6 @@ class MediaList {
     'name': name,
     'kind': kind,
     'notes': notes,
-    if (notesField.isNotEmpty) 'notesField': notesField,
     'owners': owners,
     'catalog': catalog,
     'members': [
@@ -1294,15 +1263,11 @@ class _EntryBuilder {
   final addons = <String, String>{};
   final playthroughs = <String, Map<String, Object?>>{};
   final playOrder = <String, int>{};
-  final notes = <String, Map<String, Object?>>{};
   final owned = <String, Map<String, Object?>>{};
 
   /// Written by an import or an edit that sets the title. Without one the
   /// entry does not exist (its creation was undone), whatever else names it.
   bool created = false;
-
-  /// First-write order of each note (canonical order of application).
-  final noteOrder = <String, int>{};
 
   void manualLayer(Map values) {
     for (final e in values.entries) {
@@ -1352,12 +1317,6 @@ class _EntryBuilder {
     }
     auto.removeWhere((_, v) => v.isEmpty);
   }
-}
-
-void _note(_EntryBuilder e, Object? item) {
-  final id = (item as Map)['id'] as String;
-  e.noteOrder.putIfAbsent(id, () => e.noteOrder.length);
-  _merge(e.notes, item);
 }
 
 void _play(_EntryBuilder e, Object? item, int order, String op) {
@@ -2310,9 +2269,6 @@ int _byActivity(MediaProgressRow a, MediaProgressRow b) {
 /// when they are not one chain (design/media.md §2 "Notes").
 typedef MediaNotesMerge = String Function(List<MediaRecord> ops);
 
-/// Between the notes field and older notes shown after it.
-const mediaNotesSeparator = '\n\n';
-
 class MediaProjection {
   MediaProjection({this.mergeNotes});
 
@@ -2584,9 +2540,6 @@ class MediaProjection {
         for (final x in v['owned'] as List) {
           _merge(e.owned, x, op.id);
         }
-        for (final x in v['notes'] as List) {
-          _note(e, x);
-        }
         for (final x in v['playthroughs'] as List) {
           _play(e, x, order, op.id);
         }
@@ -2636,8 +2589,6 @@ class MediaProjection {
           _orderOf(op, replaying: replaying),
           op.id,
         );
-      case 'note.edit':
-        _note(_entry(op.subject), v['note']);
       case 'entry.notes' || 'list.notes':
         _notesOps[op.subject] = List.unmodifiable([
           ...?_notesOps[op.subject],
@@ -2651,7 +2602,6 @@ class MediaProjection {
         final values = v['values'] as Map;
         if (values.containsKey('name')) l.name = values['name'] as String;
         if (values.containsKey('kind')) l.kind = values['kind'] as String;
-        if (values.containsKey('notes')) l.notes = values['notes'] as String;
         if (values.containsKey('owners')) {
           l.owners = List.unmodifiable(values['owners'] as List);
         }
@@ -2797,26 +2747,7 @@ class MediaProjection {
     }
     plays.sort(_byPlaythroughDate);
     e.playthroughs = List.unmodifiable(plays);
-    final order = b.noteOrder;
-    final notes =
-        <MediaNote>[
-          for (final n in b.notes.entries)
-            if (n.value['deleted'] != true && n.value['text'] is String)
-              MediaNote(
-                n.key,
-                n.value['date'] as String?,
-                n.value['text'] as String,
-                n.value['playthrough'] as String?,
-              ),
-        ]..sort((x, y) {
-          // Newest first; undated last; the same day by first write, newest
-          // first (canonical order, so every install agrees).
-          final c = (y.date ?? '').compareTo(x.date ?? '');
-          return c != 0 ? c : order[y.id]!.compareTo(order[x.id]!);
-        });
-    e.legacyNotes = List.unmodifiable(notes);
-    e.notesField = _notesField(b.id);
-    e.notesText = mediaJoinNotes(e.notesField, [for (final n in notes) n.text]);
+    e.notesText = _notesField(b.id);
     e.owned = List.unmodifiable(
       [
         for (final o in b.owned.entries)
@@ -2909,19 +2840,16 @@ class MediaProjection {
         withAddons.add(MediaMember(a, addon: true));
       }
     }
-    final field = _notesField(l.id);
     return MediaList._(
       l.id,
       l.name,
       l.kind,
-      mediaJoinNotes(field, [if (l.notes.isNotEmpty) l.notes]),
+      _notesField(l.id),
       l.owners,
       l.catalog,
       List.unmodifiable(withAddons),
       List.unmodifiable([for (final k in excluded) k.member]),
       List.unmodifiable([for (final k in hidden) k.member]),
-      notesField: field,
-      legacyNotes: l.notes,
       automatic: Set.unmodifiable(flagged),
     );
   }
@@ -3213,19 +3141,9 @@ String mediaNames(List<String> names) => switch (names.length) {
   _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
 };
 
-/// The notes as shown: the field, then older notes, a blank line between.
-String mediaJoinNotes(String field, List<String> older) => [
-  if (field.isNotEmpty) field,
-  for (final t in older)
-    if (t.isNotEmpty) t,
-].join(mediaNotesSeparator);
-
 /// Notes saves form one chain from the empty field: each names the previous
 /// one (canonical order) as `after`, so each author saw every earlier save
-/// and the newest text is the field. A save right after a take-in of older
-/// notes (`takeIn`, the first operation of the same save) names what the
-/// take-in names: its author saw the take-in, whose bytes are the same from
-/// every device with that view.
+/// and the newest text is the field.
 bool mediaNotesChained(List<MediaRecord> ops) {
   for (var i = 0; i < ops.length; i++) {
     final after = ops[i].value['after'];
@@ -3233,9 +3151,7 @@ bool mediaNotesChained(List<MediaRecord> ops) {
       if (after != null) return false;
       continue;
     }
-    final prev = ops[i - 1].value;
     if (after == ops[i - 1].id) continue;
-    if (prev['takeIn'] == true && after == prev['after']) continue;
     return false;
   }
   return true;

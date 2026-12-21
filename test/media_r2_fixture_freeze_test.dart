@@ -44,9 +44,6 @@ List<int> _plan() => utf8.encode(
             'owned': [
               {'platform': 'PC', 'format': 'digital'},
             ],
-            'notes': [
-              {'key': 'n1', 'date': '2020-03-01', 'text': 'Chapter two'},
-            ],
             'playthroughs': [
               {
                 'key': 'p1',
@@ -133,12 +130,6 @@ List<MediaRecord> fixtureRecords() {
   );
   ops.apply(
     (s) => [
-      noteChange(s, isles, {
-        'id': uid(0x51),
-        'date': '2026-12-09',
-        'text': 'Harbor quests left',
-        'playthrough': null,
-      }),
       ownedChange(s, isles, {
         'id': uid(0x61),
         'platform': 'Switch',
@@ -220,12 +211,10 @@ String projectionOf(Iterable<MediaRecord> records) {
 }
 
 /// The notes fields (rc.7, design/media.md §2 "Notes"): two writers' saves
-/// in a chain, a concurrent pair, Undo of one save, older dated notes and
-/// older list notes taken into their fields.
+/// in a chain, a concurrent pair, Undo of one save, a list's notes.
 List<MediaRecord> notesFixtureRecords() {
   final ops = MediaOps();
   final road = ops.add('Lantern Road', id: uid(0x801), added: '2026-01-02');
-  final isles = ops.add('Copper Isles', id: uid(0x802), added: '2026-01-03');
   ops.setNotes(road, 'Mainline first.');
   final kept = ops
       .setNotes(road, 'Mainline first.\n- [Guide](https://guide.example.test)')
@@ -252,27 +241,12 @@ List<MediaRecord> notesFixtureRecords() {
   );
   ops.apply((s) => [mediaNotesUndo(mediaTestEngine, s.notesOps(road), kept)]);
   ops.apply(
-    (s) => [
-      noteChange(s, isles, {
-        'id': uid(0x803),
-        'date': '2026-02-01',
-        'text': 'Older dated note.',
-      }),
-    ],
-  );
-  ops.apply(
-    (s) => mediaNotesChanges(
+    (s) => createListWithNotes(
       mediaTestEngine,
-      MediaNotesBase.entry(s, isles),
-      'Older dated note.\n\nNow one field.',
-      list: false,
+      id: uid(0x804),
+      name: 'Isles',
+      notes: 'Release order.',
     ),
-    writer: writerB,
-  );
-  ops.apply(
-    (s) => [
-      createListChange(id: uid(0x804), name: 'Isles', notes: 'Release order.'),
-    ],
   );
   ops.apply(
     (s) => mediaNotesChanges(
@@ -293,14 +267,10 @@ String notesProjectionOf(Iterable<MediaRecord> records) {
   );
   return '${const JsonEncoder.withIndent('  ').convert({
     'entries': {
-      for (final e in s.entries.values) e.id: {
-          'notes': e.notesText,
-          'field': e.notesField,
-          'older': [for (final n in e.legacyNotes) n.id],
-        },
+      for (final e in s.entries.values) e.id: {'notes': e.notesText},
     },
     'lists': {
-      for (final l in s.lists) l.id: {'notes': l.notes, 'field': l.notesField, 'older': l.legacyNotes},
+      for (final l in s.lists) l.id: {'notes': l.notes},
     },
   })}\n';
 }
@@ -367,6 +337,95 @@ String rewatchProjectionOf(Iterable<MediaRecord> records) {
     'watched': e.watched,
     'playthroughs': [for (final p in e.playthroughs) p.toJson()],
     'runWatched': s.runWatched(e, kim),
+  })}\n';
+}
+
+/// Counting from a date and recorded watches (rc.12): a show watched by two
+/// people, a Solo run of it from a date with one member counting earlier
+/// plays, a Solo row with a date, a watch taken back.
+List<MediaRecord> watchesFixtureRecords() {
+  final ops = MediaOps(today: '2026-12-28');
+  final show = ops.add(
+    'Tin Lantern',
+    id: uid(0x931),
+    type: 'Show',
+    added: '2026-01-02',
+    auto: {
+      'episodes': 2,
+      'watches': {
+        mediaWatchKey(kim, '2024-05-01', 's1e1'): true,
+        mediaWatchKey(dana, '2026-12-21', 's1e1'): true,
+        mediaWatchKey(kim, '2026-12-21', 's1e1'): true,
+      },
+    },
+    source: 'jelly',
+  );
+  final film = ops.add(
+    'Wine Dark Sea',
+    id: uid(0x932),
+    type: 'Movie',
+    added: '2026-01-02',
+    auto: {
+      'watches': {mediaWatchKey(kim, '2024-06-01'): true},
+    },
+    source: 'jelly',
+  );
+  ops.apply(
+    (s) => [
+      createListChange(id: uid(0x933), name: 'Lanterns'),
+      listChange(
+        uid(0x933),
+        members: [
+          for (final e in [show, film]) {'entry': e, 'in': true},
+        ],
+      ),
+    ],
+  );
+  ops.apply(
+    (s) => createRunChanges(
+      s,
+      id: uid(0x934),
+      list: uid(0x933),
+      person: kim,
+      queue: 'Solo',
+      household: [kim, dana],
+    ),
+  );
+  ops.apply((s) => [runSinceChange(s, uid(0x934), '2026-12-20')]);
+  ops.apply((s) => [runMemberSinceChange(s, uid(0x934), film, 'ever')]);
+  ops.apply((s) => queueEntryChanges(s, kim, 'Solo', film, today: ops.today));
+  for (final (day, episode, seen) in [
+    ('2026-12-22', 's1e2', true),
+    ('2026-12-23', 's1e1', true),
+    ('2026-12-23', 's1e1', null),
+  ]) {
+    ops.apply(
+      (s) => [
+        autoEntryChange(
+          s,
+          show,
+          source: 'jelly',
+          auto: {
+            'watches': {mediaWatchKey(kim, day, episode): seen},
+          },
+        )!,
+      ],
+    );
+  }
+  return ops.all;
+}
+
+String watchesProjectionOf(Iterable<MediaRecord> records) {
+  final s = MediaState.fold(records, today: '2026-12-28');
+  final run = s.run(uid(0x934))!, p = s.runProgress(run);
+  return '${const JsonEncoder.withIndent('  ').convert({
+    'watches': {
+      for (final e in s.entries.values) e.title: [for (final w in e.watches) '${w.person} ${w.day} ${w.episode}'],
+    },
+    'run': run.toJson(),
+    'done': p.done,
+    'next': p.next?.title,
+    'solo': [for (final r in s.queue(kim, 'Solo')!.rows) '${r.target} ${r.since}'],
   })}\n';
 }
 
@@ -452,6 +511,21 @@ void main() {
         ? false
         : 'Set TANDEMLOG_FREEZE_MEDIA_REWATCH=1 to write the rewatch fixtures.',
   );
+  test(
+    'freeze the rc.12 watches and dates fixtures',
+    () {
+      final records = watchesFixtureRecords();
+      File(
+        '$_dir/watches-r2.operations',
+      ).writeAsStringSync('${records.map((r) => r.encode()).join('\n')}\n');
+      File(
+        '$_dir/watches-r2.projection.json',
+      ).writeAsStringSync(watchesProjectionOf(records));
+    },
+    skip: Platform.environment['TANDEMLOG_FREEZE_MEDIA_WATCHES'] == '1'
+        ? false
+        : 'Set TANDEMLOG_FREEZE_MEDIA_WATCHES=1 to write the watches fixtures.',
+  );
   final freeze = Platform.environment['TANDEMLOG_FREEZE_MEDIA_R2'] == '1';
   test(
     'freeze the r2 Media fixtures',
@@ -479,6 +553,7 @@ void main() {
         await folder.create('$writer.applog', Uint8List(0));
         await tasks.refresh();
         final media = await MediaStore.openUnified(tasks.unified!);
+        final manifest = tasks.unified!.manifest;
         final plan = MediaImportPlan.decode(_plan());
         await media.apply(
           (s) => plan.actions.single.changes(s, people: testPerson).$1,
@@ -490,9 +565,10 @@ void main() {
         final lines = LineSplitter.split(
           File('${data.path}/$writer.applog').readAsStringSync(),
         ).where((l) => l.contains('"media.import"')).toList();
-        File(
-          '$_dir/import-action-r2.applog',
-        ).writeAsStringSync('${lines.single}\n');
+        File('$_dir/import-action-r2.applog').writeAsStringSync(
+          '${jsonEncode({'space': manifest.space, 'epoch': manifest.epoch, 'writer': writer})}\n'
+          '${lines.single}\n',
+        );
       } finally {
         await root.delete(recursive: true);
       }

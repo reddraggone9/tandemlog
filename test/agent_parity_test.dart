@@ -62,7 +62,6 @@ const covered = {
     'media played',
     'media addon',
     'media notes set',
-    'media notes migrate',
     'media playthrough edit',
     'media owned',
     'media queue add',

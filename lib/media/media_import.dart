@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../domain/event.dart';
+import '../text/native_text_engine.dart';
 import 'media_changes.dart';
+import 'media_notes.dart';
 import 'media_record.dart';
 import 'media_state.dart';
 
@@ -248,10 +250,11 @@ class MediaImportAction {
 
   /// The changes this action writes against [state], with a report. Items
   /// already present are skipped (a retry writes nothing); source records
-  /// and edits write only fields that differ.
+  /// and edits write only fields that differ. Notes need [textEngine].
   (List<MediaChange>, MediaImportReport) changes(
     MediaState state, {
     required MediaPeople people,
+    NativeTextEngine? textEngine,
   }) {
     final report = MediaImportReport(index, label);
     final out = <MediaChange>[];
@@ -287,11 +290,13 @@ class MediaImportAction {
       final id = entryIdForKey(key);
       // Shape is checked even for a present entry: a bad plan fails whole.
       final value = _entryValue(key, e, people);
+      final notes = _notes(e['notes'], key);
       if (state.entries.containsKey(id)) {
         report.entriesPresent.add(key);
         continue;
       }
       out.add(_import(id, key, value));
+      out.addAll(newMediaNotes(textEngine, id, notes, list: false));
       known.add(id);
       report.entriesNew.add(key);
     }
@@ -381,7 +386,6 @@ class MediaImportAction {
             values: {
               'name': l['name'],
               'kind': l['kind'] ?? 'Other',
-              'notes': l['notes'] ?? '',
               'owners': sortedPeople([
                 for (final o in _names(l['owners'], 'list.owners')) people(o),
               ]),
@@ -393,6 +397,9 @@ class MediaImportAction {
       } on FormatException catch (error) {
         throw MediaInputFailure('List $key: ${error.message}');
       }
+      out.addAll(
+        newMediaNotes(textEngine, id, _notes(l['notes'], key), list: true),
+      );
       report.listsNew.add(key);
     }
     final newRuns = <String>{};
@@ -726,6 +733,13 @@ class MediaImportAction {
     return out;
   }
 
+  /// An item's `notes`: the Markdown of its one notes field.
+  String _notes(Object? value, String key) => switch (value) {
+    null => '',
+    final String text => text,
+    _ => throw MediaInputFailure('$key: notes is one Markdown text.'),
+  };
+
   Map<String, dynamic> _entryValue(
     String key,
     Map<String, Object?> e,
@@ -795,7 +809,6 @@ class MediaImportAction {
           'person': people(_name(o['person'], 'owned.person')),
       };
     }
-    final playIds = <String, String>{};
     final plays = <Map<String, Object?>>[];
     for (final p in (e['playthroughs'] as List?) ?? const []) {
       _only(p, {
@@ -824,7 +837,6 @@ class MediaImportAction {
       }
       final pk = _key(p['key'], 'playthrough');
       final id = childId('media-playthrough', key, pk);
-      playIds[pk] = id;
       final who = _names(p['who'], 'playthrough.who');
       if (who.isEmpty) {
         throw MediaInputFailure('Playthrough $pk of $key names who plays.');
@@ -856,23 +868,6 @@ class MediaImportAction {
         ]..sort(),
       });
     }
-    final notes = <Map<String, Object?>>[];
-    for (final n in (e['notes'] as List?) ?? const []) {
-      _only(n, {'key', 'date', 'text', 'playthrough'}, 'note');
-      final nk = _key((n as Map)['key'], 'note');
-      final play = n['playthrough'];
-      notes.add({
-        'id': childId('media-note', key, nk),
-        'date': n['date'],
-        'text': n['text'],
-        'playthrough': play == null
-            ? null
-            : playIds[play] ??
-                  (throw MediaInputFailure(
-                    'Note $nk names unknown playthrough $play.',
-                  )),
-      });
-    }
     final addonOf = e['addonOf'];
     return {
       'values': {
@@ -891,7 +886,6 @@ class MediaImportAction {
           if (a.value != null) a.key: a.value,
       },
       'owned': owned.values.toList(),
-      'notes': notes,
       'playthroughs': plays,
     };
   }

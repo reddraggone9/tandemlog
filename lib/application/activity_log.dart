@@ -273,7 +273,6 @@ String activityLabel(String type) => switch (type) {
   'media.setting.igdb' => 'IGDB key changed',
   'media.setting.tmdb' => 'TMDB key changed',
   'media.playthrough.edit' => 'Playthrough edited',
-  'media.note.edit' => 'Media note edited',
   'media.entry.notes' => 'Media notes edited',
   'media.list.notes' => 'Media list notes edited',
   'media.owned.edit' => 'Media copies changed',

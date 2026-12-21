@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/ui/media_entry_page.dart';
 import 'package:tandemlog/media/ui/media_note_markdown.dart';
 import 'package:tandemlog/presentation/tandemlog_theme.dart';
@@ -83,22 +82,10 @@ Future<MediaOps> pumpEntryWithNote(
   double width = 412,
   Brightness brightness = Brightness.dark,
   List<String> more = const [],
-  bool older = false,
 }) async {
   final ops = MediaOps();
   final id = ops.add(title, auto: {'released': '2025-10-22'}, source: 'igdb');
-  if (older) {
-    // Dated notes from before the single field (rc.6 and earlier).
-    ops.apply(
-      (s) => [
-        noteChange(s, id, {'id': uid(701), 'date': date, 'text': note}),
-        for (final (i, t) in more.indexed)
-          noteChange(s, id, {'id': uid(710 + i), 'date': null, 'text': t}),
-      ],
-    );
-  } else {
-    ops.setNotes(id, [note, ...more].join('\n\n'));
-  }
+  ops.setNotes(id, [note, ...more].join('\n\n'));
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -458,55 +445,6 @@ void main() {
     expect(ops.all.last.family, 'entry.notes');
     expect(find.text('More', skipOffstage: false), findsOneWidget);
     expect(links, hasLength(1));
-  });
-
-  testWidgets('older dated notes show in the one field, without dates', (
-    tester,
-  ) async {
-    final ops = await pumpEntryWithNote(
-      tester,
-      'Starfall Crystal',
-      '## To Do\n- Hidden items\n- Ride the ferry',
-      more: ['- [Item sheet](https://sheet.example.test/x)'],
-      older: true,
-      links: [],
-    );
-    // One notes block, no dates, no dividers: the field as it will be.
-    expect(find.byKey(const ValueKey('media-entry-notes')), findsOneWidget);
-    expect(find.text('Jan 9'), findsNothing);
-    final dividers = find.descendant(
-      of: find.byKey(const ValueKey('media-entry-body')),
-      matching: find.byType(Divider),
-    );
-    expect(dividers, findsNothing);
-    expect(
-      tester.getRect(find.text('To Do')).top,
-      lessThan(tester.getRect(find.text('Item sheet')).top),
-      reason: 'dated (newer) first, then undated, as before',
-    );
-    // A save takes them into the field and removes the older notes.
-    await tester.tap(find.text('To Do'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('media-note-text')),
-      '## To Do\n- Ride the ferry\n\n- [Item sheet](https://sheet.example.test/x)',
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('media-note-save')));
-    await tester.pumpAndSettle();
-    final e = ops.state.entries.values.single;
-    expect(e.legacyNotes, isEmpty);
-    expect(e.notesField, startsWith('## To Do\n- Ride the ferry'));
-    expect(ops.all.reversed.take(3).map((r) => r.family).toSet(), {
-      'entry.notes',
-      'note.edit',
-    });
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('media-entry-notes')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await captureUx(tester, 'entry-older-notes-joined');
   });
 
   for (final (name, scale, width, brightness) in [

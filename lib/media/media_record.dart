@@ -5,12 +5,10 @@ import '../domain/event.dart';
 import '../domain/utf8_byte_limit.dart';
 
 /// Media operations (design/media.md §2): module `media` in the existing
-/// `tandemlog.operation` v1 envelope, format r2. Every family is required
-/// revision 2. An install that predates Media stops at the first media effect
-/// with "Update the app; history was preserved"; a 2026.12.1-rc.1 install
-/// (format r1, never accepted) stops at revision 2 the same way. Revision 1
-/// records (written only by that prerelease) are refused by this reader, never
-/// read with r2 meaning (design/media.md §2 "Retired r1").
+/// `tandemlog.operation` v1 envelope. Every family is required revision 2
+/// (revision 1 was a test build's format; no stable release wrote Media). An
+/// install that predates Media stops at the first media effect with "Update
+/// the app; history was preserved".
 const mediaModule = 'media';
 const mediaRevision = 2;
 const maximumMediaRecordBytes = 1024 * 1024;
@@ -23,7 +21,6 @@ const mediaFamilies = {
   'entry.edit',
   'entry.auto',
   'playthrough.edit',
-  'note.edit',
   'owned.edit',
   'list.edit',
   'run.edit',
@@ -40,12 +37,6 @@ const mediaFamilies = {
 /// undated Markdown field per entry and per list whose concurrent edits merge
 /// character by character in the shared text engine (ADR 0010).
 const mediaNotesFamilies = {'entry.notes', 'list.notes'};
-
-/// Message for a record of the retired prerelease format r1.
-const mediaRetiredR1Message =
-    'This folder holds Media records from the 2026.12.1-rc.1 test build, '
-    'whose Media format was replaced before release. Open a copy made '
-    'without them; history was preserved.';
 
 const mediaTypes = [
   'Game',
@@ -145,8 +136,7 @@ const mediaAutoFields = [
   'watches',
   'matches',
   'owned',
-  // rc.8 (item 6): the catalogue id a source found gone (TMDB 404); rc.7
-  // refuses it with the update message.
+  // The catalogue id a source found gone (TMDB 404).
   'linkGone',
 ];
 
@@ -444,10 +434,6 @@ class MediaRecord {
       rethrow;
     } catch (_) {
       throw const FormatException('Malformed current Media operation.');
-    }
-    if (operation.revision == 1) {
-      // The prerelease format r1: refused whole, never read with r2 meaning.
-      throw const FormatException(mediaRetiredR1Message);
     }
     if (!mediaFamilies.contains(operation.family) ||
         operation.revision != mediaRevision) {
@@ -976,31 +962,6 @@ void _playthrough(Object? value, {required bool complete}) {
   }
 }
 
-void _note(Object? value, {required bool complete}) {
-  const fields = {'id', 'date', 'text', 'playthrough', 'deleted'};
-  _keys(
-    value,
-    fields,
-    required: complete ? {'id', 'date', 'text', 'playthrough'} : {'id'},
-    what: 'note',
-  );
-  final n = value as Map;
-  if (n.length < 2) _invalid('note changes nothing.');
-  _id(n['id'], 'note.id');
-  if (n.containsKey('date')) _date(n['date'], 'note.date');
-  if (n.containsKey('text')) {
-    _text(
-      n['text'],
-      'note.text',
-      max: maximumMediaNote,
-      nullable: false,
-      nonEmpty: true,
-    );
-  }
-  if (n['playthrough'] != null) _id(n['playthrough'], 'note.playthrough');
-  if (n.containsKey('deleted')) _bool(n['deleted'], 'note.deleted');
-}
-
 /// A person's copy (`owned.edit`, an import's `owned[]`). `person` (rc.6,
 /// optional, written only when set; null = shared by the household) is whose
 /// copy it is.
@@ -1139,7 +1100,6 @@ void validateMediaValue(
         'auto',
         'addons',
         'owned',
-        'notes',
         'playthroughs',
       };
       _keys(v, all, required: all, what: family);
@@ -1153,7 +1113,6 @@ void validateMediaValue(
       _addonDecisions(v['addons'], 'addons', edit: false);
       for (final (what, check) in [
         ('owned', _owned),
-        ('notes', _note),
         ('playthroughs', _playthrough),
       ]) {
         final items = v[what];
@@ -1232,9 +1191,6 @@ void validateMediaValue(
     case 'playthrough.edit':
       _keys(v, {'playthrough'}, required: {'playthrough'}, what: family);
       _playthrough(v['playthrough'], complete: false);
-    case 'note.edit':
-      _keys(v, {'note'}, required: {'note'}, what: family);
-      _note(v['note'], complete: false);
     case 'owned.edit':
       _keys(v, {'owned'}, required: {'owned'}, what: family);
       _owned(v['owned'], complete: false);
@@ -1248,7 +1204,6 @@ void validateMediaValue(
       _keys(v['values'], {
         'name',
         'kind',
-        'notes',
         'owners',
         'catalog',
         'deleted',
@@ -1259,9 +1214,6 @@ void validateMediaValue(
       }
       if (values.containsKey('kind')) {
         _choice(values['kind'], mediaListKinds, 'kind');
-      }
-      if (values.containsKey('notes')) {
-        _text(values['notes'], 'notes', max: maximumMediaNote, nullable: false);
       }
       if (values.containsKey('owners')) _people(values['owners'], 'owners');
       if (values.containsKey('catalog') && values['catalog'] != null) {
@@ -1526,7 +1478,7 @@ void validateMediaValue(
     case 'entry.notes' || 'list.notes':
       _keys(
         v,
-        {'update', 'text', 'after', 'undoes', 'takeIn'},
+        {'update', 'text', 'after', 'undoes'},
         required: {'update', 'text'},
         what: family,
       );
@@ -1544,9 +1496,6 @@ void validateMediaValue(
       if (v.containsKey('after')) _operationRef(v['after'], '$family.after');
       if (v.containsKey('undoes')) {
         _operationRef(v['undoes'], '$family.undoes');
-      }
-      if (v.containsKey('takeIn') && v['takeIn'] != true) {
-        _invalid('$family.takeIn must be true when present.');
       }
   }
 }

@@ -1256,8 +1256,8 @@ void main() {
     expect(f['display'], show['display']);
   });
 
-  test('notes: one undated field; get, set, append, list notes, migrate older '
-      'notes with decisions, Undo', () async {
+  test('notes: one undated field; imported, get, set, append, list notes, '
+      'Undo', () async {
     await people();
     final plan = File('${root.path}/plan.json')
       ..writeAsStringSync(
@@ -1269,19 +1269,12 @@ void main() {
           ],
           'actions': [
             {
-              'label': 'Older notes',
+              'label': 'Notes',
               'entries': [
                 {
                   'key': 'g1',
                   'title': 'Lantern Road',
-                  'notes': [
-                    {
-                      'key': 'n1',
-                      'date': '2023-07-01',
-                      'text': 'About a third of the way through.',
-                    },
-                    {'key': 'n2', 'text': 'Guide: https://guide.example.test'},
-                  ],
+                  'notes': 'Guide: https://guide.example.test',
                 },
               ],
               'lists': [
@@ -1309,87 +1302,23 @@ void main() {
       dryImport['planHash'] as String,
     ]);
     final shown = await json(['media', 'show', 'Lantern Road']);
+    expect(shown['notes'], 'Guide: https://guide.example.test');
     expect(
-      shown['notes'],
-      'About a third of the way through.\n\nGuide: https://guide.example.test',
+      (await json([
+        'media',
+        'notes',
+        'get',
+        '--list',
+        'Lantern series',
+      ]))['notes'],
+      'Release order.',
     );
-    final older = [for (final n in shown['olderNotes'] as List) n as Map];
-    expect(older, hasLength(2));
-    final third = older.firstWhere((n) => n['date'] == '2023-07-01')['id'];
-    final kimId = [
-      for (final p in (await json(['context']))['people'] as List)
-        if ((p as Map)['name'] == 'Kim') p['id'],
-    ].single;
-
-    // Migrate: dry run first (nothing written), then commit by plan hash.
-    final decisions = File('${root.path}/decisions.json')
-      ..writeAsStringSync(
-        jsonEncode({
-          'version': 1,
-          'notes': {
-            third: {
-              'playthrough': {
-                'state': 'dropped',
-                'who': [kimId],
-                'watchers': <String>[],
-                'with': 'Robin',
-                'started': '2023-07',
-                'finished': '2023-07',
-                'level': 'unknown',
-              },
-            },
-          },
-        }),
-      );
-    final before = await canonicalBytes();
-    final dry = await json([
-      'media',
-      'notes',
-      'migrate',
-      '--decisions',
-      decisions.path,
-      '--dry-run',
-    ]);
-    expect(await canonicalBytes(), before);
+    final again = await json(['media', 'import', plan.path, '--dry-run']);
     expect(
-      (dry['entries'], dry['lists'], dry['notes'], dry['dated']),
-      (1, 1, 3, 1),
+      ((again['steps'] as List).single as Map)['status'],
+      isNot('written'),
+      reason: '$again',
     );
-    final done = await json([
-      'media',
-      'notes',
-      'migrate',
-      '--decisions',
-      decisions.path,
-      '--expect-plan',
-      dry['planHash'] as String,
-    ]);
-    expect(done['actions'], hasLength(1), reason: '$done');
-    final after = await json(['media', 'show', 'Lantern Road']);
-    expect(after['notes'], 'Guide: https://guide.example.test');
-    expect(after, isNot(contains('olderNotes')));
-    final play = (after['playthroughs'] as List).single as Map;
-    expect((play['state'], play['with']), ('dropped', 'Robin'));
-    final list = await json([
-      'media',
-      'notes',
-      'get',
-      '--list',
-      'Lantern series',
-    ]);
-    expect(
-      (list['notes'], list['field'], list['olderNotes']),
-      ('Release order.', 'Release order.', 0),
-    );
-    final again = await json(['media', 'notes', 'migrate', '--dry-run']);
-    expect(again['entries'], 0);
-    final (_, migrateText) = await cli([
-      'media',
-      'notes',
-      'migrate',
-      '--dry-run',
-    ]);
-    expect(migrateText, isNot(contains('action(s) written')));
 
     // Set, append, get; list notes through list edit.
     await json(['media', 'notes', 'set', 'Lantern Road', '--append', 'Co-op.']);
@@ -1589,7 +1518,6 @@ void main() {
     final destructive = {
       'media_edit',
       'media_notes_set',
-      'media_notes_migrate',
       'media_owned',
       'media_playthrough_edit',
       'media_queue_remove',

@@ -101,16 +101,7 @@ void main() {
       (s) => startChanges(s, noted, person: kim, started: '2026-03-01'),
     );
     // A note (added today, or imported with any date) doesn't move a game.
-    ops.apply(
-      (s) => [
-        noteChange(s, noted, {
-          'id': newMediaId(),
-          'date': '2026-12-10',
-          'text': 'Thinking about the ending.',
-          'playthrough': null,
-        }),
-      ],
-    );
+    ops.apply((s) => [MediaOps.notes(s, noted, 'Thinking about the ending.')]);
     final rows = ops.state.view(kim).inProgress.single.rows;
     expect(
       [for (final r in rows) '${r.entry.title} ${r.activity}'],
@@ -792,7 +783,7 @@ void main() {
     expect(hidden(), hasLength(5));
     ops.apply(
       (s) => [
-        noteChange(s, noted, {'id': uid(0x501), 'text': 'try co-op'}),
+        MediaOps.notes(s, noted, 'try co-op'),
         ownedChange(s, owned, {
           'id': uid(0x502),
           'platform': 'PC',
@@ -903,17 +894,7 @@ void main() {
       writer: writerB,
     );
     ops.apply((s) => startChanges(s, a, person: kim, started: '2026-03'));
-    ops.apply(
-      (s) => [
-        noteChange(s, b, {
-          'id': uid(0x500),
-          'date': '2026-03-02',
-          'text': 'Second chapter',
-          'playthrough': null,
-        }),
-      ],
-      writer: writerB,
-    );
+    ops.apply((s) => [MediaOps.notes(s, b, 'Second chapter')], writer: writerB);
     ops.apply(
       (s) => [
         sourceChange(s, 'tracker', {'name': 'Tracker'})!,

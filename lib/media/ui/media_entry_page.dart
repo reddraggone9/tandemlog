@@ -1859,7 +1859,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
       builder: (c) => _NoteDialog(title: e.title, text: base.text),
     );
     if (text == null) return;
-    if (text == base.text && base.legacy.isEmpty) return;
+    if (text == base.text) return;
     final engine = widget.textEngine;
     if (engine == null) return;
     await _apply(

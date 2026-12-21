@@ -143,18 +143,17 @@ Library _library() {
         'position': 0,
         'candidates': 'tags',
       }),
-      noteChange(s, lib.fifth, {
-        'id': uid(960),
-        'date': '2026-12-01',
-        'text':
-            '## Forge route\n'
-            'Do these before the harbor gate:\n\n'
-            '1. [Smithing guide](https://guides.example.test/ember/forge)\n'
-            '2. Talk to the ferryman **after** dark\n'
-            '   - bring two lanterns\n'
-            '- [ ] the bell tower chest\n\n'
-            '<https://wiki.example.test/ember-crown/Forge_Quest>',
-      }),
+      MediaOps.notes(
+        s,
+        lib.fifth,
+        '## Forge route\n'
+        'Do these before the harbor gate:\n\n'
+        '1. [Smithing guide](https://guides.example.test/ember/forge)\n'
+        '2. Talk to the ferryman **after** dark\n'
+        '   - bring two lanterns\n'
+        '- [ ] the bell tower chest\n\n'
+        '<https://wiki.example.test/ember-crown/Forge_Quest>',
+      ),
     ],
   );
   lib.ops.apply(
@@ -178,15 +177,13 @@ Library _library() {
           {'entry': lib.second, 'in': false},
         ],
       ),
-      listChange(
-        lib.series,
-        values: {
-          'notes':
-              'Mainline in release order; remakes count for the original.\n'
-              '[Series timeline](https://wiki.example.test/starfall/Timeline)',
-        },
-      ),
     ],
+  );
+  lib.ops.setNotes(
+    lib.series,
+    'Mainline in release order; remakes count for the original.\n'
+    '[Series timeline](https://wiki.example.test/starfall/Timeline)',
+    list: true,
   );
   return lib;
 }

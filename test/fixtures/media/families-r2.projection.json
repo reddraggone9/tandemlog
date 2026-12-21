@@ -51,14 +51,7 @@
           "slots": []
         }
       ],
-      "notes": [
-        {
-          "id": "010b7a2b-bcb4-5560-bd89-68bd009a200c",
-          "date": "2020-03-01",
-          "text": "Chapter two",
-          "playthrough": null
-        }
-      ],
+      "notes": "",
       "owned": [
         {
           "id": "b931be85-af43-5953-855e-f5607c925bec",
@@ -105,7 +98,7 @@
       "addons": {},
       "playthroughs": [
         {
-          "id": "4495f4da-f696-4603-aa08-a4049afb67d8",
+          "id": "f5878992-941a-4a94-be83-3cb7b238a76f",
           "state": "ongoing",
           "who": [
             "00000000-0000-4000-8000-0000000000c1"
@@ -124,14 +117,7 @@
           ]
         }
       ],
-      "notes": [
-        {
-          "id": "00000000-0000-4000-8000-000000000051",
-          "date": "2026-12-09",
-          "text": "Harbor quests left",
-          "playthrough": null
-        }
-      ],
+      "notes": "",
       "owned": [
         {
           "id": "00000000-0000-4000-8000-000000000061",

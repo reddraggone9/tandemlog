@@ -698,15 +698,6 @@ MediaChange setGoalChange(
   });
 }
 
-MediaChange noteChange(
-  MediaState state,
-  String entry,
-  Map<String, Object?> fields,
-) {
-  requireEntry(state, entry);
-  return _change('note.edit', entry, {'note': fields});
-}
-
 MediaChange ownedChange(
   MediaState state,
   String entry,
@@ -803,15 +794,9 @@ MediaChange createListChange({
   required String name,
   String kind = 'Other',
   List<String> owners = const [],
-  String notes = '',
 }) => listChange(
   id,
-  values: {
-    'name': name.trim(),
-    'kind': kind,
-    'notes': notes,
-    'owners': sortedPeople(owners),
-  },
+  values: {'name': name.trim(), 'kind': kind, 'owners': sortedPeople(owners)},
 );
 
 /// Deleting a list removes its runs too (one action).
