@@ -5,8 +5,8 @@ import 'package:tandemlog/media/media_changes.dart';
 import 'support/media_ops.dart';
 
 // rc.12 replay rules (design/media.md §3 "Runs"), on invented data: a
-// planned replay belongs to the run that reaches it from its start, not to
-// every run of the queue (request 2026-12-20: "where applicable, it's in the
+// planned replay belongs to the run it names, else to the run that reaches
+// it from its start, not to every run of the queue (request 2026-12-20: "where applicable, it's in the
 // run but completed"); a planned first playthrough is not a replay.
 
 /// A list of [entries] with a Solo run of Kim's.
@@ -103,6 +103,37 @@ void main() {
     expect(s.runReplay(s.run(series.run)!, s.entries[two]!), isTrue);
     expect(s.runReplay(s.run(picks.run)!, s.entries[two]!), isFalse);
     expect(s.runProgress(s.run(picks.run)!).done, 1);
+  });
+
+  test('a replay planned for a run counts in that run only', () {
+    // PS3 list (request 2026-12-20: "replay from the beginning" there): the
+    // replay names the run it is for, so the series run, which reaches it
+    // from its start, counts it done.
+    final ops = MediaOps();
+    final one = _game(ops, 'Ring One', 2001);
+    final two = _game(ops, 'Ring Two', 2004);
+    final fresh = _game(ops, 'Console Pick', 2006);
+    _finish(ops, one);
+    _finish(ops, two);
+    final series = _run(ops, 'Ring', [one, two], base: 0x600);
+    final console = _run(ops, 'Console', [fresh, two], base: 0x700);
+    ops.apply(
+      (s) => [
+        planChange(s, two, person: kim, who: [kim], run: console.run),
+      ],
+    );
+    var s = ops.state;
+    expect(s.entries[two]!.plannedOf(kim)!.run, console.run);
+    expect(s.runReplay(s.run(console.run)!, s.entries[two]!), isTrue);
+    expect(s.runReplay(s.run(series.run)!, s.entries[two]!), isFalse);
+    expect(s.runProgress(s.run(series.run)!).done, 2);
+    expect(s.runProgress(s.run(console.run)!).done, 0);
+    // Cleared: the series run reaches it from its start again.
+    ops.apply((s) => [planChange(s, two, person: kim, run: '')]);
+    s = ops.state;
+    expect(s.entries[two]!.plannedOf(kim)!.run, isNull);
+    expect(s.runReplay(s.run(series.run)!, s.entries[two]!), isTrue);
+    expect(s.runReplay(s.run(console.run)!, s.entries[two]!), isFalse);
   });
 
   test('a replay no other run reaches from its start still counts', () {

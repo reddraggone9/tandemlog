@@ -619,9 +619,15 @@ MediaChange planChange(
   String? platform,
   String? platformIgdb,
   String? platformReason,
+  String? run,
 }) {
   final e = requireEntry(state, entry);
   final planned = e.plannedOf(person);
+  // The run the replay is for (rc.12): given = set ('' clears); not given =
+  // kept.
+  if (run != null && run.isNotEmpty && state.run(run) == null) {
+    throw MediaInputFailure('No run $run.');
+  }
   // Platform and why: given = set (empty clears); not given = kept. A
   // platform's IGDB id goes in the same write as its name (the pair is
   // atomic); clearing the platform clears the reason (no reason without a
@@ -652,6 +658,8 @@ MediaChange planChange(
         'platformReason': null
       else if (platformReason != null && !clears)
         'platformReason': clean(platformReason),
+      if (run != null && (run.isNotEmpty || planned.run != null))
+        'run': run.isEmpty ? null : run,
     });
   }
   return playthroughChange(state, entry, {
@@ -670,6 +678,7 @@ MediaChange planChange(
     'platformIgdb': ?igdb,
     if (name != null && platformReason != null && clean(platformReason) != null)
       'platformReason': clean(platformReason),
+    if (run != null && run.isNotEmpty) 'run': run,
     'slots': [...slots.toSet()]..sort(),
   });
 }

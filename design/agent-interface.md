@@ -731,8 +731,9 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   viewing); `media drop <entry>
   [--for] [--date] [--playthrough]`; `media plan <entry> [--for] [--who …]
   [--watcher …] [--with] [--goal] [--slot …] [--platform]
-  [--platform-reason]` (the next playthrough: a replay or a first go;
-  planning again keeps platform and reason unless given, empty clears); `media goal <entry> <goal> [--for] [--playthrough]` (an Ongoing
+  [--platform-reason] [--run]` (the next playthrough: a replay or a first go;
+  planning again keeps platform, reason and run unless given, empty clears;
+  `--run` names the run a replay is for, rc.12); `media goal <entry> <goal> [--for] [--playthrough]` (an Ongoing
   game gets a finish line). Finish, drop and goal refuse without
   `--playthrough` while the person has several runs going (`media show`
   lists them under `runsInProgress`; `media inprogress` has a row per

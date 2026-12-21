@@ -771,6 +771,7 @@ class MediaImportAction {
         'platformIgdb',
         'platformReason',
         'slots',
+        'run',
       }, 'playthrough');
       if ((p as Map)['platformReason'] != null && p['platform'] == null) {
         throw MediaInputFailure(
@@ -806,6 +807,9 @@ class MediaImportAction {
         // Optional (rc.4): only written when the plan gives one, so plans
         // without it import exactly as before.
         if (p['platformReason'] != null) 'platformReason': p['platformReason'],
+        // Optional (rc.12): the run (plan key) a planned replay is for.
+        if (p['run'] != null)
+          'run': runIdForKey(_key(p['run'], 'playthrough.run')),
         'slots': [
           for (final s in _names(p['slots'], 'playthrough.slots'))
             slotIdForKey(s),

@@ -50,8 +50,14 @@ class MediaPlaythrough {
     this.order, {
     this.platformIgdb,
     this.episodes,
+    this.run,
     this.derived = false,
   });
+
+  /// The run a planned replay is for (rc.12, request 2026-12-20: a replay
+  /// planned in the Halo run made Halo 2 not done in another run): it
+  /// counts there only ([MediaState.runReplay]). Null: no run named.
+  final String? run;
 
   /// Episodes this viewing has covered when a person said so ("Watched up
   /// to…" during a rewatch; rc.8): the run's own count, apart from the
@@ -117,6 +123,7 @@ class MediaPlaythrough {
     'platformIgdb': ?platformIgdb,
     'platformReason': ?platformReason,
     'episodes': ?episodes,
+    'run': ?run,
     'slots': [...slots]..sort(),
   };
 }
@@ -1680,6 +1687,8 @@ class MediaState {
     return own > synced ? own : synced;
   }
 
+  late final Set<String> _runIds = {for (final r in runs) r.id};
+
   /// Runs holding each entry as a member.
   late final Map<String, List<MediaRun>> _runsWith = () {
     final out = <String, List<MediaRun>>{};
@@ -1724,8 +1733,16 @@ class MediaState {
   /// replayed in order. A run that doesn't reach it counts it only when no
   /// other run of that company does (the rc.7 rule: the run means to go
   /// through it again).
+  /// A plan that names a run that exists (`run`, rc.12) counts in that run
+  /// only.
   bool runReplay(MediaRun run, MediaEntry e) {
     if (!_replayPlanned(e, run.people, run.queue)) return false;
+    final named = {
+      for (final p in run.people)
+        if (e.plannedFor(p, run.queue)?.run case final r?)
+          if (_runIds.contains(r)) r,
+    };
+    if (named.isNotEmpty) return named.contains(run.id);
     if (_reachedFromStart(run).contains(e.id)) return true;
     return !(_runsWith[e.id] ?? const <MediaRun>[]).any(
       (o) =>
@@ -2735,6 +2752,7 @@ class MediaProjection {
           b.playOrder[p.key] ?? 0,
           platformIgdb: _pairedIgdb(f),
           episodes: f['episodes'] as int?,
+          run: f['run'] as String?,
         ),
       );
     }

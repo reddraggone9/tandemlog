@@ -2035,6 +2035,11 @@ List<AgentCommand> _playCommands() => [
       _slotArg,
       ..._platformArgs,
       _platformReasonArg,
+      const AgentArg(
+        'run',
+        'string',
+        'The run this replay is for (id, or "" to clear): it then counts as not done in that run only; without one, the runs that reach it from their start count it.',
+      ),
       _ifRev,
     ],
     (call) async {
@@ -2045,6 +2050,12 @@ List<AgentCommand> _playCommands() => [
       final watchers = _persons(call, 'watcher');
       final slots = _slotIds(call);
       final platform = platformArg(call);
+      final runText = call.string('run');
+      final run = runText == null
+          ? null
+          : runText.isEmpty
+          ? ''
+          : resolveRun(call, runText).id;
       final before = ownHead(call);
       await _apply(
         call,
@@ -2061,6 +2072,7 @@ List<AgentCommand> _playCommands() => [
             platform: platform == null ? null : (platform.name ?? ''),
             platformIgdb: platform?.igdb,
             platformReason: call.string('platform-reason'),
+            run: run,
           ),
         ],
         guard: guard,

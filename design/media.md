@@ -103,7 +103,9 @@ watch), `with` (free text: people outside the household), `goal` (Credits,
 `level` (Credits, Credits + extras, 100%, Watched, Read, unknown), `verdict`
 (Loved it / Glad I played it / Wish I'd spent the time elsewhere), `minutes`,
 `platform`, `slots` (slot IDs), and optional `platformReason` and
-`platformIgdb` (§13).
+`platformIgdb` (§13), and `run` (rc.12: the run a planned replay is for; a
+new optional key, so rc.11 and earlier refuse a record carrying it with the
+update message, as `platformReason`).
 
 **Notes** (request 2026-12-13, 19:40: "I don't *do* these [journal notes], do
 I? I was imagining more of a single, undated notes field"; at 19:36: dates
@@ -370,8 +372,11 @@ regenerated). The r1 fixtures stay as refusal fixtures.
   planned replay of a done member (not done, Next, ↻) when it reaches it,
   or when no other run of the same queue and people reaches it (the rc.7
   rule, so a replay with no run of its own still restarts every run that
-  holds it). Nothing new is stored: a plan names no run, and this reads
-  the plan's run from the runs' order. `MediaState.runReplay`.
+  holds it). A plan can name its run (`run`, set by an import plan or
+  `media plan --run`): it then counts in that run only, whichever runs
+  reach it (request 2026-12-20 on a console list: "replay from the
+  beginning" there, while the game's series run also reaches it). The
+  app's own Plan a replay names no run. `MediaState.runReplay`.
 - **Saved for last** (rc.11, request 2026-12-20: "a member that stays in a
   run but is skipped for Next": Japan-only releases the owner wants to be
   asked about when they come up, and a spin-off that belongs after a
@@ -462,7 +467,7 @@ plan before anything is written).
   layer from `source` (default `import`); with `source: "*"` it is keyed by
   source. Playthroughs `{key, state, who[], watchers?, with?, goal?,
   started?, finished?, level?, verdict?, hours?|minutes?, platform?,
-  slots?}`. Owned copies `{platform, platformIgdb?, format?, via?,
+  slots?, run?}` (`run` a run key: the run a planned replay is for, rc.12). Owned copies `{platform, platformIgdb?, format?, via?,
   person?}` (`person` a name, rc.6: whose copy it is; none = shared).
   Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
   become whole minutes, numeric catalogue ids become text, `watched` maps
