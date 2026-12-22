@@ -3756,14 +3756,14 @@ Future<void> mediaTracker(Audit a) async {
       );
       require(
         saved.isNotEmpty &&
-            media.state.entries[target.id]!.notesField == notesText,
+            media.state.entries[target.id]!.notesText == notesText,
         'Media notes save not admitted',
       );
     }, expectedDelta: 1);
     await a.measure('media.notes.save.undo', rep, () async {
       await media.undo(saved.cast());
       require(
-        media.state.entries[target.id]!.notesField == '',
+        media.state.entries[target.id]!.notesText == '',
         'Media notes Undo not admitted',
       );
     }, expectedDelta: 1);
