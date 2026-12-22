@@ -1997,8 +1997,9 @@ class MediaOpenSlot {
   final MediaRun? run;
 }
 
-/// Line 1 of an empty slot's row, in the app and the CLI.
-String mediaOpenSlotTitle(String label) => 'Empty slot · $label';
+/// Line 1 of an empty slot's row, in the app and the CLI: the slot's name can
+/// be a game's too ("Final Fantasy"), so the words around it say it's a slot.
+String mediaOpenSlotTitle(String label) => 'Empty $label slot';
 
 /// One visible backlog row: an entry or a run.
 class MediaBacklogRow {

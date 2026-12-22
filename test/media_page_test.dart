@@ -196,15 +196,25 @@ void main() {
     expect(find.text('Upgrade the backpack, then the barn'), findsOneWidget);
     // The empty slot is the last row of Solo and suggests the run's Next.
     expect(
-      at('Empty slot · Series: Orbit Saga'),
+      at('Empty Series: Orbit Saga slot'),
       greaterThan(at('Harvest Hollow')),
     );
     expect(
-      at('Empty slot · Series: Orbit Saga'),
+      at('Empty Series: Orbit Saga slot'),
       lessThan(at('I play, Dana watches')),
     );
-    expect(find.text('Empty slot · Series: Orbit Saga'), findsOneWidget);
+    expect(find.text('Empty Series: Orbit Saga slot'), findsOneWidget);
     expect(find.text('Next: Orbit Saga 3'), findsOneWidget);
+    // The row isn't faded: its text stays readable and Start looks usable.
+    final open = find.byKey(ValueKey('media-slot-${uid(0x701)}'));
+    expect(
+      tester
+          .widgetList<Opacity>(
+            find.descendant(of: open, matching: find.byType(Opacity)),
+          )
+          .every((o) => o.opacity == 1),
+      isTrue,
+    );
     // The bar holds no queue switch: Solo/Together is in the Filter menu.
     expect(find.byKey(const ValueKey('media-queue-switch')), findsNothing);
   });
@@ -266,11 +276,11 @@ void main() {
     );
     await _pump(tester, f);
     // The open line names the series of its suggestion.
-    expect(find.text('Empty slot · Series: Orbit Saga'), findsOneWidget);
+    expect(find.text('Empty Series: Orbit Saga slot'), findsOneWidget);
     // Start from the open line: the row's tag names the series.
     await tester.tap(find.byKey(ValueKey('media-slot-start-$seriesSlot')));
     await tester.pumpAndSettle();
-    expect(find.text('Empty slot · Series: Orbit Saga'), findsNothing);
+    expect(find.text('Empty Series: Orbit Saga slot'), findsNothing);
     // A second game in the same slot, from another series (two Series
     // games in progress at once).
     f.ops.apply(
@@ -471,7 +481,7 @@ void main() {
     );
     await tester.enterText(find.byKey(const ValueKey('media-slot-name')), '');
     await tester.pump();
-    expect(find.text('Choose…'), findsOneWidget);
+    expect(find.text('Choose a series…'), findsOneWidget);
     final save = find.byKey(const ValueKey('media-slot-save'));
     expect(
       tester.widget<FilledButton>(save).onPressed,
@@ -504,7 +514,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: row, matching: find.text('Empty slot · Orbit Saga')),
+      find.descendant(of: row, matching: find.text('Empty Orbit Saga slot')),
       findsOneWidget,
     );
     await captureUx(tester, 'rc11-slot-one-series-row');
@@ -555,16 +565,16 @@ void main() {
     var texts = _texts(tester);
     int at(String t) => texts.indexOf(t);
     expect(at('Solo'), greaterThanOrEqualTo(0));
-    expect(at('Solo') < at('Empty slot · Handheld'), isTrue);
+    expect(at('Solo') < at('Empty Handheld slot'), isTrue);
     expect(
-      at('Empty slot · Handheld') < at('Empty slot · Series: Orbit Saga'),
+      at('Empty Handheld slot') < at('Empty Series: Orbit Saga slot'),
       isTrue,
     );
     expect(
-      at('Empty slot · Series: Orbit Saga') < at('I play, Dana watches'),
+      at('Empty Series: Orbit Saga slot') < at('I play, Dana watches'),
       isTrue,
     );
-    expect(at('Empty slot · Shelf'), -1);
+    expect(at('Empty Shelf slot'), -1);
     // A slot with nothing to suggest has no second line or Start, and a tap
     // opens the slot.
     final handheld = find.byKey(ValueKey('media-slot-${f.slot}'));
@@ -582,7 +592,7 @@ void main() {
     await tester.pumpAndSettle();
     texts = _texts(tester);
     expect(at('Solo'), -1);
-    expect(find.textContaining('Empty slot'), findsNothing);
+    expect(find.textContaining(RegExp(r'^Empty .+ slot$')), findsNothing);
     await tester.enterText(find.byType(TextField).first, '');
     await tester.pumpAndSettle();
 
@@ -590,8 +600,8 @@ void main() {
     texts = _texts(tester);
     // Her Solo group keeps its place, after Together.
     expect(at('Together') < at('Solo'), isTrue);
-    expect(at('Solo') + 1, at('Empty slot · Shelf'));
-    expect(find.textContaining('Empty slot'), findsOneWidget);
+    expect(at('Solo') + 1, at('Empty Shelf slot'));
+    expect(find.textContaining(RegExp(r'^Empty .+ slot$')), findsOneWidget);
   });
 
   testWidgets('only a film in progress solo: the Games view says Solo above '
@@ -608,7 +618,7 @@ void main() {
     await _pump(tester, f);
     final texts = _texts(tester);
     expect(texts, isNot(contains('Just me')));
-    expect(texts.indexOf('Solo') + 1, texts.indexOf('Empty slot · Handheld'));
+    expect(texts.indexOf('Solo') + 1, texts.indexOf('Empty Handheld slot'));
   });
 
   testWidgets('an old series slot without a series still suggests, and its '
@@ -630,7 +640,7 @@ void main() {
     );
     final save = find.byKey(const ValueKey('media-slot-save'));
     expect(
-      find.descendant(of: line, matching: find.text('Choose…')),
+      find.descendant(of: line, matching: find.text('Choose a series…')),
       findsOneWidget,
     );
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
@@ -643,7 +653,7 @@ void main() {
     await tester.pumpAndSettle();
     // The generic name gives way to the series's.
     expect((slot().name, slot().list), ('Orbit Saga', f.series));
-    expect(find.text('Empty slot · Orbit Saga'), findsOneWidget);
+    expect(find.text('Empty Orbit Saga slot'), findsOneWidget);
 
     // The list it follows is deleted: the slot stays, and asks again.
     f.ops.apply(
@@ -652,10 +662,10 @@ void main() {
       ],
     );
     await _pump(tester, f);
-    expect(find.text('Empty slot · Orbit Saga'), findsOneWidget);
+    expect(find.text('Empty Orbit Saga slot'), findsOneWidget);
     await tester.longPress(row);
     await tester.pumpAndSettle();
-    expect(find.text('Choose…'), findsOneWidget);
+    expect(find.text('Choose a series…'), findsOneWidget);
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
   });
 

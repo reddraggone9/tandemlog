@@ -1053,7 +1053,7 @@ void main() {
     final (_, text) = await cli(['media', 'inprogress', '--for', 'Kim']);
     expect(
       text,
-      contains('Solo\nEmpty slot · Odyssey · next: Odyssey Andromeda'),
+      contains('Solo\nEmpty Odyssey slot · next: Odyssey Andromeda'),
     );
     // Not a Series list, or none: refused.
     await json(['media', 'list', 'add', 'Shelf', '--kind', 'Other']);

@@ -74,7 +74,7 @@ void main() {
         ],
       );
       await _pump(tester, f, width);
-      expect(find.text('Empty slot · Orbit Saga'), findsOneWidget);
+      expect(find.text('Empty Orbit Saga slot'), findsOneWidget);
       await captureUx(tester, 'open-slots-solo-$w');
       await tester.longPress(find.byKey(ValueKey('media-slot-${uid(0x701)}')));
       await tester.pumpAndSettle();
@@ -88,10 +88,10 @@ void main() {
         ],
       );
       await _pump(tester, f, width);
-      expect(find.text('Empty slot · Handheld'), findsOneWidget);
+      expect(find.text('Empty Handheld slot'), findsOneWidget);
       await captureUx(tester, 'open-slots-nothing-solo-$w');
       await _pump(tester, f, width, person: dana);
-      expect(find.textContaining('Empty slot'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Empty .+ slot$')), findsOneWidget);
       await captureUx(tester, 'open-slots-dana-$w');
     });
   }
