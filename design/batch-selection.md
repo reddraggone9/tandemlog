@@ -9,7 +9,7 @@ this document records the 2026-10-27 consistency audit and its outcomes.
 
 A household member reported on 2026-10-27 that long press and Ctrl+click on deleted Food rows did
 not start batch editing, and that Ctrl+click did nothing on regular Food rows
-either. He also asked for a Tasks/Food batch-selection consistency audit and for
+either. They also asked for a Tasks/Food batch-selection consistency audit and for
 bulk Food editing of every field except expiration, so that containers of one
 product entered in different ways can be unified. Tasks and Food share
 components rather than drifting apart.

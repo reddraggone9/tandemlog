@@ -43,8 +43,8 @@ Agreed shape (request, 2026-11-09 20:45 and 21:12; 11-10 07:31):
 - Receipt imports of a product with Keeps for arrive dated purchase day + Keeps
   for, marked **estimated**. Everything else arrives undated in the Inbox, as
   today.
-- Keeps for is seeded from the "How long food keeps" table in the vault note
-  the kitchen reference table, set by hand, or **remembered** when the person presses the
+- Keeps for is seeded from the "How long food keeps" table in the
+  kitchen reference note, set by hand, or **remembered** when the person presses the
   editor's Remember offer after dating an Inbox item. It is **offered for
   update** when the person changes an estimate.
 - v1 counts from the purchase day only.

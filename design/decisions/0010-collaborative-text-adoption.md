@@ -11,7 +11,7 @@ historical attribution and do not describe current release status.
 
 The household approved uncovered legacy whole-field text edits losing after activation
 (Sentinel_17d7070781648191be317081ef30c28e). Their original records remain intact.
-He approved one chosen-device shared baseline for existing fields, with the
+It approved one chosen-device shared baseline for existing fields, with the
 condition that newly created upgraded tasks work offline without that setup
 (Sentinel_906078ee71408191bb93f64b1b34d823).
 
