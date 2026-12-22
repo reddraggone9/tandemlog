@@ -27,6 +27,7 @@ import 'package:tandemlog/food/food_store.dart';
 import 'package:tandemlog/food/food_purchase_import.dart';
 import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/inventory.dart';
+import 'package:tandemlog/media/list_groups.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_import.dart';
 import 'package:tandemlog/media/media_notes.dart';
@@ -3770,6 +3771,41 @@ Future<void> mediaTracker(Audit a) async {
       jsonEncode(media.state.entries[target.id]!.toJson()) == notesBefore,
       'Media notes Undo differs from the prior entry',
     );
+    // The long list's groups as the list page finds them (its rows are
+    // episodes of 40 parts), then ten of its rows moved as one block.
+    await a.measure('media.view.listGroups', rep, () async {
+      final list = media.state.list(long)!;
+      final groups = mediaListGroups(media.state, list, [
+        for (final m in list.members) m.entry,
+      ]);
+      require(
+        groups.length == 40 && groups.first.title == 'Part group 0',
+        'List groups differ',
+      );
+    }, readOnly: true);
+    final order = [for (final m in media.state.list(long)!.members) m.entry.id];
+    final block = order.sublist(1000, 1010);
+    late List<dynamic> moved;
+    await a.measure('media.list.moveGroup', rep, () async {
+      moved = await media.apply(
+        (state) => [placeMembersChange(state, long, block, after: order[399])],
+      );
+      final now = media.state.list(long)!.members;
+      require(
+        moved.length == 1 &&
+            now[400].entry.id == block.first &&
+            now[409].entry.id == block.last &&
+            now[410].entry.id == order[400],
+        'Block move not admitted',
+      );
+    }, expectedDelta: 1);
+    await a.measure('media.list.moveGroup.undo', rep, () async {
+      await media.undo(moved.cast());
+      require(
+        media.state.list(long)!.members[1000].entry.id == block.first,
+        'Block move Undo not admitted',
+      );
+    }, expectedDelta: 1);
     // The incremental projection equals a whole fold of the same history.
     final incremental = snapshot(media.state);
     await media.close();

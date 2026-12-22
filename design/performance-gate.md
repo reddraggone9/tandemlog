@@ -341,7 +341,10 @@ MediaStore.apply of one save of that entry's notes field (a 13-line Markdown
 text; the Yrs update built against the notes as opened, admission, incremental
 projection) and MediaStore.undo of it (the engine's selective Undo of that one
 save), prospective 15ms median/20ms maximum like Start and Undo, ordinary paired
-growth. Each repetition starts from a
+growth. rc.13 (2026-12-22) adds `media.view.listGroups` (the 40 groups of
+the 2,000-row list, 8ms/12ms: it runs while the list page builds)
+and `media.list.moveGroup` with `.undo` (ten of its rows moved as one block,
+15ms/20ms), ordinary paired growth. Each repetition starts from a
 fresh sealed fixture copy and imports, untimed and through the production import
 path, a synthetic library of 600 games, 2,000 checklist parts, 45 lists (the
 2,000 parts in one Series list) and five slots as three `media.import` actions.

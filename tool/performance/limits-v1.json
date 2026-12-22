@@ -1092,6 +1092,18 @@
         "medianMs": 15,
         "maxMs": 20
       },
+      "media.view.listGroups": {
+        "medianMs": 8,
+        "maxMs": 12
+      },
+      "media.list.moveGroup": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "media.list.moveGroup.undo": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
       "media.view.all": {
         "medianMs": 8,
         "maxMs": 12
@@ -2178,6 +2190,18 @@
         "medianMs": 15,
         "maxMs": 20
       },
+      "media.view.listGroups": {
+        "medianMs": 8,
+        "maxMs": 12
+      },
+      "media.list.moveGroup": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "media.list.moveGroup.undo": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
       "media.view.all": {
         "medianMs": 8,
         "maxMs": 12
@@ -3261,6 +3285,18 @@
         "maxMs": 20
       },
       "media.notes.save.undo": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "media.view.listGroups": {
+        "medianMs": 8,
+        "maxMs": 12
+      },
+      "media.list.moveGroup": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "media.list.moveGroup.undo": {
         "medianMs": 15,
         "maxMs": 20
       },
@@ -4891,6 +4927,24 @@
         "maximumAdditiveMs": 5
       },
       "media.notes.save.undo": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.view.listGroups": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.list.moveGroup": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "media.list.moveGroup.undo": {
         "maxMedianRatio": 1.25,
         "medianAdditiveMs": 3,
         "maxMaximumRatio": 1.4,
@@ -6530,6 +6584,24 @@
           "maxMaximumRatio": 1.4,
           "maximumAdditiveMs": 5
         },
+        "media.view.listGroups": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.list.moveGroup": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "media.list.moveGroup.undo": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
         "media.view.all": {
           "maxMedianRatio": 1.25,
           "medianAdditiveMs": 3,
@@ -6583,9 +6655,10 @@
   },
   "prospectiveMediaBudgets": {
     "declaredBeforeMeasurement": true,
-    "actions": 10,
+    "actions": 13,
     "basis": "Media (design/media.md): projection rebuild 50ms median /75ms maximum, as a one-time part of opening a workspace that holds a 2,600-entry library (startup totals are 280-1,400ms); Lists, long-list and Slots read models 25ms/30ms like food.view.inventory; Start and its Undo 15ms/20ms like Food details/Undo, since each is one admitted action with an incremental projection. Ordinary paired growth. No new-action measurements used; no existing bound changed. Added 2026-12-09 with the Media UI, before any measurement: media.view.all and media.search 8ms median/12ms maximum, half of one 60 fps frame (16.7ms, Lee 11-13), because the screen derives these rows inside a frame and layout and paint need the rest; ordinary paired growth.",
     "notesBasis":"Added 2026-12-14 for rc.7, before any measurement: media.notes.save and its Undo 15ms/20ms like Start/Undo (one admitted single-entry action with an incremental projection; the save builds one Yrs update); ordinary paired growth.",
+    "listGroupsBasis":"Added 2026-12-22 for rc.13, before any measurement: media.view.listGroups 8ms/12ms (half of a 60 fps frame, as media.view.all: it runs while a list page builds); media.list.moveGroup and its Undo 15ms/20ms like Start/Undo (one admitted action, ten rows placed in a 2,000-row list); ordinary paired growth.",
     "qualificationPending": true
   }
 }

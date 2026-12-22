@@ -286,7 +286,7 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
         frozen=json.loads((PATH.parent/'original-action-ids-v1.json').read_text())['actions']
         self.assertEqual(len(frozen),146)
         self.assertTrue(set(frozen).issubset(coverage))
-        self.assertEqual(len(coverage),271)
+        self.assertEqual(len(coverage),274)
         self.assertIn('activity.read.derive', coverage)
         for values in limits['actionsBySize'].values():
             self.assertEqual(values['activity.read.derive'], {'medianMs':15,'maxMs':30})
@@ -310,7 +310,9 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
                  'media.view.longList': (25, 30), 'media.view.slots': (25, 30),
                  'media.view.all': (8, 12), 'media.search': (8, 12),
                  'media.status.start': (15, 20), 'media.status.start.undo': (15, 20),
-                 'media.notes.save': (15, 20), 'media.notes.save.undo': (15, 20)}
+                 'media.notes.save': (15, 20), 'media.notes.save.undo': (15, 20),
+                 'media.view.listGroups': (8, 12),
+                 'media.list.moveGroup': (15, 20), 'media.list.moveGroup.undo': (15, 20)}
         self.assertEqual({a for a in coverage if a.startswith('media.')},set(media))
         for values in limits['actionsBySize'].values():
             for action,(median,maximum) in media.items():
@@ -538,7 +540,7 @@ class CalibratedInitialLimitTests(unittest.TestCase):
         opening=('startup.','agent.')
         for values in limits['actionsBySize'].values():
             ordinary={k:v for k,v in values.items() if not k.startswith(opening)}
-            self.assertEqual(len(ordinary),255)
+            self.assertEqual(len(ordinary),258)
             self.assertEqual(sum(k.startswith('startup.') for k in values),8)
             self.assertEqual(sum(k.startswith('agent.') for k in values),8)
             for bound in ordinary.values():
