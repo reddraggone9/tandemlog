@@ -1,0 +1,34 @@
+{
+  "result": "PASS",
+  "release": "https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.12",
+  "releaseId": 492483238,
+  "source": "9f82257c6fdde1719322dcc118f5223013093dd5",
+  "prerelease": true,
+  "latest": false,
+  "immutable": true,
+  "stableLatest": "v2026.12.0",
+  "publishedAt": "2026-12-22T08:33:24Z",
+  "notesMatchReviewedBytes": true,
+  "apkSignerVersionVerified": true,
+  "noteImagesVerified": 0,
+  "assets": {
+    "tandemlog-2026.12.1-rc.12-android.apk": {
+      "sha256": "2214173f56560855609bc253e2854435062f9443084ffa0e57c52a3d3bb2d590",
+      "size": 76644821
+    },
+    "tandemlog-2026.12.1-rc.12-linux-x64.flatpak": {
+      "sha256": "524ee28bdfac1105ca1fbd21e597f9b9d9781dfd2a5e66557e76133bbc63e46a",
+      "size": 13080736
+    },
+    "tandemlog-2026.12.1-rc.12-windows-x64-portable.zip": {
+      "sha256": "f5638e231348a6fd3fbe07f0319f2f725cd0aed8df1c74589821924bf59665bb",
+      "size": 22011611
+    },
+    "tandemlog-2026.12.1-rc.12-windows-x64-setup.exe": {
+      "sha256": "84af3cf5fc4917f9e0e5714ed8b2afea43e6a29fd1d6e4ea99a77c44cbf47afc",
+      "size": 17900011
+    }
+  },
+  "priorReleasesUnchanged": 73,
+  "priorTagsUnchanged": 73
+}

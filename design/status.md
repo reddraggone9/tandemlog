@@ -175,7 +175,8 @@ that was stopped before any candidate finished (8a61a69c, reverted by
 1a064d6c); nothing with build 140 was published before this RC.
 [Evidence](../evidence/prerelease-2026.12.1-rc.11/README.md).
 
-2026.12.1-rc.12 (build 141, branch `vex/rc12-app`): Media covers from the
+[2026.12.1-rc.12](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.12)
+(build 141, prerelease 2026-12-22, in the owner's trial): Media covers from the
 Bulbagarden Archives (`cover.provider` `bulbagarden`, a new choice in a closed
 list: rc.11 and earlier refuse such a record with the update message; ids
 written in URL form, review 12-21); a list page folds its leading finished
@@ -184,6 +185,7 @@ rows into `N finished`; which plays a run counts is said on the run
 or `ever`, a row's `since`; a planned playthrough decides no count; the
 reach rule and the unpublished playthrough `run` key are gone); done by
 several people is one rule (each finished it, together or separately).
+[Evidence](../evidence/prerelease-2026.12.1-rc.12/README.md).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
