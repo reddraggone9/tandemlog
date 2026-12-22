@@ -241,12 +241,17 @@ class MediaRow extends StatelessWidget {
     this.indent = 0,
     this.selected = false,
     this.wrapTitle = false,
+    this.quietTitle = false,
   });
   final String title;
 
   /// Lets the title take a second line: a slot's name has no page of its own
   /// that shows it in full.
   final bool wrapTitle;
+
+  /// The title in the second line's colour, for a row that is no game. Unlike
+  /// [dimmed] it keeps text and buttons readable and the button looking usable.
+  final bool quietTitle;
   final Map? cover;
   final MediaCatalogAccess? catalog;
   final String? line2, line3;
@@ -290,7 +295,11 @@ class MediaRow extends StatelessWidget {
                   ),
                   maxLines: wrapTitle ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge,
+                  style: quietTitle
+                      ? theme.textTheme.bodyLarge!.copyWith(
+                          color: colors.onSurfaceVariant,
+                        )
+                      : theme.textTheme.bodyLarge,
                 ),
                 if (line2 != null)
                   Text(

@@ -1373,7 +1373,7 @@ class MediaPageState extends State<MediaPage> {
   }
 
   /// An empty slot: an empty frame where a game has its cover, its name
-  /// after the words "Empty slot", and the suggested next game. Tap opens
+  /// as `Empty <name> slot`, and the suggested next game. Tap opens
   /// that game (or the slot, with none to suggest); long-press edits it.
   Widget _openSlotRow(MediaPersonView v, MediaOpenSlot s, String person) {
     final c = s.candidate;
@@ -1383,7 +1383,7 @@ class MediaPageState extends State<MediaPage> {
       line2: c == null ? null : 'Next: ${c.title}',
       leading: const MediaEmptyFrame(),
       wrapTitle: true,
-      dimmed: true,
+      quietTitle: true,
       trailing: c == null
           ? null
           : TextButton(

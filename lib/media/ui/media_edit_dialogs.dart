@@ -1466,7 +1466,7 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
               (
                 'series',
                 'Next game of a series',
-                _seriesName(_list) ?? 'Choose…',
+                _seriesName(_list) ?? 'Choose a series…',
               ),
               ('tags', 'A game planned for this slot', null),
             ],
