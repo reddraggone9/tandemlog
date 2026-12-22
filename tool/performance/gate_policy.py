@@ -1,6 +1,6 @@
 """Deterministic policy for the standalone AOT performance gate.
 
-Lee 2026-10-31: one sample per action per shape, no warmups, judged against the median
+Rule of 2026-10-31: one sample per action per shape, no warmups, judged against the median
 limits. First-pass misses rerun once, automatically, in the same invocation; a run fails
 only when the same label misses both times. Correctness never reruns and limits never change.
 """

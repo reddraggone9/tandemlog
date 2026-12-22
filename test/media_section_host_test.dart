@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/application/activity_log.dart';
 import 'package:tandemlog/main.dart';
+import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_page.dart';
 import 'package:tandemlog/media/ui/media_entry_page.dart';
 import 'package:tandemlog/media/media_store.dart';
@@ -257,6 +258,155 @@ void main() {
       expect(find.byKey(const ValueKey('media-slots-dialog')), findsOneWidget);
       await leaveAndReturn();
       expect(tester.takeException(), isNull);
+    } finally {
+      final resources = host.hostResources(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await host.waitForHostShutdown(tester, resources);
+      await tester.runAsync(() => data.root.delete(recursive: true));
+    }
+  });
+
+  // One tap marks an episode, so taking it back is one tap too, on the page
+  // where it happened (rc.13): the notice, then the page's ⋮, then Ctrl+Z.
+  testWidgets('a wrong episode is undone on the list and on the show page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final data = (await tester.runAsync(
+      () => host.fixture(section: AppSection.media),
+    ))!;
+    try {
+      await tester.pumpWidget(
+        TandemlogApp(
+          textEngineFactory: host.createHostTextEngine,
+          timeSourceFactory: host.createHostTimeSource,
+          profilePath: data.profile,
+          sectionNavigation: AndroidSectionNavigation(channel: channel),
+        ),
+      );
+      await host.ready(
+        tester,
+        () => find.byType(MediaPage).evaluate().isNotEmpty,
+      );
+      final app = tester.state(find.byType(TasksPage)) as dynamic;
+      final media = app.mediaStore as MediaStore;
+      final show = newMediaId(), list = newMediaId();
+      final parts = [for (var n = 1; n <= 3; n++) newMediaId()];
+      // Written as the app writes: not awaited, its frames run in [ready].
+      unawaited(
+        media.apply(
+          (s) => [
+            addEntryChange(id: show, title: 'Kelp Street', type: 'Show'),
+            for (final (i, id) in parts.indexed)
+              addEntryChange(
+                id: id,
+                title: 'Kelp Street S1E${i + 1} “Part ${i + 1}”',
+                type: 'Episode',
+              ),
+            createListChange(id: list, name: 'Couch shelf'),
+            listChange(
+              list,
+              members: [
+                {'entry': show, 'in': true},
+              ],
+            ),
+          ],
+        ),
+      );
+      await host.ready(tester, () => media.state.list(list) != null);
+      unawaited(
+        media.apply(
+          (s) => [
+            for (final (id, tmdb) in [
+              (show, 'tv/1'),
+              for (final (i, id) in parts.indexed)
+                (id, 'tv/1/season/1/episode/${i + 1}'),
+            ])
+              ?editEntryChange(
+                s,
+                id,
+                manual: {
+                  'ids': {'tmdb': tmdb},
+                },
+              ),
+          ],
+        ),
+      );
+      await host.ready(tester, () => media.state.entries[show]!.place != null);
+      Set<String?> seen() => {
+        for (final w in media.state.entries[show]!.watches) w.episode,
+      };
+      final notice = find.byKey(const ValueKey('media-undo-notice'));
+      Future<void> mark(int n) async {
+        await tester.tap(find.textContaining('Part $n'));
+        await host.ready(tester, () => seen().contains('s1e$n'));
+        await tester.pumpAndSettle();
+        expect(notice, findsOneWidget);
+        expect(
+          find.descendant(
+            of: notice,
+            matching: find.text('Watched Kelp Street S1E$n'),
+          ),
+          findsOneWidget,
+        );
+      }
+
+      Future<void> undone(int n) async {
+        await host.ready(tester, () => !seen().contains('s1e$n'));
+        await tester.pumpAndSettle();
+        expect(notice, findsNothing);
+      }
+
+      final page = tester.state<MediaPageState>(find.byType(MediaPage));
+      page.widget.onOpenList!(list);
+      await tester.pumpAndSettle();
+      // Its episodes are read from the device's files first.
+      Future<void> listed() => host.ready(
+        tester,
+        () => find.textContaining('Part 3').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
+      await listed();
+      // The notice.
+      await mark(1);
+      await mark(2);
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await undone(2);
+      expect(seen(), {'s1e1'});
+      // ⋮, also when the notice is gone, and it says what goes.
+      await mark(3);
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('media-list-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Undo Watched Kelp Street S1E3'));
+      await undone(3);
+      // The show's own page.
+      await tester.tap(find.text('Kelp Street'));
+      await listed();
+      expect(find.byType(MediaEntryPage), findsOneWidget);
+      await tester.ensureVisible(find.textContaining('Part 3'));
+      await tester.pumpAndSettle();
+      await mark(2);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await undone(2);
+      await mark(2);
+      await tester.tap(find.byKey(const ValueKey('media-entry-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Undo Watched Kelp Street S1E2'));
+      await undone(2);
+      expect(seen(), {'s1e1'});
+      expect(tester.takeException(), isNull);
+      for (var i = 0; i < 2; i++) {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
     } finally {
       final resources = host.hostResources(tester);
       await tester.pumpWidget(const SizedBox.shrink());

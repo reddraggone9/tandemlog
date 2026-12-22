@@ -122,6 +122,38 @@ void main() {
       expect(lib.ops.all.length, before);
     });
 
+    // A film or show is watched, not played (rc.13 review): no Platform,
+    // Goal or Hours unless the viewing holds one, one group of people, and
+    // only levels that fit.
+    testWidgets('a viewing has no game fields', (tester) async {
+      final lib = Library();
+      final film = lib.state.visible.firstWhere(
+        (e) => e.title == 'Copper Street',
+      );
+      final p = film.playthroughs.single;
+      await _entry(tester, lib, film.id);
+      await _tap(tester, 'media-entry-earlier-${p.id}');
+      for (final gone in ['Platform', 'Goal', 'Hours', 'Plays', 'Watches']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
+      expect(find.text('Watched by'), findsOneWidget);
+      await _tap(tester, 'media-pt-level');
+      expect(find.text('Credits'), findsNothing);
+      await tester.tap(find.text('Watched').last);
+      await tester.pumpAndSettle();
+      // Nothing changed: nothing written.
+      final before = lib.ops.all.length;
+      await _tap(tester, 'media-pt-save');
+      expect(lib.ops.all.length, before);
+      // Taking the player out leaves the one who watched along.
+      await _tap(tester, 'media-entry-earlier-${p.id}');
+      await _tap(tester, 'media-pt-watched by-$dana');
+      await _tap(tester, 'media-pt-save');
+      final after = _e(lib, film.id).playthroughs.single;
+      expect(after.who, [kim]);
+      expect(after.watchers, isEmpty);
+    });
+
     testWidgets('the active one: platform, company, slot, goal', (
       tester,
     ) async {

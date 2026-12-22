@@ -445,7 +445,7 @@ def check_reference_toolchain(report, host):
 
 
 def check_reruns(report, absolute, paired, limits, specs, results, log_root):
-    """Recompute Lee's 2026-10-31 rule from the retained samples: plan, judgments and verdict."""
+    """Recompute the 2026-10-31 rule from the retained samples: plan, judgments and verdict."""
     labels = first_pass_failures(absolute, paired)
     need(report.get('firstPassFailures') == labels and report.get('firstPassFailureCount') == len(labels),
          'First-pass failures differ from the retained samples')

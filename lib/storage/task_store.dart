@@ -5358,7 +5358,7 @@ String _taskProjectionRevision(Iterable<LogEvent> events) {
 
 /// Any change to a sealed projection row deletes its witness in the same
 /// statement, so a witness present at open proves the rows are exactly the
-/// sealed ones and the open need not re-hash them (Lee 11-05: no full
+/// sealed ones and the open need not re-hash them (request 11-05: no full
 /// re-verification at start). Profile database only, never the scratch store.
 List<String> taskProofGuards(TaskTables t, String locationKey) => [
   for (final table in _taskCacheTables(t))

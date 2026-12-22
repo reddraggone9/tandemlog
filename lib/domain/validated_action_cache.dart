@@ -26,7 +26,7 @@ final class ValidatedCachedAction {
 
 /// Rows of the local history store (design/history-store.md) restored into
 /// typed effects. Trust comes from the store's seal and the open's fast check
-/// (Lee 11-05), so rows are not re-hashed; this only decodes and checks shape.
+/// (request 11-05), so rows are not re-hashed; this only decodes and checks shape.
 final class ValidatedActionCache {
   const ValidatedActionCache._(this.records);
   static const layout = 3;

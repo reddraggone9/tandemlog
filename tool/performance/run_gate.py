@@ -501,7 +501,7 @@ def main():
         failures=first_pass_failures(decisions,paired)
         report.update(firstPassFailures=failures,firstPassFailureCount=len(failures),reruns=[],rerunJudgments=[],notJudgedOverBound=[],confirmedFailures=[])
         if failures and not (args.measure_only or args.hosted_advisory):
-            # Lee 2026-10-31: every first-pass miss reruns once here, with no agent or manual step.
+            # Rule of 2026-10-31: every first-pass miss reruns once here, with no agent or manual step.
             families=observation_families(results);values={}
             for size,family in rerun_plan(decisions,paired,comparisons,families):
                 log=root/rerun_log_name(size,family);actions=[a for a,f in families[size].items() if f==family]

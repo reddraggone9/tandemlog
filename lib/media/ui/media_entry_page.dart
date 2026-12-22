@@ -66,9 +66,18 @@ class MediaEntryPage extends StatefulWidget {
     this.textEngine,
     this.episodes,
     this.onOpenEntry,
+    this.undo,
+    this.offerUndo,
   });
   final MediaState state;
   final String entryId;
+
+  /// Takes back the section's latest action (in ⋮), or null.
+  final MediaPageUndo? undo;
+
+  /// Shows a brief notice with Undo for the action just written with this
+  /// label (one tap marks an episode, so taking it back is one tap too).
+  final void Function(String label)? offerUndo;
 
   /// Opens another entry's page (an episode that is an entry of its own).
   final void Function(String entry)? onOpenEntry;
@@ -116,7 +125,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   @override
   Map<String, String> get episodePeople => widget.people;
   @override
-  MediaWrite get episodeWrite => _apply;
+  MediaWrite get episodeWrite =>
+      (label, plan) => _apply(label, plan, offer: true);
   @override
   void openEpisodeEntry(String id) => widget.onOpenEntry?.call(id);
 
@@ -154,10 +164,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
 
   Future<void> _apply(
     String label,
-    List<MediaChange> Function(MediaState) plan,
-  ) async {
+    List<MediaChange> Function(MediaState) plan, {
+    bool offer = false,
+  }) async {
+    final offerUndo = offer ? widget.offerUndo : null;
     try {
       await widget.onApply(label, plan);
+      offerUndo?.call(label);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -200,8 +213,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           PopupMenuButton<String>(
             key: const ValueKey('media-entry-menu'),
             tooltip: 'More',
-            onSelected: (v) => _menu(e, v),
+            onSelected: (v) => v == 'undo' ? widget.undo?.run() : _menu(e, v),
             itemBuilder: (_) => [
+              if (widget.undo case final undo?) mediaUndoItem(undo),
               for (final (value, label) in _menuItems(e))
                 PopupMenuItem(
                   key: ValueKey('media-entry-menu-$value'),
@@ -675,6 +689,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     await _apply(
       'Watched ${e.title}',
       (st) => watchedChanges(st, e.id, person: me, who: c?.who, date: today),
+      offer: true,
     );
   }
 
@@ -711,7 +726,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               )
             : watchedChanges(st, e.id, person: me, who: c.who, date: today),
       ];
-    });
+    }, offer: true);
   }
 
   /// The one action that records watching, by type: a film or an episode
@@ -1057,6 +1072,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             onPressed: () => _apply(
               '${mediaWatchType(e.type) ? 'Watched' : 'Played'} ${e.title} today',
               (st) => [?playedTodayChange(st, e.id, today)],
+              offer: true,
             ),
             child: Text(
               mediaWatchType(e.type) ? 'Watched today' : 'Played today',
@@ -1521,6 +1537,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       context: context,
       builder: (c) => MediaPlaythroughDialog(
         title: e.title,
+        watch: mediaWatchType(e.type),
         subtitle: _withText(p, watch: mediaWatchType(e.type)),
         playthrough: p,
         people: widget.people,
@@ -1534,8 +1551,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     if (r == null || r.length < 2) return;
     await _apply(
       r['deleted'] == true
-          ? 'Delete playthrough of ${e.title}'
-          : 'Edit playthrough of ${e.title}',
+          ? 'Delete ${mediaWatchType(e.type) ? 'viewing' : 'playthrough'} of ${e.title}'
+          : 'Edit ${mediaWatchType(e.type) ? 'viewing' : 'playthrough'} of ${e.title}',
       (st) => [playthroughChange(st, e.id, r)],
     );
   }

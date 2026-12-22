@@ -1130,6 +1130,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     mediaUndoHistory.setWorkspace('${origin.space}|${origin.writer}');
     final records = await origin.apply(plan);
     if (!mounted || !identical(mediaStore, origin)) return;
+    // A notice offering Undo is about the action before this one.
+    ScaffoldMessenger.of(context).clearSnackBars();
     setState(() => mediaUndoHistory.record(label, records));
   }
 
@@ -1139,8 +1141,41 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     await origin.undo(entry.records);
     if (!mounted || !identical(mediaStore, origin)) return;
     if (identical(mediaUndoHistory.latest, entry)) {
+      ScaffoldMessenger.of(context).clearSnackBars();
       setState(() => mediaUndoHistory.complete(entry));
     }
+  }
+
+  MediaPageUndo? _mediaPageUndo(MediaStore origin) {
+    final entry = mediaUndoHistory.latest;
+    return entry == null
+        ? null
+        : (label: entry.label, run: () => _undoMediaLatest(origin));
+  }
+
+  /// The notice after a one-tap mark on a Media page: what was written, with
+  /// Undo, like completing a task. Nothing when nothing was written.
+  void _offerMediaUndo(MediaStore origin, String label) {
+    final entry = mediaUndoHistory.latest;
+    if (!mounted || entry == null || entry.label != label) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          key: const ValueKey('media-undo-notice'),
+          content: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          duration: const Duration(seconds: 10),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              if (identical(mediaUndoHistory.latest, entry)) {
+                unawaited(_undoMediaLatest(origin));
+              }
+            },
+          ),
+        ),
+      );
   }
 
   Widget _mediaSurface() {
@@ -1215,12 +1250,22 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     final catalog = _catalogFor(origin);
     return MediaStoreBuilder(
       store: origin,
-      builder: (context, state) => catalog == null
-          ? builder(context, state)
-          : ListenableBuilder(
-              listenable: catalog,
-              builder: (context, _) => builder(context, state),
-            ),
+      builder: (context, state) => ListenableBuilder(
+        listenable: Listenable.merge([catalog, mediaUndoHistory]),
+        builder: (context, _) => CallbackShortcuts(
+          bindings: {
+            for (final meta in [false, true])
+              SingleActivator(
+                LogicalKeyboardKey.keyZ,
+                control: !meta,
+                meta: meta,
+              ): () {
+                if (!_textHasFocus) unawaited(_undoMediaLatest(origin));
+              },
+          },
+          child: Focus(autofocus: true, child: builder(context, state)),
+        ),
+      ),
     );
   }
 
@@ -1279,6 +1324,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         onOpenList: (id, {runId}) =>
             _openMediaList(origin, id, people, runId: runId),
         episodes: _catalogFor(origin)?.episodes,
+        undo: _mediaPageUndo(origin),
+        offerUndo: (label) => _offerMediaUndo(origin, label),
         onOpenEntry: (id) => _openMediaEntry(origin, id, people),
         coverImage: _mediaCovers(origin),
         searchCatalog: _mediaRelinkSearch(origin),
@@ -1306,6 +1353,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         people: people,
         textEngine: origin.unified.textEngine,
         episodes: _catalogFor(origin)?.episodes,
+        undo: _mediaPageUndo(origin),
+        offerUndo: (label) => _offerMediaUndo(origin, label),
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         onOpenEntry: (id, {section}) =>
             _openMediaEntry(origin, id, people, section: section),

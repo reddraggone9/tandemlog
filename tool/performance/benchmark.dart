@@ -47,7 +47,7 @@ final durabilityDiagnostics = BenchmarkDurabilityDiagnostics(
   LocalDurability.shared,
 );
 
-// Lee 2026-10-31: one sample per action per shape, no warmups; see run_gate.py.
+// Rule of 2026-10-31: one sample per action per shape, no warmups; see run_gate.py.
 const benchmarkWarmups = 0, benchmarkSamples = 1;
 int sampleStart = 0, sampleEnd = benchmarkWarmups + benchmarkSamples;
 

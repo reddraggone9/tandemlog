@@ -987,7 +987,11 @@ Question: *what's in this list, in order, where am I and what's next?*
   a request. The show's own page has the same rows under `Episodes`, every
   season a row that folds, the one with the next episode open.
   - *Marking.* A tap on an unwatched episode marks it watched today, with the
-    people of the viewing going, else just the viewer; Undo takes it back. A
+    people of the viewing going, else just the viewer. One tap writes, so
+    one tap takes it back where it happened: a brief notice (`Watched Kelp
+    Street S2E4 · Undo`, as when a task is completed), then `Undo Watched …`
+    first in the page's ⋮, or Ctrl+Z. Not a button in the app bar: one that
+    appears there cuts the title, and the rows would move under the finger. A
     tap on a watched one opens its menu instead, so a stray tap never unmarks
     anything; long press, right click and the row-menu keys open the menu on
     any: Watched today (again), Watched up to here…, Watched another day…,

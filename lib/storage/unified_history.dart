@@ -399,7 +399,7 @@ final class UnifiedHistory {
 
   final StoreDecodeMemo? _storeMemo;
 
-  // Lee 11-05 (design/history-store.md): the whole decoded history lives in
+  // Request 11-05 (design/history-store.md): the whole decoded history lives in
   // the profile database, appended in the transactions that advance
   // protected_app_heads. [_storeSeals] mirrors the stored seals while the
   // store is known to match; null means the next commit rebuilds it.
@@ -413,7 +413,7 @@ final class UnifiedHistory {
   bool _catchUpPending = false;
 
   /// True after an open that admitted only the stored state while peers
-  /// have newer bytes; the next refresh applies them (Lee 11-05: lists are
+  /// have newer bytes; the next refresh applies them (request 11-05: lists are
   /// usable during catch-up).
   bool get catchUpPending => _catchUpPending;
 

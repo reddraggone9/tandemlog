@@ -46,9 +46,18 @@ class MediaListPage extends StatefulWidget {
     this.onBack,
     this.textEngine,
     this.episodes,
+    this.undo,
+    this.offerUndo,
   });
   final MediaState state;
   final String listId;
+
+  /// Takes back the section's latest action (in ⋮), or null.
+  final MediaPageUndo? undo;
+
+  /// Shows a brief notice with Undo for the action just written with this
+  /// label (one tap marks an episode, so taking it back is one tap too).
+  final void Function(String label)? offerUndo;
 
   /// Where an unfolded show's seasons and episodes come from (null: only
   /// the Episode entries the workspace has).
@@ -129,7 +138,11 @@ class _MediaListPageState extends State<MediaListPage>
   @override
   Map<String, String> get episodePeople => widget.people;
   @override
-  MediaWrite get episodeWrite => widget.onApply;
+  MediaWrite get episodeWrite => (label, plan) async {
+    final offer = widget.offerUndo;
+    await widget.onApply(label, plan);
+    offer?.call(label);
+  };
   @override
   void openEpisodeEntry(String id) => widget.onOpenEntry(id);
 
@@ -807,8 +820,10 @@ class _MediaListPageState extends State<MediaListPage>
           PopupMenuButton<String>(
             key: const ValueKey('media-list-menu'),
             tooltip: 'More',
-            onSelected: (v) => _menu(list, run, v),
+            onSelected: (v) =>
+                v == 'undo' ? widget.undo?.run() : _menu(list, run, v),
             itemBuilder: (_) => [
+              if (widget.undo case final undo?) mediaUndoItem(undo),
               for (final (value, label) in [
                 ('rename', 'Edit list'),
                 if (run != null) ('edit-run', 'Edit ${run.queue} run'),

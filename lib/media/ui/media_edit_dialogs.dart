@@ -149,8 +149,13 @@ class MediaPlaythroughDialog extends StatefulWidget {
     this.subtitle,
     this.clash,
     this.platforms = const MediaPlatformOptions(),
+    this.watch = false,
   });
   final String title;
+
+  /// A film or show: watched, not played. What only games have (platform,
+  /// goal, hours) shows just where the viewing already has a value.
+  final bool watch;
 
   /// What the Platform chooser offers besides IGDB's list.
   final MediaPlatformOptions platforms;
@@ -292,7 +297,40 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
     return out;
   }
 
-  Widget _people(String label, Set<String> chosen, Set<String> other) => Align(
+  /// Who a film or show is watched with: one group. Someone recorded as
+  /// watching beside a player stays so unless the group changes.
+  Widget _viewers() => _chips(
+    'Watched by',
+    (person) => _who.contains(person) || _watchers.contains(person),
+    (person, on) {
+      if (on) {
+        _who.add(person);
+      } else {
+        _who.remove(person);
+        _watchers.remove(person);
+        if (_who.isEmpty) {
+          _who.addAll(_watchers);
+          _watchers.clear();
+        }
+      }
+    },
+  );
+
+  Widget _people(String label, Set<String> chosen, Set<String> other) =>
+      _chips(label, chosen.contains, (person, on) {
+        if (on) {
+          chosen.add(person);
+          other.remove(person);
+        } else {
+          chosen.remove(person);
+        }
+      });
+
+  Widget _chips(
+    String label,
+    bool Function(String person) chosen,
+    void Function(String person, bool on) choose,
+  ) => Align(
     alignment: AlignmentDirectional.centerStart,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,15 +343,8 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
               FilterChip(
                 key: ValueKey('media-pt-${label.toLowerCase()}-${x.key}'),
                 label: Text(x.value),
-                selected: chosen.contains(x.key),
-                onSelected: (on) => setState(() {
-                  if (on) {
-                    chosen.add(x.key);
-                    other.remove(x.key);
-                  } else {
-                    chosen.remove(x.key);
-                  }
-                }),
+                selected: chosen(x.key),
+                onSelected: (on) => setState(() => choose(x.key, on)),
               ),
           ],
         ),
@@ -350,8 +381,12 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
               ],
               onChanged: (v) => setState(() => _state = v ?? _state),
             ),
-            _people('Plays', _who, _watchers),
-            _people('Watches', _watchers, _who),
+            if (widget.watch)
+              _viewers()
+            else ...[
+              _people('Plays', _who, _watchers),
+              _people('Watches', _watchers, _who),
+            ],
             TextField(
               key: const ValueKey('media-pt-with'),
               controller: _with,
@@ -364,16 +399,17 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                 helperMaxLines: 2,
               ),
             ),
-            MediaPlatformField(
-              key: const ValueKey('media-pt-platform'),
-              value: _platform,
-              title: widget.title,
-              options: widget.platforms,
-              onChanged: (v) => setState(() => _platform = v),
-              helperText: _state == 'planned'
-                  ? 'The one you mean to use'
-                  : null,
-            ),
+            if (!widget.watch || p.platform != null)
+              MediaPlatformField(
+                key: const ValueKey('media-pt-platform'),
+                value: _platform,
+                title: widget.title,
+                options: widget.platforms,
+                onChanged: (v) => setState(() => _platform = v),
+                helperText: _state == 'planned'
+                    ? 'The one you mean to use'
+                    : null,
+              ),
             // Why this platform: the reason for a choice that may change
             // (the PC port lacks the DLC), kept with the run it explains.
             // Only beside a platform (no reason without one).
@@ -391,14 +427,15 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                   hintText: 'e.g. the PC port is missing the DLC',
                 ),
               ),
-            TextField(
-              key: const ValueKey('media-pt-goal'),
-              controller: _goal,
-              decoration: const InputDecoration(
-                labelText: 'Goal',
-                hintText: 'Credits, 100% or your own',
+            if (!widget.watch || p.goal != null)
+              TextField(
+                key: const ValueKey('media-pt-goal'),
+                controller: _goal,
+                decoration: InputDecoration(
+                  labelText: 'Goal',
+                  hintText: widget.watch ? null : 'Credits, 100% or your own',
+                ),
               ),
-            ),
             MediaDateField(
               key: const ValueKey('media-pt-started'),
               controller: _started,
@@ -421,10 +458,14 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                 decoration: const InputDecoration(labelText: 'Level'),
                 items: [
                   for (final l in mediaLevels)
-                    DropdownMenuItem(
-                      value: l,
-                      child: _one(l == 'unknown' ? 'Unknown' : l),
-                    ),
+                    if (!widget.watch ||
+                        l == 'Watched' ||
+                        l == 'unknown' ||
+                        l == p.level)
+                      DropdownMenuItem(
+                        value: l,
+                        child: _one(l == 'unknown' ? 'Unknown' : l),
+                      ),
                 ],
                 onChanged: (v) => setState(() => _level = v ?? _level),
               ),
@@ -442,18 +483,19 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                     setState(() => _verdict = (v ?? '').isEmpty ? null : v),
               ),
             ],
-            TextField(
-              key: const ValueKey('media-pt-hours'),
-              controller: _hours,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+            if (!widget.watch || p.minutes != null)
+              TextField(
+                key: const ValueKey('media-pt-hours'),
+                controller: _hours,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                onChanged: (_) => changed(),
+                decoration: InputDecoration(
+                  labelText: 'Hours',
+                  errorText: _hoursError,
+                ),
               ),
-              onChanged: (_) => changed(),
-              decoration: InputDecoration(
-                labelText: 'Hours',
-                errorText: _hoursError,
-              ),
-            ),
             if (widget.slots.isNotEmpty)
               Align(
                 alignment: AlignmentDirectional.centerStart,

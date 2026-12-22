@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../media/media_record.dart';
 
 /// One confirmed local Media action: what it did, for the Undo tooltip, and
@@ -11,8 +13,9 @@ class MediaUndoEntry {
 
 /// Session-local Media action receipts, like Food's: the latest 50 local
 /// actions of the open workspace. Navigation does not affect them; opening
-/// another workspace clears them.
-class MediaUndoHistory {
+/// another workspace clears them. Notifies when [latest] changes, so a page
+/// opened over the section offers the same Undo.
+class MediaUndoHistory with ChangeNotifier {
   static const capacity = 50;
   String? _workspace;
   final _entries = <MediaUndoEntry>[];
@@ -45,6 +48,7 @@ class MediaUndoHistory {
     if (_entries.any((e) => e.records.any((r) => ids.contains(r.id)))) return;
     _entries.add(MediaUndoEntry(label, records));
     if (_entries.length > capacity) _entries.removeAt(0);
+    notifyListeners();
   }
 
   /// Called after the whole inverse is admitted.
@@ -53,10 +57,12 @@ class MediaUndoHistory {
       throw StateError('The Media Undo action changed.');
     }
     _entries.removeLast();
+    notifyListeners();
   }
 
   void clear() {
     _entries.clear();
     _workspace = null;
+    notifyListeners();
   }
 }

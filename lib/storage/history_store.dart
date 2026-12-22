@@ -22,7 +22,7 @@ typedef StoredRecord = ({UnifiedRecord record, int start, int length});
 /// A stored row before decoding.
 typedef StoredRow = ({int start, int length, String raw, String typed});
 
-/// Lee 11-05: the profile database holds the whole decoded history as rows,
+/// Request 11-05: the profile database holds the whole decoded history as rows,
 /// appended in the same transaction that advances `protected_app_heads`, so a
 /// warm start never re-parses the logs. Not a size-capped cache: only the log
 /// safety limits apply. See design/history-store.md.
@@ -150,7 +150,7 @@ final class HistoryStore {
   }
 
   /// Restores [rows] without re-hashing: trust comes from the seal and the
-  /// open's fast check (Lee 11-05). Pure, so it may run in another isolate.
+  /// open's fast check (request 11-05). Pure, so it may run in another isolate.
   static List<UnifiedRecord> decode(List<StoredRow> rows) =>
       UnifiedDecodedCache.restoreStored([
         for (final row in rows) (row.raw, row.typed),

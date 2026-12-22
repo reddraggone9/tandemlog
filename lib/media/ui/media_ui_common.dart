@@ -11,6 +11,21 @@ typedef MediaWrite =
       List<MediaChange> Function(MediaState) plan,
     );
 
+/// The section's latest action, for a page over it: what it did and taking
+/// it back.
+typedef MediaPageUndo = ({String label, VoidCallback run});
+
+/// The first item of a page's ⋮: `Undo Watched Kelp Street S2E4`.
+PopupMenuItem<String> mediaUndoItem(MediaPageUndo undo) => PopupMenuItem(
+  key: const ValueKey('media-page-undo'),
+  value: 'undo',
+  child: Text(
+    'Undo ${undo.label}',
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+  ),
+);
+
 /// Opens an entry's page; [section] scrolls to a part of it.
 typedef MediaOpenEntry =
     void Function(String entryId, {MediaEntrySection? section});

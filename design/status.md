@@ -187,6 +187,16 @@ reach rule and the unpublished playthrough `run` key are gone); done by
 several people is one rule (each finished it, together or separately).
 [Evidence](../evidence/prerelease-2026.12.1-rc.12/README.md).
 
+2026.12.1-rc.13 (build 142, branch `vex/rc13`): what was watched is episodes,
+never a count (`watched` is gone from the Media format; rc.12 refuses this
+data and this version refuses rc.12's, both earlier test formats); a list page
+shows its series and shows as groups that fold and move as one block, and a
+show unfolds to its seasons and episodes there and on its own page; an episode
+marked by one tap is taken back by one tap on the same page (notice, ⋮,
+Ctrl+Z); a film's or show's viewing has no Platform, Goal or Hours to edit;
+season and episode numbers have no leading zeros. Design and release tooling
+name roles instead of people.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
