@@ -8,6 +8,7 @@ import 'package:tandemlog/media/ui/media_lists_chooser.dart';
 
 import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
 import 'media_editing_more_test.dart' show addNames;
+import 'media_list_groups_test.dart' show GuideFake;
 import 'media_ui_pages_test.dart' show Library, people, pump;
 import 'support/media_platform_pick.dart';
 import 'support/media_ops.dart';
@@ -122,6 +123,73 @@ void main() {
       expect(lib.ops.all.length, before);
     });
 
+    // rc.13 notes review: the button is the next episode's, over the end of a
+    // season too, and "all of it" never takes its place.
+    testWidgets('a show: its next episode, into the next season; all of it '
+        'only when its episodes can be read', (tester) async {
+      final lib = Library();
+      final show = lib.ops.add(
+        'Kelp Street',
+        type: 'Show',
+        auto: {
+          'ids': {'tmdb': 'tv:1'},
+          'episodes': 6,
+          'watches': watchesOf({kim: 2}, day: '2026-11-30'),
+        },
+      );
+      final guide = GuideFake({
+        1: {1: 3, 2: 3},
+      });
+      Future<void> open() => pump(
+        tester,
+        lib,
+        (s, w) => MediaEntryPage(
+          key: ValueKey(guide.online),
+          state: s,
+          entryId: show,
+          person: kim,
+          people: people,
+          episodes: guide,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+        ),
+      );
+      const next = 'media-entry-watched-next', all = 'media-entry-watched-all';
+      Finder starts(String key) => find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith(key),
+      );
+      await open();
+      await tester.pumpAndSettle();
+      expect(find.text('Watched S1E3'), findsOneWidget);
+      await tester.tap(starts(next).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Watched S2E1'), findsOneWidget);
+      await tester.tap(starts(next).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Watched S2E2'), findsOneWidget);
+      expect(_e(lib, show).watched[kim], 4);
+      // Offline: nothing is written, and it says so.
+      guide.online = false;
+      await open();
+      await tester.pumpAndSettle();
+      final before = lib.ops.all.length;
+      expect(tester.widget(starts(all).first), isA<OutlinedButton>());
+      await tester.tap(starts(all).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text("Couldn't load the episodes"),
+        ),
+        findsOneWidget,
+      );
+      expect(lib.ops.all.length, before);
+    });
+
     // A film or show is watched, not played (rc.13 review): no Platform,
     // Goal or Hours unless the viewing holds one, one group of people, and
     // only levels that fit.
@@ -133,14 +201,21 @@ void main() {
       final p = film.playthroughs.single;
       await _entry(tester, lib, film.id);
       await _tap(tester, 'media-entry-earlier-${p.id}');
-      for (final gone in ['Platform', 'Goal', 'Hours', 'Plays', 'Watches']) {
+      for (final gone in [
+        'Platform',
+        'Goal',
+        'Hours',
+        'Level',
+        'Plays',
+        'Watches',
+      ]) {
         expect(find.text(gone), findsNothing, reason: gone);
       }
       expect(find.text('Watched by'), findsOneWidget);
       await captureUx(tester, 'edit-viewing');
-      await _tap(tester, 'media-pt-level');
-      expect(find.text('Credits'), findsNothing);
-      await tester.tap(find.text('Watched').last);
+      await _tap(tester, 'media-pt-state');
+      expect(find.text('Ongoing'), findsNothing);
+      await tester.tap(find.text('Finished').last);
       await tester.pumpAndSettle();
       // Nothing changed: nothing written.
       final before = lib.ops.all.length;

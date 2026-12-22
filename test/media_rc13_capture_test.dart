@@ -35,6 +35,20 @@ Future<void> _page(
   height: 1000,
 );
 
+const _names = [
+  'The Quiet Pier',
+  'Low Tide',
+  'A Borrowed Ladder',
+  'Salt in the Attic',
+  'Fog Signals',
+  'The Night Ferry',
+  'Loose Change',
+  'Paper Boats',
+  'Harbor Rules',
+  'What the Gulls Know',
+  'Slack Water',
+];
+
 void main() {
   setUpAll(() async {
     await loadSdkRoboto();
@@ -138,14 +152,14 @@ void main() {
         width,
         guide: GuideFake({
           1: {1: 6, 2: 8},
-        }),
+        }, names: _names),
       );
       await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Season 2'));
       await tester.pumpAndSettle();
       await captureUx(tester, 'rc13-show-${width.round()}');
-      await tester.longPress(find.text('E6 Part 6 of 2'));
+      await tester.longPress(find.textContaining('E6 ').last);
       await tester.pumpAndSettle();
       await captureUx(tester, 'rc13-episode-menu-${width.round()}');
       await tester.tap(find.text('Watched up to here…'));
@@ -175,7 +189,7 @@ void main() {
           people: people,
           episodes: GuideFake({
             1: {1: 6, 2: 8},
-          }),
+          }, names: _names),
           onApply: (_, _) async {},
           onOpenList: (_, {runId}) {},
         ),

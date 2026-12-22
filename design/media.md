@@ -1054,7 +1054,10 @@ Watched; with a viewing planned it finishes that one). A show or season has
 **Watched S1E4**, its next episode (once its list is read; today, for the
 people of the viewing going, else the viewer), and **Watched all of it** (a
 finished viewing today, asked who with; every aired episode is marked too,
-its day not known); neither once it is done with no viewing going. Any
+its day not known; nothing is written when the episodes can't be
+read); neither once it is done with no viewing going. The next episode's
+button goes on into the next season, whose episodes are read before the last
+one of a season. Any
 other episode is marked where it is listed: the
 Episodes section of the show's page and an unfolded show in a list
 ("Unfolding a show"). The last episode finishes the viewing. Company is Just

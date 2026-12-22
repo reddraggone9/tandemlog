@@ -139,7 +139,8 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             number: x.key.$2,
             name: x.value == null
                 ? null
-                : mediaEpisodeUnit(state, x.value!)?.rest ?? x.value!.title,
+                : _plain(mediaEpisodeUnit(state, x.value!)?.rest) ??
+                      x.value!.title,
             released: x.value?.released,
           ),
       for (final x in read ?? const <MediaGuideEpisode>[])
@@ -147,6 +148,16 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     };
     return out.values.toList()..sort((a, b) => a.number.compareTo(b.number));
   }
+
+  /// An entry's episode name without the quotes its title has around it: the
+  /// catalogue's names have none.
+  static String? _plain(String? name) =>
+      name != null &&
+          name.length > 2 &&
+          name.startsWith('“') &&
+          name.endsWith('”')
+      ? name.substring(1, name.length - 1)
+      : name;
 
   bool _aired(MediaState state, _Episode x) =>
       x.released == null || mediaReleased(x.released!, state.today);
@@ -310,13 +321,38 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
   static int _count(Set<String> seen, int season) =>
       seen.where((x) => x.startsWith('s${season}e')).length;
 
+  /// Reads [season] of [e] if it wasn't yet, for [nextEpisode]; whether it
+  /// is known (or can't be).
+  bool _seasonRead(MediaEntry e, int season) {
+    final show = _showOf(e);
+    if (show == null || !(episodeSource?.canLoad ?? false)) return true;
+    unawaited(
+      _read<(int, int), List<MediaGuideEpisode>>(_episodes, (
+        show,
+        season,
+      ), (x) => x.episodes(show, season)),
+    );
+    return _episodes[(show, season)]?.done ?? true;
+  }
+
   /// The next episode of [e] for this person, once its season is read: the
-  /// first aired one they haven't watched (specials aside).
+  /// first aired one they haven't watched (specials aside). Before the last
+  /// one of a season the season after it is read too, so the next is known
+  /// when it is marked.
   String? nextEpisode(MediaState state, MediaEntry e) {
     if (e.type != 'Show' && e.type != 'Season') return null;
     final seen = state.shownEpisodes(e, episodePerson);
-    for (final s in _seasonsOf(state, e)) {
-      if (s.number == 0 || _count(seen, s.number) >= s.episodes) continue;
+    final seasons = [
+      for (final s in _seasonsOf(state, e))
+        if (s.number != 0) s,
+    ];
+    for (final (i, s) in seasons.indexed) {
+      final left = s.episodes - _count(seen, s.number);
+      if (left <= 0) continue;
+      if (!_seasonRead(e, s.number)) return null;
+      if (left == 1 && i + 1 < seasons.length) {
+        _seasonRead(e, seasons[i + 1].number);
+      }
       for (final x in _episodesOf(state, e, s.number)) {
         final id = 's${s.number}e${x.number}';
         if (!seen.contains(id)) return _aired(state, x) ? id : null;
@@ -337,7 +373,10 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final show = _showOf(e);
     if (show != null) {
       await _read(_seasons, show, (s) => s.seasons(show));
-      if (_seasons[show]?.value == null) _seasons.remove(show);
+      if (_seasons[show]?.value == null) {
+        _seasons.remove(show);
+        if (e.place?.season == null) return null;
+      }
     }
     final out = <String>[];
     for (final s in _seasonsOf(state, e)) {

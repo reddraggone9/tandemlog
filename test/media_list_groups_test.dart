@@ -203,7 +203,10 @@ Future<void> _drag(WidgetTester tester, Finder from, double dy) async {
 }
 
 class GuideFake implements MediaEpisodeSource {
-  GuideFake(this.shows, {this.online = true});
+  GuideFake(this.shows, {this.online = true, this.names = const []});
+
+  /// Episode names, in turn (else `Part 3 of 1`).
+  final List<String> names;
   final Map<int, Map<int, int>> shows;
   bool online;
   final reads = <String>[];
@@ -224,7 +227,12 @@ class GuideFake implements MediaEpisodeSource {
     if (!online) return null;
     return [
       for (var i = 1; i <= shows[show]![season]!; i++)
-        MediaGuideEpisode(i, name: 'Part $i of $season'),
+        MediaGuideEpisode(
+          i,
+          name: names.isEmpty
+              ? 'Part $i of $season'
+              : names[(season * 5 + i) % names.length],
+        ),
     ];
   }
 }

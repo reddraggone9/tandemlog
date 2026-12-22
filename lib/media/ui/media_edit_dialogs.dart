@@ -259,7 +259,14 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       'platformReason': _platform.isNone ? null : _text(_platformReason),
       'started': _text(_started),
       'finished': finished,
-      'level': _level,
+      // A film or show finished here was watched: there is no other level.
+      'level':
+          widget.watch &&
+              _state == 'finished' &&
+              p.state != 'finished' &&
+              _level == 'unknown'
+          ? 'Watched'
+          : _level,
       'verdict': _ended ? _verdict : p.verdict,
       'minutes': mediaParseHours(_hours.text),
       'slots': sorted(_slots),
@@ -377,7 +384,8 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
               ),
               items: [
                 for (final s in mediaStates)
-                  DropdownMenuItem(value: s, child: _one(mediaStateLabel(s))),
+                  if (!widget.watch || s != 'ongoing' || p.state == s)
+                    DropdownMenuItem(value: s, child: _one(mediaStateLabel(s))),
               ],
               onChanged: (v) => setState(() => _state = v ?? _state),
             ),
@@ -451,24 +459,22 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                 today: widget.today,
                 onChanged: changed,
               ),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                key: const ValueKey('media-pt-level'),
-                initialValue: _level,
-                decoration: const InputDecoration(labelText: 'Level'),
-                items: [
-                  for (final l in mediaLevels)
-                    if (!widget.watch ||
-                        l == 'Watched' ||
-                        l == 'unknown' ||
-                        l == p.level)
+              if (!widget.watch ||
+                  !const {'Watched', 'unknown'}.contains(p.level))
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  key: const ValueKey('media-pt-level'),
+                  initialValue: _level,
+                  decoration: const InputDecoration(labelText: 'Level'),
+                  items: [
+                    for (final l in mediaLevels)
                       DropdownMenuItem(
                         value: l,
                         child: _one(l == 'unknown' ? 'Unknown' : l),
                       ),
-                ],
-                onChanged: (v) => setState(() => _level = v ?? _level),
-              ),
+                  ],
+                  onChanged: (v) => setState(() => _level = v ?? _level),
+                ),
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 key: const ValueKey('media-pt-verdict'),

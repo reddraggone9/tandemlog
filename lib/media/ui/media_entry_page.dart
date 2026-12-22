@@ -701,8 +701,16 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         ? _Company('', running.who, const [])
         : await _chooseWatchCompany('Watched all of it', e.title);
     if (c == null || !mounted) return;
-    final aired = await airedEpisodes(s, e) ?? const <String>[];
+    // Episodes are what is recorded: none can be marked when they can't be
+    // read, so nothing is (as "Watched up to here…").
+    final aired = await airedEpisodes(s, e);
     if (!mounted) return;
+    if (aired == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't load the episodes")),
+      );
+      return;
+    }
     final seen = e.watches.map((w) => (w.person, w.episode)).toSet();
     await _apply('Watched all of ${e.title}', (st) {
       final missing = [
@@ -754,7 +762,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     void watchedAll() => _watchedAll(e);
     const label = Text('Watched all of it');
     return next == null
-        ? [FilledButton(key: all, onPressed: watchedAll, child: label)]
+        ? [
+            // Not where the next episode's button just was.
+            if (canUnfold(s, e))
+              OutlinedButton(key: all, onPressed: watchedAll, child: label)
+            else
+              FilledButton(key: all, onPressed: watchedAll, child: label),
+          ]
         : [
             FilledButton(
               key: ValueKey('media-entry-watched-next$suffix'),
