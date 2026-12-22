@@ -280,7 +280,8 @@ regenerated once a stable release writes Media).
   while it is done by each of them, together or separately (Done, below).
   A row with a date (`since`) counts only finishes on or after it, as a
   run does (Counting from a date, below): adding a game that is already
-  done there writes the row with today's date, so it waits for a new
+  done there writes the row with today's date (tomorrow's when it was
+  finished today), so it waits for a new
   playthrough; a planned playthrough decides nothing. Drop makes a row reappear where it
   was; a dropped game with no row goes to the top of the queue that fits its
   company. "Saved for watching" is a flag on a Solo row.
@@ -339,11 +340,15 @@ regenerated once a stable release writes Media).
   can say otherwise in that run: its own day (replay this one here, in a
   run that otherwise counts everything) or `ever` (its earlier plays count
   whatever the run's day: a series from the start except the games just
-  finished). `MediaRun.sinceOf`, `MediaState.runDone`.
+  finished). The later of a member's own day and the run's holds, so
+  starting a run over also waits for a game replayed before that day;
+  `ever` stays. `MediaRun.sinceOf`, `MediaState.runDone`.
   - **A day, not a time.** Finishes are stored as days: a finish on the
     day counts; a finish with no full date (a year, a month, unknown) never
     counts, since nobody can say it was after. The day can be in the past
-    (a pass that started last year counts the finishes since).
+    (a pass that started last year counts the finishes since). A replay
+    chosen the day the game was finished counts from the next day
+    (`mediaReplayDay`), or that finish would tick it at once.
   - **Company** (decided 2026-12-21). A Solo run that counts from a day
     counts only games its person played without another household player
     (solo, or with someone watching): a co-op finish doesn't tick a solo
@@ -1242,12 +1247,13 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   are (right-click or the menu key on a member of the list page while the
   run is shown, where a long press drags the row; long-press the entry
   page's Lists row, one item per run it is in), and only
-  the one that changes something is offered (principle 24): **Replay in
-  <queue> run** ("Counts from today") on a member the run counts done;
+  the one that changes something is offered (principle 24), so a run has at most one item per member: **Replay in
+  <queue> run** ("Not done until finished again") on a member the run
+  counts done, a finished replay too;
   **Count earlier play in <queue> run** ("Done before this run started
   over") on a ↻ member of a run that started over (films and shows say
   watch and Rewatch); **Don't replay in
-  <queue> run** ("Waiting since <day>") or **Replay with the <queue>
+  <queue> run** ("Done by the earlier play") or **Replay with the <queue>
   run** to take either back. Left out: a per-member date picker (the CLI's
   `--replay ENTRY=DAY` covers a back-dated one) and any wording on backlog
   rows beyond the count. CLI: `media run edit --since DAY|today|none

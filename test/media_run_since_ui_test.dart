@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
 import 'package:tandemlog/media/ui/media_list_page.dart';
 import 'package:tandemlog/media/ui/media_ui_common.dart';
 
@@ -181,6 +182,126 @@ void main() {
       expect(s.runProgress(s.run(f.run)!).done, 3);
     });
   }
+
+  testWidgets('a replay finished again can be replayed again, and one '
+      'finished today still waits', (tester) async {
+    final f = _library();
+    Future<void> menu() async {
+      await _page(tester, f.lib, f.list);
+      await _menu(tester, f.ids[0]);
+    }
+
+    bool done() {
+      final s = f.lib.ops.state;
+      return s.runDone(s.run(f.run)!, s.entries[f.ids[0]]!);
+    }
+
+    final today = f.lib.ops.state.today;
+    await menu();
+    await tester.tap(find.text('Replay in Solo run'));
+    await tester.pumpAndSettle();
+    expect(done(), isFalse);
+    f.lib.ops.apply(
+      (s) => startChanges(s, f.ids[0], person: kim, started: today),
+    );
+    f.lib.ops.apply(
+      (s) => finishChanges(s, f.ids[0], person: kim, date: today),
+    );
+    expect(done(), isTrue);
+    await menu();
+    expect(find.text("Don't replay in Solo run"), findsNothing);
+    await tester.tap(find.text('Replay in Solo run'));
+    await tester.pumpAndSettle();
+    expect(done(), isFalse);
+    await menu();
+    await tester.tap(find.text("Don't replay in Solo run"));
+    await tester.pumpAndSettle();
+    expect(done(), isTrue);
+  });
+
+  testWidgets('a waiting game in a run started over later can keep its '
+      'earlier play', (tester) async {
+    final f = _library();
+    f.lib.ops.apply(
+      (s) => [runMemberSinceChange(s, f.run, f.ids[0], '2024-05-01')],
+    );
+    f.lib.ops.apply((s) => [runSinceChange(s, f.run, '2025-12-20')]);
+    await _page(tester, f.lib, f.list);
+    await _menu(tester, f.ids[0]);
+    expect(find.text("Don't replay in Solo run"), findsNothing);
+    await tester.tap(find.text('Count earlier play in Solo run'));
+    await tester.pumpAndSettle();
+    final s = f.lib.ops.state;
+    expect(s.runDone(s.run(f.run)!, s.entries[f.ids[0]]!), isTrue);
+  });
+
+  // The phone's route: a long press on the list under Lists.
+  testWidgets('the entry page offers one choice per run by long press', (
+    tester,
+  ) async {
+    final f = _library();
+    f.lib.ops.apply(
+      (s) => createRunChanges(
+        s,
+        id: uid(0x992),
+        list: f.list,
+        person: kim,
+        queue: 'Together',
+        household: [kim, dana],
+      ),
+    );
+    Future<void> menu(String entry) async {
+      await pump(
+        tester,
+        f.lib,
+        (s, w) => MediaEntryPage(
+          state: s,
+          entryId: entry,
+          person: kim,
+          people: people,
+          onApply: w,
+          onOpenList: (_, {runId}) {},
+          textEngine: mediaTestEngine,
+        ),
+        width: 390,
+        height: 844,
+      );
+      final row = _key('media-entry-list-${f.list}');
+      await tester.scrollUntilVisible(
+        row,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.longPress(row);
+      await tester.pumpAndSettle();
+    }
+
+    await menu(f.ids[0]);
+    expect(find.text('Replay in Solo run'), findsOneWidget);
+    // Dana hasn't finished it: the Together run waits already.
+    expect(find.text('Replay in Together run'), findsNothing);
+    await captureUx(tester, 'rc12-entry-replay-390');
+    await tester.ensureVisible(find.text('Replay in Solo run'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Replay in Solo run'));
+    await tester.pumpAndSettle();
+    var s = f.lib.ops.state;
+    expect(s.runDone(s.run(f.run)!, s.entries[f.ids[0]]!), isFalse);
+    await menu(f.ids[0]);
+    await captureUx(tester, 'rc12-entry-dont-replay-390');
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    f.lib.ops.apply((s) => [runSinceChange(s, f.run, '2025-12-20')]);
+    await menu(f.ids[1]);
+    await captureUx(tester, 'rc12-entry-count-earlier-390');
+    await tester.ensureVisible(find.text('Count earlier play in Solo run'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Count earlier play in Solo run'));
+    await tester.pumpAndSettle();
+    s = f.lib.ops.state;
+    expect(s.runDone(s.run(f.run)!, s.entries[f.ids[1]]!), isTrue);
+  });
 
   testWidgets('a started-over run marks its first game Next beside ↻', (
     tester,

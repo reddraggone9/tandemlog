@@ -2559,7 +2559,7 @@ List<AgentCommand> _queueCommands() => [
       const AgentArg(
         'replay',
         'string',
-        'Replay this member in this run: it counts from today, or from ENTRY=YYYY-MM-DD; repeat.',
+        'Replay this member in this run: it counts from today (tomorrow when it was finished today), or from ENTRY=YYYY-MM-DD; repeat.',
         repeated: true,
       ),
       const AgentArg(
@@ -2641,7 +2641,9 @@ List<AgentCommand> _queueCommands() => [
         count(
           'replay',
           dated ? x.substring(0, at) : x,
-          dated ? x.substring(at + 1) : today,
+          dated
+              ? x.substring(at + 1)
+              : mediaState(call).runReplayDay(r, resolveEntry(call, x)),
         );
       }
       for (final x in call.strings('count-earlier')) {

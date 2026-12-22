@@ -3464,14 +3464,7 @@ List<int> mediaFixturePlan() => utf8.encode(
               'owned': [
                 {'platform': 'Platform ${i % 8}', 'format': 'digital'},
               ],
-              'notes': [
-                if (i % 3 == 0)
-                  {
-                    'key': 'n$i',
-                    'date': '2024-01-0${1 + i % 9}',
-                    'text': 'Synthetic note ${'x' * (i % 200)}',
-                  },
-              ],
+              if (i % 3 == 0) 'notes': 'Synthetic note ${'x' * (i % 200)}',
               'playthroughs': [
                 if (i % 5 == 0)
                   {

@@ -1704,6 +1704,9 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     final choice = await showMediaMenu<String>(
       context,
       items: [
+        // Which plays of this game each run counts (rc.12).
+        for (final r in runs)
+          ...mediaMemberSinceItems(s, r, e, keyPrefix: 'media-entry-list'),
         for (final r in runs)
           MediaMenuItem(
             'run:${r.id}',
@@ -1730,9 +1733,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                   : 'Stays in the run; Next comes to it once the rest is done',
               key: ValueKey('media-entry-list-last-${r.queue}'),
             ),
-        // Which plays of this game each run counts (rc.12).
-        for (final r in runs)
-          ...mediaMemberSinceItems(s, r, e, keyPrefix: 'media-entry-list'),
         MediaMenuItem(
           'exclude',
           excluded ? 'Count in ${l.name} again' : "Don't count in ${l.name}",

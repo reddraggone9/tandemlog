@@ -1206,10 +1206,27 @@ List<MediaChange> moveQueueBlockChanges(
       : [queueChange(q!.people, queue, renumbered)];
 }
 
+/// The day a backlog row that waits for [e] again counts from
+/// ([mediaReplayDay]), as the row counts finishes.
+String _rowReplayDay(
+  MediaState state,
+  MediaEntry e,
+  List<String> people,
+  String person,
+  String queue,
+  String today,
+) => mediaReplayDay(
+  today,
+  (day) => queue == 'Together'
+      ? state.doneBy(e, people, since: day)
+      : state.doneSince(e, person, day, company: true),
+);
+
 /// Put [entry] in [person]'s [queue] (the entry page's "Add to Solo" /
 /// "Add to Together", `media queue add`). A row of a game already done
 /// there would stay hidden (design/media.md §3 "Queues"), so its row counts
-/// from [today] (the state's day when not given): it waits for a playthrough from that day on (rc.12; no
+/// from [today] (the state's day when not given; the next day when it was
+/// finished that day): it waits for a playthrough from then on (rc.12; no
 /// planned playthrough is written).
 List<MediaChange> queueEntryChanges(
   MediaState state,
@@ -1226,6 +1243,7 @@ List<MediaChange> queueEntryChanges(
   final done = queue == 'Together'
       ? state.doneBy(e, people)
       : e.doneLast(person);
+  final day = _sinceDay(today ?? state.today)!;
   return [
     queueAddChange(
       state,
@@ -1235,7 +1253,7 @@ List<MediaChange> queueEntryChanges(
       kind: 'entry',
       bottom: bottom,
       saved: saved,
-      since: done ? _sinceDay(today ?? state.today) : null,
+      since: done ? _rowReplayDay(state, e, people, person, queue, day) : null,
       household: household,
     ),
   ];
@@ -1271,7 +1289,18 @@ List<MediaChange> replayRowChanges(
   if (!done) return const [];
   return [
     queueChange(q.people, queue, [
-      {'target': entry, 'kind': 'entry', 'since': _sinceDay(today)},
+      {
+        'target': entry,
+        'kind': 'entry',
+        'since': _rowReplayDay(
+          state,
+          e,
+          q.people,
+          person,
+          queue,
+          _sinceDay(today)!,
+        ),
+      },
     ]),
   ];
 }

@@ -1042,6 +1042,19 @@ class MediaList {
   };
 }
 
+/// The day a replay chosen on [today] counts from: today, or tomorrow when a
+/// finish of today is there already ([doneFrom] today). Finishes are stored
+/// as days, so counting from today would leave it done.
+String mediaReplayDay(String today, bool Function(String day) doneFrom) {
+  if (!doneFrom(today)) return today;
+  final d = DateTime.parse(today);
+  return DateTime.utc(
+    d.year,
+    d.month,
+    d.day + 1,
+  ).toIso8601String().substring(0, 10);
+}
+
 /// A list's row in one queue (design/media.md §3 "Runs"): a person's Solo
 /// queue, or the Together queue shared by [people].
 class MediaRun {
@@ -1076,7 +1089,7 @@ class MediaRun {
   /// [since]); null: every play of it counts.
   String? sinceOf(String entry) => switch (memberSince[entry]) {
     mediaSinceEver => null,
-    final String d => d,
+    final String d => since != null && since!.compareTo(d) > 0 ? since : d,
     null => since,
   };
 
@@ -1759,6 +1772,19 @@ class MediaState {
   /// Whether run [runId] exists and holds [entryId] as a member.
   bool holdsMember(String runId, String entryId) =>
       _runsWith[entryId]?.any((r) => r.id == runId) ?? false;
+
+  /// Whether member [e] would be done in [run] with no choice of its own
+  /// (the run's day alone).
+  bool runDoneAsRun(MediaRun run, MediaEntry e) =>
+      doneBy(e, run.people, since: run.since, company: run.queue != 'Together');
+
+  /// The day a replay of member [e] in [run] chosen today counts from
+  /// ([mediaReplayDay]).
+  String runReplayDay(MediaRun run, MediaEntry e) => mediaReplayDay(
+    today,
+    (day) =>
+        doneBy(e, run.people, since: day, company: run.queue != 'Together'),
+  );
 
   /// Whether member [e] is to be played again in [run] (↻): its people
   /// have done it before, and the run counts from a day it hasn't been

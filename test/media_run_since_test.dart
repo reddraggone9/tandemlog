@@ -419,6 +419,44 @@ void main() {
     expect(ops.state.view(kim).backlog('Solo'), isEmpty);
   });
 
+  // UX review 2026-12-21: a finish counts from its own day on, so a replay
+  // chosen the day the game was finished counts from the next day.
+  test('a replay chosen on the day of the finish waits for a new one', () {
+    final ops = MediaOps(today: '2026-12-31');
+    final one = _game(ops, 'Ring One', 2001);
+    _finish(ops, one, date: '2026-12-31');
+    ops.apply((s) => queueEntryChanges(s, kim, 'Solo', one));
+    expect(ops.state.queue(kim, 'Solo')!.rows.single.since, '2027-01-01');
+    expect(ops.state.view(kim).backlog('Solo'), hasLength(1));
+    _finish(ops, one, date: '2027-01-01');
+    expect(ops.state.view(kim).backlog('Solo'), isEmpty);
+    ops.apply(
+      (s) => replayRowChanges(s, one, person: kim, today: '2027-01-01'),
+    );
+    expect(ops.state.queue(kim, 'Solo')!.rows.single.since, '2027-01-02');
+  });
+
+  test('starting a run over later waits for a game replayed before that; '
+      'one that keeps its earlier play still does', () {
+    final ops = MediaOps(today: '2026-12-21');
+    final one = _game(ops, 'Ring One', 2001);
+    final two = _game(ops, 'Ring Two', 2002);
+    _finish(ops, one);
+    _finish(ops, two);
+    final r = _run(ops, 'Ring', [one, two], base: 0x7a0).run;
+    ops.apply((s) => [runMemberSinceChange(s, r, one, '2026-12-10')]);
+    ops.apply((s) => [runMemberSinceChange(s, r, two, mediaSinceEver)]);
+    _finish(ops, one, date: '2026-12-15');
+    expect(ops.state.runProgress(ops.state.run(r)!).done, 2);
+    ops.apply((s) => [runSinceChange(s, r, '2026-12-20')]);
+    final s = ops.state;
+    expect(s.runProgress(s.run(r)!).done, 1);
+    expect(s.runProgress(s.run(r)!).next?.title, 'Ring One');
+    // A later day of its own still holds.
+    ops.apply((s) => [runMemberSinceChange(s, r, one, '2026-12-25')]);
+    expect(ops.state.run(r)!.sinceOf(one), '2026-12-25');
+  });
+
   test('a row of a game not finished yet has no date', () {
     final ops = MediaOps(today: '2026-12-21');
     final one = _game(ops, 'Ring One', 2001);

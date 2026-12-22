@@ -1285,9 +1285,7 @@ class _MediaRunDialogState extends State<MediaRunDialog> {
             label: 'Start over from',
             today: widget.today,
             partial: false,
-            helper:
-                'Only what was played or watched on or after this day '
-                'counts. Empty: everything counts.',
+            helper: 'Only what you finish or watch from this day on counts',
             onChanged: () => setState(() {}),
           ),
         ],
