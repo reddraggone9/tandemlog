@@ -259,6 +259,85 @@ void main() {
     expect(s.doneFor(s.entries[eps[2]]!, kim), isTrue);
   });
 
+  // Fresh-eyes review of rc.13: a wrong tap on the last episode finishes the
+  // show; "Not watched" took back the episode and left "finished today".
+  test('not watched takes back the viewing its episode had finished', () {
+    final ops = MediaOps();
+    final show = ops.add('Kelp Street', type: 'Show', auto: {'episodes': 4});
+    void watch(List<String> episodes, {List<String>? who, String? day}) =>
+        ops.apply(
+          (s) => watchChanges(
+            s,
+            show,
+            person: kim,
+            who: who,
+            episodes: episodes,
+            day: day ?? ops.today,
+          ),
+        );
+    void unwatch(String episode) => ops.apply(
+      (s) => unwatchChanges(s, show, people: [kim], episodes: [episode]),
+    );
+    MediaEntry e() => ops.state.entries[show]!;
+    watch(['s1e1', 's1e2', 's1e3'], day: '2026-11-01');
+    watch(['s1e4']);
+    expect(e().playthroughs.single.state, 'finished');
+    unwatch('s1e4');
+    expect(e().playthroughs, isEmpty);
+    expect(e().watched, {kim: 3});
+    expect(ops.state.doneFor(e(), kim), isFalse);
+
+    // A viewing with a start goes on.
+    ops.apply((s) => startChanges(s, show, person: kim, started: '2026-11-01'));
+    watch(['s1e4']);
+    expect(e().playthroughs.single.state, 'finished');
+    unwatch('s1e4');
+    final p = e().playthroughs.single;
+    expect(
+      (p.state, p.started, p.finished),
+      ('inProgress', '2026-11-01', null),
+    );
+
+    // Watched together: it stays the other's.
+    final film = ops.add('Low Tide', type: 'Show', auto: {'episodes': 1});
+    ops.apply(
+      (s) => watchChanges(
+        s,
+        film,
+        person: kim,
+        who: [kim, dana],
+        episodes: ['s1e1'],
+        day: s.today,
+      ),
+    );
+    ops.apply(
+      (s) => unwatchChanges(s, film, people: [kim], episodes: ['s1e1']),
+    );
+    expect(ops.state.entries[film]!.playthroughs.single.who, [dana]);
+
+    // A finish with a verdict is a record of its own.
+    final other = ops.add('Slack Water', type: 'Show', auto: {'episodes': 1});
+    ops.apply(
+      (s) => watchChanges(
+        s,
+        other,
+        person: kim,
+        episodes: ['s1e1'],
+        day: '2020-05-01',
+      ),
+    );
+    final id = ops.state.entries[other]!.playthroughs.single.id;
+    ops.apply(
+      (s) => [
+        playthroughChange(s, other, {'id': id, 'verdict': 'Loved it'}),
+      ],
+    );
+    ops.apply(
+      (s) => unwatchChanges(s, other, people: [kim], episodes: ['s1e1']),
+    );
+    expect(ops.state.entries[other]!.playthroughs.single.state, 'finished');
+  });
+
   test('the entries of one show share what was watched, whichever it was '
       'recorded on and whenever they were added', () {
     final (ops, show, eps) = _watchedShow();

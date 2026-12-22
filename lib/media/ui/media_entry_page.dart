@@ -1555,7 +1555,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         subtitle: _withText(p, watch: mediaWatchType(e.type)),
         playthrough: p,
         people: widget.people,
-        slots: _slotChoices(e),
+        // Slots are consoles and moments for games; a viewing keeps its own.
+        slots: mediaWatchType(e.type) && p.slots.isEmpty
+            ? const []
+            : _slotChoices(e),
         today: today,
         clash: (state, who, watchers, withText) =>
             _clash(e, p.id, state, who, watchers, withText),

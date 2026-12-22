@@ -949,7 +949,7 @@ Question: *what's in this list, in order, where am I and what's next?*
     (✓ when all), a chevron; line 2 only a stretch's years and, folded,
     `Next: …` when the list's Next is inside. Its rows sit behind a thin
     line and drop the group's name in front of a subtitle (ux-principles
-    52), an episode the show's (`E4 “The Quiet Pier”`). Ten or more end
+    52), an episode the show's (`E4 The Quiet Pier`). Ten or more end
     with `Fold <name>`.
   - *What opens.* A list of up to 20 rows shows every group open; a longer
     one only the group with Next. Folding by each group's own size was
@@ -993,7 +993,8 @@ Question: *what's in this list, in order, where am I and what's next?*
     first in the page's ⋮, or Ctrl+Z. Not a button in the app bar: one that
     appears there cuts the title, and the rows would move under the finger. A
     tap on a watched one opens its menu instead, so a stray tap never unmarks
-    anything; long press, right click and the row-menu keys open the menu on
+    anything (`Not watched` there says the day it was watched, and takes
+    back a viewing the episode had finished); long press, right click and the row-menu keys open the menu on
     any: Watched today (again), Watched up to here…, Watched another day…,
     Not watched, Open (when the episode is an entry). The two with a "…" ask
     When (Today, Yesterday, Pick a day…, Day not known) and Who with.

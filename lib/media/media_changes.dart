@@ -630,7 +630,10 @@ List<MediaChange> watchChanges(
 /// [people] did not watch [episodes] (null: the title itself) of [entry]:
 /// every watch of them recorded for them, by a person or a source, is taken
 /// back. A source that reports the same day again changes nothing; a watch
-/// on another day counts.
+/// on another day counts. A show or season that is no longer watched whole
+/// takes back the viewing that said so, as [watchChanges] wrote it with the
+/// last episode: a viewing with a start goes on, one that only recorded the
+/// finish goes (or stays the others').
 List<MediaChange> unwatchChanges(
   MediaState state,
   String entry, {
@@ -638,18 +641,80 @@ List<MediaChange> unwatchChanges(
   required Iterable<String?> episodes,
 }) {
   final gone = episodes.toSet();
+  final e = requireEntry(state, entry);
   return [
     ?editEntryChange(
       state,
       entry,
       manual: {
         'watches': {
-          for (final w in requireEntry(state, entry).watches)
+          for (final w in e.watches)
             if (people.contains(w.person) && gone.contains(w.episode))
               mediaWatchKey(w.person, w.day, w.episode): false,
         },
       },
     ),
+    ..._unfinishedBy(state, e, people, gone),
+  ];
+}
+
+/// The finished viewings of [e] that taking back [gone] for [people] undoes:
+/// each one's latest, when they had watched the whole and no longer have.
+/// One with a verdict or details of its own is a record of its own and stays.
+Iterable<MediaChange> _unfinishedBy(
+  MediaState state,
+  MediaEntry e,
+  List<String> people,
+  Set<String?> gone,
+) {
+  final total = e.type == 'Show' || e.type == 'Season' ? e.watchTotal : null;
+  if (total == null) return const [];
+  final undone = <MediaPlaythrough, Set<String>>{};
+  for (final person in people) {
+    final had = e.episodesWatched(person);
+    if (had.length < total || had.difference(gone).length >= total) continue;
+    final p = e.playthroughs
+        .where((p) => p.state == 'finished' && p.involves(person))
+        .fold<MediaPlaythrough?>(
+          null,
+          (a, b) =>
+              a == null || (b.finished ?? '').compareTo(a.finished ?? '') >= 0
+              ? b
+              : a,
+        );
+    if (p == null || p.verdict != null || p.minutes != null) continue;
+    // A viewing that ended another day wasn't ended by this episode.
+    if (p.started != null &&
+        !e.watches.any(
+          (w) =>
+              w.person == person &&
+              gone.contains(w.episode) &&
+              w.day == p.finished,
+        )) {
+      continue;
+    }
+    (undone[p] ??= {}).add(person);
+  }
+  return [
+    for (final MapEntry(key: p, value: out) in undone.entries)
+      if (p.started != null)
+        playthroughChange(state, e.id, {
+          'id': p.id,
+          'state': 'inProgress',
+          'finished': null,
+          'level': 'unknown',
+        })
+      else if ({...p.who, ...p.watchers}.difference(out).isEmpty)
+        playthroughChange(state, e.id, {'id': p.id, 'deleted': true})
+      else
+        playthroughChange(state, e.id, {
+          'id': p.id,
+          'who': [
+            for (final x in {...p.who, ...p.watchers})
+              if (!out.contains(x)) x,
+          ]..sort(),
+          'watchers': <String>[],
+        }),
   ];
 }
 

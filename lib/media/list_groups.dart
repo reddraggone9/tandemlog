@@ -230,7 +230,12 @@ MediaEpisodeUnit? mediaEpisodeUnit(MediaState state, MediaEntry e) {
   final t = _numbered.firstMatch(e.title);
   if (t != null &&
       (part.isEmpty || part.toLowerCase() == t[1]!.trim().toLowerCase())) {
-    final rest = t[4]!.trim();
+    // The name alone: after its number (`E4 The Quiet Pier`) the quotes the
+    // title has around it say nothing, and the catalogue's names have none.
+    var rest = t[4]!.trim();
+    if (rest.length > 2 && rest.startsWith('“') && rest.endsWith('”')) {
+      rest = rest.substring(1, rest.length - 1);
+    }
     return MediaEpisodeUnit(
       part.isEmpty ? t[1]!.trim() : part,
       season: int.parse(t[2]!),

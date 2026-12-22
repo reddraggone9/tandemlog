@@ -139,8 +139,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             number: x.key.$2,
             name: x.value == null
                 ? null
-                : _plain(mediaEpisodeUnit(state, x.value!)?.rest) ??
-                      x.value!.title,
+                : mediaEpisodeUnit(state, x.value!)?.rest ?? x.value!.title,
             released: x.value?.released,
           ),
       for (final x in read ?? const <MediaGuideEpisode>[])
@@ -148,16 +147,6 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     };
     return out.values.toList()..sort((a, b) => a.number.compareTo(b.number));
   }
-
-  /// An entry's episode name without the quotes its title has around it: the
-  /// catalogue's names have none.
-  static String? _plain(String? name) =>
-      name != null &&
-          name.length > 2 &&
-          name.startsWith('“') &&
-          name.endsWith('”')
-      ? name.substring(1, name.length - 1)
-      : name;
 
   bool _aired(MediaState state, _Episode x) =>
       x.released == null || mediaReleased(x.released!, state.today);
@@ -417,9 +406,17 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
 
   static String _label(String episode) => episode.toUpperCase();
 
+  /// The show of [e] before an episode's number, which says the season.
+  static String _showName(MediaEntry e) {
+    final show = e.type == 'Season'
+        ? e.title.replaceFirst(RegExp(r'\s*[:,–—-]?\s*Season \d+$'), '')
+        : e.title;
+    return show.isEmpty ? e.title : show;
+  }
+
   Future<void> _markToday(MediaState state, MediaEntry e, String episode) =>
       episodeWrite(
-        'Watched ${e.title} ${_label(episode)}',
+        'Watched ${_showName(e)} ${_label(episode)}',
         (s) => watchChanges(
           s,
           e.id,
@@ -449,6 +446,10 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       (w) => w.person == me && w.episode == id && w.day == state.today,
     );
     final watched = e.watches.any((w) => w.person == me && w.episode == id);
+    final last = [
+      for (final w in e.watches)
+        if (w.person == me && w.episode == id) ?w.day,
+    ].fold<String?>(null, (a, b) => a == null || b.compareTo(a) > 0 ? b : a);
     // A finished viewing of the episode's own entry is edited there.
     final viewing =
         entry != null &&
@@ -492,11 +493,15 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             key: ValueKey('media-episode-day'),
           ),
         if (watched && !viewing)
-          const MediaMenuItem(
+          MediaMenuItem(
             'not',
             'Not watched',
+            // When it was, last: the row has only its mark.
+            subtitle: last == null
+                ? null
+                : 'Watched ${mediaDate(last, today: state.today)}',
             icon: Icons.remove_circle_outline,
-            key: ValueKey('media-episode-not'),
+            key: const ValueKey('media-episode-not'),
           ),
         if (entry != null)
           const MediaMenuItem(
@@ -515,7 +520,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         openEpisodeEntry(entry!.id);
       case 'not':
         await episodeWrite(
-          '${e.title} ${_label(id)} not watched',
+          '${_showName(e)} ${_label(id)} not watched',
           (s) => unwatchChanges(s, e.id, people: [me], episodes: [id]),
         );
       default:
@@ -563,7 +568,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
           ];
         }
         await episodeWrite(
-          'Watched ${e.title} ${upTo ? 'up to ' : ''}${_label(id)}',
+          'Watched ${_showName(e)} ${upTo ? 'up to ' : ''}${_label(id)}',
           (s) => watchChanges(
             s,
             e.id,
