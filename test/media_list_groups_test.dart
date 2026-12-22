@@ -664,7 +664,7 @@ void main() {
       final opened = <String>[];
       await _pump(tester, f, episodes: guide, openEntry: opened.add);
       expect(guide.reads, isEmpty);
-      expect(find.text('2 of 4 watched'), findsOneWidget);
+      expect(find.text('2 of 4'), findsOneWidget);
       await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
       await tester.pumpAndSettle();
       expect(guide.reads, ['1', '1/1']);
@@ -778,7 +778,7 @@ void main() {
           1: {1: 4},
         }),
       );
-      expect(find.text('3 of 4 watched'), findsOneWidget);
+      expect(find.text('3 of 4'), findsOneWidget);
       await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
       await tester.pumpAndSettle();
       expect(find.byType(MediaEpisodeLine), findsNWidgets(4));

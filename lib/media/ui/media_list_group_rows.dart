@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../presentation/row_menu_keys.dart';
 import 'media_menu.dart';
 
-/// Rows of an open group sit this far in, behind a thin line that ends where
-/// the group does.
+/// What an open fold holds (a group's rows, a show's seasons and episodes)
+/// sits this far in, behind a thin line that ends where it does.
 class MediaGroupRail extends StatelessWidget {
   const MediaGroupRail({super.key, required this.child});
   final Widget child;
@@ -26,6 +26,11 @@ class MediaGroupRail extends StatelessWidget {
     ),
   );
 }
+
+/// The shade of every row that folds: a group's header, an unfolded show and
+/// its seasons, `N finished` (one folding style, request 2026-12-22).
+Color mediaFoldColor(BuildContext context) =>
+    Theme.of(context).colorScheme.surfaceContainerHigh;
 
 /// A group's own row in a list (design/media.md §11 "Groups in a list"):
 /// its next title's cover, its name, how many are done, a chevron. Tap folds
@@ -82,7 +87,7 @@ class MediaGroupHeader extends StatelessWidget {
               excludeSemantics: true,
               onTap: onTap,
               child: Material(
-                color: scheme.surfaceContainerHigh,
+                color: mediaFoldColor(context),
                 child: InkWell(
                   onTap: onTap,
                   child: Padding(
@@ -193,7 +198,6 @@ class MediaEpisodeLine extends StatelessWidget {
     this.details,
     this.marks,
     this.open,
-    this.deep = false,
     this.dimmed = false,
   });
   final String title;
@@ -204,20 +208,18 @@ class MediaEpisodeLine extends StatelessWidget {
   /// Non-null: a season, folded or open.
   final bool? open;
 
-  /// An episode under a season row.
-  final bool deep;
   final bool dimmed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final row = InkWell(
+    Widget row = InkWell(
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 40),
         child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(deep ? 80 : 64, 6, 16, 6),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 6),
           child: Row(
             children: [
               Expanded(
@@ -228,13 +230,18 @@ class MediaEpisodeLine extends StatelessWidget {
                       if (details != null)
                         TextSpan(
                           text: ' · $details',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w400,
+                          ),
                         ),
                     ],
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: open == null ? null : FontWeight.w600,
+                  ),
                 ),
               ),
               if (marks != null) ...[const SizedBox(width: 12), marks!],
@@ -250,6 +257,9 @@ class MediaEpisodeLine extends StatelessWidget {
         ),
       ),
     );
+    if (open != null) {
+      row = Material(color: mediaFoldColor(context), child: row);
+    }
     return Semantics(
       button: onTap != null,
       expanded: open,
@@ -268,7 +278,7 @@ class MediaEpisodeStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(64, 4, 16, 4),
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 4),
     child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 40),
       child: onRetry == null

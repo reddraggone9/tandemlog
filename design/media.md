@@ -966,6 +966,15 @@ Question: *what's in this list, in order, where am I and what's next?*
   them, specials last. A tap on an episode opens its entry when there is
   one, else the show's page (Watched up to… lives there). Nothing opens by
   itself: each show read is a request.
+  - *One folding style* (request 2026-12-22: "I'm not as sure on the two
+    different show styles"): everything that folds looks the same, a shaded
+    bold row with its count or ✓ and a chevron (a group, an unfolded show, a
+    season, `N finished`), and what it holds sits behind a side line. One
+    watched mark, the filled circle. Episodes are slim rows without a cover:
+    they aren't entries. Two differences stay on purpose: a folded show is
+    an ordinary row (it is one row of the list, a group is several), and a
+    tap on a show's row opens its page, so only its chevron unfolds it (a
+    group has no page).
   - *Not entries.* Seasons and episodes come from the catalogue when a
     person unfolds them (one request for the seasons, one per season
     opened), are kept per device for a week (`media-episodes/`, never
@@ -977,8 +986,8 @@ Question: *what's in this list, in order, where am I and what's next?*
     episodes with a recorded watch or a finished entry, from the run's day
     when it counts from one; the first N when the person entered Watched up
     to N. A partial count only a source reports doesn't say which episodes,
-    so it marks none; a partly watched row says `23 of 62 watched` on line 2
-    (a shared list has each owner's count instead).
+    so it marks none; a partly watched show has `23 of 62` where a group has
+    its count (a shared list has each owner's instead).
 - Two groups at the end, two different things (UX review 2026-12-12 F18:
   one `Excluded` group offered "Exclude" on an excluded game and didn't
   say out of what): `Left out of <queue> run` (games the run shown leaves

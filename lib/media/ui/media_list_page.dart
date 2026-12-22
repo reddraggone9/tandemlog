@@ -466,7 +466,7 @@ class _MediaListPageState extends State<MediaListPage> {
         items.add(
           _Item.line(
             at,
-            () => wrap(line()),
+            () => wrap(MediaGroupRail(child: line())),
             key: 'media-episodes-${b.id}-$key',
             group: g,
           ),
@@ -655,7 +655,7 @@ class _MediaListPageState extends State<MediaListPage> {
             blockWidget(b),
             if (_unfolded.contains(b.id))
               for (final (_, line) in _episodeLines(ctx, b.member.entry))
-                line(),
+                MediaGroupRail(child: line()),
           ],
           ...footer,
         ],
@@ -1092,7 +1092,9 @@ class _MediaListPageState extends State<MediaListPage> {
     }
     final seen = _Watched(ctx, e, seasons, of.season);
     final out = <(String, Widget Function())>[];
+    // The episodes of a season row sit behind a line of their own.
     void episodes(MediaGuideSeason season, {required bool deep}) {
+      Widget wrap(Widget child) => deep ? MediaGroupRail(child: child) : child;
       final key = (of.show, season.number);
       _read(_episodes, key, (s) => s.episodes(of.show, season.number));
       final read = _episodes[key];
@@ -1119,14 +1121,15 @@ class _MediaListPageState extends State<MediaListPage> {
             x.released == null || mediaReleased(x.released!, state.today);
         out.add((
           's${season.number}e${x.number}',
-          () => MediaEpisodeLine(
-            title: 'E${x.number}${x.name == null ? '' : ' ${x.name}'}',
-            details: released ? null : mediaDate(x.released!),
-            dimmed: !released,
-            deep: deep,
-            marks: seen.marks(season.number, x.number, i),
-            onTap: () => widget.onOpenEntry(
-              entries[(season.number, x.number)]?.id ?? e.id,
+          () => wrap(
+            MediaEpisodeLine(
+              title: 'E${x.number}${x.name == null ? '' : ' ${x.name}'}',
+              details: released ? null : mediaDate(x.released!),
+              dimmed: !released,
+              marks: seen.marks(season.number, x.number, i),
+              onTap: () => widget.onOpenEntry(
+                entries[(season.number, x.number)]?.id ?? e.id,
+              ),
             ),
           ),
         ));
@@ -1458,7 +1461,7 @@ extension on String {
 /// of them once the title is done; the watches recorded for the person; and
 /// the first N when they entered "Watched up to N". A count that only a
 /// source reports doesn't say which episodes, so it marks none (the show's
-/// row says `23 of 62 watched`).
+/// row says `23 of 62`).
 class _Watched {
   _Watched(this.ctx, this.entry, List<MediaGuideSeason> seasons, int? only)
     : people = ctx.list.shared ? ctx.list.owners : [ctx.person] {
@@ -1520,13 +1523,19 @@ class _Watched {
       return n >= of
           ? Builder(
               builder: (context) => Icon(
-                Icons.check,
-                size: 20,
+                Icons.check_circle,
                 color: Theme.of(context).colorScheme.primary,
                 semanticLabel: 'Watched',
               ),
             )
-          : Text('$n of $of');
+          : Builder(
+              builder: (context) => Text(
+                '$n of $of',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            );
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1577,34 +1586,39 @@ class _FinishedRow extends StatelessWidget {
     final row = Semantics(
       button: true,
       expanded: open,
-      child: InkWell(
-        key: end ? null : const ValueKey('media-list-finished'),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 36,
-                child: Icon(
-                  Icons.check_circle,
-                  color: scheme.primary,
-                  semanticLabel: null,
+      child: Material(
+        color: end ? Colors.transparent : mediaFoldColor(context),
+        child: InkWell(
+          key: end ? null : const ValueKey('media-list-finished'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 36,
+                  child: Icon(
+                    Icons.check_circle,
+                    color: scheme.primary,
+                    semanticLabel: null,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  end ? 'Hide $count finished' : '$count finished',
-                  style: Theme.of(context).textTheme.bodyLarge,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    end ? 'Hide $count finished' : '$count finished',
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      fontWeight: end ? null : FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
-              Icon(
-                open ? Icons.expand_less : Icons.expand_more,
-                color: scheme.onSurfaceVariant,
-                semanticLabel: open ? 'Hide' : 'Show',
-              ),
-            ],
+                Icon(
+                  open ? Icons.expand_less : Icons.expand_more,
+                  color: scheme.onSurfaceVariant,
+                  semanticLabel: open ? 'Hide' : 'Show',
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1810,119 +1824,142 @@ class _MemberRow extends StatelessWidget {
       add(Text('Remake of ${remake.title}'));
     }
     final fold = indent || excluded ? null : ctx.onFold(e);
-    if (_partlyWatched(e) case final n?) {
-      add(Text('$n of ${e.episodes} watched'));
-    }
     final shownTitle = title ?? ctx.titleOf(e);
     final undecided = indent || excluded
         ? const <MediaCatalogItem>[]
         : e.undecidedAddons(today);
-    final mark = _mark(context, e);
+    // A show partly watched counts its episodes where a group counts its
+    // rows.
+    final part = excluded ? null : _partlyWatched(e);
+    final status = _mark(context, e);
+    final mark = part == null
+        ? status
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              ?status,
+              Text(
+                '$part of ${e.episodes}',
+                semanticsLabel: '$part of ${e.episodes} episodes watched',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          );
     // Rows in order reorder by long-press drag; a row in Excluded (not
     // draggable) long-presses to its menu, to take it back in. The menu
     // opens from the keyboard too, as on Task rows.
     final menu = excluded ? () => ctx.onLongPress(e) : null;
     // A right click opens the menu on any row, anchored there (rc.8).
-    final row0 = InkWell(
-      key: ValueKey('media-member-row-${e.id}'),
-      onTap: () => ctx.onOpenEntry(e.id),
-      onLongPress: menu,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          indent ? 40 : 16,
-          8,
-          fold == null ? 16 : 4,
-          8,
-        ),
-        child: Row(
-          children: [
-            MediaCover(
-              entry: e,
-              coverImage: ctx.coverImage,
-              width: indent ? 28 : 36,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  // A shared list's owner columns beside a large-text title
-                  // leave it a few letters (rc.8 item 5, request 2026-12-14:
-                  // "Neither seems great. Is there no better option?"): the
-                  // title then takes the whole width and wraps, and year and
-                  // progress share the line below it.
-                  final scaler = MediaQuery.textScalerOf(context);
-                  final markSpace = ctx.list.shared && mark != null
-                      ? 12 + ctx.list.owners.length * ctx.markWidth
-                      : 0.0;
-                  final stacked =
-                      markSpace > 0 &&
-                      box.maxWidth - markSpace < scaler.scale(14) * 8;
-                  final details = line2.isEmpty
-                      ? null
-                      : DefaultTextStyle.merge(
-                          style: small,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          child: _InOrderLine(items: line2),
-                        );
-                  if (stacked) {
-                    return Column(
-                      key: ValueKey('media-member-stacked-${e.id}'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+    final row0 = Material(
+      color: fold?.open ?? false ? mediaFoldColor(context) : Colors.transparent,
+      child: InkWell(
+        key: ValueKey('media-member-row-${e.id}'),
+        onTap: () => ctx.onOpenEntry(e.id),
+        onLongPress: menu,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            indent ? 40 : 16,
+            8,
+            fold == null ? 16 : 4,
+            8,
+          ),
+          child: Row(
+            children: [
+              MediaCover(
+                entry: e,
+                coverImage: ctx.coverImage,
+                width: indent ? 28 : 36,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    // A shared list's owner columns beside a large-text title
+                    // leave it a few letters (rc.8 item 5, request 2026-12-14:
+                    // "Neither seems great. Is there no better option?"): the
+                    // title then takes the whole width and wraps, and year and
+                    // progress share the line below it.
+                    final scaler = MediaQuery.textScalerOf(context);
+                    final markSpace = ctx.list.shared && mark != null
+                        ? 12 + ctx.list.owners.length * ctx.markWidth
+                        : 0.0;
+                    final stacked =
+                        markSpace > 0 &&
+                        box.maxWidth - markSpace < scaler.scale(14) * 8;
+                    final details = line2.isEmpty
+                        ? null
+                        : DefaultTextStyle.merge(
+                            style: small,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            child: _InOrderLine(items: line2),
+                          );
+                    if (stacked) {
+                      return Column(
+                        key: ValueKey('media-member-stacked-${e.id}'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            shownTitle,
+                            semanticsLabel: e.title,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                          // Type, year and progress get the full width (rc.8
+                          // review: beside the marks the year was cut off),
+                          // the people's marks under them, at the row's end
+                          // so they line up row to row.
+                          ?details,
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: mark!,
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
                       children: [
-                        Text(
-                          shownTitle,
-                          semanticsLabel: e.title,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                shownTitle,
+                                semanticsLabel: e.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: fold?.open ?? false
+                                      ? FontWeight.w600
+                                      : null,
+                                ),
+                              ),
+                              ?details,
+                            ],
+                          ),
                         ),
-                        // Type, year and progress get the full width (rc.8
-                        // review: beside the marks the year was cut off),
-                        // the people's marks under them, at the row's end
-                        // so they line up row to row.
-                        ?details,
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: mark!,
-                        ),
+                        if (mark != null) ...[const SizedBox(width: 12), mark],
                       ],
                     );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              shownTitle,
-                              semanticsLabel: e.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                            ?details,
-                          ],
-                        ),
-                      ),
-                      if (mark != null) ...[const SizedBox(width: 12), mark],
-                    ],
-                  );
-                },
+                  },
+                ),
               ),
-            ),
-            if (fold != null)
-              MediaShowFold(
-                key: ValueKey('media-show-fold-${e.id}'),
-                title: e.title,
-                open: fold.open,
-                onTap: fold.toggle,
-              ),
-          ],
+              if (fold != null)
+                MediaShowFold(
+                  key: ValueKey('media-show-fold-${e.id}'),
+                  title: e.title,
+                  open: fold.open,
+                  onTap: fold.toggle,
+                ),
+            ],
+          ),
         ),
       ),
     );
