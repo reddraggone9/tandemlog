@@ -987,15 +987,23 @@ List<AgentCommand> _readCommands() => [
           ],
         },
         () => [
-          if (view.inProgress.isEmpty) 'Nothing in progress.',
-          for (final g in view.inProgress) ...[
+          if (view.inProgress.isEmpty && view.openSlots.isEmpty)
+            'Nothing in progress.',
+          // Empty slots end the Solo group, as in the app.
+          for (final g in [
+            if (view.openSlots.isNotEmpty &&
+                view.inProgress.firstOrNull?.company != MediaCompany.solo)
+              const MediaProgressGroup(MediaCompany.solo, [], []),
+            ...view.inProgress,
+          ]) ...[
             _groupTitle(g, person, names),
             ..._rowsText(state, g.rows, person),
+            if (g.company == MediaCompany.solo)
+              for (final s in view.openSlots)
+                '${mediaOpenSlotTitle(view.slotLabel(s.slot))} · next: '
+                    '${s.candidate?.title ?? 'none'}'
+                    '${s.run == null || view.slotSeries(s.slot) != null ? '' : ' (${s.run!.list.name})'}',
           ],
-          for (final s in view.openSlots)
-            '${view.slotLabel(s.slot)} · open · next: '
-                '${s.candidate?.title ?? 'none'}'
-                '${s.run == null || view.slotSeries(s.slot) != null ? '' : ' (${s.run!.list.name})'}',
         ].join('\n'),
       );
     },
@@ -2715,7 +2723,7 @@ List<AgentCommand> _queueCommands() => [
   ),
   AgentCommand(
     'media slot add',
-    'Create a rotation slot of a person (Series takes the top Series run Next, or one series\'s with --series).',
+    'Create a rotation slot of a person: a series slot (--series) suggests the next game of its series.',
     CommandKind.write,
     [
       const AgentArg(
@@ -2730,13 +2738,13 @@ List<AgentCommand> _queueCommands() => [
       const AgentArg(
         'candidates',
         'string',
-        'How an empty slot suggests: tags (default) or series.',
+        'How an empty slot suggests: tags (default), or series, which needs --series.',
         choices: mediaSlotCandidates,
       ),
       const AgentArg(
         'series',
         'string',
-        'A Series list this series slot follows (ID, prefix or name); the top Series run passes it over.',
+        'The Series list a series slot follows (ID, prefix or name).',
       ),
       const AgentArg(
         'key',
@@ -2749,13 +2757,8 @@ List<AgentCommand> _queueCommands() => [
       final person = mediaPerson(call);
       final series = _slotSeriesArg(call);
       final candidates =
-          call.string('candidates') ??
-          (series != null || name.toLowerCase() == 'series'
-              ? 'series'
-              : 'tags');
-      if (series != null && candidates != 'series') {
-        throw _invalid('series', 'Only a series slot follows a series.');
-      }
+          call.string('candidates') ?? (series != null ? 'series' : 'tags');
+      _slotFollows(candidates, series);
       final key = call.string('key');
       final id = key == null ? newMediaId() : slotIdForKey(key);
       final before = ownHead(call);
@@ -2801,7 +2804,7 @@ List<AgentCommand> _queueCommands() => [
       const AgentArg(
         'series',
         'string',
-        'The Series list this series slot follows (ID, prefix or name); empty: the top Series run again.',
+        'The Series list this series slot follows (ID, prefix or name).',
       ),
       const AgentArg(
         'delete',
@@ -2816,15 +2819,16 @@ List<AgentCommand> _queueCommands() => [
       final candidates =
           call.string('candidates') ??
           (named != null ? 'series' : slot.candidates);
-      if (named != null && candidates != 'series') {
-        throw _invalid('series', 'Only a series slot follows a series.');
-      }
-      // A tags slot follows no series; `--series ""` clears it.
-      final series = candidates != 'series'
-          ? null
-          : call.string('series') == null
+      final series = call.string('series') != null
+          ? named
+          : candidates == 'series'
           ? slot.list
-          : named;
+          : null;
+      // An old series slot without a series can still be renamed, moved or
+      // deleted; what it suggests changes only to a named series.
+      if (call.string('candidates') != null || call.string('series') != null) {
+        _slotFollows(candidates, series);
+      }
       final values = <String, Object?>{
         if (name != null && name != slot.name) 'name': name,
         if (call.integer('position') case final p? when p != slot.position)
@@ -2853,6 +2857,16 @@ List<AgentCommand> _queueCommands() => [
     destructive: true,
   ),
 ];
+
+/// A series slot always follows one series; a tags slot none.
+void _slotFollows(String candidates, String? series) {
+  if (candidates == 'series' && series == null) {
+    throw _invalid('series', 'A series slot needs a series: --series <list>.');
+  }
+  if (candidates != 'series' && series != null) {
+    throw _invalid('series', 'Only a series slot follows a series.');
+  }
+}
 
 /// The Series list `--series` names (null when absent or empty).
 String? _slotSeriesArg(AgentCall call) {

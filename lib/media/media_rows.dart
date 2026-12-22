@@ -163,6 +163,21 @@ String? mediaFinishedLine(
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
+/// An outline the size of a [MediaCover]: a slot with no game in it.
+class MediaEmptyFrame extends StatelessWidget {
+  const MediaEmptyFrame({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 56,
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outline),
+      borderRadius: BorderRadius.circular(4),
+    ),
+  );
+}
+
 /// Cover thumbnail: the cached image, else the title's initial.
 class MediaCover extends StatelessWidget {
   const MediaCover({

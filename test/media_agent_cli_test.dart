@@ -864,7 +864,7 @@ void main() {
     }
   });
 
-  test('slot edit: rename, suggest from Series, delete', () async {
+  test('slot edit: rename, a series slot needs a series, delete', () async {
     await people();
     var r = await json([
       'media',
@@ -881,17 +881,17 @@ void main() {
         (await json(['media', 'inprogress', '--for', 'Kim']))['openSlots']
             as List;
     expect([for (final s in await open()) s['name']], ['Handheld']);
-    r = await json([
-      'media',
-      'slot',
-      'edit',
-      'Handheld',
-      '--name',
-      'Portable',
-      '--candidates',
-      'series',
-    ]);
+    r = await json(['media', 'slot', 'edit', 'Handheld', '--name', 'Portable']);
     expect(r['actions'], hasLength(1), reason: '$r');
+    // A series slot needs its series, new or changed.
+    for (final args in [
+      ['edit', 'Portable', '--candidates', 'series'],
+      ['add', 'Evenings', '--for', 'Kim', '--candidates', 'series'],
+    ]) {
+      final refused = await json(['media', 'slot', ...args]);
+      expect(refused['error']?['kind'], 'validation', reason: '$refused');
+      expect('${refused['error']['message']}', contains('needs a series'));
+    }
     expect([for (final s in await open()) s['name']], ['Portable']);
     // Nothing differs: no action.
     r = await json(['media', 'slot', 'edit', 'Portable', '--name', 'Portable']);
@@ -1051,15 +1051,18 @@ void main() {
     expect(slot['candidate']['title'], 'Odyssey Andromeda');
     expect(slot['follows'], isNotNull);
     final (_, text) = await cli(['media', 'inprogress', '--for', 'Kim']);
-    expect(text, contains('Odyssey · open · next: Odyssey Andromeda'));
-    // Not a Series list: refused. Empty: back to the top Series run.
+    expect(
+      text,
+      contains('Solo\nEmpty slot · Odyssey · next: Odyssey Andromeda'),
+    );
+    // Not a Series list, or none: refused.
     await json(['media', 'list', 'add', 'Shelf', '--kind', 'Other']);
     r = await json(['media', 'slot', 'edit', 'Odyssey', '--series', 'Shelf']);
     expect(r['error']?['kind'], 'validation', reason: '$r');
     r = await json(['media', 'slot', 'edit', 'Odyssey', '--series', '']);
-    expect(r['actions'], hasLength(1), reason: '$r');
+    expect(r['error']?['kind'], 'validation', reason: '$r');
     slot = (await open()).single as Map;
-    expect(slot.containsKey('follows'), isFalse);
+    expect(slot['follows'], isNotNull);
     // A tags slot follows nothing.
     r = await json([
       'media',

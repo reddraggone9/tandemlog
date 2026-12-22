@@ -1374,8 +1374,9 @@ typedef MediaSlotValues = ({
 });
 
 /// A new or existing slot: name and what an open one suggests (the Next of
-/// the first Series run, of one series, or games planned for the slot);
-/// Delete for an existing one. Pops [MediaSlotValues] or null.
+/// one series, or games planned for the slot); Delete for an existing one.
+/// A series slot is saved only with its series, so an old one without asks
+/// for it (request 2026-12-22). Pops [MediaSlotValues] or null.
 class MediaSlotDialog extends StatefulWidget {
   const MediaSlotDialog({
     super.key,
@@ -1400,13 +1401,11 @@ class MediaSlotDialog extends StatefulWidget {
 class _MediaSlotDialogState extends State<MediaSlotDialog> {
   late final _name = TextEditingController(text: widget.name ?? '');
 
-  /// `series`, `one` (a series slot that follows [_list]) or `tags`.
-  late String _choice = widget.candidates == 'series' && widget.list != null
-      ? 'one'
-      : widget.candidates ?? 'tags';
-  late String? _list = widget.list;
+  /// `series` (follows [_list]) or `tags`.
+  late String _choice = widget.candidates ?? 'tags';
 
-  String get _candidates => _choice == 'tags' ? 'tags' : 'series';
+  /// The series to follow; null too when the list it named is gone.
+  late String? _list = _seriesName(widget.list) == null ? null : widget.list;
 
   String? _seriesName(String? id) => id == null
       ? null
@@ -1436,7 +1435,7 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
   bool get _valid =>
       _name.text.trim().isNotEmpty &&
       _name.text.trim().length <= maximumMediaText &&
-      (_choice != 'one' || _list != null);
+      (_choice != 'series' || _list != null);
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -1455,15 +1454,7 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
             controller: _name,
             autofocus: widget.name == null,
             decoration: const InputDecoration(labelText: 'Name'),
-            onChanged: (_) => setState(() {
-              // A new slot named Series follows the Series runs, as the
-              // CLI's `media slot add` does.
-              if (widget.name == null && _choice != 'one') {
-                _choice = _name.text.trim().toLowerCase() == 'series'
-                    ? 'series'
-                    : 'tags';
-              }
-            }),
+            onChanged: (_) => setState(() {}),
           ),
           MediaChoiceField<String>(
             key: const ValueKey('media-slot-candidates'),
@@ -1471,10 +1462,9 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
             label: 'When empty, suggest',
             value: _choice,
             choices: [
-              ('series', 'Next game of the top Series run', null),
               (
-                'one',
-                'Next game of a chosen Series',
+                'series',
+                'Next game of a series',
                 _seriesName(_list) ?? 'Choose…',
               ),
               ('tags', 'A game planned for this slot', null),
@@ -1482,12 +1472,15 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
             // The series is that row's second line, always shown, so the
             // dialog never changes height under the finger (rc.11 review).
             subtitleTaps: {
-              'one': () {
-                setState(() => _choice = 'one');
+              'series': () {
+                setState(() => _choice = 'series');
                 _pickSeries();
               },
             },
-            onChanged: (v) => setState(() => _choice = v),
+            onChanged: (v) {
+              setState(() => _choice = v);
+              if (v == 'series' && _list == null) _pickSeries();
+            },
           ),
         ],
       ),
@@ -1500,8 +1493,8 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
                 'Delete',
                 () => Navigator.pop(context, (
                   name: widget.name!,
-                  candidates: _candidates,
-                  list: _choice == 'one' ? _list : null,
+                  candidates: _choice,
+                  list: _choice == 'series' ? _list : null,
                   deleted: true,
                 )),
                 key: const ValueKey('media-slot-delete'),
@@ -1514,8 +1507,8 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
             _valid
                 ? () => Navigator.pop(context, (
                     name: _name.text.trim(),
-                    candidates: _candidates,
-                    list: _choice == 'one' ? _list : null,
+                    candidates: _choice,
+                    list: _choice == 'series' ? _list : null,
                     deleted: false,
                   ))
                 : null,
