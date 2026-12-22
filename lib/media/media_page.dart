@@ -1382,6 +1382,7 @@ class MediaPageState extends State<MediaPage> {
       title: mediaOpenSlotTitle(v.slotLabel(s.slot)),
       line2: c == null ? null : 'Next: ${c.title}',
       leading: const MediaEmptyFrame(),
+      wrapTitle: true,
       dimmed: true,
       trailing: c == null
           ? null
