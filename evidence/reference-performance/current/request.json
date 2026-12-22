@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "c88a39c053f06c914eff2336bab811ec",
-  "issuedAtUTC": "2026-12-20T23:39:31.833301+00:00",
-  "sourceRevision": "08f2ae44eb33955fd3d40ad43127b283c9e9df04",
+  "requestId": "dd469b93101abbe84addf56fb9545a58",
+  "issuedAtUTC": "2026-12-22T04:23:35.619897+00:00",
+  "sourceRevision": "97a1fde7c0729aa123042ef2f0955acbfb8c38e9",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "408eea710998df0be37c820e93e05f58e8880d945fe7192d2eb2f2cabfac2b6e",
+    "sha256": "22b4e333ca56451a534175cf5f7d45d92bebab2074cd9c97b67faa6b73a72a8d",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -25,7 +25,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "e7ededda1f1e59bb50828a4a4c0c7eeaf7f0b858abb92eafbae20aca868d03fd",
+        "sha256": "c0fff27f5f083e9bbb9decba053c7114a7cc8aa749e79687684684e389c95804",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -69,7 +69,7 @@
         "mode": "100644"
       },
       "lib/application/activity_log.dart": {
-        "sha256": "0fb719ea0cf0aa1f367243afff2dba38a5a2c9d419a3096fcf36d80e8e96d3a3",
+        "sha256": "242f74bc6e7b9458538882f706727bb46eb8b927f25876b33cf215080f76abe1",
         "mode": "100644"
       },
       "lib/application/checklist_completion_command.dart": {
@@ -241,7 +241,7 @@
         "mode": "100644"
       },
       "lib/media/catalog/catalog_http.dart": {
-        "sha256": "36d4e54f8589af05ec00f4a23e2676f287c40eaa1b61a2727d01de0a17ceda7e",
+        "sha256": "d474687beac52e21f679ebb8eba8a830b494171acca888098cb3dd7e599255cd",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_refresh.dart": {
@@ -261,7 +261,7 @@
         "mode": "100644"
       },
       "lib/media/catalog/cover_cache.dart": {
-        "sha256": "66810f162cd263e344e6ab3b0e27c7388b67f05efe9ef3b35e8783b5c81432fd",
+        "sha256": "b3fb02a66e49d580007b443bb5cda3eca53f1b3267b4cf795c57ea90f3dbb44a",
         "mode": "100644"
       },
       "lib/media/catalog/igdb_client.dart": {
@@ -273,19 +273,15 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "7b8c214ecc14bd3e4d6ec99278b376174f1ff9771d33e6ad085daf9474df8bf4",
+        "sha256": "f0ee11317782eb389b1b9f9157d2079d04c91c44068c7c840f10f7ce915ccfae",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
-        "sha256": "d3545fd3f184e9fd911fd9349291a0f62afe611d06528d9a848cd91b19b8d848",
+        "sha256": "e6dced92a7a8c6dc106dc047d520a55d98142dc7a0b31b953a910a89a404d2ab",
         "mode": "100644"
       },
       "lib/media/media_notes.dart": {
-        "sha256": "f94f9f0957e6dec0b6bdbd7e31e39b5708eb6cde19d4cffb5a1e19ce3468126e",
-        "mode": "100644"
-      },
-      "lib/media/media_notes_migration.dart": {
-        "sha256": "40be50f5cdc2f0889df4e5f90b8f76944e4be3914616dff5fd91c81cb3d0cb2f",
+        "sha256": "b5d0f83d26a5327288768c04335cb80ce03471d900ebd14717d0a8f34c9fc3c4",
         "mode": "100644"
       },
       "lib/media/media_platform_data.dart": {
@@ -297,11 +293,11 @@
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
-        "sha256": "79cc83ef1e2053ca411167e6f3c778aa9300b70b30b8a959423a6ec5bc502f6f",
+        "sha256": "8129ca4fe1a0e74ad70b85ac27f0b36a94315ce30d687e81ffc7b85a0588aebe",
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "1db58f5e30c258cec55b06900dd0878a613763a877793981ca0da873522002b6",
+        "sha256": "28f360691bfcc11392ea518da5b68a8ac595af8f1d4dabc84666164b83e33c9f",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
@@ -709,7 +705,7 @@
         "mode": "100644"
       },
       "tool/performance/benchmark.dart": {
-        "sha256": "ad93ae735799bae324c9d35c203994cc69bca01fb3a8c6bcffeb74f11f2fffbe",
+        "sha256": "228888fe1a9bfab6fc88a749e0ac37a12eb520850fc9304745053aafe5b19c27",
         "mode": "100644"
       },
       "tool/performance/cost_trace.dart": {
