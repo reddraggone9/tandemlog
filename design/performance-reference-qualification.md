@@ -823,8 +823,8 @@ unchanged. Not a qualification; the release source is qualified afresh.
 ### Prepared package cache metadata
 
 Before preparing an immutable reference checkout, use the canonical host cache
-for the prepared Flutter environment (`PUB_CACHE=/home/nibbler/.pub-cache` on the
-registered Bender host). Check that `.dart_tool/package_config.json` records that
+for the prepared Flutter environment (`PUB_CACHE` is the engineering account's `~/.pub-cache` on
+the registered Bender host). Check that `.dart_tool/package_config.json` records that
 same `pubCache` URI, matching the pinned controller environment. Matching package
 source bytes alone is insufficient: Dart's native-assets preparation checks the
 metadata and may attempt a Pub rewrite even with explicit `--packages`. A stale

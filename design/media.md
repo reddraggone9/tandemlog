@@ -7,15 +7,15 @@ own UX brief and review (AGENTS.md); §8 describes the r1 screens and is
 superseded by that work. Nothing here is released; the format is frozen only
 when the release that carries it is accepted.
 
-## 1. Goal (Lee, 2026-12-09)
+## 1. Goal (request, 2026-12-09)
 
 A list in Tandemlog to "play entire series of video games and keep track of
 which ones I have and haven't played and beaten", as "a media backlog or a
 media tracker rather than a game tracker that also happens to have media". It
-replaces Grouvee and an old Pokémon checklist. Lee uses it directly; Vex reads
-it through `tandemlog-cli` for picks when he asks.
+replaces Grouvee and an old Pokémon checklist. The household uses it directly; its
+agent, Vex, reads it through `tandemlog-cli` for picks when asked.
 
-Agreed requirements (Lee's spec walk-through, 2026-12-09): statuses Backlog /
+Agreed requirements (spec walk-through with a household member, 2026-12-09): statuses Backlog /
 In progress / Finished / Dropped (Parked dropped 2026-12-09: a dropped game
 returns to the backlog and the next start is a fresh playthrough); playthrough history
 with dates and completion level, several per entry; ordered Series
@@ -24,13 +24,13 @@ be pulled out and stays in its lists through every status; ownership
 (platform, physical/digital, several); metadata (genre, developer, publisher,
 release date, platforms; IGDB for games, TheTVDB for shows) filled
 automatically; HowLongToBeat main/100% and an OpenCritic score for games; a
-Credits/100% target set automatically and overridable by Lee; per-entry notes
+Credits/100% target set automatically and overridable by hand; per-entry notes
 as one undated field (request 2026-12-13: "I don't *do* these [journal
 notes], do I? I was imagining more of a single, undated notes field"; dates
 belong on playthroughs, not notes), including on unreleased entries; a Slots view showing each rotation slot's
 games and, for an empty slot, the app's own model-free next candidate, with no
 warnings; a finish verdict of Loved it / Glad I played it / Wish I'd spent the
-time elsewhere instead of star ratings; Grouvee and his Obsidian backlog note
+time elsewhere instead of star ratings; Grouvee and an Obsidian backlog note
 imported. The rest of this document is method and can change.
 
 ## 2. Format (module `media`, revision 2)
