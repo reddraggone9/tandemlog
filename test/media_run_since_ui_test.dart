@@ -303,6 +303,57 @@ void main() {
     expect(s.runDone(s.run(f.run)!, s.entries[f.ids[1]]!), isTrue);
   });
 
+  testWidgets("a shared list's marks follow a Solo run's company", (
+    tester,
+  ) async {
+    final lib = Library();
+    final game = lib.ops.add(_title, auto: {'released': '2001-05-01'});
+    lib.ops.apply(
+      (s) => startChanges(
+        s,
+        game,
+        person: kim,
+        who: [kim, dana],
+        started: '2025-12-21',
+      ),
+    );
+    lib.ops.apply(
+      (s) => finishChanges(s, game, person: kim, date: '2025-12-22'),
+    );
+    final list = uid(0x9b0), run = uid(0x9b1);
+    lib.ops.apply(
+      (s) => [
+        createListChange(
+          id: list,
+          name: _title,
+          kind: 'Series',
+          owners: [kim, dana],
+        ),
+        listChange(
+          list,
+          members: [
+            {'entry': game, 'in': true},
+          ],
+        ),
+      ],
+    );
+    lib.ops.apply(
+      (s) =>
+          createRunChanges(s, id: run, list: list, person: kim, queue: 'Solo'),
+    );
+    lib.ops.apply((s) => [runSinceChange(s, run, '2025-12-20')]);
+    await _page(tester, lib, list);
+    final s = lib.ops.state;
+    expect(s.runDone(s.run(run)!, s.entries[game]!), isFalse);
+    expect(
+      find.descendant(
+        of: _key('media-member-row-$game'),
+        matching: find.byWidgetPredicate((w) => w is MediaPersonMark && w.done),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('a started-over run marks its first game Next beside ↻', (
     tester,
   ) async {

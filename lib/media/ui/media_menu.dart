@@ -159,7 +159,7 @@ List<MediaMenuItem<String>> mediaMemberSinceItems(
         'since-ever',
         'Count earlier $play in ${run.queue} run',
         Icons.check_circle_outline,
-        'Done before this run started over',
+        'Done without ${play}ing it again',
         'count-earlier',
       ),
   ];

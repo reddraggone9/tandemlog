@@ -457,6 +457,25 @@ void main() {
     expect(ops.state.run(r)!.sinceOf(one), '2026-12-25');
   });
 
+  test('a Together replay waits for both, also when only one finished it '
+      'that day', () {
+    final ops = MediaOps(today: '2026-12-21');
+    final one = _game(ops, 'Ring One', 2001);
+    _finishBy(ops, one, [dana], '2026-12-14');
+    _finish(ops, one, date: '2026-12-21');
+    final r = _run(ops, 'Ring', [one], base: 0x7b0, queue: 'Together').run;
+    final s = ops.state;
+    expect(s.runReplayDay(s.run(r)!, s.entries[one]!), '2026-12-22');
+    ops.apply(
+      (s) => queueEntryChanges(s, kim, 'Together', one, household: [kim, dana]),
+    );
+    final row = ops.state
+        .queue(kim, 'Together')!
+        .rows
+        .firstWhere((r) => r.kind == 'entry');
+    expect(row.since, '2026-12-22');
+  });
+
   test('a row of a game not finished yet has no date', () {
     final ops = MediaOps(today: '2026-12-21');
     final one = _game(ops, 'Ring One', 2001);

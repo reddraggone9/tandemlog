@@ -1250,8 +1250,8 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   the one that changes something is offered (principle 24), so a run has at most one item per member: **Replay in
   <queue> run** ("Not done until finished again") on a member the run
   counts done, a finished replay too;
-  **Count earlier play in <queue> run** ("Done before this run started
-  over") on a ↻ member of a run that started over (films and shows say
+  **Count earlier play in <queue> run** ("Done without
+  playing it again") on a ↻ member of a run that started over (films and shows say
   watch and Rewatch); **Don't replay in
   <queue> run** ("Done by the earlier play") or **Replay with the <queue>
   run** to take either back. Left out: a per-member date picker (the CLI's

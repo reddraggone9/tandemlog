@@ -1218,7 +1218,7 @@ String _rowReplayDay(
 ) => mediaReplayDay(
   today,
   (day) => queue == 'Together'
-      ? state.doneBy(e, people, since: day)
+      ? people.any((p) => state.doneSince(e, p, day))
       : state.doneSince(e, person, day, company: true),
 );
 

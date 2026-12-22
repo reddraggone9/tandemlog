@@ -900,7 +900,12 @@ class _MemberRow extends StatelessWidget {
             together ||
             (since == null
                 ? s.doneFor(e, owner)
-                : s.doneSince(e, owner, since));
+                : s.doneSince(
+                    e,
+                    owner,
+                    since,
+                    company: ctx.run!.queue != 'Together',
+                  ));
         final watched = since == null
             ? e.watched[owner]
             : s.episodesSince(e, owner, since).length;

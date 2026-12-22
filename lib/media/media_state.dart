@@ -1043,8 +1043,9 @@ class MediaList {
 }
 
 /// The day a replay chosen on [today] counts from: today, or tomorrow when a
-/// finish of today is there already ([doneFrom] today). Finishes are stored
-/// as days, so counting from today would leave it done.
+/// finish of today by any of the people it waits for is there already
+/// ([doneFrom] today). Finishes are stored as days, so counting from today
+/// would count that finish.
 String mediaReplayDay(String today, bool Function(String day) doneFrom) {
   if (!doneFrom(today)) return today;
   final d = DateTime.parse(today);
@@ -1782,8 +1783,9 @@ class MediaState {
   /// ([mediaReplayDay]).
   String runReplayDay(MediaRun run, MediaEntry e) => mediaReplayDay(
     today,
-    (day) =>
-        doneBy(e, run.people, since: day, company: run.queue != 'Together'),
+    (day) => run.people.any(
+      (p) => doneSince(e, p, day, company: run.queue != 'Together'),
+    ),
   );
 
   /// Whether member [e] is to be played again in [run] (↻): its people

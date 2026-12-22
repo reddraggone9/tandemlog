@@ -2226,7 +2226,7 @@ List<AgentCommand> _playCommands() => [
 List<AgentCommand> _queueCommands() => [
   AgentCommand(
     'media queue add',
-    'Put an entry or run in a person\'s queue (top by default); a game already done there gets a planned replay so its row shows.',
+    'Put an entry or run in a person\'s queue (top by default); a game already done there waits for a new playthrough: its row counts from today.',
     CommandKind.write,
     [
       const AgentArg(
