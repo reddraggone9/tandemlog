@@ -1541,7 +1541,7 @@ nothing a person entered changes.
 
 **Whose copy (rc.6).** Request 2026-12-13: Owned, unplanned listed copies
 no one had said were whose (shared by the household), so one person's
-games showed in the other's view ("She doesn't own most of those"); only
+games showed in the other's view ("[they don't] own most of those"); only
 source copies could have an owner, and those can't be edited in the app.
 Goal: any copy a person entered can belong to one person and stays
 editable; source copies (Steam) stay the sync's.
