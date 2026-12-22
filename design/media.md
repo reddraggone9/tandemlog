@@ -426,21 +426,26 @@ regenerated once a stable release writes Media).
   decision. Including one writes its own entry (catalogue-derived ID) with
   `addonOf`; Leave off skips every undecided one.
 - **Slots** belong to a person. A slot is open when none of the person's
-  active playthroughs carries it; an open `series` slot suggests the Next
-  game of the first Series run in the Solo queue that has one (rc.11: a
-  slot holds a game, so films and shows are passed over; with the Sonic
-  films' run above the game series it suggested a film); a `tags` slot the
-  first Solo row (an entry, or a run's Next) whose planned playthrough
-  carries the slot.
-- **A series slot can follow one series** (rc.11, request 2026-12-20: "I'd
+  active playthroughs carries it. An open `tags` slot suggests the first
+  Solo row (an entry, or a run's Next) whose planned playthrough carries the
+  slot; an open `series` slot the Next game of the person's Solo run of the
+  series it follows, or nothing when they have none (rc.11: a slot holds a
+  game, so films and shows are passed over).
+- **A series slot always follows one series** (requests 2026-12-20: "I'd
   imagine a dedicated FF series slot rather than competing for the modern
-  games slot"): `slot.edit` `list` names a Series list; the open slot
-  suggests the Next game of the person's Solo run of that list (nothing
-  when it has none), and a slot following the top Series run passes over
-  every list another of the person's slots follows. `list` is optional and
-  only read for a `series` slot (null: the top Series run); added after r2
-  shipped, no revision change (as `last` above). Import plan: a slot's
-  `list` (list key); CLI `media slot add/edit --series`.
+  games slot", and 2026-12-22: "do we really need a generic \"Series\" slot
+  rather than just ones pinned to particular series?"): `slot.edit` `list`
+  names a Series list, and the app and CLI save no series slot without one.
+  Two series sharing a slot hid each other: one in progress filled it, so
+  finishing the other suggested nothing. Import plan: a slot's `list` (list
+  key); CLI `media slot add/edit --series`.
+  **An old series slot without `list`** (written before this) keeps its
+  recorded meaning: it suggests from the first Series run in the Solo queue
+  that has a next game, passing over every list another of the person's slots
+  follows, and it stays visible, startable, movable and deletable. Its
+  editor asks for the series (`Choose…`) before it saves; the same when the
+  list a slot followed is gone. Import plans may still leave `list` out, so
+  older plans rebuild as written. No format change.
   A `series` slot **names the series it follows** wherever it shows (row
   tag, open line, entry page, slot picker, CLI): `Series: Zelda`, the
   slot's name and the list's (request, 2026-12-12: "On the row it just says
@@ -611,10 +616,23 @@ run once: a game with a solo and a together run is a row in Solo and a row in
 Together (§3 "Runs at the same time"); both open its entry page, and their
 line 2 starts with the run's own `since <start>` (the rest is per game and
 would read as a duplicate). An Ongoing game with open objectives (> 0) appears here in its
-group. After the groups, one dimmed row per **empty** slot:
-`<slot> · Open · next: <title>` (just `Open` with no candidate); a filled slot
-has no line of its own, its name is a tag on its game. Rows: see Entry row.
-Empty state: `Nothing in progress`. Next action: tap opens the entry page;
+group.
+
+*Empty slots* (UX brief, request 2026-12-22: "Why's Final Fantasy at the
+bottom of the Together list?"; the rows used to follow all groups under no
+heading, and `Final Fantasy · Open` over a cover read as a game). Question:
+*which of my slots has nothing in it, and what goes in next?* A slot is one
+person's, so its row is the last of their **Solo** group, after their games,
+in slot order; Solo shows for them even with nothing in progress solo. Line 1
+`Empty slot · <slot>`, line 2 `Next: <title>` (no line 2 with nothing to
+suggest), an empty frame where a game has its cover (the next game's cover
+made the row look like that game), dimmed, with Start at the right. Tap opens
+the next game, or the slot's editor when there is none; long-press edits the
+slot. Left out: other people's slots; a filled slot, whose name is a tag on
+its game; all of them under Shows & movies, a filter or a search. Next
+action: Start.
+
+Rows: see Entry row. Empty state: `Nothing in progress`. Next action: tap opens the entry page;
 long-press offers Played today (Watched today for a film or show). Every
 Media row menu (In progress, Backlog, Owned, list members, the entry page's
 list and add-on rows) is a popover anchored where it was asked for: long
@@ -1397,19 +1415,18 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
 - **Add-on back to not decided**: long-press a decided add-on → Mark not
   decided.
 - **Slots** (Filter → Slots…, or long-press an open slot's row): New slot,
-  then name and "When empty, suggest" (Next game of the top Series run /
-  Next game of one series / A game planned for this slot, as radio rows; a
-  new slot named Series picks the first, as
-  `media slot add` does); Delete; drag a slot's handle to reorder.
-  UX brief for "one series" (rc.11, written before building). Question:
-  *which series does this slot keep me going in?* Choosing it shows one
-  `Series` line under the radio rows, `Choose…` until picked, which opens
-  the searchable picker of Series lists (by name); Save stays disabled
-  until a series is picked. A new slot picking a series whose name is
-  empty takes the series's name. Left out: lists of other kinds (only a
-  Series list has release order to follow), the run's details. Next
-  action: Save; the open slot's line reads `<slot> · Open · next:
-  <game>`.
+  then name and "When empty, suggest" (Next game of a series / A game
+  planned for this slot, as radio rows); Delete; drag a slot's handle to
+  reorder.
+  UX brief for the series (rc.11; one series row since 2026-12-22). Question:
+  *which series does this slot keep me going in?* The series is the second
+  line of its radio row, `Choose…` until picked. Picking that row opens the
+  searchable picker of Series lists (by name) right away; tapping the line
+  opens it again. Save stays disabled until a series is picked. A new slot
+  picking a series whose name is empty takes the series's name. Left out:
+  lists of other kinds (only a Series list has release order to follow), the
+  run's details, a series slot for no series in particular. Next action:
+  Save; the open slot's row reads `Empty slot · <slot>`, `Next: <game>`.
   `media slot edit` is the CLI's.
 - **Values no source has**: one `Not set` line at the end of Details names
   them all, each name a button that opens the same editor as a filled

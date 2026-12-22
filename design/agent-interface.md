@@ -794,10 +794,14 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--remove] [--excluded true|false] [--after <entry> | --top]`.
 - `media slot add <name> [--for] [--position] [--candidates tags|series]
   [--series <list>] [--key]` (`--key` derives the ID, so a retry is a no-op;
-  `--series` makes a series slot that follows that Series list, rc.11);
+  `--series` makes a series slot that follows that Series list; a series
+  slot is refused without one);
   `media slot edit <slot> [--name] [--position] [--candidates tags|series]
-  [--series <list>|""] [--delete]` (`--series ""` follows the top Series run
-  again). `media inprogress` gives an open slot's `follows` list ID.
+  [--series <list>] [--delete]` (a series slot from before the series was
+  required can be renamed, moved or deleted as it is; `--candidates` or
+  `--series` must leave it with a series). `media inprogress` gives an open
+  slot's `follows` list ID (absent for such an old slot) and prints open
+  slots at the end of Solo, as the app does.
 - `media source set <key> [--name] [--description] [--schedule] [--notes]
   [--last-run ISO] [--last-change ISO] [--status]`: an outside source
   registers and updates its own record (shown verbatim on the entry page);

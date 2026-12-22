@@ -586,7 +586,8 @@ class MediaImportAction {
             'person': people(_name(s['person'], 'slot.person')),
             'position': s['position'] ?? 0,
             'candidates': s['candidates'] ?? 'tags',
-            // The Series list a series slot follows (rc.11), by list key.
+            // The Series list a series slot follows (rc.11), by list key. A
+            // plan may leave it out: older plans did, and rebuild as written.
             if (s['list'] != null)
               'list': listIdForKey(_key(s['list'], 'slot.list')),
           }),

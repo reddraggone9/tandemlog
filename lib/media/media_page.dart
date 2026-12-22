@@ -1372,52 +1372,75 @@ class MediaPageState extends State<MediaPage> {
     );
   }
 
+  /// An empty slot: an empty frame where a game has its cover, its name
+  /// after the words "Empty slot", and the suggested next game. Tap opens
+  /// that game (or the slot, with none to suggest); long-press edits it.
+  Widget _openSlotRow(MediaPersonView v, MediaOpenSlot s, String person) {
+    final c = s.candidate;
+    return MediaRow(
+      key: ValueKey('media-slot-${s.slot.id}'),
+      title: mediaOpenSlotTitle(v.slotLabel(s.slot)),
+      line2: c == null ? null : 'Next: ${c.title}',
+      leading: const MediaEmptyFrame(),
+      dimmed: true,
+      trailing: c == null
+          ? null
+          : TextButton(
+              key: ValueKey('media-slot-start-${s.slot.id}'),
+              onPressed: widget.busy
+                  ? null
+                  : () => _apply(
+                      'Start ${c.title}',
+                      (st) => startChanges(
+                        st,
+                        c.id,
+                        person: person,
+                        started: widget.today(),
+                        slots: [s.slot.id],
+                      ),
+                    ),
+              child: const Text('Start'),
+            ),
+      onTap: widget.busy
+          ? null
+          : () => c == null ? _editSlot(s.slot) : _open(c),
+      onLongPress: widget.busy ? null : () => _editSlot(s.slot),
+    );
+  }
+
   List<Widget> _inProgress(MediaPersonView v, String person) {
     final out = <Widget>[];
-    for (final g in v.inProgressIn(widget.people.keys.toList())) {
+    // The person's empty slots end their Solo group, which shows for them
+    // even with nothing in progress solo (request 2026-12-22).
+    final slots = games && _applied.isEmpty && _query.isEmpty
+        ? v.openSlots
+        : const <MediaOpenSlot>[];
+    for (final g in v.inProgressIn(
+      widget.people.keys.toList(),
+      solo: slots.isNotEmpty,
+    )) {
       final rows = [
         for (final r in g.rows)
           if (_kind(r.entry) && _passes(r.entry)) r,
       ];
-      if (rows.isEmpty) continue;
-      out.add(MediaHeading(_groupTitle(g, person)));
+      final mine = g.company == MediaCompany.solo
+          ? slots
+          : const <MediaOpenSlot>[];
+      if (rows.isEmpty && mine.isEmpty) continue;
+      // Slots hold games: with only them to show, the heading is Solo even
+      // when the group's other rows are films (`Just me`).
+      out.add(
+        MediaHeading(
+          rows.isEmpty
+              ? mediaCompanyLabel(g.company, const [])
+              : _groupTitle(g, person),
+        ),
+      );
       for (final r in rows) {
         out.add(_progressRow(r, person));
       }
-    }
-    if (games && _applied.isEmpty && _query.isEmpty) {
-      for (final s in v.openSlots) {
-        final c = s.candidate;
-        out.add(
-          MediaRow(
-            key: ValueKey('media-slot-${s.slot.id}'),
-            title: '${v.slotLabel(s.slot)} · Open',
-            line2: c == null ? null : 'next: ${c.title}',
-            cover: c?.cover,
-            catalog: widget.catalog,
-            dimmed: true,
-            trailing: c == null
-                ? null
-                : TextButton(
-                    key: ValueKey('media-slot-start-${s.slot.id}'),
-                    onPressed: widget.busy
-                        ? null
-                        : () => _apply(
-                            'Start ${c.title}',
-                            (st) => startChanges(
-                              st,
-                              c.id,
-                              person: person,
-                              started: widget.today(),
-                              slots: [s.slot.id],
-                            ),
-                          ),
-                    child: const Text('Start'),
-                  ),
-            onTap: c == null || widget.busy ? null : () => _open(c),
-            onLongPress: widget.busy ? null : () => _editSlot(s.slot),
-          ),
-        );
+      for (final s in mine) {
+        out.add(_openSlotRow(v, s, person));
       }
     }
     if (out.isEmpty) {

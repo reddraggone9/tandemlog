@@ -1238,8 +1238,10 @@ class MediaSlot {
   final int position;
 
   /// The Series list a `series` slot follows (rc.11, request 2026-12-20:
-  /// "a dedicated FF series slot"); null: the top Series run of the Solo
-  /// queue. Ignored for a `tags` slot.
+  /// "a dedicated FF series slot"). Null only in a slot written before the
+  /// app and CLI required a series (request 2026-12-22): it goes on
+  /// suggesting from the top Series run of the Solo queue until it is
+  /// edited. Ignored for a `tags` slot.
   final String? list;
   Map<String, Object?> toJson() => {
     'id': id,
@@ -1966,7 +1968,9 @@ class MediaProgressGroup {
 
   /// Every row is a film, show, season or episode: the group reads in watch
   /// words (rc.8: "With Dana", not "Together with Dana").
-  bool get watchOnly => rows.every((r) => mediaWatchType(r.entry.type));
+  /// A group with no rows (Solo holding only empty slots) keeps game words.
+  bool get watchOnly =>
+      rows.isNotEmpty && rows.every((r) => mediaWatchType(r.entry.type));
 
   /// The group's heading for [person], people named by [name]. Films and shows watched
   /// together name who with ("With Dana"); games keep "Together".
@@ -1992,6 +1996,9 @@ class MediaOpenSlot {
   /// The run whose Next [candidate] is, when it came from one.
   final MediaRun? run;
 }
+
+/// Line 1 of an empty slot's row, in the app and the CLI.
+String mediaOpenSlotTitle(String label) => 'Empty slot · $label';
 
 /// One visible backlog row: an entry or a run.
 class MediaBacklogRow {
@@ -2055,8 +2062,12 @@ class MediaPersonView {
   /// then Together, then the games the other people play, in [household]
   /// order. So Kim sees Solo, Dana watching, Together; Dana sees Watching
   /// Kim, Together, then her own. With [household] empty the viewer counts
-  /// as first.
-  List<MediaProgressGroup> inProgressIn(List<String> household) {
+  /// as first. [solo] keeps a Solo group with no rows in its place (it holds
+  /// the person's empty slots, which are never drawn under another group).
+  List<MediaProgressGroup> inProgressIn(
+    List<String> household, {
+    bool solo = false,
+  }) {
     final order = household.isEmpty ? [person] : household;
     int rank(MediaProgressGroup g) {
       final player = switch (g.company) {
@@ -2070,7 +2081,11 @@ class MediaPersonView {
       return 2 + (i < 0 ? order.length : i);
     }
 
-    final groups = [...inProgress];
+    final groups = [
+      if (solo && !inProgress.any((g) => g.company == MediaCompany.solo))
+        const MediaProgressGroup(MediaCompany.solo, [], []),
+      ...inProgress,
+    ];
     final index = {for (final (i, g) in groups.indexed) g: i};
     groups.sort((a, b) {
       final c = rank(a).compareTo(rank(b));
