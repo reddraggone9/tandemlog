@@ -87,7 +87,7 @@ class ReleaseGates(unittest.TestCase):
 
     def test_stable_and_preview_publication_are_separate_explicit_gates(self):
         verify_release_kind('2026.10.0-rc.1', 'prerelease')
-        verify_release_kind('2026.10.0', 'stable', lee_accepted=True)
+        verify_release_kind('2026.10.0', 'stable', stable_accepted=True)
         for name, kind, accepted in [('2026.10.0', 'prerelease', True),
                                      ('2026.10.0-rc.1', 'stable', True),
                                      ('2026.10.0', 'stable', False),

@@ -18,9 +18,9 @@ def validate_run(run, repository):
     return run['head_sha']
 
 
-def validate_candidate_version(spec, tag, kind, lee_accepted=False):
+def validate_candidate_version(spec, tag, kind, stable_accepted=False):
     expected = version(spec)
-    verify_release_kind(expected[0], kind, lee_accepted)
+    verify_release_kind(expected[0], kind, stable_accepted)
     if tag != 'v' + expected[0]:
         raise ValueError('Tag must match the selected candidate display version')
     return expected
@@ -37,6 +37,6 @@ if __name__ == '__main__':
     # an older selected candidate that may predate channel/version checks.
     spec = subprocess.check_output(['git', 'show', f'{sha}:pubspec.yaml'], text=True)
     validate_candidate_version(spec, os.environ['CANDIDATE'], os.environ['RELEASE_KIND'],
-                               os.environ.get('LEE_ACCEPTED_STABLE') == 'true')
+                               os.environ.get('STABLE_ACCEPTED') == 'true')
     with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
         output.write(f'sha={sha}\n')

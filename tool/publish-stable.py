@@ -3,7 +3,7 @@ from pathlib import Path
 
 from release_context import context, configure, asset_inventory
 parser = context('Stage or finalize accepted candidate bytes as an RC prerelease or a stable; never builds or dispatches.')
-parser.add_argument('--lee-accepted', action='store_true', help='Required for a stable tag; unused for an RC')
+parser.add_argument('--stable-accepted', action='store_true', help='Required for a stable tag; unused for an RC')
 parser.add_argument('--policy-revision', default='origin/main')
 sub = parser.add_subparsers(dest='command', required=True)
 d = sub.add_parser('draft')
@@ -14,10 +14,10 @@ sub.add_parser('publish')
 args = configure(parser.parse_args())
 root, repo_dir, repo, tag = args.output, args.repo_dir, args.repository, args.tag
 rc = args.prerelease
-if not rc and not args.lee_accepted:
-    parser.error('--lee-accepted is required for a stable tag')
+if not rc and not args.stable_accepted:
+    parser.error('--stable-accepted is required for a stable tag')
 # Same channel inputs as prerelease.yml and the former stable.yml.
-kind_env = {'RELEASE_KIND': 'prerelease'} if rc else {'RELEASE_KIND': 'stable', 'LEE_ACCEPTED_STABLE': 'true'}
+kind_env = {'RELEASE_KIND': 'prerelease'} if rc else {'RELEASE_KIND': 'stable', 'STABLE_ACCEPTED': 'true'}
 title = f'{tag} — experimental' if rc else tag
 env = dict(os.environ)
 env['GITHUB_REPOSITORY'] = repo
