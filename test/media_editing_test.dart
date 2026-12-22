@@ -137,6 +137,7 @@ void main() {
         expect(find.text(gone), findsNothing, reason: gone);
       }
       expect(find.text('Watched by'), findsOneWidget);
+      await captureUx(tester, 'edit-viewing');
       await _tap(tester, 'media-pt-level');
       expect(find.text('Credits'), findsNothing);
       await tester.tap(find.text('Watched').last);

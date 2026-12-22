@@ -13,7 +13,9 @@ import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/platform/android_section_navigation.dart';
 import 'package:tandemlog/presentation/section_menu.dart';
 
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
 import 'section_navigation_host_test.dart' as host;
+import 'support/ux_capture.dart';
 
 /// The Media section inside the real app shell: remembered section, launcher
 /// shortcut, Add → Start, session Undo and the Activity labels of
@@ -29,6 +31,10 @@ void main() {
     );
   }
   host.nativeHostLibraryPath = File(configured).absolute.path;
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
   const channel = MethodChannel('tandemlog/media-sections-host-test');
   setUp(
     () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -280,11 +286,14 @@ void main() {
     ))!;
     try {
       await tester.pumpWidget(
-        TandemlogApp(
-          textEngineFactory: host.createHostTextEngine,
-          timeSourceFactory: host.createHostTimeSource,
-          profilePath: data.profile,
-          sectionNavigation: AndroidSectionNavigation(channel: channel),
+        RepaintBoundary(
+          key: const ValueKey('ux-root'),
+          child: TandemlogApp(
+            textEngineFactory: host.createHostTextEngine,
+            timeSourceFactory: host.createHostTimeSource,
+            profilePath: data.profile,
+            sectionNavigation: AndroidSectionNavigation(channel: channel),
+          ),
         ),
       );
       await host.ready(
@@ -373,6 +382,7 @@ void main() {
       // The notice.
       await mark(1);
       await mark(2);
+      await captureUx(tester, 'rc13-undo-notice');
       await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
       await undone(2);
       expect(seen(), {'s1e1'});
@@ -383,6 +393,7 @@ void main() {
       expect(notice, findsNothing);
       await tester.tap(find.byKey(const ValueKey('media-list-menu')));
       await tester.pumpAndSettle();
+      await captureUx(tester, 'rc13-undo-menu');
       await tester.tap(find.text('Undo Watched Kelp Street S1E3'));
       await undone(3);
       // The show's own page.

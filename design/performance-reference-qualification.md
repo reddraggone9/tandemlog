@@ -34,14 +34,15 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   `validate.yml`. It retains the one-sample automatic-confirmation rule and every
   existing budget, adding four Keeps for labels at the existing Food edit/undo limits
   and six prospective `media.*` labels (2026.12.1-rc.1), plus `media.notes.save` and
-  `.undo` (rc.7, 15ms/20ms like Start/Undo).
+  `.undo` (rc.7, 15ms/20ms like Start/Undo), `media.view.listGroups` (8ms/12ms) and
+  `media.list.moveGroup` with `.undo` (15ms/20ms) (rc.13).
 - **Toolchain and libraries:** Dart 3.13.4 `dart`/`gen_snapshot`, `libtandemlog_text.so`
   and `libsqlite3.so` by hash (`toolHashes`; libraries/dependencies re-registered 2026-11-15, see
   `libraryReregistration`), plus the lockfile, package contract and compiled-dependency
   inventory. A native or dependency change needs new provenance review and
   re-registration before a request. Do not modify binaries or package roots to get a pass.
 - **Controller:** r8, SHA-256
-  `3a4b04cd98a35e0dcd2e7a0ad249c4639e60cbcdca1bdba300868af8870c9a52`, with its pressure
+  `6c39ea3a6ad9426bea344ac4e0b41bac2fa2df87d74ce52f4ea55ff138073a6c`, with its pressure
   module `f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10`. The
   controller source is private; only its hash is published. r8 admits the household's
   idle `vex-adb.service` ADB server, so qualification does not stop it
@@ -306,6 +307,12 @@ resource control changed. Its controller (`aab7b8c3…`) differs from `185763b4�
 only in the limits digest it pins (`51b27a41…`); the reviewed kernel set and the
 pressure module are unchanged. Its successor (`3a4b04cd…`, 2026-12-20) only adds the
 reviewed kernel 7.3.9-arch1-1 ([refresh](#arc-accounting-kernel-refresh-2026-12-20)).
+
+The 2026.12.1-rc.13 registration adds the prospective `media.view.listGroups`,
+`media.list.moveGroup` and `media.list.moveGroup.undo` labels with budgets declared
+before their first measurement; no existing budget, bound or resource control
+changed. Its controller (`6c39ea3a…`) differs from `3a4b04cd…` only in the limits
+digest it pins (`db8b0911…`).
 
 ## History
 
