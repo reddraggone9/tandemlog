@@ -339,7 +339,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
     if (_wide) unawaited(_editSelection(replacingApproved: replace));
   }
 
-  /// Search keeps the selected rows that remain visible, as on Tasks (Lee
+  /// Search keeps the selected rows that remain visible, as on Tasks (request,
   /// 2026-11-12). When all of them (or the row being edited) still show, the
   /// selection and any open editor are left as they are. Otherwise the
   /// editor's draft is resolved first (Keep editing restores the previous

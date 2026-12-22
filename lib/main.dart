@@ -539,7 +539,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         }
       }
       // Lists came from the stored state; apply other devices' newer records
-      // now (Lee 11-05: usable during catch-up).
+      // now (request, 11-05: usable during catch-up).
       if (store?.unified?.catchUpPending ?? false) importer?.request();
     });
   }
@@ -2907,7 +2907,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     });
   }
 
-  /// Search keeps the selected tasks that remain visible (Lee 2026-11-12).
+  /// Search keeps the selected tasks that remain visible (request, 2026-11-12).
   /// When all of them still show, the selection and any open editor are left
   /// as they are. Otherwise the editor's draft is resolved first (Cancel
   /// restores the previous query) and the selection continues with the tasks
