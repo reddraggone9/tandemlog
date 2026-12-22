@@ -379,6 +379,24 @@ void main() {
       );
       await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
       await listed();
+      // Search takes typing at once, though the page holds focus for Ctrl+Z.
+      await tester.tap(find.byKey(const ValueKey('media-list-search-toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .state<EditableTextState>(
+              find.descendant(
+                of: find.byKey(const ValueKey('media-list-search')),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.tap(find.byKey(const ValueKey('media-list-search-toggle')));
+      await tester.pumpAndSettle();
       // The notice.
       await mark(1);
       await mark(2);

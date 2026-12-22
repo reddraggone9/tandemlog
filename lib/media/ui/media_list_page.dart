@@ -171,6 +171,7 @@ class _MediaListPageState extends State<MediaListPage>
   }
 
   final _query = TextEditingController();
+  final _queryFocus = FocusNode();
 
   // Groups (design/media.md §11 "Groups in a list"). Everything a person
   // folds or opens lasts for this visit: the page's state goes when they
@@ -308,6 +309,7 @@ class _MediaListPageState extends State<MediaListPage>
     _pick?.cancel();
     _scroll.dispose();
     _query.dispose();
+    _queryFocus.dispose();
     super.dispose();
   }
 
@@ -742,7 +744,7 @@ class _MediaListPageState extends State<MediaListPage>
             ? TextField(
                 key: const ValueKey('media-list-search'),
                 controller: _query,
-                autofocus: true,
+                focusNode: _queryFocus,
                 decoration: InputDecoration(
                   hintText: 'Search ${list.name}',
                   border: InputBorder.none,
@@ -814,7 +816,13 @@ class _MediaListPageState extends State<MediaListPage>
               icon: Icon(_searching ? Icons.close : Icons.search),
               onPressed: () => setState(() {
                 _searching = !_searching;
-                if (!_searching) _query.clear();
+                if (!_searching) {
+                  _query.clear();
+                } else {
+                  // Asked for: `autofocus` gives way to what holds focus, and
+                  // the page does, for its Undo keys.
+                  _queryFocus.requestFocus();
+                }
               }),
             ),
           PopupMenuButton<String>(
