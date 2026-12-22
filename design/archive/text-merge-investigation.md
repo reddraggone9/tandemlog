@@ -1,6 +1,6 @@
 # Collaborative text — investigation, not an adopted protocol
 
-Status: Lee approved a bounded isolated Yrs prototype on 2026-10-04, with tests
+Status: the household approved a bounded isolated Yrs prototype on 2026-10-04, with tests
 written before implementation. [Matrix and evidence](text-merge-prototype.md).
 No production CRDT engine, bridge, canonical format or Undo change is adopted. Settings
 version/date-row presentation proceeds independently; the unpublished checklist
@@ -32,7 +32,7 @@ reused for CRDT text because later changes may depend on earlier character IDs.
 
 Merge **plain-text Markdown source**, then render it when a separate rendering
 feature is requested. Links, bullets and headings do not require a rich-text mark
-CRDT. Lee accepts that simultaneous edits to the same location may yield awkward
+CRDT. The household accepts that simultaneous edits to the same location may yield awkward
 or broken Markdown; convergence does not infer human intent. Peritext's rich-text
 layer adds complexity beyond today's plain-string model.
 

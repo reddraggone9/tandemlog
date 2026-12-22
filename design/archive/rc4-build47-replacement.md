@@ -2,7 +2,7 @@
 
 Parent authorized integrating the independently reviewed bulk-warning fix and
 preparing a main-only signed replacement on 2026-10-08. Publication and stable
-promotion remain unauthorized; Lee's decision concerning Windows manual
+promotion remain unauthorized; the household's decision concerning Windows manual
 interaction and Android spoken-accessibility gaps is still pending.
 
 Fresh GitHub reads found main `3111dd94510a8f77e6978aa177e8d9b44fd7607c`,
@@ -56,7 +56,7 @@ matrix or relabel it as replacement evidence.
 
 The extreme 160px editor limitation remains tracked in the visibility handoff.
 Actual Windows manual interaction and Android spoken accessibility remain
-unverified unless separately performed. Lee owns the decision about disclosure
+unverified unless separately performed. The household owns the decision about disclosure
 versus holding preview delivery. Fresh quota must be checked before any later
 publication; the last parent read was 63% at 19:11:15 UTC, reset
 2026-10-14 10:33:41 UTC.

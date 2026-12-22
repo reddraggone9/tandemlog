@@ -74,7 +74,7 @@ changed it, its Status line points there.
 ## History
 
 Historical records in [archive/](archive/), unchanged except that relative links
-were repointed after the move. Not requirements and not required reading; later
+were repointed after the move and people are described by role, not name. Not requirements and not required reading; later
 decisions supersede them.
 
 - Logs: [status-history.md](archive/status-history.md),

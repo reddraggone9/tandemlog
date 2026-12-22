@@ -1,10 +1,10 @@
 # Date/time stacking investigation — 2026-10-04
 
 Status: isolated, tested presentation candidate on `experiment/date-time-layout`;
-parent review and Lee's visual acceptance remain separate. Frozen base:
+parent review and the household's visual acceptance remain separate. Frozen base:
 `e2df9f1de036077d4db7b91fb359f42d204e3d83`. No main push or release.
 
-Lee authorized investigating whether narrower date/time controls can postpone
+The household authorized investigating whether narrower date/time controls can postpone
 stacking. Native Linux measurements support reducing enlarged-text stacking,
 but do not support materially reducing the normal-text limit while preserving
 populated values, the 5:3 date/time proportion and 48px buttons. The previous

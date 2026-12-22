@@ -3,7 +3,7 @@
 Status: preparation authorized by parent on 2026-10-08 while the exact isolated
 historical-leak retest proceeds. Composition is separate from all frozen candidates.
 No main merge, owner signing or publication has occurred. Stable feature promotion
-still lacks Lee's approval. The earlier integration plan's wait-before-preparation
+still lacks the household's approval. The earlier integration plan's wait-before-preparation
 sequence is superseded for this authorized branch preparation; acceptance gates
 remain required.
 
@@ -83,7 +83,7 @@ historical component evidence, not combined-artifact acceptance.
    unchanged-input evidence only with explicit source/coverage qualification.
 7. Only after every required gate passes, publish the authorized preview using
    those accepted artifacts without a rebuild, prerelease=true/latest=false.
-   No stable promotion without Lee's explicit feature acceptance. No more idle
+   No stable promotion without the household's explicit feature acceptance. No more idle
    exploration or speculative redraw/polling fix is part of this scope.
 
 Owner-signed workflow artifact expiry is five days; an expired artifact requires

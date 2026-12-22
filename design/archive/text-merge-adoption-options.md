@@ -1,11 +1,11 @@
 # Text merge adoption choices — proposal, 2026-10-04
 
-Historical proposal and isolated evidence. Lee subsequently authorized production
+Historical proposal and isolated evidence. The household subsequently authorized production
 implementation and the shared baseline with an offline new-task exception;
 [ADR 0010](../decisions/0010-collaborative-text-adoption.md) supersedes the decision
 status below. Its remaining native/platform gates are not marked complete.
 
-Status: Lee approved late legacy text writes losing after activation on 2026-10-04
+Status: the household approved late legacy text writes losing after activation on 2026-10-04
 (Sentinel_17d7070781648191be317081ef30c28e). Bootstrap is still a proposal.
 The isolated lab is authorized; production adoption and new durable meanings are not. Existing stable-v3 logs,
 wall-clock causal ordering, Undo meaning, task schedules and shared folders stay
@@ -13,12 +13,12 @@ unchanged. [Prototype evidence](text-merge-prototype.md) records what was run.
 
 | Boundary | Alternatives | Recommendation | Decision owner |
 |---|---|---|---|
-| Legacy scalar writes | Convert whole strings; retain manual conflicts; let uncovered writes lose after activation | **Approved:** uncovered legacy text writes lose in the visible projection; retain original records, no reconciliation UI | Lee decided; bounded Linux prototype passes, production integration pending |
-| First activation | Independent snapshot seeds; common bootstrap basis; automatic rebasing | **Proposed:** one shared immutable baseline, issued once on a chosen device; derive field seeds lazily from that basis | Lee: accept one-time baseline sync before another upgraded device can Save |
+| Legacy scalar writes | Convert whole strings; retain manual conflicts; let uncovered writes lose after activation | **Approved:** uncovered legacy text writes lose in the visible projection; retain original records, no reconciliation UI | Household decided; bounded Linux prototype passes, production integration pending |
+| First activation | Independent snapshot seeds; common bootstrap basis; automatic rebasing | **Proposed:** one shared immutable baseline, issued once on a chosen device; derive field seeds lazily from that basis | Household: accept one-time baseline sync before another upgraded device can Save |
 | Field/seed routing | Rely on equal seed text/client IDs; bind every packet to its document and shared seed | Validate space UUID, entity UUID, field, epoch UUID, exact seed SHA256 and codec/adapter version before native decode | Engineering detail implementing an approved protocol |
 | Actor allocation | Active-process counter; hash writer UUID; distinct immutable edit-batch identity with collision checking | Derive a nonreserved 53-bit actor from field/epoch/writer UUID/edit-batch UUID; persist the prepared batch and bind each actor to its origin. Detect collisions explicitly; never reuse a cancelled or retried batch for different content | Engineering detail; no new user preference |
 | Checkpoint | Rendered string or ordinary diff; complete native state with a verified replay frontier | Rebuildable SQLite field checkpoint: full state including pending structs/delete sets, exact context/version/hash, source chain heads/frontier. Retain original canonical update bytes | Engineering detail; accepted cache/canonical boundaries already apply |
-| Resource limits | One limit for visible text/update/history; unlimited native history; separate measured budgets | Preserve current title500/notes10000 UTF16 limits; start testing 1MiB decoded update, 8MiB field checkpoint and 64MiB active native cache with lazy loading. These are proposed test budgets, not accepted limits | Engineering tuning; **Lee** if visible limits change or history compaction/repair is proposed |
+| Resource limits | One limit for visible text/update/history; unlimited native history; separate measured budgets | Preserve current title500/notes10000 UTF16 limits; start testing 1MiB decoded update, 8MiB field checkpoint and 64MiB active native cache with lazy loading. These are proposed test budgets, not accepted limits | Engineering tuning; **Household** if visible limits change or history compaction/repair is proposed |
 
 ## Approved legacy policy
 
@@ -47,7 +47,7 @@ rewritten, and no old history is deleted.
 
 ## First activation must share a native basis
 
-Lee's permission for old edits to lose does **not** permit upgraded CRDT edits to
+The household's permission for old edits to lose does **not** permit upgraded CRDT edits to
 lose. Two independent activations can safely coincide only if they derive the
 same field identity and native seed from the same already agreed basis. Exact
 identical activations are idempotent; equal rendered strings alone do not prove
@@ -91,7 +91,7 @@ field/epoch/state before interpreting edits. Preserve a stranded pre-activation
 draft for deliberate user handling (for example, copying its content before
 opening the verified editor); never imply automatic lossless rebasing. Explicit
 handling of unsaved local text is distinct from reconciliation of retained legacy
-canonical edits, which Lee has declined. Do not promise survival through process
+canonical edits, which the household has declined. Do not promise survival through process
 termination unless separate draft persistence is actually implemented.
 
 This is not an all-device stop or simultaneous upgrade: the chosen device can
@@ -196,4 +196,4 @@ would be a separate user-approved maintenance design.
 The current title500/description10000 limits come from production event
 validation. The checkpoint/pending behavior comes from pinned Yrs0.28 source
 and the recorded A04 experiment. The remaining policies are our recommendations,
-not claims supplied by the library or decisions already made by Lee.
+not claims supplied by the library or decisions already made by the household.

@@ -129,4 +129,4 @@ stop temporary services. Linux source/component evidence, old RC2 acceptance and
 static signing checks do not substitute for this installed affected-flow gate.
 No unrelated historical matrix needs a new local rerun. Preview publication
 remains held for accepted exact binaries and coordinator clearance; stable
-promotion requires Lee's acceptance.
+promotion requires the household's acceptance.
