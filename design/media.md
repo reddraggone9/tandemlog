@@ -853,7 +853,8 @@ Question: *what's in this list, in order, where am I and what's next?*
   "Bayonetta 2" never becomes "2"; a row that would be empty keeps its full
   title; the entry page always shows the full title; requests 2026-12-19,
   ux-principles 52), the status mark on the
-  right (✓ done, ▶ playing, ↻ to replay in the run shown (rc.12; with no run: replay planned), `Next`, and `Last` on a
+  right (✓ done, with `Next` beside it when a Together run still waits for
+  someone else, ▶ playing, ↻ to replay in the run shown (rc.12; with no run: replay planned), `Next`, and `Last` on a
   member the run shown saves for last, in the muted colour, until it is
   Next); line 2 only values
   that exist: year (the full date while unreleased) · version chip `[DX]`
@@ -890,6 +891,89 @@ Question: *what's in this list, in order, where am I and what's next?*
   marks, drag and menus (ux-principles 13). The CLI's
   `finishedFirst` on a run and a list gives the same count.
   `MediaState.finishedHead`.
+- **Groups in a list** (rc.13, request 2026-12-22: "it would be nice to be
+  able to group a series within a list. I don't think we have lists in
+  lists? … I also feel like it *might* be a bad idea?"; then "That could
+  also be neat for runs of a show in a list that mixes shows? … having
+  *every* episode expanded by default could make the list unusable. Maybe a
+  "smart" default fold based on group size?"). UX brief, written before
+  building. Question: *which series are in here, where am I, what's next?*
+  Goal: a long mixed list reads as its series and shows, and one of them
+  moves in one drag. Not lists in lists: a list of twelve games of which
+  four belong here would make its progress and Next ambiguous. The list
+  stays flat; its order, Next, counts and runs mean what they did, and
+  groups are found when it is shown (`lib/media/list_groups.dart`), never
+  stored.
+  - *What groups.* Neighbours only, three or more (a header over two rows
+    makes a list longer); a series that comes back later is a second group;
+    none when one group would hold every row. By `partOf`; else, except in
+    a Series list, by a Series list that holds the title (of several, the
+    one covering the most neighbours, on a tie the smaller); else by the
+    name the titles share (`Gloamhold 2`, `Gloamhold: Mercenary`), unless the
+    list has that name.
+  - *Episodes* group by show and season: `Harbor S1`, or with the episodes
+    when the list splits the season (`Harbor S2E1–E7`). Where shows
+    alternate episode by episode, the stretch is one group in watch order,
+    named by its shows and seasons with its years (`Harbor S3 · Beacon
+    S1`, `2014–2015`); it ends where a show in it starts its next season.
+    (In a crossover list of 828 episodes, 669 of 699 same-show runs are one
+    episode long: per-show groups would fold nothing.) A story arc in
+    `partOf` names its group without season numbers.
+  - *Header row.* The cover of its Next (else its first title not done), its
+    name (two lines folded, whole when open), `3 of 7` as the page counts
+    (✓ when all), a chevron; line 2 only a stretch's years and, folded,
+    `Next: …` when the list's Next is inside. Its rows sit behind a thin
+    line and drop the group's name in front of a subtitle (ux-principles
+    52), an episode the show's (`E4 “The Quiet Pier”`). Ten or more end
+    with `Fold <name>`.
+  - *What opens.* A list of up to 20 rows shows every group open; a longer
+    one only the group with Next. Folding by each group's own size was
+    tried on paper: most series are 3–6 games, so nearly all would open and
+    the overview be lost. A fold a person changes lasts until they leave
+    the list (request 2026-12-22: "I'd rather it go back to the default
+    state after I navigate away"); an entry opened over the list and Back
+    is the same visit. When Next moves into a group during the visit, that
+    group opens.
+  - *Moving.* Long-press drag on a header moves the block, one action and
+    one Undo; an open group folds under the finger first. A block never
+    lands inside another group: dragged up into one it goes above it, down
+    into one below it. A single row still goes anywhere. The header's menu
+    (a long press let go in place, right click, the row-menu keys) has Move
+    up / down / to top / to bottom. Moves pin the rows around the block, so
+    the list ends up exactly as dropped (`placeMembersChange`; before, a
+    row dropped after one that already had another placed after it could
+    snap back).
+  - *⋮* offers Fold all groups, Open all groups and the check item Group by
+    series. Groups are on by default when they hold at least half of the
+    rows: a few in a long list by release date only hide rows here and
+    there.
+  - *With Finished first:* the `N finished` row and its count are unchanged.
+    A group it reaches into shows from its first row not folded away, and
+    its header counts the whole group.
+  - Left out: groups while searching (every match shows), nested groups,
+    a stored fold, a per-group sort.
+- **Unfolding a show** (rc.13, request 2026-12-22: "a lot of shows don't
+  list episodes at all, and I'm not sure I'm a fan of that"). UX brief.
+  Question: *which episodes does this have, and which have I watched?* A
+  Show or Season row linked to TMDB has a chevron; it opens its seasons
+  under the row (`Season 2 · 6 episodes`), a season its episodes (`E3 Name`,
+  the air date while unaired); a show with one season goes straight to
+  them, specials last. A tap on an episode opens its entry when there is
+  one, else the show's page (Watched up to… lives there). Nothing opens by
+  itself: each show read is a request.
+  - *Not entries.* Seasons and episodes come from the catalogue when a
+    person unfolds them (one request for the seasons, one per season
+    opened), are kept per device for a week (`media-episodes/`, never
+    synced; an old copy shows while offline) and never written to history,
+    so a list of shows keeps its length and its count. Without a key only
+    the Episode entries the workspace has show; when nothing can be read:
+    `Couldn't load the episodes` and Try again.
+  - *Marks* say only what is known: every episode once the title is done;
+    episodes with a recorded watch or a finished entry, from the run's day
+    when it counts from one; the first N when the person entered Watched up
+    to N. A partial count only a source reports doesn't say which episodes,
+    so it marks none; a partly watched row says `23 of 62 watched` on line 2
+    (a shared list has each owner's count instead).
 - Two groups at the end, two different things (UX review 2026-12-12 F18:
   one `Excluded` group offered "Exclude" on an excluded game and didn't
   say out of what): `Left out of <queue> run` (games the run shown leaves

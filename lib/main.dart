@@ -1303,6 +1303,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         person: person,
         people: people,
         textEngine: origin.unified.textEngine,
+        episodes: _catalogFor(origin)?.episodes,
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         onOpenEntry: (id, {section}) =>
             _openMediaEntry(origin, id, people, section: section),

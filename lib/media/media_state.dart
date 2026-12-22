@@ -989,8 +989,19 @@ class MediaList {
     this.excluded,
     this.hidden, {
     this.automatic = const {},
-  });
+    List<MediaMember> placed = const [],
+  }) : _placed = placed;
   final String id, name, kind;
+
+  /// The shown members before manual placement (`after`) moves them.
+  final List<MediaMember> _placed;
+
+  /// The shown entries' order (add-ons left out) if the entries in [after]
+  /// were placed after those rows (`start`: at the top), as the projection
+  /// would order them.
+  List<String> orderWith(Map<String, String> after) => [
+    for (final m in _anchored(_placed, after: after)) m.entry.id,
+  ];
 
   /// Entries the catalogue flagged as members, shown or not: also those a
   /// person removed or that are never shown. The catalogue's own view of
@@ -1743,6 +1754,20 @@ class MediaState {
         if (s.key.startsWith(prefix)) ...s.value,
     ];
   }
+
+  /// Which episodes (`s1e3`) of show or season [e] [person] is known to have
+  /// watched: from the recorded watches and the Episode entries, with
+  /// [since] only those on or after that day.
+  Set<String> knownEpisodes(MediaEntry e, String person, {String? since}) =>
+      since != null
+      ? episodesSince(e, person, since)
+      : {
+          ...e.episodesWatched(person),
+          for (final x in episodeEntriesOf(e))
+            if (_episodePath.firstMatch(x.ids['tmdb'] ?? '') case final m?
+                when doneFor(x, person))
+              's${int.parse(m[1]!)}e${int.parse(m[2]!)}',
+        };
 
   /// How many episodes of [e] [person] has watched for what they are
   /// watching now: during a rewatch ([rewatchOf]) the run's own count, the
@@ -2883,6 +2908,7 @@ class MediaProjection {
       List.unmodifiable([for (final k in excluded) k.member]),
       List.unmodifiable([for (final k in hidden) k.member]),
       automatic: Set.unmodifiable(flagged),
+      placed: List.unmodifiable([for (final k in shown) k.member]),
     );
   }
 
@@ -3045,13 +3071,16 @@ class _Keyed {
 /// Applies `after` anchors: a member with an anchor among [members] (or
 /// `start`) follows it directly, in base order among siblings; members in an
 /// anchor cycle keep their base order at the end.
-List<MediaMember> _anchored(List<MediaMember> members) {
-  if (!members.any((m) => m.after != null)) return members;
+List<MediaMember> _anchored(
+  List<MediaMember> members, {
+  Map<String, String> after = const {},
+}) {
+  if (after.isEmpty && !members.any((m) => m.after != null)) return members;
   final ids = {for (final m in members) m.entry.id};
   final children = <String, List<MediaMember>>{};
   final roots = <MediaMember>[];
   for (final m in members) {
-    final a = m.after;
+    final a = after[m.entry.id] ?? m.after;
     if (a != null && (a == 'start' || ids.contains(a))) {
       (children[a] ??= []).add(m);
     } else {

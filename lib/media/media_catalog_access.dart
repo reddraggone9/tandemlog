@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'catalog/catalog.dart';
 import 'media_changes.dart';
+import 'media_episode_guide.dart';
 import 'media_state.dart';
 import 'media_store.dart';
 
@@ -72,6 +73,7 @@ abstract class MediaCatalogAccess implements Listenable {
 class AppMediaCatalog extends ChangeNotifier implements MediaCatalogAccess {
   AppMediaCatalog(this.store, Directory root)
     : covers = CoverCache(Directory('${root.path}/media-covers')),
+      _guideFiles = Directory('${root.path}/media-episodes'),
       _ledger = FileCatalogLedger(
         File('${root.path}/media-catalog-ledger.json'),
       );
@@ -79,6 +81,10 @@ class AppMediaCatalog extends ChangeNotifier implements MediaCatalogAccess {
   final MediaStore store;
   final CoverCache covers;
   final CatalogLedger _ledger;
+  final Directory _guideFiles;
+
+  /// Seasons and episodes for unfolding a show in a list, read when asked.
+  late final episodes = MediaEpisodeGuide(_guideFiles, () => _titles);
   late final scheduler = CatalogScheduler(
     refresh: _pass,
     snapshot: () => catalogSnapshotOf(store.state),

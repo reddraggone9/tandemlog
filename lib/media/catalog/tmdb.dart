@@ -283,6 +283,24 @@ class TmdbService {
     return j.isEmpty ? null : TmdbTitle.parse(j, kind: ref.kind);
   }
 
+  /// The seasons of show [show], specials last (one request). Null when
+  /// TMDB has no such show.
+  Future<List<TmdbSeasonInfo>?> seasons(int show) async {
+    final j = await client.get('tv/$show');
+    if (j.isEmpty) return null;
+    final out = [
+      for (final s in (j['seasons'] as List?) ?? const [])
+        if (s is Map && s['season_number'] is int)
+          TmdbSeasonInfo(
+            s['season_number'] as int,
+            episodes: (s['episode_count'] as num?)?.toInt() ?? 0,
+            released: _date(s['air_date']),
+          ),
+    ];
+    int rank(TmdbSeasonInfo s) => s.number == 0 ? 1 << 30 : s.number;
+    return out..sort((a, b) => rank(a).compareTo(rank(b)));
+  }
+
   /// One season of show [show] with its episodes (one request): the
   /// season's poster and air date, each episode's still and air date.
   /// Null when TMDB has no such season.
@@ -298,6 +316,7 @@ class TmdbService {
             e['episode_number'] as int: (
               released: _date(e['air_date']),
               stillId: tmdbImageId(e['still_path']),
+              name: _oneLine(e['name']),
             ),
       },
     );
@@ -317,7 +336,14 @@ String? tmdbImageId(Object? path) => path is String
 class TmdbSeason {
   const TmdbSeason({this.released, this.posterId, this.episodes = const {}});
   final String? released, posterId;
-  final Map<int, ({String? released, String? stillId})> episodes;
+  final Map<int, ({String? released, String? stillId, String? name})> episodes;
+}
+
+/// A season as the show's own page lists it.
+class TmdbSeasonInfo {
+  const TmdbSeasonInfo(this.number, {this.episodes = 0, this.released});
+  final int number, episodes;
+  final String? released;
 }
 
 /// A season or episode linked by its TMDB path (`tv/1429/season/3`,

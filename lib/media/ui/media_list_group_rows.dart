@@ -1,0 +1,317 @@
+import 'package:flutter/material.dart';
+
+import '../../presentation/row_menu_keys.dart';
+import 'media_menu.dart';
+
+/// Rows of an open group sit this far in, behind a thin line that ends where
+/// the group does.
+class MediaGroupRail extends StatelessWidget {
+  const MediaGroupRail({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      border: BorderDirectional(
+        start: BorderSide(
+          color: Theme.of(context).colorScheme.outlineVariant,
+          width: 3,
+        ),
+      ),
+    ),
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(start: 12),
+      child: child,
+    ),
+  );
+}
+
+/// A group's own row in a list (design/media.md §11 "Groups in a list"):
+/// its next title's cover, its name, how many are done, a chevron. Tap folds
+/// or opens it; its menu ([onMenu]) opens by right click or the row-menu
+/// keys (and by a long press let go in place, which the list handles).
+class MediaGroupHeader extends StatelessWidget {
+  const MediaGroupHeader({
+    super.key,
+    required this.title,
+    required this.cover,
+    required this.open,
+    required this.done,
+    required this.total,
+    required this.onTap,
+    required this.onMenu,
+    this.details,
+  });
+  final String title;
+  final Widget cover;
+  final bool open;
+  final int done, total;
+
+  /// Line 2: a stretch's years, and folded the list's Next in it.
+  final String? details;
+  final VoidCallback onTap, onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final all = done == total;
+    return Listener(
+      onPointerDown: (p) => MediaMenuAnchor.set(p.position),
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onSecondaryTapUp: (d) {
+          MediaMenuAnchor.set(d.globalPosition);
+          onMenu();
+        },
+        child: Builder(
+          builder: (context) => RowMenuKeys(
+            onMenu: () {
+              MediaMenuAnchor.setFrom(context);
+              onMenu();
+            },
+            child: Semantics(
+              button: true,
+              expanded: open,
+              label: [
+                title,
+                all ? 'all $total done' : '$done of $total done',
+                ?details,
+              ].join(', '),
+              excludeSemantics: true,
+              onTap: onTap,
+              child: Material(
+                color: scheme.surfaceContainerHigh,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Row(
+                      children: [
+                        cover,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Folded, two lines at most; open, the whole
+                              // name (a stretch can name seven shows).
+                              Text(
+                                title,
+                                maxLines: open ? null : 2,
+                                overflow: open ? null : TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (details != null)
+                                Text(
+                                  details!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        if (all)
+                          Icon(Icons.check_circle, color: scheme.primary)
+                        else
+                          Text(
+                            '$done of $total',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          open ? Icons.expand_less : Icons.expand_more,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The row under a long open group: folds it from there.
+class MediaGroupEnd extends StatelessWidget {
+  const MediaGroupEnd({super.key, required this.title, required this.onTap});
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Fold $title',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Icon(Icons.expand_less, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One line under an unfolded show: a season (it opens in turn) or an
+/// episode. [marks] say who watched it, as the show's own row does.
+class MediaEpisodeLine extends StatelessWidget {
+  const MediaEpisodeLine({
+    super.key,
+    required this.title,
+    required this.onTap,
+    this.details,
+    this.marks,
+    this.open,
+    this.deep = false,
+    this.dimmed = false,
+  });
+  final String title;
+  final String? details;
+  final Widget? marks;
+  final VoidCallback? onTap;
+
+  /// Non-null: a season, folded or open.
+  final bool? open;
+
+  /// An episode under a season row.
+  final bool deep;
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final row = InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(deep ? 80 : 64, 6, 16, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: title,
+                    children: [
+                      if (details != null)
+                        TextSpan(
+                          text: ' · $details',
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              if (marks != null) ...[const SizedBox(width: 12), marks!],
+              if (open != null) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  open! ? Icons.expand_less : Icons.expand_more,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      button: onTap != null,
+      expanded: open,
+      child: dimmed ? Opacity(opacity: 0.55, child: row) : row,
+    );
+  }
+}
+
+/// Under an unfolded show while its episodes are read, or when they can't
+/// be.
+class MediaEpisodeStatus extends StatelessWidget {
+  const MediaEpisodeStatus({super.key, this.onRetry});
+
+  /// Null while reading.
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(64, 4, 16, 4),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
+      child: onRetry == null
+          ? const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: 'Loading episodes',
+                ),
+              ),
+            )
+          : Row(
+              children: [
+                const Expanded(child: Text("Couldn't load the episodes")),
+                TextButton(onPressed: onRetry, child: const Text('Try again')),
+              ],
+            ),
+    ),
+  );
+}
+
+/// The chevron that unfolds a show's episodes on its row.
+class MediaShowFold extends StatelessWidget {
+  const MediaShowFold({
+    super.key,
+    required this.title,
+    required this.open,
+    required this.onTap,
+  });
+  final String title;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: open ? 'Hide episodes' : 'Show episodes',
+    isSelected: open,
+    onPressed: onTap,
+    icon: Icon(
+      open ? Icons.expand_less : Icons.expand_more,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}

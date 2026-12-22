@@ -1,0 +1,107 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/ui/media_list_page.dart';
+
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
+import 'media_list_groups_test.dart' show GuideFake, Shelf, shelf;
+import 'media_ui_pages_test.dart' show Library, people, pump;
+import 'support/media_ops.dart';
+import 'support/ux_capture.dart';
+
+// rc.13 review captures on invented titles: a list's groups, shows that
+// alternate, and an unfolded show, narrow and wide (TANDEMLOG_UX_VARIANT
+// adds light and 200% text).
+
+Future<void> _page(
+  WidgetTester tester,
+  Shelf f,
+  double width, {
+  GuideFake? guide,
+}) => pump(
+  tester,
+  Library(),
+  (_, _) => MediaListPage(
+    state: f.ops.state,
+    listId: f.list,
+    person: kim,
+    people: people,
+    episodes: guide,
+    onApply: (_, _) async {},
+    onOpenEntry: (_, {section}) {},
+  ),
+  width: width,
+  height: 1000,
+);
+
+void main() {
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
+
+  for (final width in [390.0, 900.0]) {
+    testWidgets('series as groups ($width)', (tester) async {
+      final f = shelf();
+      for (var i = 0; i < 10; i++) {
+        f.add('Marrow Vale: Part ${i + 1}');
+      }
+      f.finish('Lone Kiln');
+      f.finish('Tide Runner');
+      await _page(tester, f, width);
+      expect(find.text('1 of 3'), findsOneWidget);
+      await captureUx(tester, 'rc13-groups-${width.round()}');
+    });
+
+    testWidgets('shows that alternate ($width)', (tester) async {
+      final f = Shelf();
+      for (var season = 1; season <= 2; season++) {
+        for (var n = 1; n <= 8; n++) {
+          for (final show in ['Harbor', 'The Beacon Keepers', 'Saltwind']) {
+            f.add(
+              '$show S0${season}E0$n “Chapter $n”',
+              type: 'Episode',
+              partOf: show,
+              auto: {'released': '${2013 + season}-1${n ~/ 7}-0$n'},
+            );
+          }
+        }
+      }
+      for (final t in f.ids.keys.take(7).toList()) {
+        f.finish(t);
+      }
+      await _page(tester, f, width);
+      expect(find.text('7 finished'), findsOneWidget);
+      await captureUx(tester, 'rc13-stretch-${width.round()}');
+    });
+
+    testWidgets('an unfolded show ($width)', (tester) async {
+      final f = Shelf();
+      f.add('A Lantern Too Far', type: 'Movie', auto: {'released': '2019'});
+      final show = f.add(
+        'Kelp Street',
+        type: 'Show',
+        auto: {
+          'ids': {'tmdb': 'tv:1'},
+          'episodes': 14,
+          'released': '2020-02-01',
+        },
+      );
+      f.add('Glass Weather', type: 'Movie', auto: {'released': '2021'});
+      f.ops.apply((s) => watchedUpToChanges(s, show, person: kim, count: 9));
+      await _page(
+        tester,
+        f,
+        width,
+        guide: GuideFake({
+          1: {1: 6, 2: 8},
+        }),
+      );
+      await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Season 2'));
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc13-show-${width.round()}');
+    });
+  }
+}

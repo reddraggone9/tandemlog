@@ -816,12 +816,67 @@ MediaChange placeMemberChange(
   String list,
   String entry, {
   String? after,
+}) => placeMembersChange(state, list, [entry], after: after);
+
+/// Moves [entries] as one block, in the order given, to right after [after]
+/// (null: the top of the list). Every other row keeps its place: a row that
+/// was placed after a moved one, or that already sits right after [after],
+/// is pinned where it shows, so the list ends up exactly as dropped
+/// (design/media.md §11 "Groups in a list").
+MediaChange placeMembersChange(
+  MediaState state,
+  String list,
+  List<String> entries, {
+  String? after,
 }) {
-  requireList(state, list);
+  final l = requireList(state, list);
+  final moved = entries.toSet();
+  final shown = l.orderWith(const {});
+  final order = [
+    for (final id in shown)
+      if (!moved.contains(id)) id,
+  ];
+  final at = after == null ? 0 : order.indexOf(after) + 1;
+  final placed = <String, String>{};
+  if ((after != null && at == 0) ||
+      order.length + entries.length != shown.length) {
+    // Not all shown rows (a hidden or excluded one): as asked.
+    placed[entries.first] = after ?? 'start';
+    for (var i = 1; i < entries.length; i++) {
+      placed[entries[i]] = entries[i - 1];
+    }
+  } else {
+    order.insertAll(at, entries);
+    String before(int i) => i == 0 ? 'start' : order[i - 1];
+    for (var i = 0; i < entries.length; i++) {
+      placed[entries[i]] = before(at + i);
+    }
+    // Each round pins one more row to the row it must follow, so it ends at
+    // the latest with every row pinned.
+    final index = {for (final (i, id) in order.indexed) id: i};
+    while (true) {
+      final now = l.orderWith(placed);
+      var i = 0;
+      while (i < now.length && now[i] == order[i]) {
+        i++;
+      }
+      if (i == now.length) break;
+      final row = placed[order[i]] == before(i) ? now[i] : order[i];
+      final pin = before(index[row]!);
+      if (placed[row] == pin) {
+        // Rows placed after each other in a circle: pin every row.
+        for (final (i, id) in order.indexed) {
+          placed[id] = before(i);
+        }
+        break;
+      }
+      placed[row] = pin;
+    }
+  }
   return listChange(
     list,
     members: [
-      {'entry': entry, 'after': after ?? 'start'},
+      for (final p in placed.entries) {'entry': p.key, 'after': p.value},
     ],
   );
 }
