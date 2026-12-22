@@ -87,7 +87,8 @@ String? mediaProgressLine(
     if (since && p.started != null)
       'since ${mediaShortDate(p.started!, today)}',
     if (e.lastPlayedOf(person, run: p) case final played?)
-      'played ${mediaShortDate(played.date, today)}',
+      '${mediaWatchType(e.type) ? 'watched' : 'played'} '
+          '${mediaShortDate(played.date, today)}',
     if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
     ?_goal(p.goal),
     ?_objectives(e),
@@ -124,7 +125,8 @@ String? mediaOwnedLine(
   final parts = [
     if (released != null) released.substring(0, 4),
     if (e.lastPlayedOf(person) case final played?)
-      'played ${mediaShortDate(played.date, today)}',
+      '${mediaWatchType(e.type) ? 'watched' : 'played'} '
+          '${mediaShortDate(played.date, today)}',
     if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
     ..._facts(e),
   ];

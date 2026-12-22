@@ -727,6 +727,14 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       ];
     }
     final next = nextEpisode(s, e);
+    // Done, and no viewing of it going or planned: nothing to add but a
+    // rewatch.
+    if (next == null &&
+        s.doneFor(e, me) &&
+        e.activeOf(me) == null &&
+        e.plannedOf(me) == null) {
+      return const [];
+    }
     final all = ValueKey('media-entry-watched-all$suffix');
     void watchedAll() => _watchedAll(e);
     const label = Text('Watched all of it');
@@ -1035,17 +1043,25 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           ),
         ],
         // A run's action (rc.8, request 2026-12-14 "Move it out" of the
-        // notes editor): a manual last-played date of today.
-        OutlinedButton(
-          key: ValueKey('media-entry-played-today$suffix'),
-          onPressed: () => _apply(
-            '${mediaWatchType(e.type) ? 'Watched' : 'Played'} ${e.title} today',
-            (st) => [?playedTodayChange(st, e.id, today)],
+        // notes editor): a manual last-played date of today; for a show, its
+        // next episode.
+        if (nextEpisode(s, e) case final next?)
+          OutlinedButton(
+            key: ValueKey('media-entry-watched-next$suffix'),
+            onPressed: () => watchedNext(s, e, next),
+            child: Text('Watched ${next.toUpperCase()}'),
+          )
+        else if (e.type != 'Show' && e.type != 'Season')
+          OutlinedButton(
+            key: ValueKey('media-entry-played-today$suffix'),
+            onPressed: () => _apply(
+              '${mediaWatchType(e.type) ? 'Watched' : 'Played'} ${e.title} today',
+              (st) => [?playedTodayChange(st, e.id, today)],
+            ),
+            child: Text(
+              mediaWatchType(e.type) ? 'Watched today' : 'Played today',
+            ),
           ),
-          child: Text(
-            mediaWatchType(e.type) ? 'Watched today' : 'Played today',
-          ),
-        ),
       ]),
     ];
   }
@@ -1408,7 +1424,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           : ('add-$q', 'Add to $q'),
     ('list', 'Add to list…'),
     ('owned', 'Add owned copy'),
-    if (widget.searchCatalog != null) ('relink', 'Wrong game?'),
+    if (widget.searchCatalog != null)
+      ('relink', mediaWatchType(e.type) ? 'Wrong title?' : 'Wrong game?'),
   ];
 
   Future<void> _menu(MediaEntry e, String value) async {
@@ -2435,7 +2452,9 @@ class _RelinkDialogState extends State<_RelinkDialog> {
   Widget build(BuildContext context) {
     final results = _results;
     return AlertDialog(
-      title: const MediaDialogTitle('Wrong game?'),
+      title: MediaDialogTitle(
+        mediaWatchType(widget.entry.type) ? 'Wrong title?' : 'Wrong game?',
+      ),
       contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
       content: SizedBox(
         width: 420,

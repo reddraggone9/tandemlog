@@ -1737,11 +1737,28 @@ class MediaState {
         e.activesOf(person).where((p) => !p.derived).firstOrNull ??
         e.plannedOf(person);
     if (run == null) return null;
+    // Watched through before this viewing: a finished one, or every episode
+    // on a day before it started (or a day nobody knows). A viewing going
+    // since an unknown day that has reached the end is still that viewing.
+    final start = run.state == 'planned' ? null : run.started;
+    final total = e.watchTotal;
     final before =
-        e.watchedAllBy(person) ||
         e
             .playthroughsOf(person)
-            .any((p) => p.id != run.id && p.state == 'finished');
+            .any((p) => p.id != run.id && p.state == 'finished') ||
+        (run.state == 'planned'
+            ? e.watchedAllBy(person)
+            : start != null &&
+                  total != null &&
+                  {
+                        for (final w in e.watches)
+                          if (w.person == person &&
+                              w.episode != null &&
+                              !w.episode!.startsWith('s0e') &&
+                              (w.day == null || w.day!.compareTo(start) < 0))
+                            w.episode,
+                      }.length >=
+                      total);
     return before ? run : null;
   }
 

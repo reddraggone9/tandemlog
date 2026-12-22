@@ -313,6 +313,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
   /// The next episode of [e] for this person, once its season is read: the
   /// first aired one they haven't watched (specials aside).
   String? nextEpisode(MediaState state, MediaEntry e) {
+    if (e.type != 'Show' && e.type != 'Season') return null;
     final seen = state.shownEpisodes(e, episodePerson);
     for (final s in _seasonsOf(state, e)) {
       if (s.number == 0 || _count(seen, s.number) >= s.episodes) continue;
@@ -413,6 +414,20 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final viewing =
         entry != null &&
         entry.playthroughs.any((p) => p.state == 'finished' && p.involves(me));
+    // Something before it isn't watched yet.
+    final seen = state.shownEpisodes(e, me, since: since);
+    final behind =
+        _seasonsOf(state, e).any(
+          (s) =>
+              season != 0 &&
+              s.number != 0 &&
+              s.number < season &&
+              _count(seen, s.number) < s.episodes,
+        ) ||
+        _episodesOf(state, e, season).any(
+          (y) =>
+              y.number < x.number && !seen.contains('s${season}e${y.number}'),
+        );
     final choice = await showMediaMenu<String>(
       context,
       items: [
@@ -423,7 +438,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             icon: Icons.check_circle_outline,
             key: const ValueKey('media-episode-today'),
           ),
-        if (aired && x.number > 1)
+        if (aired && behind)
           const MediaMenuItem(
             'up-to',
             'Watched up to here…',
@@ -503,7 +518,6 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             );
             return;
           }
-          final seen = state.shownEpisodes(e, me, since: since);
           episodes = [
             for (final x in read)
               if (!seen.contains(x) || r.who.length > 1) x,

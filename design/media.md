@@ -1050,13 +1050,15 @@ Watched; with a viewing planned it finishes that one). A show or season has
 **Watched S1E4**, its next episode (once its list is read; today, for the
 people of the viewing going, else the viewer), and **Watched all of it** (a
 finished viewing today, asked who with; every aired episode is marked too,
-its day not known). Any other episode is marked where it is listed: the
+its day not known); neither once it is done with no viewing going. Any
+other episode is marked where it is listed: the
 Episodes section of the show's page and an unfolded show in a list
 ("Unfolding a show"). The last episode finishes the viewing. Company is Just
 me / With X, never "I play, X watches". Words follow: Watching now, Next
 viewing, Viewings, Last watched, Plan a rewatch. A **rewatch counts its own
 episodes**: once a person has watched a show through, their planned or
-running viewing of it is a rewatch, `This rewatch: N of M episodes` is the
+running viewing of it is a rewatch (watched through *before* that viewing
+started: one that has just reached the end is still the first), `This rewatch: N of M episodes` is the
 distinct episodes watched on or after its start, and while it is going the
 ticks are those; marking an episode of a planned one with a day starts it
 that day. Everything watched before stays. In progress groups made up only

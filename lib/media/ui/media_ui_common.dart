@@ -358,6 +358,7 @@ class MediaDialogActions extends StatelessWidget {
     const gap = 8.0;
     final ends = Wrap(
       alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: gap,
       runSpacing: gap,
       children: [for (final b in end) _button(context, b)],

@@ -145,6 +145,32 @@ void main() {
     expect(ops.state.view(kim).inProgress, isEmpty);
   });
 
+  test('a viewing that reached the end is not a rewatch', () {
+    final ops = MediaOps(today: '2026-12-16');
+    final show = ops.add('Glass Harbor', type: 'Show', auto: {'episodes': 4});
+    ops.apply((s) => startChanges(s, show, person: kim, started: '2026-12-01'));
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          show,
+          source: 'jelly',
+          auto: {
+            'watches': watchesOf({kim: 4}, day: '2026-12-05'),
+          },
+        ),
+      ],
+    );
+    MediaState s = ops.state;
+    expect(s.rewatchOf(s.entries[show]!, kim), isNull);
+    expect(s.runWatched(s.entries[show]!, kim), 4);
+    // Watched through before a viewing started: that one is a rewatch.
+    ops.apply((s) => finishChanges(s, show, person: kim, date: '2026-12-05'));
+    ops.apply((s) => startChanges(s, show, person: kim, started: '2026-12-10'));
+    s = ops.state;
+    expect(s.runWatched(s.entries[show]!, kim), 0);
+  });
+
   test('a first viewing counts every episode, of a known day or not; a '
       'special is recorded but not counted', () {
     final ops = MediaOps(today: '2026-12-16');
