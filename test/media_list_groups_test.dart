@@ -602,6 +602,35 @@ void main() {
       expect(find.text('Part 3'), findsNothing);
     });
 
+    testWidgets('long notes show three lines until More, for this visit; '
+        'short ones whole', (tester) async {
+      final f = shelf();
+      final more = find.byKey(const ValueKey('media-note-more'));
+      f.ops.setNotes(f.list, 'Play in **any** order.', list: true);
+      await _pump(tester, f);
+      expect(more, findsNothing);
+      f.ops.setNotes(
+        f.list,
+        [
+          for (var i = 0; i < 12; i++) '- Point $i about this shelf.',
+        ].join('\n'),
+        list: true,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, f);
+      double height() =>
+          tester.getSize(find.byKey(const ValueKey('media-list-notes'))).height;
+      final short = height();
+      expect(short, lessThan(160));
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(height(), greaterThan(short * 1.5));
+      expect(find.text('Less'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, f);
+      expect(height(), short);
+    });
+
     testWidgets('a search shows matches with no groups', (tester) async {
       final f = long();
       await _pump(tester, f);
@@ -689,7 +718,7 @@ void main() {
         ),
       );
       await _pump(tester, f);
-      expect(find.text('0 of 2'), findsOneWidget);
+      expect(find.text('Together · 0 of 2'), findsOneWidget);
       expect(
         find.descendant(of: _row(f, 'A Film'), matching: find.text('Next')),
         findsOneWidget,

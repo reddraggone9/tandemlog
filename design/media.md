@@ -838,10 +838,15 @@ Question: *what's in this list, in order, where am I and what's next?*
 - When the bar cuts the list name, the whole name sits wrapped above the
   notes and games (rc.9, ux-principles 49); a name that fits isn't repeated.
 - The list's notes, when it has any, above the games, formatted like an
-  entry's notes; tapping them opens Edit list. When the viewing person has two runs of the list
+  entry's notes; tapping them opens Edit list. Notes longer than three lines
+  show three, as plain text, with `More` / `Less` (rc.13: a long note pushed
+  Next and the groups off a phone's first screen); like the folds, for this
+  visit only. When the viewing person has two runs of the list
   (Solo and Together), the title's second line names the run and its count
   (`Together · 0 of 8 ▾`) and opens a Solo / Together menu; the page shows
-  that run's members, count and Next.
+  that run's members, count and Next. With only a Together run the second
+  line names it too (`Together · 0 of 82`), since the ✓ marks are the
+  viewing person's own (rc.13).
 - Rows in list order (long-press drag to reorder; the projection keeps the
   manual placement): cover thumbnail; line 1 title (decided row by row:
   without the list's name in front when the name is followed by a subtitle

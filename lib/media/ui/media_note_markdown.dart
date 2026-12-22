@@ -123,10 +123,18 @@ class MediaNoteTile extends StatelessWidget {
     required this.text,
     this.onTap,
     this.onOpenLink,
+    this.open = true,
+    this.onMore,
   });
   final String text;
   final VoidCallback? onTap;
   final void Function(Uri)? onOpenLink;
+
+  /// Shown whole; else its first [_shortLines] lines as plain text. [onMore]
+  /// switches between the two; null: always whole, with no button.
+  final bool open;
+  final VoidCallback? onMore;
+  static const _shortLines = 3;
 
   @override
   Widget build(BuildContext context) {
@@ -140,10 +148,53 @@ class MediaNoteTile extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: mediaNoteMaxWidth),
-            child: MediaNoteText(text, onOpenLink: onOpenLink),
+            child: onMore == null
+                ? MediaNoteText(text, onOpenLink: onOpenLink)
+                : LayoutBuilder(builder: _short),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _short(BuildContext context, BoxConstraints box) {
+    final style = Theme.of(context).textTheme.bodyLarge;
+    final plain = [
+      for (final line in text.split('\n')) ?mediaNotePlainLine(line),
+    ].join(' ');
+    final painter = TextPainter(
+      text: TextSpan(
+        text: plain,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      maxLines: _shortLines,
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: Directionality.of(context),
+    )..layout(maxWidth: box.maxWidth);
+    final long = painter.didExceedMaxLines;
+    painter.dispose();
+    final whole = MediaNoteText(text, onOpenLink: onOpenLink);
+    if (!long) return whole;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (open)
+          whole
+        else
+          Text(
+            plain,
+            maxLines: _shortLines,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        TextButton(
+          key: const ValueKey('media-note-more'),
+          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+          onPressed: onMore,
+          child: Text(open ? 'Less' : 'More'),
+        ),
+      ],
     );
   }
 }

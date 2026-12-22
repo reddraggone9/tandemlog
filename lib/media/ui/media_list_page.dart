@@ -133,6 +133,9 @@ class _MediaListPageState extends State<MediaListPage> {
 
   /// The leading finished rows are shown (the `N finished` row opened).
   bool _showFinished = false;
+
+  /// The whole of long notes is shown (for this visit, as the folds).
+  bool _notesOpen = false;
   final _scroll = ScrollController();
 
   /// Folds the finished rows from the row under them (UX review rc.12: 183
@@ -597,6 +600,8 @@ class _MediaListPageState extends State<MediaListPage> {
               MediaNoteTile(
                 key: const ValueKey('media-list-notes'),
                 text: list.notes,
+                open: _notesOpen,
+                onMore: () => setState(() => _notesOpen = !_notesOpen),
                 onTap: () => _editList(list),
                 onOpenLink: widget.onOpenLink,
               ),
@@ -697,6 +702,18 @@ class _MediaListPageState extends State<MediaListPage> {
       );
     }
 
+    // A Together run counts what everyone in it has done, beside marks that
+    // are this person's: the count says so (rc.13 review), under the name as
+    // with two runs.
+    final countBelow = runs.length >= 2 || run?.queue == 'Together';
+    Widget runCount() => Text(
+      '${run!.queue} · ${progress.done} of ${progress.total}',
+      key: const ValueKey('media-list-count'),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: _back),
@@ -734,16 +751,7 @@ class _MediaListPageState extends State<MediaListPage> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          '${run.queue} · ${progress.done} of ${progress.total}',
-                          key: const ValueKey('media-list-count'),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                        ),
+                        runCount(),
                         Icon(
                           Icons.arrow_drop_down,
                           size: 18,
@@ -754,10 +762,19 @@ class _MediaListPageState extends State<MediaListPage> {
                   ],
                 ),
               )
+            : countBelow && !nothing
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MediaBarTitle(list.name, onCut: _setTitleCut),
+                  runCount(),
+                ],
+              )
             : MediaBarTitle(list.name, onCut: _setTitleCut),
         actions: [
           // An empty list has nothing to count or search (rc.9 review).
-          if (!_searching && runs.length < 2 && !nothing)
+          if (!_searching && !countBelow && !nothing)
             Padding(
               padding: const EdgeInsets.only(left: 8, right: 4),
               child: Center(
