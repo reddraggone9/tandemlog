@@ -49,15 +49,8 @@ class MediaPlaythrough {
     this.slots,
     this.order, {
     this.platformIgdb,
-    this.episodes,
     this.derived = false,
   });
-
-  /// Episodes this viewing has covered when a person said so ("Watched up
-  /// to…" during a rewatch; rc.8): the run's own count, apart from the
-  /// lifetime count sources report. Null: not entered (see
-  /// [MediaState.runWatched]).
-  final int? episodes;
 
   /// Not stored: [MediaEntry.watchingOf], a show watched partway with no
   /// run (rc.8). Never edited by id; Finish and Drop write a new one.
@@ -116,7 +109,6 @@ class MediaPlaythrough {
     // before.
     'platformIgdb': ?platformIgdb,
     'platformReason': ?platformReason,
-    'episodes': ?episodes,
     'slots': [...slots]..sort(),
   };
 }
@@ -373,13 +365,11 @@ class MediaEntry {
 
   /// Display value (design/media.md §3): manual beats automatic, except
   /// lastPlayed (latest of all), playMinutes (sum of sources unless a person
-  /// set one) and the keyed maps (per key; watched takes the higher count).
+  /// set one) and the keyed maps (per key).
   Object? field(String name) => _display.putIfAbsent(name, () {
     switch (name) {
       case 'ids':
         return ids;
-      case 'watched':
-        return watched;
       case 'watches':
         return _keyed('watches');
       case 'lastPlayed':
@@ -413,6 +403,7 @@ class MediaEntry {
           if (v.value == shown) v.source,
       ]..sort();
     }
+    if (name == 'watches') return [...?autoBySource[name]?.keys]..sort();
     if (isManual(name)) return const [];
     final a = auto(name);
     return a == null ? const [] : [a.source];
@@ -429,13 +420,7 @@ class MediaEntry {
     }
     final m = manual[name] as Map?;
     for (final e in (m ?? const {}).entries) {
-      if (name == 'watched' && out[e.key] is int && e.value is int) {
-        out[e.key as String] = (out[e.key] as int) > (e.value as int)
-            ? out[e.key]
-            : e.value;
-      } else {
-        out[e.key as String] = e.value;
-      }
+      out[e.key as String] = e.value;
     }
     out.removeWhere((_, v) => v == null);
     return out;
@@ -444,65 +429,118 @@ class MediaEntry {
   late final Map<String, String> ids = Map.unmodifiable(
     _keyed('ids').cast<String, String>(),
   );
-  late final Map<String, int> watched = Map.unmodifiable(
-    _keyed('watched').cast<String, int>(),
+
+  /// The watches of every entry of this show ([MediaProjection._link]): a
+  /// show, its seasons and its episodes can each be an entry, and what was
+  /// watched is one fact whichever of them it was recorded on. Null: no
+  /// other entry of the show.
+  Map<String, bool>? _linked;
+
+  /// This entry's own watches: true, or false where a person said "not this
+  /// watch" (it holds against every source).
+  Map<String, bool> get _ownWatches => _keyed('watches').cast<String, bool>();
+
+  static final _placePath = RegExp(
+    r'^tv[:/]([0-9]+)(?:[:/]season[:/]([0-9]+)(?:[:/]episode[:/]([0-9]+))?)?$',
   );
 
-  /// Every watch the sources recorded (design/media.md §3 "Watches"), newest
-  /// day first. [episode] (`s1e3`) names one of a show or season.
-  late final List<({String person, String day, String? episode})> watches =
+  /// The TMDB show, season and episode (`s1e3`) this is; null for anything
+  /// else, or without the path that says so.
+  late final ({String show, int? season, String? episode})? place = () {
+    if (type != 'Show' && type != 'Season' && type != 'Episode') return null;
+    final m = _placePath.firstMatch(ids['tmdb'] ?? '');
+    if (m == null ||
+        (type == 'Show') != (m[2] == null) ||
+        (type == 'Episode') != (m[3] != null)) {
+      return null;
+    }
+    final season = m[2] == null ? null : int.parse(m[2]!);
+    return (
+      show: m[1]!,
+      season: season,
+      episode: m[3] == null ? null : 's${season}e${int.parse(m[3]!)}',
+    );
+  }();
+
+  /// Every watch (design/media.md §3 "Watches"), newest day first, those of
+  /// an unknown day (null) last. [episode] (`s1e3`) names one of a show or
+  /// season.
+  late final List<({String person, String? day, String? episode})> watches =
       [
-        for (final k in _keyed('watches').keys)
-          if (k.split('/') case final p)
-            (person: p[0], day: p[1], episode: p.length > 2 ? p[2] : null),
+        for (final w in (_linked ?? _ownWatches).entries)
+          if (w.value)
+            if (w.key.split('/') case final p)
+              (
+                person: p[0],
+                day: p[1] == mediaUndated ? null : p[1],
+                episode: p.length > 2 ? p[2] : null,
+              ),
       ]..sort((a, b) {
-        final c = b.day.compareTo(a.day);
+        final c = (b.day ?? '').compareTo(a.day ?? '');
         if (c != 0) return c;
         final d = a.person.compareTo(b.person);
         return d != 0 ? d : (a.episode ?? '').compareTo(b.episode ?? '');
       });
 
   /// Per person, what they watched (an episode, or '' for the title itself)
-  /// and the last day they did.
-  late final Map<String, Map<String, String>> _lastWatches = () {
-    final out = <String, Map<String, String>>{};
+  /// and the last day they did (null: unknown).
+  late final Map<String, Map<String, String?>> _lastWatches = () {
+    final out = <String, Map<String, String?>>{};
     for (final w in watches) {
       (out[w.person] ??= {}).putIfAbsent(w.episode ?? '', () => w.day);
     }
     return out;
   }();
 
+  /// Per person, how much of this they watched, always worked out from
+  /// [watches]: a show's or season's episodes (specials aside), 1 for a film
+  /// or an episode. People who watched none of it aren't in it.
+  late final Map<String, int> watched = {
+    for (final p in _lastWatches.keys)
+      if (type == 'Show' || type == 'Season')
+        if (episodesWatched(p).length case final n when n > 0) p: n else ...{}
+      else if (mediaWatchType(type))
+        p: 1,
+  };
+
   /// The episodes (`s1e3`) [person] watched, with [since] only those watched
-  /// on or after that day. Specials (season 0) are left out, as they are of
-  /// the episode total.
-  Set<String> episodesWatched(String person, {String? since}) => {
+  /// on or after that day (never one whose day isn't known). Specials
+  /// (season 0) are left out, as they are of the episode total, unless
+  /// [specials].
+  Set<String> episodesWatched(
+    String person, {
+    String? since,
+    bool specials = false,
+  }) => {
     for (final e in (_lastWatches[person] ?? const {}).entries)
       if (e.key.isNotEmpty &&
-          !e.key.startsWith('s0e') &&
-          (since == null || e.value.compareTo(since) >= 0))
+          (specials || !e.key.startsWith('s0e')) &&
+          (since == null || (e.value?.compareTo(since) ?? -1) >= 0))
         e.key,
   };
 
-  /// The last day [person] watched this (any episode of a show), as
-  /// recorded by the sources, or only by [source].
+  /// The last known day [person] watched this (any episode of a show), or
+  /// only as [source] recorded it on this entry.
   String? lastWatch(String person, {String? source}) {
+    String? best;
+    void offer(String? day) {
+      if (day != null && (best == null || day.compareTo(best!) > 0)) best = day;
+    }
+
     if (source == null) {
-      String? best;
-      for (final d in (_lastWatches[person] ?? const {}).values) {
-        if (best == null || d.compareTo(best) > 0) best = d;
-      }
+      (_lastWatches[person] ?? const {}).values.forEach(offer);
       return best;
     }
-    final own = autoBySource['watches']?[source]?.value as Map?;
-    String? best;
-    for (final k in (own ?? const {}).keys) {
-      final p = (k as String).split('/');
-      if (p[0] == person && (best == null || p[1].compareTo(best) > 0)) {
-        best = p[1];
-      }
+    for (final k in _sourceWatches(source)) {
+      final p = k.split('/');
+      if (p[0] == person && p[1] != mediaUndated) offer(p[1]);
     }
     return best;
   }
+
+  Iterable<String> _sourceWatches(String source) =>
+      ((autoBySource['watches']?[source]?.value as Map?) ?? const {}).keys
+          .cast<String>();
 
   /// Last played as [person] sees it (design/media.md §3 "Last played"):
   /// the latest of the sources' dates, a person's own date, and the end
@@ -555,13 +593,22 @@ class MediaEntry {
         in (autoBySource['lastPlayed'] ?? const {}).entries) {
       // A source that records each watch says who it was: only [person]'s
       // own count for them.
+      // (one that knows no day for any of them has only its date to give).
       final own =
-          person != null && autoBySource['watches']?.containsKey(key) == true;
+          person != null &&
+          _sourceWatches(key).any((k) => k.split('/')[1] != mediaUndated);
       offer(
         own ? lastWatch(person, source: key) : value.value as String?,
         MediaPlayedFrom.source,
         key,
       );
+    }
+    final watched = person == null ? null : lastWatch(person);
+    if (watched case final day?) {
+      // Recorded by hand, or on another entry of the show.
+      if (best == null || compareMediaDates(day, best!.date) > 0) {
+        offer(day, MediaPlayedFrom.person);
+      }
     }
     for (final p in playthroughs) {
       if (p.state == 'planned') continue;
@@ -859,8 +906,8 @@ class MediaEntry {
       watchedAllBy(person);
 
   /// Done by [person] for their Solo queue: their last playthrough (not
-  /// counting a plan) is finished, or they have none and their watched
-  /// count covers every episode (rc.8: a synced watch of a film, show or
+  /// counting a plan) is finished, or they have none and have watched
+  /// every episode (rc.8: a synced watch of a film, show or
   /// episode takes it out of the backlog; a drop still brings the row
   /// back).
   bool doneLast(String person) {
@@ -879,18 +926,10 @@ class MediaEntry {
     _ => (episodes ?? 0) > 0 ? episodes : null,
   };
 
-  /// [person] has watched every episode: their watched count (synced or
-  /// entered) covers them, or the recorded watches do (a source drops its
-  /// count while a rewatch is going; what was watched stays watched).
+  /// [person] has watched every episode (a film or an episode: it).
   bool watchedAllBy(String person) {
     final total = watchTotal;
-    if (total == null) return false;
-    if ((watched[person] ?? 0) >= total) return true;
-    final seen = _lastWatches[person];
-    if (seen == null) return false;
-    return type == 'Movie' || type == 'Episode'
-        ? seen.isNotEmpty
-        : episodesWatched(person).length >= total;
+    return total != null && (watched[person] ?? 0) >= total;
   }
 
   /// Latest activity of [person] on this entry: [activityOf] their newest
@@ -1570,16 +1609,7 @@ class MediaState {
         return total != null && episodesSince(e, person, since).length >= total;
       }
       if (e.type == 'Movie' || e.type == 'Episode') {
-        final watch = e.lastWatch(person);
-        if (watch != null && watch.compareTo(since) >= 0) return true;
-        // Imported before anything recorded its watches: the title's count
-        // and last-watched date are all there is, whoever's date it was.
-        if (e.watches.isNotEmpty) return false;
-        final last = e.lastPlayed;
-        return e.watchedAllBy(person) &&
-            last != null &&
-            last.length >= 10 &&
-            last.substring(0, 10).compareTo(since) >= 0;
+        return (e.lastWatch(person) ?? '').compareTo(since) >= 0;
       }
       return false;
     }
@@ -1716,73 +1746,62 @@ class MediaState {
   }
 
   /// The episodes (`s1e3`) of show or season [e] that [person] watched on or
-  /// after [since]: the recorded watches of [e] itself and of its Episode
-  /// entries, and those entries' dated finished viewings.
-  Set<String> episodesSince(MediaEntry e, String person, String since) => {
-    ...e.episodesWatched(person, since: since),
-    for (final x in episodeEntriesOf(e))
-      if (_episodePath.firstMatch(x.ids['tmdb'] ?? '') case final m?
-          when int.parse(m[1]!) != 0 && doneSince(x, person, since))
-        's${int.parse(m[1]!)}e${int.parse(m[2]!)}',
-  };
-  static final _episodePath = RegExp(r'/season/([0-9]+)/episode/([0-9]+)$');
+  /// after [since].
+  Set<String> episodesSince(MediaEntry e, String person, String since) =>
+      e.episodesWatched(person, since: since);
 
-  /// Episode entries by the season path they are in (`tv/N/season/S`).
-  late final Map<String, List<MediaEntry>> _episodesIn = () {
+  /// The entries of each TMDB show: it, its seasons and its episodes.
+  late final Map<String, List<MediaEntry>> _byShow = () {
     final out = <String, List<MediaEntry>>{};
-    for (final x in entries.values) {
-      if (x.type != 'Episode' || x.deleted) continue;
-      final id = x.ids['tmdb'] ?? '';
-      final at = id.indexOf('/episode/');
-      if (at > 0) (out[id.substring(0, at)] ??= []).add(x);
+    for (final x in visible) {
+      if (x.place case final at?) (out[at.show] ??= []).add(x);
     }
     return out;
   }();
 
+  /// Every entry of the show [e] is or is part of, [e] too.
+  List<MediaEntry> showEntriesOf(MediaEntry e) => _byShow[e.place?.show] ?? [e];
+
   /// The Episode entries of show or season [e], by their TMDB episode path
   /// (`tv/N/season/S/episode/E`; sources mark them by that, rc.8 item 10).
-  List<MediaEntry> episodeEntriesOf(MediaEntry e) {
-    final id = e.ids['tmdb'];
-    if (id == null) return const [];
-    final show = mediaTmdbKey(id);
-    final prefix = show != null && show.startsWith('tv:')
-        ? 'tv/${show.substring(3)}/season/'
-        : null;
-    if (prefix == null) return _episodesIn[id] ?? const [];
-    return [
-      for (final s in _episodesIn.entries)
-        if (s.key.startsWith(prefix)) ...s.value,
-    ];
-  }
-
-  /// Which episodes (`s1e3`) of show or season [e] [person] is known to have
-  /// watched: from the recorded watches and the Episode entries, with
-  /// [since] only those on or after that day.
-  Set<String> knownEpisodes(MediaEntry e, String person, {String? since}) =>
-      since != null
-      ? episodesSince(e, person, since)
-      : {
-          ...e.episodesWatched(person),
-          for (final x in episodeEntriesOf(e))
-            if (_episodePath.firstMatch(x.ids['tmdb'] ?? '') case final m?
-                when doneFor(x, person))
-              's${int.parse(m[1]!)}e${int.parse(m[2]!)}',
-        };
+  List<MediaEntry> episodeEntriesOf(MediaEntry e) => [
+    if (e.place case final at?)
+      for (final x in _byShow[at.show] ?? const <MediaEntry>[])
+        if (x.type == 'Episode' &&
+            (at.season == null || x.place!.season == at.season))
+          x,
+  ];
 
   /// How many episodes of [e] [person] has watched for what they are
-  /// watching now: during a rewatch ([rewatchOf]) the run's own count, the
-  /// higher of what they entered ([MediaPlaythrough.episodes]) and the
-  /// episodes recorded watched on or after the run's start ([episodesSince])
-  /// (a planned rewatch has no start: only what they entered); otherwise
-  /// the lifetime watched count.
-  int? runWatched(MediaEntry e, String person) {
+  /// watching now: during a rewatch ([rewatchOf]) those watched on or after
+  /// the run's start (none before a planned one starts); otherwise all.
+  int? runWatched(MediaEntry e, String person) =>
+      runEpisodes(e, person)?.length ?? e.watched[person];
+
+  /// The episodes of [person]'s rewatch of [e] so far, specials too; null
+  /// when they aren't rewatching it.
+  Set<String>? _rewatched(MediaEntry e, String person, {bool specials = true}) {
     final run = rewatchOf(e, person);
-    if (run == null) return e.watched[person];
+    if (run == null) return null;
     final start = run.state == 'planned' ? null : run.started;
-    final synced = start == null ? 0 : episodesSince(e, person, start).length;
-    final own = run.episodes ?? 0;
-    return own > synced ? own : synced;
+    return start == null
+        ? const {}
+        : e.episodesWatched(person, since: start, specials: specials);
   }
+
+  /// The regular episodes of the rewatch [person] has going or planned.
+  Set<String>? runEpisodes(MediaEntry e, String person) =>
+      _rewatched(e, person, specials: false);
+
+  /// The episodes of [e] to show as watched by [person], specials too: those
+  /// of a rewatch while one is going, else every one they watched; with
+  /// [since] (the day a run counts from) only from that day.
+  Set<String> shownEpisodes(MediaEntry e, String person, {String? since}) =>
+      since != null
+      ? e.episodesWatched(person, since: since, specials: true)
+      : (rewatchOf(e, person)?.active ?? false)
+      ? _rewatched(e, person)!
+      : e.episodesWatched(person, specials: true);
 
   /// Runs holding each entry as a member.
   late final Map<String, List<MediaRun>> _runsWith = () {
@@ -2479,6 +2498,7 @@ class MediaProjection {
       }
       if (parent != null) dirtyLists.addAll(_memberOf[parent] ?? const {});
     }
+    _link(dirtyEntries, dirtyLists);
     for (final id in dayChanged ? _lists.keys.toSet() : dirtyLists) {
       final b = _lists[id];
       if (b == null || b.deleted) {
@@ -2490,6 +2510,89 @@ class MediaProjection {
     }
     _state = _derive();
     return _state;
+  }
+
+  /// The TMDB show each entry of a show belongs to, and a show's entries.
+  final _showOf = <String, String>{};
+  final _showEntries = <String, Set<String>>{};
+
+  /// Gives the entries of one show the same watches (the show, its seasons
+  /// and its episodes, matched by TMDB path): each keeps what was recorded on
+  /// it, and shows what was recorded on any. Only shows an entry of [dirty]
+  /// is or was part of are looked at, and only entries whose watches changed
+  /// are rebuilt.
+  void _link(Set<String> dirty, Set<String> dirtyLists) {
+    final shows = <String>{};
+    for (final id in dirty) {
+      final e = _builtEntries[id];
+      final now = e == null || e.deleted ? null : e.place?.show;
+      final old = _showOf[id];
+      if (old != null) {
+        shows.add(old);
+        if (old != now) _showEntries[old]!.remove(id);
+      }
+      if (now == null) {
+        _showOf.remove(id);
+      } else {
+        shows.add(_showOf[id] = now);
+        (_showEntries[now] ??= {}).add(id);
+      }
+    }
+    for (final show in shows) {
+      final ids = _showEntries[show]!;
+      if (ids.isEmpty) {
+        _showEntries.remove(show);
+        continue;
+      }
+      final all = <String, bool>{};
+      void add(String key, bool value) =>
+          all[key] = value && (all[key] ?? true);
+      for (final id in ids) {
+        final e = _builtEntries[id]!;
+        final at = e.place!;
+        for (final w in e._ownWatches.entries) {
+          add(at.episode == null ? w.key : '${w.key}/${at.episode}', w.value);
+        }
+        // A finished viewing of an Episode entry is a watch of that episode.
+        if (at.episode == null) continue;
+        for (final p in e.playthroughs) {
+          if (p.state != 'finished') continue;
+          final day = isMediaCivilDate(p.finished) ? p.finished : null;
+          for (final person in {...p.who, ...p.watchers}) {
+            add(mediaWatchKey(person, day, at.episode), true);
+          }
+        }
+      }
+      final byEpisode = <String, Map<String, bool>>{};
+      for (final w in all.entries) {
+        final cut = w.key.lastIndexOf('/');
+        (byEpisode[w.key.substring(cut + 1)] ??= {})[w.key.substring(0, cut)] =
+            w.value;
+      }
+      for (final id in ids) {
+        final e = _builtEntries[id]!;
+        final at = e.place!;
+        final Map<String, bool>? linked;
+        if (ids.length == 1) {
+          linked = null;
+        } else if (at.episode != null) {
+          linked = byEpisode[at.episode] ?? const {};
+        } else if (at.season == null) {
+          linked = all;
+        } else {
+          final prefix = 's${at.season}e';
+          linked = {
+            for (final w in all.entries)
+              if (w.key.startsWith(prefix, w.key.lastIndexOf('/') + 1))
+                w.key: w.value,
+          };
+        }
+        if (_sameWatches(linked, e._linked)) continue;
+        _builtEntries[id] = _buildEntry(_entries[id]!).._linked = linked;
+        if (!dirty.contains(id)) rebuiltEntries++;
+        dirtyLists.addAll(_memberOf[id] ?? const {});
+      }
+    }
   }
 
   /// Canonical position of each operation, rebuilt lazily after a replay.
@@ -2527,6 +2630,8 @@ class MediaProjection {
     _sourceKeys.clear();
     _settings.clear();
     _settingNames.clear();
+    _showOf.clear();
+    _showEntries.clear();
     _memberOf.clear();
     _builtEntries.clear();
     _builtLists.clear();
@@ -2798,7 +2903,6 @@ class MediaProjection {
           Set.unmodifiable(((f['slots'] as List?) ?? const []).cast<String>()),
           b.playOrder[p.key] ?? 0,
           platformIgdb: _pairedIgdb(f),
-          episodes: f['episodes'] as int?,
         ),
       );
     }
@@ -3110,6 +3214,11 @@ List<MediaMember> _anchored(
     }
   }
   return out;
+}
+
+bool _sameWatches(Map<String, bool>? a, Map<String, bool>? b) {
+  if (a == null || b == null) return a == null && b == null;
+  return a.length == b.length && a.keys.every((k) => a[k] == b[k]);
 }
 
 /// JSON output independent of the order writes arrived in.

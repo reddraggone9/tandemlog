@@ -530,7 +530,7 @@ AgentFailure _invalid(String field, String message) => AgentFailure(
 );
 
 /// `--set field=JSON` for layer fields; hours aliases become minutes.
-/// `watched.<person>` takes a person name or ID.
+/// `watches.<person>/<day>[/s1e3]` takes a person name or ID.
 /// `--set` values for the automatic layer (`media auto`, `media auto
 /// create`).
 Map<String, Object?> layerSetsFor(AgentCall call) =>
@@ -612,10 +612,35 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
   return out;
 }
 
-/// A `watched` or `watches` key with its person name resolved to the ID
-/// (`watches` keys are `person/YYYY-MM-DD[/s1e3]`).
+/// `--episode` values as episode keys: `s1e3`, or a range within a season.
+List<String> _episodeArgs(List<String> given) {
+  final one = RegExp(r'^s(\d{1,4})e(\d{1,5})(?:-(?:s(\d{1,4}))?e(\d{1,5}))?$');
+  final out = <String>{};
+  for (final g in given) {
+    final m = one.firstMatch(g.trim().toLowerCase());
+    final season = m == null ? 0 : int.parse(m[1]!);
+    final from = m == null ? 0 : int.parse(m[2]!);
+    final to = m?[4] == null ? from : int.parse(m![4]!);
+    if (m == null ||
+        (m[3] != null && int.parse(m[3]!) != season) ||
+        to < from ||
+        to - from >= maximumMediaWatches) {
+      throw AgentFailure(
+        'validation',
+        '--episode is s1e3, or s1e3-s1e8 within one season, not "$g".',
+      );
+    }
+    for (var n = from; n <= to; n++) {
+      out.add('s${season}e$n');
+    }
+  }
+  return [...out];
+}
+
+/// A `watches` key (`person/YYYY-MM-DD[/s1e3]`, or `person/undated…`) with its
+/// person name resolved to the ID.
 String _personKey(AgentCall call, String field, String key) {
-  final slash = field == 'watches' ? key.indexOf('/') : -1;
+  final slash = key.indexOf('/');
   return slash < 0
       ? resolvePerson(call, key)
       : resolvePerson(call, key.substring(0, slash)) + key.substring(slash);
@@ -735,8 +760,8 @@ const _setArg = AgentArg(
       'genres/developers/publishers/platforms (JSON lists), hltbMainHours, '
       'hltb100Hours, metacritic, lastPlayed, playHours, objectives '
       '({"open":N,"label":"…"}), episodes, cover ({"provider","id"}), '
-      'gameType, ids.<catalogue>, watched.<person>; from a source also '
-      'watches.<person>/<YYYY-MM-DD>[/s1e3]=true (one watch).',
+      'gameType, ids.<catalogue>, watches.<person>/<YYYY-MM-DD or undated>'
+      '[/s1e3]=true (one watch; from a person also false: not that watch).',
   repeated: true,
 );
 const _whoArgs = [
@@ -1412,7 +1437,7 @@ List<AgentCommand> _entryCommands() => [
       const AgentArg(
         'use-auto',
         'string',
-        'Remove the manual value of this field (ids.<key> / watched.<person> for one key).',
+        'Remove the manual value of this field (ids.<key> / watches.<person>/<day>[/s1e3] for one key).',
         repeated: true,
       ),
       const AgentArg(
@@ -1444,8 +1469,8 @@ List<AgentCommand> _entryCommands() => [
       }
       final useAuto = [
         for (final f in call.strings('use-auto'))
-          f.startsWith('watched.')
-              ? 'watched.${resolvePerson(call, f.substring(8))}'
+          f.startsWith('watches.')
+              ? 'watches.${_personKey(call, 'watches', f.substring(8))}'
               : f,
       ];
       // Clearing a choice-only field (version, countsFor) is a use-auto.
@@ -1857,10 +1882,10 @@ List<AgentCommand> _playCommands() => [
   AgentCommand(
     'media watched',
     'A film or episode watched (a finished viewing; finishes a planned one), '
-        'or with --up-to N a show or season watched up to episode N (the '
-        "person's own count; during a rewatch the rewatch's own count; at the "
-        'last episode also a finished viewing). Films and shows have no Start '
-        '(rc.8). Default: everyone in --who, else the person.',
+        'or, with --episode, episodes of a show or season. Totals are worked '
+        'out from the episodes; the last one also finishes the viewing. '
+        'Films and shows have no Start (rc.8). Default: everyone in --who, '
+        'else the person.',
     CommandKind.write,
     [
       _entryArg,
@@ -1872,11 +1897,23 @@ List<AgentCommand> _playCommands() => [
         repeated: true,
       ),
       const AgentArg(
-        'up-to',
-        'integer',
-        'Show or season: episodes watched (the number of the last one).',
+        'episode',
+        'string',
+        'Show or season: s1e3, or s1e3-s1e8 within one season; repeat.',
+        repeated: true,
       ),
-      const AgentArg('date', 'string', 'Date (default today).'),
+      const AgentArg(
+        'date',
+        'string',
+        'Date (default today), or "undated" for episodes whose day is not '
+            'known.',
+      ),
+      const AgentArg(
+        'not',
+        'boolean',
+        'With --episode: the person did not watch these (takes back every '
+            'watch of them, a source\'s too).',
+      ),
       _ifRev,
     ],
     (call) async {
@@ -1884,61 +1921,67 @@ List<AgentCommand> _playCommands() => [
       final guard = _entryGuard(call, e);
       final person = mediaPerson(call);
       final who = _persons(call, 'who');
-      final date = _date(call, 'date', todayDefault: true, partial: true);
-      final upTo = call.integer('up-to');
+      final undated = call.string('date') == mediaUndated;
+      final date = undated
+          ? null
+          : _date(call, 'date', todayDefault: true, partial: true);
       final show = e.type == 'Show' || e.type == 'Season';
+      final episodes = _episodeArgs(call.strings('episode'));
+      final not = call.flag('not');
+      void refuse(String message) => throw AgentFailure('validation', message);
       if (!mediaWatchType(e.type)) {
-        throw const AgentFailure(
-          'validation',
+        refuse(
           'media watched is for films and shows; use media start/finish for '
-              'a game or book.',
+          'a game or book.',
         );
       }
-      if (show && upTo == null) {
-        throw const AgentFailure(
-          'validation',
-          'A show or season needs --up-to N (episodes watched).',
+      if (show && episodes.isEmpty) {
+        refuse(
+          'A show or season needs --episode (s1e3, or s1e1-s1e8); to finish '
+          'it whole use media finish.',
         );
       }
-      if (!show && upTo != null) {
-        throw const AgentFailure(
-          'validation',
-          '--up-to is for a show or season.',
-        );
+      if (!show && (episodes.isNotEmpty || not || undated)) {
+        refuse('--episode, --not and undated are for a show or season.');
       }
-      if (upTo != null && (upTo < 0 || upTo > 100000)) {
-        throw const AgentFailure(
-          'validation',
-          '--up-to must be a whole number from 0 to 100000.',
-        );
+      if (show && date != null && date.length != 10) {
+        refuse('An episode\'s date is a full day, or "undated".');
       }
       final before = ownHead(call);
       await _apply(
         call,
-        (state) => show
-            ? watchedUpToChanges(
+        (state) => !show
+            ? watchedChanges(
                 state,
                 e.id,
                 person: person,
-                count: upTo!,
                 who: who.isEmpty ? null : who,
                 date: date,
               )
-            : watchedChanges(
+            : not
+            ? unwatchChanges(
+                state,
+                e.id,
+                people: who.isEmpty ? [person] : who,
+                episodes: episodes,
+              )
+            : watchChanges(
                 state,
                 e.id,
                 person: person,
                 who: who.isEmpty ? null : who,
-                date: date,
+                episodes: episodes,
+                day: date,
               ),
         guard: guard,
       );
+      final what = !show
+          ? e.title
+          : '${e.title} ${[for (final x in call.strings('episode')) x.toUpperCase()].join(', ')}';
       return mediaWriteResult(
         call,
         before,
-        show
-            ? 'Watched ${e.title} up to episode $upTo.'
-            : 'Watched ${e.title}.',
+        not ? 'Not watched: $what.' : 'Watched $what.',
         [e.id],
       );
     },
@@ -3080,7 +3123,7 @@ List<AgentCommand> _sourceCommands() => [
       const AgentArg(
         'clear',
         'string',
-        'Remove this source\'s value of a field (ids.<key> / watched.<person> / watches.<person>/<day>[/s1e3] for one key); repeat.',
+        'Remove this source\'s value of a field (ids.<key> / watches.<person>/<day>[/s1e3] for one key); repeat.',
         repeated: true,
       ),
       const AgentArg(

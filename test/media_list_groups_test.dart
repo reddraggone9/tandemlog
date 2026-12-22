@@ -284,14 +284,14 @@ void main() {
     test('a show by season, with its episodes when the season is split', () {
       final f = Shelf();
       for (var i = 1; i <= 3; i++) {
-        f.add('Harbor S01E0$i “N$i”', type: 'Episode', partOf: 'Harbor');
+        f.add('Harbor S1E$i “N$i”', type: 'Episode', partOf: 'Harbor');
       }
       for (var i = 1; i <= 4; i++) {
-        f.add('Harbor S02E0$i “M$i”', type: 'Episode', partOf: 'Harbor');
+        f.add('Harbor S2E$i “M$i”', type: 'Episode', partOf: 'Harbor');
       }
       f.add('Harbor: The Film', type: 'Movie');
       for (var i = 5; i <= 7; i++) {
-        f.add('Harbor S02E0$i “M$i”', type: 'Episode', partOf: 'Harbor');
+        f.add('Harbor S2E$i “M$i”', type: 'Episode', partOf: 'Harbor');
       }
       expect(f.shape, [
         'Harbor S1 0-3',
@@ -306,7 +306,7 @@ void main() {
       void week(int harbor, int beacon, int n, String year) {
         for (final (show, season) in [('Harbor', harbor), ('Beacon', beacon)]) {
           f.add(
-            '$show S0${season}E0$n “$season.$n”',
+            '$show S${season}E$n “$season.$n”',
             type: 'Episode',
             partOf: show,
             auto: {'released': '$year-10-0$n'},
@@ -657,7 +657,9 @@ void main() {
       final f = Shelf();
       final show = f.add('Kelp Street', type: 'Show', auto: tv(1, 4));
       f.add('A Film', type: 'Movie');
-      f.ops.apply((s) => watchedUpToChanges(s, show, person: kim, count: 2));
+      f.ops.apply(
+        (s) => watchChanges(s, show, person: kim, episodes: ['s1e1', 's1e2']),
+      );
       final guide = GuideFake({
         1: {1: 4},
       });
@@ -671,8 +673,38 @@ void main() {
       expect(find.byType(MediaEpisodeLine), findsNWidgets(4));
       expect(_watched(), findsNWidgets(2));
       expect(f.value.members, hasLength(2), reason: 'no entries made');
+      // A tap marks it watched today; its menu does the rest.
       await tester.tap(find.text('E3 Part 3 of 1'));
-      expect(opened, [show]);
+      await tester.pumpAndSettle();
+      expect(find.text('3 of 4'), findsOneWidget);
+      expect(f.ops.state.entries[show]!.watches.first, (
+        person: kim,
+        day: f.ops.today,
+        episode: 's1e3',
+      ));
+      await tester.tap(find.text('E1 Part 1 of 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Watched again today'), findsOneWidget);
+      expect(find.text('Open'), findsNothing, reason: 'not an entry');
+      await tester.tap(find.text('Not watched'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 of 4'), findsOneWidget);
+      expect(opened, isEmpty);
+      // Up to here: no day claimed unless one is given.
+      await tester.longPress(find.text('E4 Part 4 of 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Watched up to here…'));
+      await tester.pumpAndSettle();
+      expect(find.text('Watched up to S1E4'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final e = f.ops.state.entries[show]!;
+      expect(e.watched, {kim: 4});
+      expect(
+        [for (final w in e.watches) (w.episode, w.day)],
+        [('s1e3', f.ops.today), ('s1e1', null), ('s1e2', null), ('s1e4', null)],
+      );
+      expect(e.playthroughs.single.state, 'finished');
       await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
       await tester.pumpAndSettle();
       expect(find.byType(MediaEpisodeLine), findsNothing);
@@ -757,32 +789,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MediaEpisodeLine), findsNWidgets(5));
       expect(_watched(), findsNWidgets(2));
-    });
-
-    testWidgets('a count only a source reports marks no episode', (
-      tester,
-    ) async {
-      final f = Shelf();
-      final show = f.add(
-        'Kelp Street',
-        type: 'Show',
-        auto: {
-          ...tv(1, 4),
-          'watched': {kim: 3},
-        },
-      );
-      await _pump(
-        tester,
-        f,
-        episodes: GuideFake({
-          1: {1: 4},
-        }),
-      );
-      expect(find.text('3 of 4'), findsOneWidget);
-      await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
-      await tester.pumpAndSettle();
-      expect(find.byType(MediaEpisodeLine), findsNWidgets(4));
-      expect(_watched(), findsNothing);
     });
 
     testWidgets('offline it says so and tries again; with no catalogue there '

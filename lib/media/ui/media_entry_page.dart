@@ -5,6 +5,7 @@ import '../../presentation/row_menu_keys.dart';
 import '../../presentation/tracking_links.dart';
 import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
+import '../media_episode_guide.dart';
 import '../media_notes.dart';
 import '../media_platforms.dart';
 import '../media_record.dart';
@@ -12,6 +13,7 @@ import '../media_state.dart';
 import 'media_edit_dialogs.dart';
 import 'media_menu.dart';
 import 'media_note_markdown.dart';
+import 'media_show_episodes.dart';
 import 'media_platform_picker.dart';
 import 'media_ui_common.dart';
 
@@ -62,9 +64,18 @@ class MediaEntryPage extends StatefulWidget {
     this.onOpenLink,
     this.onBack,
     this.textEngine,
+    this.episodes,
+    this.onOpenEntry,
   });
   final MediaState state;
   final String entryId;
+
+  /// Opens another entry's page (an episode that is an entry of its own).
+  final void Function(String entry)? onOpenEntry;
+
+  /// Where a show's seasons and episodes come from (null: only what the
+  /// workspace has).
+  final MediaEpisodeSource? episodes;
 
   /// The person this device opens as.
   final String person;
@@ -96,7 +107,19 @@ class MediaEntryPage extends StatefulWidget {
   State<MediaEntryPage> createState() => _MediaEntryPageState();
 }
 
-class _MediaEntryPageState extends State<MediaEntryPage> {
+class _MediaEntryPageState extends State<MediaEntryPage>
+    with MediaShowEpisodes<MediaEntryPage> {
+  @override
+  MediaEpisodeSource? get episodeSource => widget.episodes;
+  @override
+  String get episodePerson => widget.person;
+  @override
+  Map<String, String> get episodePeople => widget.people;
+  @override
+  MediaWrite get episodeWrite => _apply;
+  @override
+  void openEpisodeEntry(String id) => widget.onOpenEntry?.call(id);
+
   final _addonsKey = GlobalKey();
 
   /// Each running playthrough's section after the first, by ID.
@@ -243,6 +266,14 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
                     ),
                   );
                 }(),
+            ],
+            if (canUnfold(s, e)) ...[
+              _heading('Episodes', key: const ValueKey('media-entry-episodes')),
+              for (final (key, line) in episodeLines(s, e, openNext: true))
+                KeyedSubtree(
+                  key: ValueKey('media-entry-episode-$key'),
+                  child: line(),
+                ),
             ],
             if (e.ownedCopies.isNotEmpty) ...[
               _heading('Owned'),
@@ -570,7 +601,6 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           key: const ValueKey('media-entry-rewatch-count'),
           label: 'This rewatch',
           value: '${s.runWatched(e, me) ?? 0} of ${e.episodes} episodes',
-          source: run.episodes == null ? 'automatic' : null,
         ),
       if (shows)
         for (final p in [me, ...widget.people.keys.where((k) => k != me)])
@@ -581,11 +611,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
               value: p == me
                   ? '${e.watched[p]} of ${e.episodes}'
                   : '${e.watched[p]} of ${e.episodes} episodes',
-              source:
-                  e.isManual('watched') &&
-                      (e.manual['watched'] as Map).containsKey(p)
-                  ? null
-                  : _sourceLine(e, 'watched'),
+              source: _sourceLine(e, 'watches'),
             ),
     ];
   }
@@ -652,51 +678,69 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     );
   }
 
-  /// Watched up to… (a show or season): how many episodes, and who with.
-  Future<void> _watchedUpTo(MediaEntry e) async {
-    final r = await showDialog<(int?, _Company)>(
-      context: context,
-      builder: (d) => _WatchDialog(
-        verb: 'Watched up to',
-        title: e.title,
-        counts: true,
-        total: e.watchTotal,
-        start: s.runWatched(e, me) ?? 0,
-        companies: e.plannedOf(me) != null || e.activeOf(me) != null
-            ? [
-                _Company('Just me', [me], const []),
-              ]
-            : _watchCompanies(),
-      ),
-    );
-    if (r == null || !mounted) return;
-    final count = r.$1!;
-    await _apply(
-      'Watched up to episode $count of ${e.title}',
-      (st) => watchedUpToChanges(
-        st,
-        e.id,
-        person: me,
-        count: count,
-        who: r.$2.who,
-        date: today,
-      ),
-    );
+  /// All of a show or season: a finished viewing today, and every aired
+  /// episode it can read, their days not known.
+  Future<void> _watchedAll(MediaEntry e) async {
+    final running = e.plannedOf(me) ?? e.activeOf(me);
+    final c = running != null
+        ? _Company('', running.who, const [])
+        : await _chooseWatchCompany('Watched all of it', e.title);
+    if (c == null || !mounted) return;
+    final aired = await airedEpisodes(s, e) ?? const <String>[];
+    if (!mounted) return;
+    final seen = e.watches.map((w) => (w.person, w.episode)).toSet();
+    await _apply('Watched all of ${e.title}', (st) {
+      final missing = [
+        for (final x in aired)
+          if (c.who.any((p) => !seen.contains((p, x)))) x,
+      ];
+      final marks = missing.isEmpty
+          ? const <MediaChange>[]
+          : watchChanges(st, e.id, person: me, who: c.who, episodes: missing);
+      return [
+        for (final m in marks)
+          if (m.family == 'entry.edit') m,
+        ...running != null && running.active
+            ? finishChanges(
+                st,
+                e.id,
+                person: me,
+                date: today,
+                level: 'Watched',
+                playthroughId: running.id,
+              )
+            : watchedChanges(st, e.id, person: me, who: c.who, date: today),
+      ];
+    });
   }
 
-  /// The one action that records watching, by type.
-  Widget _watchButton(MediaEntry e, {String suffix = ''}) =>
-      e.type == 'Show' || e.type == 'Season'
-      ? FilledButton(
-          key: ValueKey('media-entry-watched-up-to$suffix'),
-          onPressed: () => _watchedUpTo(e),
-          child: const Text('Watched up to…'),
-        )
-      : FilledButton(
+  /// The one action that records watching, by type: a film or an episode
+  /// whole, a show its next episode (once its list is read) or all of it.
+  List<Widget> _watchButtons(MediaEntry e, {String suffix = ''}) {
+    if (e.type != 'Show' && e.type != 'Season') {
+      return [
+        FilledButton(
           key: ValueKey('media-entry-watched$suffix'),
           onPressed: () => _watched(e),
           child: const Text('Watched'),
-        );
+        ),
+      ];
+    }
+    final next = nextEpisode(s, e);
+    final all = ValueKey('media-entry-watched-all$suffix');
+    void watchedAll() => _watchedAll(e);
+    const label = Text('Watched all of it');
+    return next == null
+        ? [FilledButton(key: all, onPressed: watchedAll, child: label)]
+        : [
+            FilledButton(
+              key: ValueKey('media-entry-watched-next$suffix'),
+              onPressed: () => watchedNext(s, e, next),
+              child: Text('Watched ${next.toUpperCase()}'),
+            ),
+            OutlinedButton(key: all, onPressed: watchedAll, child: label),
+          ];
+  }
 
   /// Who a film or show is watched with: the same dialog as Watched up
   /// to… without the counter (rc.8 review: one look for one choice).
@@ -707,7 +751,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
   }) async {
     final choices = _watchCompanies();
     if (choices.length == 1) return choices.single;
-    final r = await showDialog<(int?, _Company)>(
+    final r = await showDialog<_Company>(
       context: context,
       builder: (d) => _WatchDialog(
         verb: verb,
@@ -716,7 +760,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
         save: save,
       ),
     );
-    return r?.$2;
+    return r;
   }
 
   /// Who a run is with, asked when the household has anyone else.
@@ -807,7 +851,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
           ...rows,
         ],
         _Actions([
-          if (planned == null) _watchButton(e),
+          if (planned == null) ..._watchButtons(e),
           if (watching != null)
             OutlinedButton(
               key: const ValueKey('media-entry-drop'),
@@ -1037,7 +1081,7 @@ class _MediaEntryPageState extends State<MediaEntryPage> {
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
     _Actions([
       if (mediaWatchType(e.type))
-        _watchButton(e, suffix: '-next')
+        ..._watchButtons(e, suffix: '-next')
       else
         FilledButton(
           key: const ValueKey('media-entry-start-next'),
@@ -2457,25 +2501,17 @@ class _Company {
   }
 }
 
-/// Watched (a film) or Watched up to… (a show or season; [counts]): how
-/// many episodes, and who with, in one look (rc.8 review). The count can't
-/// go below what was already recorded (the higher of a source's and the
-/// person's count shows). Pops (count or null, company).
+/// Who a film or show is watched with, in one look (rc.8 review). Pops the
+/// company.
 class _WatchDialog extends StatefulWidget {
   const _WatchDialog({
     required this.verb,
     required this.title,
     required this.companies,
-    this.counts = false,
-    this.total,
-    this.start = 0,
     this.save = 'Save',
   });
   final String verb;
   final String title;
-  final bool counts;
-  final int? total;
-  final int start;
   final List<_Company> companies;
   final String save;
 
@@ -2484,19 +2520,12 @@ class _WatchDialog extends StatefulWidget {
 }
 
 class _WatchDialogState extends State<_WatchDialog> {
-  late int count = widget.total == null
-      ? widget.start + 1
-      : (widget.start + 1).clamp(widget.start, widget.total!);
   late _Company company = widget.companies.first;
 
   @override
   Widget build(BuildContext context) {
-    final total = widget.total;
-    final max = total ?? 10000;
     return AlertDialog(
-      key: ValueKey(
-        widget.counts ? 'media-watched-up-to' : 'media-watch-company',
-      ),
+      key: const ValueKey('media-watch-company'),
       // The action on top, the thing below it, so a long name keeps its
       // own line(s) (rc.8 review: not "Watched up to… Tin La…").
       title: MediaDialogTitle(widget.verb, subtitle: widget.title),
@@ -2505,52 +2534,7 @@ class _WatchDialogState extends State<_WatchDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.counts) ...[
-            Row(
-              children: [
-                IconButton(
-                  key: const ValueKey('media-watched-up-to-less'),
-                  tooltip: 'One episode fewer',
-                  onPressed: count > widget.start
-                      ? () => setState(() => count--)
-                      : null,
-                  icon: const Icon(Icons.remove),
-                ),
-                Expanded(
-                  // One line at any text size: it shrinks rather than
-                  // breaking "of 4" onto a line of its own.
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      total == null
-                          ? 'Episode $count'
-                          : 'Episode $count of $total',
-                      key: const ValueKey('media-watched-up-to-count'),
-                      maxLines: 1,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  key: const ValueKey('media-watched-up-to-more'),
-                  tooltip: 'One episode more',
-                  onPressed: count < max ? () => setState(() => count++) : null,
-                  icon: const Icon(Icons.add),
-                ),
-              ],
-            ),
-            if (total != null && count < max)
-              Align(
-                child: TextButton(
-                  key: const ValueKey('media-watched-up-to-all'),
-                  onPressed: () => setState(() => count = total),
-                  child: const Text('All of it'),
-                ),
-              ),
-          ],
           if (widget.companies.length > 1) ...[
-            if (widget.counts) const SizedBox(height: 8),
             MediaChoiceField<int>(
               label: 'Who with',
               keyPrefix: 'media-watched-up-to-with',
@@ -2570,10 +2554,7 @@ class _WatchDialogState extends State<_WatchDialog> {
             mediaButton('Cancel', () => Navigator.pop(context)),
             mediaButton(
               widget.save,
-              () => Navigator.pop(context, (
-                widget.counts ? count : null,
-                company,
-              )),
+              () => Navigator.pop(context, company),
               filled: true,
             ),
           ],

@@ -35,16 +35,20 @@ separately attributed fixture instead.
 - `watches-r2.projection.json` — SHA-256
   `da88122f29a35883047ba7e20a308b605af3165a7725c76198ddac9f2d339783`.
 
-## rc.8: a rewatch's own count (2026-12-16)
+## A rewatch and its episodes (2026-12-22)
+
+Re-frozen for rc.13, which removed the watched counts (`watched`, playthrough
+`episodes`): only prerelease test builds wrote them, and no stable release had
+written Media.
 
 - `rewatch-r2.operations` — SHA-256
-  `b8e2f9678debcd34b755600a652e0da2f760724582a8e383f984dcfc46c9be7d`.
-  Eight r2 effects: a show watched through by sync (`tv:41`), an Episode
-  entry by its TMDB path, a planned rewatch, Watched up to 3 (the plan
-  starts with playthrough `episodes` 3), the episode synced after the
-  start, the last episode (finished, `episodes` 8).
+  `8a77d98b4e12b7c1eb6f14ff25fb78649d440961086c18d189ed458f34c9a82c`.
+  Eight r2 effects: a show whose eight episodes were watched on days nobody
+  knows (`tv:41`), an Episode entry by its TMDB path, a planned rewatch,
+  episodes 1-3 marked (the plan starts), the first one recorded by a source
+  on its own entry, the rest marked (the rewatch is finished).
 - `rewatch-r2.projection.json` — SHA-256
-  `327e2c48ccc846b78300a6d826a422aa678bb16aca4c07e4c677befb152095c0`.
+  `5edab75ee6126000cf999462abd5eb1b405d694c20be30ac3868a024c07d8af2`.
   Lifetime count unchanged (8), the finished rewatch with its own count.
 - `matches-r2.operations` — SHA-256
   `fa3edb42626380ab5ba54e0b39ae3be56ca7cbd043d6ed0a5fa7480a8723dd6b`.

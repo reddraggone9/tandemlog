@@ -1278,6 +1278,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         onApply: (label, plan) => _mediaApply(origin, label, plan),
         onOpenList: (id, {runId}) =>
             _openMediaList(origin, id, people, runId: runId),
+        episodes: _catalogFor(origin)?.episodes,
+        onOpenEntry: (id) => _openMediaEntry(origin, id, people),
         coverImage: _mediaCovers(origin),
         searchCatalog: _mediaRelinkSearch(origin),
         onOpenLink: (uri) =>

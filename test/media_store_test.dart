@@ -141,7 +141,7 @@ List<int> planBytes({String label = 'Library', bool second = true}) =>
                 {
                   'entry': 'note:3',
                   'manual': {
-                    'watched': {'Dana': 2},
+                    'watches': {'Dana/undated/s1e1': true},
                   },
                 },
               ],
@@ -262,7 +262,7 @@ void main() {
       expect(isles.playMinutes, 180);
       expect(isles.sourcesOf('playMinutes'), ['tracker']);
       final harbor = state.entries[entryIdForKey('note:3')]!;
-      expect(harbor.watched, {dana: 2});
+      expect(harbor.watches.single, (person: dana, day: null, episode: 's1e1'));
       expect(state.sources['tracker']!.name, 'Example tracker');
       final list = state.lists.single;
       expect(

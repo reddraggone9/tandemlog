@@ -83,7 +83,7 @@ MediaChange addEntryChange({
 
 /// Manual-layer and base edits; only fields that differ are written.
 /// [useAuto] removes manual values ("Use automatic"; `ids.<key>` and
-/// `watched.<person>` for one key). [addons] maps a catalogue add-on id to
+/// `watches.<key>` for one key). [addons] maps a catalogue add-on id to
 /// included / skipped, or null for undecided.
 MediaChange? editEntryChange(
   MediaState state,
@@ -524,83 +524,132 @@ List<MediaChange> watchedChanges(
   ];
 }
 
-/// "Watched up to…" a show or season (rc.8; request 2026-12-14: "mark it as
-/// watched (or however many episodes of a show I just watched and queue the
-/// rest for watching)"): [count] episodes watched by each of [who] (the
-/// person's own count beside what sources report; the higher shows). At
-/// the last episode it is also a finished viewing on [date] (once: not when
-/// each of them already has one and no viewing is planned or going).
-List<MediaChange> watchedUpToChanges(
+/// [episodes] (`s1e3`; null: the title itself, a film or an episode) watched
+/// by each of [who] on [day] (null: the day isn't known). Recorded beside
+/// what sources report; one a person already has on that day, or at all when
+/// the day isn't known, is left as it is. When that is the last of a show or
+/// season, [person]'s viewing of it is finished too (one is recorded when
+/// they have none), and a rewatch they planned starts.
+List<MediaChange> watchChanges(
   MediaState state,
   String entry, {
   required String person,
-  required int count,
+  required Iterable<String?> episodes,
   List<String>? who,
-  String? date,
+  String? day,
 }) {
   final e = requireEntry(state, entry);
-  // A rewatch (rc.8): the count is the run's own, and the run goes (a
-  // planned one starts today) or, at the last episode, finishes.
+  final people = sortedPeople(who ?? [person]);
   final rewatch = state.rewatchOf(e, person);
-  if (rewatch != null) {
-    final total = e.watchTotal;
-    if (total != null && count >= total) {
-      return [
-        playthroughChange(state, entry, {
-          'id': rewatch.id,
-          'state': 'finished',
-          if (rewatch.state == 'planned') 'started': date,
-          'finished': date,
-          'level': 'Watched',
-          'episodes': total,
-        }),
-        ..._twinsOf(state, e, rewatch, person),
-      ];
-    }
-    return [
+  final marks = <String, Object?>{
+    for (final p in people)
+      for (final x in episodes)
+        if (!e.watches.any(
+          (w) =>
+              w.person == p && w.episode == x && (day == null || w.day == day),
+        ))
+          mediaWatchKey(p, day, x): true,
+  };
+  final out = <MediaChange>[
+    if (marks.isNotEmpty) ...[
+      // "Not watched" said on another entry of the show would still hold.
+      for (final o in state.showEntriesOf(e))
+        if (o.id != e.id)
+          ?editEntryChange(
+            state,
+            o.id,
+            manual: {
+              'watches': {
+                for (final p in people)
+                  for (final x in episodes)
+                    if (mediaWatchKey(
+                          p,
+                          day,
+                          o.type == 'Episode' ? null : x ?? e.place?.episode,
+                        )
+                        case final k
+                        when (o.type != 'Episode' ||
+                                o.place?.episode == (x ?? e.place?.episode)) &&
+                            (o.manual['watches'] as Map?)?[k] == false)
+                      k: null,
+              },
+            },
+          ),
+      ?editEntryChange(state, entry, manual: {'watches': marks}),
+    ],
+  ];
+  if (e.type != 'Show' && e.type != 'Season') return out;
+  if (rewatch != null && rewatch.state == 'planned' && day != null) {
+    out.add(
       playthroughChange(state, entry, {
         'id': rewatch.id,
-        if (rewatch.state == 'planned') ...{
-          'state': 'inProgress',
-          'started': date,
-        },
-        'episodes': count,
+        'state': 'inProgress',
+        'started': day,
       }),
-    ];
+    );
   }
-  final people = sortedPeople(who ?? [person]);
-  final out = <MediaChange>[
-    ?editEntryChange(
-      state,
-      entry,
-      manual: {
-        'watched': {for (final p in people) p: count},
-      },
-    ),
-  ];
   final total = e.watchTotal;
-  if (total == null || count < total) return out;
-  final active = e.activesOf(person).firstOrNull;
-  if (active != null) {
+  bool all(String p) =>
+      total != null &&
+      {
+            ...rewatch != null && p == person
+                ? state.runEpisodes(e, p) ?? const <String>{}
+                : e.episodesWatched(p),
+            for (final x in episodes)
+              if (x != null && !x.startsWith('s0e')) x,
+          }.length >=
+          total;
+  if (!people.every(all)) return out;
+  final active = e.activesOf(person).where((p) => !p.derived).firstOrNull;
+  if (active != null || rewatch != null) {
+    final p = active ?? rewatch!;
+    // A planned rewatch started above is finished by the same action.
+    out.removeWhere((c) => c.family == 'playthrough.edit');
     return [
       ...out,
-      ...finishChanges(
-        state,
-        entry,
-        person: person,
-        date: date,
-        level: 'Watched',
-        playthroughId: active.id,
-      ),
+      playthroughChange(state, entry, {
+        'id': p.id,
+        'state': 'finished',
+        if (p.state == 'planned') 'started': day,
+        'finished': day,
+        'level': 'Watched',
+      }),
+      ..._twinsOf(state, e, p, person),
     ];
   }
   final finished = people.every(
     (p) => e.playthroughs.any((x) => x.state == 'finished' && x.involves(p)),
   );
-  if (finished && e.plannedOf(person) == null) return out;
+  if (finished) return out;
   return [
     ...out,
-    ...watchedChanges(state, entry, person: person, who: people, date: date),
+    ...watchedChanges(state, entry, person: person, who: people, date: day),
+  ];
+}
+
+/// [people] did not watch [episodes] (null: the title itself) of [entry]:
+/// every watch of them recorded for them, by a person or a source, is taken
+/// back. A source that reports the same day again changes nothing; a watch
+/// on another day counts.
+List<MediaChange> unwatchChanges(
+  MediaState state,
+  String entry, {
+  required List<String> people,
+  required Iterable<String?> episodes,
+}) {
+  final gone = episodes.toSet();
+  return [
+    ?editEntryChange(
+      state,
+      entry,
+      manual: {
+        'watches': {
+          for (final w in requireEntry(state, entry).watches)
+            if (people.contains(w.person) && gone.contains(w.episode))
+              mediaWatchKey(w.person, w.day, w.episode): false,
+        },
+      },
+    ),
   ];
 }
 

@@ -288,13 +288,13 @@ List<MediaRecord> rewatchFixtureRecords() {
     added: '2026-01-02',
     auto: {
       'episodes': 8,
-      'watched': {kim: 8},
+      'watches': watchesOf({kim: 8}),
       'ids': {'tmdb': 'tv:41'},
     },
     source: 'jelly',
   );
   final ep = ops.add(
-    'Tin Lantern S01E01',
+    'Tin Lantern S1E1',
     id: uid(0x902),
     type: 'Episode',
     added: '2026-01-02',
@@ -307,8 +307,13 @@ List<MediaRecord> rewatchFixtureRecords() {
     (s) => [planChange(s, show, person: kim, playthroughId: uid(0x903))],
   );
   ops.apply(
-    (s) =>
-        watchedUpToChanges(s, show, person: kim, count: 3, date: '2026-12-15'),
+    (s) => watchChanges(
+      s,
+      show,
+      person: kim,
+      episodes: ['s1e1', 's1e2', 's1e3'],
+      day: '2026-12-15',
+    ),
   );
   ops.apply(
     (s) => [
@@ -317,15 +322,19 @@ List<MediaRecord> rewatchFixtureRecords() {
         ep,
         source: 'jelly',
         auto: {
-          'watched': {kim: 1},
-          'lastPlayed': '2026-12-16',
+          'watches': watchesOf({kim: 1}, day: '2026-12-16', whole: true),
         },
       )!,
     ],
   );
   ops.apply(
-    (s) =>
-        watchedUpToChanges(s, show, person: kim, count: 8, date: '2026-12-17'),
+    (s) => watchChanges(
+      s,
+      show,
+      person: kim,
+      episodes: [for (var n = 2; n <= 8; n++) 's1e$n'],
+      day: '2026-12-17',
+    ),
   );
   return ops.all;
 }

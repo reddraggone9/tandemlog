@@ -183,7 +183,7 @@ void main() {
         '--set',
         'playHours=2.5',
         '--set',
-        'watched.Dana=3',
+        'watches.Dana/2026-12-01=true',
       ];
       expect((await json(auto))['actions'], hasLength(1));
       expect((await json(auto))['actions'], isEmpty, reason: 'no real change');
@@ -194,7 +194,6 @@ void main() {
       final shown = await json(['media', 'show', meadow, '--for', 'Kim']);
       expect(shown['objectives'], {'open': 4, 'label': 'Plan'});
       expect(shown['playHours'], 2.5);
-      expect(shown['watched'], {'Dana': 3});
       expect((shown['syncedFrom'] as List).single['name'], 'Example tracker');
 
       // Finish, Drop (row comes back), replay plan.
@@ -1649,17 +1648,33 @@ void main() {
           film,
           '--for',
           'Kim',
-          '--up-to',
-          '1',
+          '--episode',
+          's1e1',
         ]))['exit'],
         isNot(0),
       );
-      await json(['media', 'watched', show, '--for', 'Kim', '--up-to', '2']);
+      await json([
+        'media',
+        'watched',
+        show,
+        '--for',
+        'Kim',
+        '--episode',
+        's1e1-e2',
+      ]);
       var shown = await json(['media', 'show', show, '--for', 'Kim']);
       expect(shown['watched'], {'Kim': 2});
       final kim = await json(['media', 'inprogress', '--for', 'Kim']);
       expect([for (final g in kim['groups'] as List) g['title']], ['Just me']);
-      await json(['media', 'watched', show, '--for', 'Kim', '--up-to', '4']);
+      await json([
+        'media',
+        'watched',
+        show,
+        '--for',
+        'Kim',
+        '--episode',
+        'S1E3-S1E4',
+      ]);
       shown = await json(['media', 'show', show, '--for', 'Kim']);
       expect(
         [for (final p in shown['playthroughs'] as List) (p as Map)['state']],

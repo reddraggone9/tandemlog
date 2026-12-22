@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
 import 'package:tandemlog/media/ui/media_list_page.dart';
 
 import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
@@ -91,7 +92,7 @@ void main() {
         for (var n = 1; n <= 8; n++) {
           for (final show in ['Harbor', 'The Beacon Keepers', 'Saltwind']) {
             f.add(
-              '$show S0${season}E0$n “Chapter $n”',
+              '$show S${season}E$n “Chapter $n”',
               type: 'Episode',
               partOf: show,
               auto: {'released': '${2013 + season}-1${n ~/ 7}-0$n'},
@@ -120,7 +121,17 @@ void main() {
         },
       );
       f.add('Glass Weather', type: 'Movie', auto: {'released': '2021'});
-      f.ops.apply((s) => watchedUpToChanges(s, show, person: kim, count: 9));
+      f.ops.apply(
+        (s) => watchChanges(
+          s,
+          show,
+          person: kim,
+          episodes: [
+            for (var n = 1; n <= 6; n++) 's1e$n',
+            for (var n = 1; n <= 3; n++) 's2e$n',
+          ],
+        ),
+      );
       await _page(
         tester,
         f,
@@ -134,6 +145,46 @@ void main() {
       await tester.tap(find.textContaining('Season 2'));
       await tester.pumpAndSettle();
       await captureUx(tester, 'rc13-show-${width.round()}');
+      await tester.longPress(find.text('E6 Part 6 of 2'));
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc13-episode-menu-${width.round()}');
+      await tester.tap(find.text('Watched up to here…'));
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc13-episode-dialog-${width.round()}');
+    });
+
+    testWidgets("a show's own page ($width)", (tester) async {
+      final f = Shelf();
+      final show = f.add(
+        'Kelp Street',
+        type: 'Show',
+        auto: {
+          'ids': {'tmdb': 'tv:1'},
+          'episodes': 14,
+          'released': '2020-02-01',
+          'watches': watchesOf({kim: 6, dana: 6}, day: '2026-11-30'),
+        },
+      );
+      await pump(
+        tester,
+        Library(),
+        (_, _) => MediaEntryPage(
+          state: f.ops.state,
+          entryId: show,
+          person: kim,
+          people: people,
+          episodes: GuideFake({
+            1: {1: 6, 2: 8},
+          }),
+          onApply: (_, _) async {},
+          onOpenList: (_, {runId}) {},
+        ),
+        width: width,
+        height: 1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Watched S2E1'), findsOneWidget);
+      await captureUx(tester, 'rc13-show-page-${width.round()}');
     });
   }
 }

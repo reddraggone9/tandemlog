@@ -31,6 +31,19 @@ String uid(int n) =>
 String testPerson(String name) =>
     testPeople[name] ?? (throw MediaInputFailure('Unknown person $name.'));
 
+/// A `watches` value where each person watched the first N episodes of
+/// season 1 ([whole]: the title itself, a film or an episode), on [day] or
+/// on a day nobody knows.
+Map<String, Object?> watchesOf(
+  Map<String, int> episodes, {
+  String? day,
+  bool whole = false,
+}) => {
+  for (final e in episodes.entries)
+    for (var n = 1; n <= e.value; n++)
+      mediaWatchKey(e.key, day, whole ? null : 's1e$n'): true,
+};
+
 /// Builds chained synthetic Media records per writer with explicit clocks,
 /// either raw ([op]) or from the app's change builders ([apply]).
 class MediaOps {

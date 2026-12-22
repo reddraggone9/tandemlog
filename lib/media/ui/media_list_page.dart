@@ -10,7 +10,6 @@ import '../../presentation/pending_order.dart';
 import '../../presentation/row_menu_keys.dart';
 import '../../presentation/section_chrome.dart';
 import '../../text/native_text_engine.dart';
-import '../catalog/catalog.dart' show TmdbRef, tmdbSeasonPath;
 import '../list_groups.dart';
 import '../media_changes.dart';
 import '../media_episode_guide.dart';
@@ -22,6 +21,7 @@ import 'media_edit_dialogs.dart';
 import 'media_list_group_rows.dart';
 import 'media_menu.dart';
 import 'media_note_markdown.dart';
+import 'media_show_episodes.dart';
 import 'media_ui_common.dart';
 
 /// A list's own page (design/media.md §11 "List page"): members in order
@@ -113,13 +113,6 @@ class _Item {
   final Widget Function() child;
 }
 
-/// Read in this visit for an unfolded show: null while reading, `value` null
-/// when it couldn't be.
-class _Read<T> {
-  T? value;
-  bool done = false;
-}
-
 /// At most this many rows show with every group open; a longer list opens
 /// only the group that holds Next.
 const _shortList = 20;
@@ -127,7 +120,19 @@ const _shortList = 20;
 /// An open group with this many rows also folds from under them.
 const _groupEndAtLeast = 10;
 
-class _MediaListPageState extends State<MediaListPage> {
+class _MediaListPageState extends State<MediaListPage>
+    with MediaShowEpisodes<MediaListPage> {
+  @override
+  MediaEpisodeSource? get episodeSource => widget.episodes;
+  @override
+  String get episodePerson => widget.person;
+  @override
+  Map<String, String> get episodePeople => widget.people;
+  @override
+  MediaWrite get episodeWrite => widget.onApply;
+  @override
+  void openEpisodeEntry(String id) => widget.onOpenEntry(id);
+
   String? _runId;
   bool _searching = false;
 
@@ -175,11 +180,6 @@ class _MediaListPageState extends State<MediaListPage> {
   bool _moved = false;
   int? _dragFrom;
   final _headerKeys = <String, GlobalKey>{};
-
-  // Shows unfolded in this visit, by entry (a season: `entry/season`).
-  final _unfolded = <String>{};
-  final _seasons = <int, _Read<List<MediaGuideSeason>>>{};
-  final _episodes = <(int, int), _Read<List<MediaGuideEpisode>>>{};
 
   void _groupRows(MediaState state, MediaList list, List<_Block> rows) {
     final ids = [for (final b in rows) b.id];
@@ -433,7 +433,7 @@ class _MediaListPageState extends State<MediaListPage> {
       coverImage: widget.coverImage,
       onOpenEntry: widget.onOpenEntry,
       onLongPress: (e) => _memberMenu(list, run, e),
-      onFold: _foldFor(state),
+      onFold: (e) => episodeFold(state, e),
     );
 
     Widget blockWidget(_Block b, {String? title}) => Column(
@@ -447,6 +447,13 @@ class _MediaListPageState extends State<MediaListPage> {
     bool counted(MediaEntry e) => run != null
         ? state.runDone(run, e)
         : state.doneBy(e, list.shared ? list.owners : [widget.person]);
+    List<(String, Widget Function())> lines(MediaEntry e) => episodeLines(
+      state,
+      e,
+      owners: list.shared ? list.owners : null,
+      markWidth: markWidth,
+      since: run?.sinceOf(e.id),
+    );
     final items = <_Item>[];
     void addRow(int at, [MediaListGroup? g]) {
       final b = shown[at];
@@ -461,8 +468,8 @@ class _MediaListPageState extends State<MediaListPage> {
           group: g,
         ),
       );
-      if (!_unfolded.contains(b.id)) return;
-      for (final (key, line) in _episodeLines(ctx, b.member.entry)) {
+      if (!unfolded.contains(b.id)) return;
+      for (final (key, line) in lines(b.member.entry)) {
         items.add(
           _Item.line(
             at,
@@ -653,8 +660,8 @@ class _MediaListPageState extends State<MediaListPage> {
         children: [
           for (final b in shown) ...[
             blockWidget(b),
-            if (_unfolded.contains(b.id))
-              for (final (_, line) in _episodeLines(ctx, b.member.entry))
+            if (unfolded.contains(b.id))
+              for (final (_, line) in lines(b.member.entry))
                 MediaGroupRail(child: line()),
           ],
           ...footer,
@@ -1002,175 +1009,6 @@ class _MediaListPageState extends State<MediaListPage> {
     );
   }
 
-  /// The TMDB show, and season for a Season entry, whose episodes [e] can
-  /// unfold.
-  static ({int show, int? season})? _showOf(MediaEntry e) {
-    final id = e.ids['tmdb'];
-    if (e.type == 'Show') {
-      final ref = TmdbRef.parse(id);
-      return ref == null || !ref.isShow ? null : (show: ref.id, season: null);
-    }
-    if (e.type != 'Season') return null;
-    final path = tmdbSeasonPath(id);
-    return path == null || path.episode != null
-        ? null
-        : (show: path.show, season: path.season);
-  }
-
-  /// The chevron's action for a row, or null when it has nothing to unfold.
-  ({bool open, VoidCallback toggle})? Function(MediaEntry) _foldFor(
-    MediaState state,
-  ) => (e) {
-    final of = _showOf(e);
-    if (of == null) return null;
-    if (!(widget.episodes?.canLoad ?? false) &&
-        state.episodeEntriesOf(e).isEmpty) {
-      return null;
-    }
-    return (
-      open: _unfolded.contains(e.id),
-      toggle: () => setState(() {
-        if (!_unfolded.remove(e.id)) _unfolded.add(e.id);
-      }),
-    );
-  };
-
-  void _read<K, T>(
-    Map<K, _Read<T>> into,
-    K key,
-    Future<T?> Function(MediaEpisodeSource) from,
-  ) {
-    final source = widget.episodes;
-    if (source == null || into.containsKey(key)) return;
-    final read = into[key] = _Read<T>();
-    unawaited(
-      from(source).then<T?>((v) => v, onError: (Object _) => null).then((
-        value,
-      ) {
-        read
-          ..value = value
-          ..done = true;
-        if (mounted) setState(() {});
-      }),
-    );
-  }
-
-  /// The lines under unfolded show or season [e]: its seasons, each opening
-  /// to its episodes; a show with one season goes straight to them. Read
-  /// from the catalogue when a person unfolds it, never written.
-  List<(String, Widget Function())> _episodeLines(
-    _RowContext ctx,
-    MediaEntry e,
-  ) {
-    final of = _showOf(e);
-    if (of == null) return const [];
-    final state = ctx.state;
-    final entries = <(int, int), MediaEntry>{
-      for (final x in state.episodeEntriesOf(e))
-        if (tmdbSeasonPath(x.ids['tmdb']) case final p?)
-          if (p.episode != null) (p.season, p.episode!): x,
-    };
-    _read(_seasons, of.show, (s) => s.seasons(of.show));
-    final read = _seasons[of.show];
-    if (read != null && !read.done) {
-      return [('loading', () => const MediaEpisodeStatus())];
-    }
-    (String, Widget Function()) failed(VoidCallback retry) =>
-        ('failed', () => MediaEpisodeStatus(onRetry: () => setState(retry)));
-    var seasons = read?.value;
-    if (seasons == null) {
-      // Only the episodes the workspace has.
-      if (entries.isEmpty) return [failed(() => _seasons.remove(of.show))];
-      final counts = <int, int>{};
-      for (final (s, _) in entries.keys) {
-        counts[s] = (counts[s] ?? 0) + 1;
-      }
-      seasons = [
-        for (final s in counts.keys.toList()..sort())
-          MediaGuideSeason(s, counts[s]!),
-      ];
-    }
-    final seen = _Watched(ctx, e, seasons, of.season);
-    final out = <(String, Widget Function())>[];
-    // The episodes of a season row sit behind a line of their own.
-    void episodes(MediaGuideSeason season, {required bool deep}) {
-      Widget wrap(Widget child) => deep ? MediaGroupRail(child: child) : child;
-      final key = (of.show, season.number);
-      _read(_episodes, key, (s) => s.episodes(of.show, season.number));
-      final read = _episodes[key];
-      if (read != null && !read.done) {
-        out.add(('loading-${season.number}', () => const MediaEpisodeStatus()));
-        return;
-      }
-      final own = [
-        for (final x in entries.entries)
-          if (x.key.$1 == season.number)
-            MediaGuideEpisode(
-              x.key.$2,
-              name: mediaEpisodeUnit(state, x.value)?.rest ?? x.value.title,
-              released: x.value.released,
-            ),
-      ]..sort((a, b) => a.number.compareTo(b.number));
-      final rows = read?.value ?? own;
-      if (rows.isEmpty) {
-        out.add(failed(() => _episodes.remove(key)));
-        return;
-      }
-      for (final (i, x) in rows.indexed) {
-        final released =
-            x.released == null || mediaReleased(x.released!, state.today);
-        out.add((
-          's${season.number}e${x.number}',
-          () => wrap(
-            MediaEpisodeLine(
-              title: 'E${x.number}${x.name == null ? '' : ' ${x.name}'}',
-              details: released ? null : mediaDate(x.released!),
-              dimmed: !released,
-              marks: seen.marks(season.number, x.number, i),
-              onTap: () => widget.onOpenEntry(
-                entries[(season.number, x.number)]?.id ?? e.id,
-              ),
-            ),
-          ),
-        ));
-      }
-    }
-
-    if (of.season != null) {
-      episodes(
-        seasons.where((s) => s.number == of.season).firstOrNull ??
-            MediaGuideSeason(of.season!, e.episodes ?? 0),
-        deep: false,
-      );
-      return out;
-    }
-    // One season goes straight to its episodes; specials keep a line.
-    final regular = seasons.where((s) => s.number != 0);
-    final only = seasons.length == 1 || regular.length == 1
-        ? (regular.firstOrNull ?? seasons.single)
-        : null;
-    if (only != null) episodes(only, deep: false);
-    for (final s in seasons) {
-      if (s == only) continue;
-      final key = '${e.id}/${s.number}';
-      final open = _unfolded.contains(key);
-      out.add((
-        's${s.number}',
-        () => MediaEpisodeLine(
-          title: s.number == 0 ? 'Specials' : 'Season ${s.number}',
-          details: s.episodes == 1 ? '1 episode' : '${s.episodes} episodes',
-          marks: seen.season(s),
-          open: open,
-          onTap: () => setState(() {
-            if (!_unfolded.remove(key)) _unfolded.add(key);
-          }),
-        ),
-      ));
-      if (open) episodes(s, deep: true);
-    }
-    return out;
-  }
-
   final _pendingOrder = PendingOrder<String>();
 
   /// Name, kind, notes and who shares the list (one action).
@@ -1454,111 +1292,6 @@ class _RowContext {
 
 extension on String {
   String? get nullIfEmpty => isEmpty ? null : this;
-}
-
-/// Which episodes of a show or season its unfolded lines mark watched, for
-/// the page's person or each owner of a shared list. Only what is known: all
-/// of them once the title is done; the watches recorded for the person; and
-/// the first N when they entered "Watched up to N". A count that only a
-/// source reports doesn't say which episodes, so it marks none (the show's
-/// row says `23 of 62`).
-class _Watched {
-  _Watched(this.ctx, this.entry, List<MediaGuideSeason> seasons, int? only)
-    : people = ctx.list.shared ? ctx.list.owners : [ctx.person] {
-    var n = 0;
-    for (final s in seasons) {
-      if (s.number == 0 || (only != null && s.number != only)) continue;
-      _before[s.number] = n;
-      n += s.episodes;
-    }
-    final since = ctx.run?.sinceOf(entry.id);
-    final state = ctx.state;
-    for (final p in people) {
-      _done[p] = since == null
-          ? state.doneFor(entry, p)
-          : state.doneSince(
-              entry,
-              p,
-              since,
-              company: ctx.run!.queue != 'Together',
-            );
-      _known[p] = state.knownEpisodes(entry, p, since: since);
-      final own = (entry.manual['watched'] as Map?)?[p];
-      _upTo[p] = since == null && own is int ? own : 0;
-    }
-  }
-  final _RowContext ctx;
-  final MediaEntry entry;
-  final List<String> people;
-  final _before = <int, int>{};
-  final _done = <String, bool>{};
-  final _known = <String, Set<String>>{};
-  final _upTo = <String, int>{};
-
-  /// [index]: the episode's place in its season.
-  bool _saw(String p, int season, int episode, int index) =>
-      (season != 0 && _done[p]!) ||
-      _known[p]!.contains('s${season}e$episode') ||
-      (_before.containsKey(season) && _before[season]! + index < _upTo[p]!);
-
-  Widget? marks(int season, int episode, int index) => _row([
-    for (final p in people) _saw(p, season, episode, index) ? (1, 1) : (0, 1),
-  ]);
-
-  Widget? season(MediaGuideSeason s) => _row([
-    for (final p in people)
-      (
-        [
-          for (var i = 0; i < s.episodes; i++)
-            if (_saw(p, s.number, i + 1, i)) i,
-        ].length,
-        s.episodes,
-      ),
-  ]);
-
-  Widget? _row(List<(int, int)> counts) {
-    if (counts.every((c) => c.$1 == 0)) return null;
-    if (!ctx.list.shared) {
-      final (n, of) = counts.single;
-      return n >= of
-          ? Builder(
-              builder: (context) => Icon(
-                Icons.check_circle,
-                color: Theme.of(context).colorScheme.primary,
-                semanticLabel: 'Watched',
-              ),
-            )
-          : Builder(
-              builder: (context) => Text(
-                '$n of $of',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            );
-    }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, (n, of)) in counts.indexed)
-          SizedBox(
-            width: ctx.markWidth,
-            child: n == 0
-                ? null
-                : Align(
-                    alignment: Alignment.centerRight,
-                    child: MediaPersonMark(
-                      name: ctx.people[people[i]] ?? '?',
-                      index: i,
-                      done: n >= of,
-                      watched: n,
-                      episodes: of,
-                    ),
-                  ),
-          ),
-      ],
-    );
-  }
 }
 
 /// Folding starts at this many leading finished rows (request 2026-12-20).

@@ -228,8 +228,10 @@ class MediaImportAction {
       for (final o in (e['owned'] as List?) ?? const []) {
         if (o is Map && o['person'] is String) out.add(o['person'] as String);
       }
-      final w = (e['manual'] as Map?)?['watched'];
-      if (w is Map) out.addAll(w.keys.whereType<String>());
+      final w = (e['manual'] as Map?)?['watches'];
+      if (w is Map) {
+        out.addAll([for (final k in w.keys) '$k'.split('/').first]);
+      }
     }
     for (final l in lists) {
       names(l['owners']);
@@ -712,14 +714,6 @@ class MediaImportAction {
             }
           }
           if (ids.isNotEmpty) out['ids'] = ids;
-        case 'watched':
-          if (e.value is! Map) {
-            throw MediaInputFailure('$what.watched maps names to counts.');
-          }
-          out['watched'] = {
-            for (final w in (e.value as Map).entries)
-              people(w.key as String): w.value,
-          };
         case 'watches':
           if (e.value is! Map) {
             throw MediaInputFailure('$what.watches maps watches to true.');

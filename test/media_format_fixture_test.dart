@@ -35,12 +35,12 @@ const _notes = {
       'ef29ec963456d8d51873dd93540b2ca64cdad067eaf01661505bcb1be9d57459',
 };
 
-/// A rewatch's own episode count (rc.8), frozen 2026-12-16 (README.md).
+/// A rewatch and its episodes, frozen 2026-12-22 (rc.13, README.md).
 const _rewatch = {
   'rewatch-r2.operations':
-      'b8e2f9678debcd34b755600a652e0da2f760724582a8e383f984dcfc46c9be7d',
+      '8a77d98b4e12b7c1eb6f14ff25fb78649d440961086c18d189ed458f34c9a82c',
   'rewatch-r2.projection.json':
-      '327e2c48ccc846b78300a6d826a422aa678bb16aca4c07e4c677befb152095c0',
+      '5edab75ee6126000cf999462abd5eb1b405d694c20be30ac3868a024c07d8af2',
   // TMDB match candidates with overview and votes (rc.8), 2026-12-16.
   'matches-r2.operations':
       'fa3edb42626380ab5ba54e0b39ae3be56ca7cbd043d6ed0a5fa7480a8723dd6b',
@@ -177,7 +177,7 @@ void main() {
     );
   });
 
-  test('frozen rc.8 rewatch saves re-encode and replay in any order', () {
+  test('frozen rewatch saves re-encode and replay in any order', () {
     final lines = _lines('rewatch-r2.operations');
     final records = [for (final line in lines) MediaRecord.decode(line)];
     for (final (i, line) in lines.indexed) {
@@ -212,15 +212,14 @@ void main() {
     }
   });
 
-  test('an install that does not know playthrough episodes refuses it whole '
-      '(closed key set: rc.7 shows the Update screen and writes nothing)', () {
+  test('an install that does not know undated watches refuses them whole '
+      '(rc.12 shows the Update screen and writes nothing)', () {
     final line = _lines(
       'rewatch-r2.operations',
-    ).firstWhere((l) => l.contains('"episodes":3'));
-    // Today's reader with the field unknown stands in for rc.7's.
+    ).firstWhere((l) => l.contains('/undated/'));
+    // Today's reader with another word there stands in for rc.12's.
     expect(
-      () =>
-          MediaRecord.decode(line.replaceFirst('"episodes":3', '"episodez":3')),
+      () => MediaRecord.decode(line.replaceAll('/undated/', '/someday/')),
       throwsFormatException,
     );
   });

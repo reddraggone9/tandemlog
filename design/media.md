@@ -67,7 +67,7 @@ older build) ships without one.
 **People are person IDs** (the workspace's people, as task assignees), never
 names: playthrough `who`/`watchers`, list `owners`, run/queue/slot `person`,
 Together run/queue `people`,
-`watched` keys. There is no built-in person; a view is for the person this
+`watches` keys. There is no built-in person; a view is for the person this
 device opens as.
 
 Families (`subject` is the entry, list, run, queue, slot, source record or
@@ -76,7 +76,7 @@ setting ID; the space for Undo):
 | Family | Value |
 |---|---|
 | `entry.import` | one complete entry: `values` (type, title, partOf, added, addonOf), `manual`, `auto` (by source), `addons` (decisions), `owned[]`, `playthroughs[]` |
-| `entry.edit` | base fields and manual layer, fieldwise: `values` (incl. `deleted`), `manual`, `useAuto` (fields, or `ids.<key>` / `watched.<person>`, whose manual value is removed), `addons` (catalogue id → included / skipped / null); an edit that sets the title creates the entry |
+| `entry.edit` | base fields and manual layer, fieldwise: `values` (incl. `deleted`), `manual`, `useAuto` (fields, or `ids.<key>` / `watches.<key>`, whose manual value is removed), `addons` (catalogue id → included / skipped / null); an edit that sets the title creates the entry |
 | `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
 | `owned.edit` | one item `{id, …fields, deleted?}` |
@@ -142,8 +142,8 @@ choice it explains.
 `publishers`, `platforms`, `hltbMainMinutes`, `hltb100Minutes`, `metacritic`
 (0–100), `ids` (per catalogue key), `cover` `{provider igdb/tmdb/bulbagarden, id}`,
 `gameType`, `remakeOf`, `lastPlayed`, `playMinutes`, `objectives`
-`{open, label}`, `episodes`, `watched` (per person). Automatic only:
-`watches` (each watch a source saw, §3 "Watches"),
+`{open, label}`, `episodes` (how many a show has), `watches` (each watch, §3
+"Watches"; the only record of what was watched). Automatic only:
 `igdbRatings`, `versions`, `addons`, `matches` (catalogue items `{id, name,
 label?, released?, ratings?, gameType?, platforms?, cover?}`; `cover` only
 in `matches`), `owned` (copies a source reports, §13). Manual only:
@@ -197,8 +197,7 @@ regenerated once a stable release writes Media).
 - **Layers.** Display = manual value if present, else the newest automatic
   value among sources, except: `lastPlayed` shows the latest date across
   sources and the manual value; `playMinutes` sums the sources unless a
-  person set one; keyed fields (`ids`, `watched`) merge per key, and
-  `watched` shows the higher of automatic and manual; `owned` is the union
+  person set one; keyed fields (`ids`, `watches`) merge per key; `owned` is the union
   of every source's copies (never newest-wins; no manual value, no Use
   automatic; §13). Nothing automatic
   changes a manual value; "Use automatic" removes the manual one. The entry
@@ -286,7 +285,7 @@ regenerated once a stable release writes Media).
   was; a dropped game with no row goes to the top of the queue that fits its
   company. "Saved for watching" is a flag on a Solo row.
 - **Done** for P: a finished playthrough involving P, all episodes watched by
-  P (a film or an episode counts as one episode, so a source's watched 1
+  P (a film or an episode: any watch of it, so a source's watch
   makes it done: rc.8, a Jellyfin-watched film stayed in backlogs), or a
   remake marked "Counts for" it finished. **Done by several people** is one
   rule everywhere (decided 2026-12-21: "a Together run (any list) counts a
@@ -359,11 +358,9 @@ regenerated once a stable release writes Media).
   - **Watched** titles count by the watches recorded for that person
     (Watches, below), with no Finish: a film or an episode watched on or
     after the day; a show or season once every episode was (specials aside,
-    as in the episode total; its Episode entries' watches and finished
-    viewings count too). Another person's rewatch ticks nothing. A dated
-    finished viewing counts as before. Only a title with no recorded watch
-    at all (imported, not synced since) falls back to its watched count and
-    its one last-watched date.
+    as in the episode total). Another person's rewatch ticks nothing. A
+    dated finished viewing counts as before. A watch of an unknown day
+    never counts from a day.
   - **Started or dropped** playthroughs don't count: a member the run
     waits for stays not done until it is finished again.
   - A member done before that the run waits for shows ↻
@@ -376,22 +373,45 @@ regenerated once a stable release writes Media).
 - **Watches** (rc.12; request 2026-12-21: "I would have thought the …
   watched sync would record when each episode was watched and who watched
   it, so there wouldn't be any confusion about the date for each individual
-  watch of an episode or the person who watched it"). Goal: a date and a
-  person for every watch, without anyone entering it. Method: the automatic
-  field `watches`, a map per source merged per key, one key per watch:
-  `<person>/<YYYY-MM-DD>` on a film or episode, `<person>/<day>/s1e3` on a
-  show or season, value `true` (null takes it back). A source adds a key
-  when it sees a new watch and leaves the earlier ones, so the record grows
-  by one small key a watch, and a show needs no Episode entries. A day, as
-  everywhere (two watches of one episode on one day are one). Only sources
-  write it; a person records a finished viewing. It also keeps a title done
-  while its source's count drops for a rewatch, gives a rewatch its own
-  person's episodes, and makes Last watched the viewer's own (a source that
-  records watches counts for a person only by their watches). CLI: `media
-  auto --set watches.<person>/<day>[/s1e3]=true`, `media show` gives
-  `lastWatched` and `watches[]`. Import plan: `watches` in an `auto` layer,
-  people by name. An install that predates it refuses the record whole with
-  the update message.
+  watch of an episode or the person who watched it"; rc.13, request
+  2026-12-22: "I'd rather not even have [counts] as a feature and only have
+  it track individual episodes instead of counts"). Goal: what a person has
+  watched of a show is a set of episodes; every total is worked out from it,
+  and no place takes, stores or shows a bare count. Method: the field
+  `watches`, a map merged per key, one key per watch:
+  `<person>/<YYYY-MM-DD>` on a film or an Episode entry,
+  `<person>/<day>/s1e3` on a show or season. A day, as everywhere (two
+  watches of one episode on one day are one); `undated` when nobody knows
+  it, since a made-up date would tick a run that counts from a day.
+  - *Who writes.* A source adds a key when it sees a new watch and leaves the
+    earlier ones (value `true`; null takes it back), so the record grows by
+    one small key a watch. A person writes `true` too, or `false` for "not
+    this watch", which holds against every source; a watch on another day
+    counts again.
+  - *Totals.* `watched` of a show or season is its distinct regular episodes
+    (`MediaEntry.watched`), set against `episodes`, how many it has. Specials
+    (`s0`) are recorded and shown, and stay out of both. A person has watched
+    all of it at the total; a film or an episode with any watch.
+  - *One show, several entries.* A show, its seasons and its episodes can
+    each be an entry. What was watched is one fact, so each shows what was
+    recorded on any of them, matched by TMDB path (a finished viewing of an
+    Episode entry counts as a watch of that episode); a `false` on any holds
+    (`MediaProjection._link`). Each write goes to the entry acted on. Reading
+    them together, rather than copying to each, gives an entry added later,
+    or offline on another device, the whole history.
+  - *Numbers* are TMDB's; a source that numbers a show otherwise maps them
+    before it writes. A recorded episode TMDB no longer lists still counts
+    and shows by its number.
+  - *Last watched* is the viewer's own latest known day; a source that knows
+    the day of no watch keeps its `lastPlayed` date for it.
+  CLI: `media watched <show> --episode s1e3` (or `s1e1-s1e8`), `--date
+  YYYY-MM-DD|undated`, `--not`; `media auto --set
+  watches.<person>/<day>[/s1e3]=true`; `media show` gives `watched` (worked
+  out), `lastWatched` and `watches[]`. Import plan: `watches` in an `auto`
+  layer or `manual`, people by name; `watched` is refused. The counts
+  (`watched`, a rewatch's playthrough `episodes`) existed only in prerelease
+  test builds, so no reader keeps them (§2); an install that predates
+  `undated` refuses the record whole with the update message.
 - **Saved for last** (rc.11, request 2026-12-20: "a member that stays in a
   run but is skipped for Next": Japan-only releases the owner wants to be
   asked about when they come up, and a spin-off that belongs after a
@@ -481,8 +501,8 @@ plan before anything is written).
   slots?}`. Owned copies `{platform, platformIgdb?, format?, via?,
   person?}` (`person` a name, rc.6: whose copy it is; none = shared).
   Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
-  become whole minutes, numeric catalogue ids become text, `watched` maps
-  names to counts. `notes` is the Markdown of the notes field.
+  become whole minutes, numeric catalogue ids become text, `watches` keys
+  start with a name. `notes` is the Markdown of the notes field.
 - `lists[]`: `{key, name, kind, notes?, owners?, catalog?, members[{entry,
   auto?, excluded?, manualPosition?, after?}]}`.
 - `runs[]`: `{key, list, queue, person (Solo) | people[] (Together), goal?,
@@ -963,9 +983,18 @@ Question: *what's in this list, in order, where am I and what's next?*
   Show or Season row linked to TMDB has a chevron; it opens its seasons
   under the row (`Season 2 · 6 episodes`), a season its episodes (`E3 Name`,
   the air date while unaired); a show with one season goes straight to
-  them, specials last. A tap on an episode opens its entry when there is
-  one, else the show's page (Watched up to… lives there). Nothing opens by
-  itself: each show read is a request.
+  them, specials last. Nothing opens by itself in a list: each show read is
+  a request. The show's own page has the same rows under `Episodes`, every
+  season a row that folds, the one with the next episode open.
+  - *Marking.* A tap on an unwatched episode marks it watched today, with the
+    people of the viewing going, else just the viewer; Undo takes it back. A
+    tap on a watched one opens its menu instead, so a stray tap never unmarks
+    anything; long press, right click and the row-menu keys open the menu on
+    any: Watched today (again), Watched up to here…, Watched another day…,
+    Not watched, Open (when the episode is an entry). The two with a "…" ask
+    When (Today, Yesterday, Pick a day…, Day not known) and Who with.
+    Catching up starts at Day not known, in a rewatch or a run that counts
+    from a day at Today.
   - *One folding style* (request 2026-12-22: "I'm not as sure on the two
     different show styles"): everything that folds looks the same, a shaded
     bold row with its count or ✓ and a chevron (a group, an unfolded show, a
@@ -982,12 +1011,11 @@ Question: *what's in this list, in order, where am I and what's next?*
     so a list of shows keeps its length and its count. Without a key only
     the Episode entries the workspace has show; when nothing can be read:
     `Couldn't load the episodes` and Try again.
-  - *Marks* say only what is known: every episode once the title is done;
-    episodes with a recorded watch or a finished entry, from the run's day
-    when it counts from one; the first N when the person entered Watched up
-    to N. A partial count only a source reports doesn't say which episodes,
-    so it marks none; a partly watched show has `23 of 62` where a group has
-    its count (a shared list has each owner's instead).
+  - *Marks* are the watches (§3): an episode is ticked when a watch of it is
+    recorded, from the run's day when it counts from one, and from its start
+    while a rewatch is going. A finished viewing ticks no episode by itself.
+    A show partly watched has `23 of 62` where a group has its count (a
+    shared list has each owner's instead).
 - Two groups at the end, two different things (UX review 2026-12-12 F18:
   one `Excluded` group offered "Exclude" on an excluded game and didn't
   say out of what): `Left out of <queue> run` (games the run shown leaves
@@ -1016,27 +1044,23 @@ Question: *what's in this list, in order, where am I and what's next?*
 would either queue something up in the backlog to start watching later or
 mark it as watched (or however many episodes of a show I just watched and
 queue the rest for watching)"). Movie, Show, Season and Episode entries
-(`mediaWatchType`) have no Start: a film or episode has **Watched** (asks
-Just me / With X, records a finished viewing today, level Watched; with a
-viewing planned it finishes that one), a show or season **Watched up to…**
-(Episode N of M from the current count, never below it since the higher
-of a source's and the person's count shows; All of it; Just me / With X
-sets each person's own count; at the last episode it is also a finished
-viewing). Company is Just me / With X, never "I play, X watches". Words
-follow: Watching now, Next viewing, Earlier viewings, Last watched,
-Plan a rewatch. A **rewatch counts its own episodes**: once a person has
-watched a show through, their planned or running viewing of it is a
-rewatch, and Watched up to… sets that run's own count (optional
-playthrough field `episodes`, written only when set; rc.7 and earlier
-refuse it with the update message) and starts a planned one today. The
-count shown (`This rewatch: N of M episodes`) is the higher of that and
-the Episode entries a source reports watched on or after the run's start
-(sources date an episode by its latest play on any account, so a rewatch
-of a show someone else in the household is also watching can read high;
-the person's own count corrects it upward only). The lifetime counts stay
-as they are. In progress groups made up only of films and shows read in
-watch words: `Just me`, `With Dana`. CLI: `media watched <entry>
-[--who …] [--up-to N]`.
+(`mediaWatchType`) have no Start. A film or an Episode entry has
+**Watched** (asks Just me / With X, records a finished viewing today, level
+Watched; with a viewing planned it finishes that one). A show or season has
+**Watched S1E4**, its next episode (once its list is read; today, for the
+people of the viewing going, else the viewer), and **Watched all of it** (a
+finished viewing today, asked who with; every aired episode is marked too,
+its day not known). Any other episode is marked where it is listed: the
+Episodes section of the show's page and an unfolded show in a list
+("Unfolding a show"). The last episode finishes the viewing. Company is Just
+me / With X, never "I play, X watches". Words follow: Watching now, Next
+viewing, Viewings, Last watched, Plan a rewatch. A **rewatch counts its own
+episodes**: once a person has watched a show through, their planned or
+running viewing of it is a rewatch, `This rewatch: N of M episodes` is the
+distinct episodes watched on or after its start, and while it is going the
+ticks are those; marking an episode of a planned one with a day starts it
+that day. Everything watched before stays. In progress groups made up only
+of films and shows read in watch words: `Just me`, `With Dana`.
 
 **Entry page.** Question: *where am I with this, what do I do next, and
 where do its facts come from?*

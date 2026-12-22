@@ -320,7 +320,7 @@ class Library {
           show,
           source: 'shelf',
           auto: {
-            'watched': {kim: 33, dana: 24},
+            'watches': watchesOf({kim: 33, dana: 24}),
           },
         ),
       ],
@@ -347,7 +347,7 @@ class Library {
           show2,
           source: 'shelf',
           auto: {
-            'watched': {kim: 6},
+            'watches': watchesOf({kim: 6}),
           },
         ),
       ],
@@ -743,7 +743,9 @@ void main() {
               if (scale >= 2 && width <= 390) {
                 expect(stacked, findsWidgets);
               }
-              if (scale == 1) expect(stacked, findsNothing);
+              // A show's chevron takes its room too: below 384 dp the title
+              // then has the row.
+              if (scale == 1 && width >= 412) expect(stacked, findsNothing);
             }
           }
         });
@@ -1184,10 +1186,10 @@ void main() {
           onApply: w,
           onOpenList: (_, {runId}) {},
         ),
-        height: 900,
+        height: 2600,
       );
       await captureUx(tester, 'entry-show');
-      expect(find.text('24 of 33'), findsOneWidget);
+      expect(find.text('24 of 33'), findsNWidgets(2), reason: 'and its season');
       expect(find.text('33 of 33 episodes'), findsOneWidget);
       expect(find.text('Media shelf · automatic'), findsNWidgets(2));
       expect(find.byKey(const ValueKey('media-source-shelf')), findsOneWidget);
@@ -1448,46 +1450,39 @@ void main() {
       expect(find.textContaining('Together'), findsNothing);
     });
 
-    testWidgets('a show: Watched up to… counts episodes; partway it is '
-        'Watching now; at the end it is a finished viewing', (tester) async {
+    testWidgets('a show: Watched all of it is a finished viewing; its '
+        'episodes are marked on their own', (tester) async {
       final lib = Library();
       final show = lib.ops.add(
         'Tin Lantern',
         type: 'Show',
-        auto: {'episodes': 4},
+        auto: {
+          'episodes': 4,
+          'watches': watchesOf({kim: 2}),
+        },
         source: 'shelf',
       );
       await pump(tester, lib, (s, w) => page(s, w, show), height: 1400);
       expect(find.text('Start'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('media-entry-watched-up-to')));
-      await tester.pumpAndSettle();
-      await captureUx(tester, 'rc8-watched-up-to');
-      expect(find.text('Episode 1 of 4'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('media-watched-up-to-more')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
-      expect(lib.state.entries[show]!.watched[kim], 2);
-      expect(lib.state.entries[show]!.watched[dana], isNull);
-      await captureUx(tester, 'rc8-entry-show-watching');
       expect(find.text('Watching now'), findsOneWidget);
-      // My own count is labelled as what it is, not with my name.
       expect(find.text('Progress'), findsOneWidget);
+      expect(find.text('2 of 4'), findsOneWidget);
       expect(find.text('Kim'), findsNothing);
       expect(find.text('Drop'), findsOneWidget);
-      expect([
-        for (final g in lib.state.view(kim).inProgress)
-          for (final r in g.rows) r.entry.id,
-      ], contains(show));
-      await tester.tap(find.byKey(const ValueKey('media-entry-watched-up-to')));
+      // No catalogue here: the episodes the workspace knows, all watched.
+      expect(
+        find.byKey(const ValueKey('media-entry-episodes')),
+        findsOneWidget,
+      );
+      expect(find.text('E2'), findsNothing);
+      await tester.tap(find.textContaining('Season 1'));
       await tester.pumpAndSettle();
-      expect(find.text('Episode 3 of 4'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('media-watched-up-to-all')));
+      expect(find.text('E2'), findsOneWidget);
+      await tester.tap(find.text('Watched all of it'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       final e = lib.state.entries[show]!;
-      expect(e.watched[kim], 4);
       expect(e.playthroughs.single.state, 'finished');
       expect([
         for (final g in lib.state.view(kim).inProgress)

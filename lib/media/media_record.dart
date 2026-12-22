@@ -131,8 +131,8 @@ const mediaAutoFields = [
   'playMinutes',
   'objectives',
   'episodes',
-  'watched',
-  // rc.12: each watch a source saw, with its person and day.
+  // Each watch a source saw, with its person and day (rc.12). The only
+  // record of what was watched: every count is worked out from it (rc.13).
   'watches',
   'matches',
   'owned',
@@ -167,20 +167,25 @@ const mediaManualFields = [
   'playMinutes',
   'objectives',
   'episodes',
-  'watched',
+  'watches',
   'version',
   'countsFor',
 ];
 
 /// Fields whose layer value is a map merged per key (ids per catalogue,
-/// watched per person, watches per [mediaWatchKey]).
-const mediaKeyedFields = {'ids', 'watched', 'watches'};
+/// watches per [mediaWatchKey]).
+const mediaKeyedFields = {'ids', 'watches'};
 
-/// One watch in the automatic `watches` field: [person] watched the title on
-/// [day] (YYYY-MM-DD); [episode] (`s1e3`) says which one of a show or season
-/// (design/media.md §3 "Watches").
-String mediaWatchKey(String person, String day, [String? episode]) =>
-    [person, day, ?episode].join('/');
+/// One watch in the `watches` field: [person] watched the title on [day]
+/// (YYYY-MM-DD; null: the day isn't known, [mediaUndated]); [episode]
+/// (`s1e3`) says which one of a show or season (design/media.md §3
+/// "Watches"). A source writes true; a person true, or false for "not this
+/// watch", which holds against every source.
+String mediaWatchKey(String person, String? day, [String? episode]) =>
+    [person, day ?? mediaUndated, ?episode].join('/');
+
+/// The day of a watch nobody knows the day of.
+const mediaUndated = 'undated';
 
 final _watchEpisode = RegExp(r'^s(0|[1-9][0-9]{0,3})e(0|[1-9][0-9]{0,4})$');
 
@@ -721,6 +726,18 @@ void _catalogItems(
   }
 }
 
+/// `person/YYYY-MM-DD[/s1e3]`, or `undated` for the day ([mediaWatchKey]).
+void _watchKey(Object? key) {
+  final parts = '$key'.split('/');
+  if (parts.length < 2 ||
+      parts.length > 3 ||
+      (parts.length == 3 && !_watchEpisode.hasMatch(parts[2]))) {
+    _invalid('watches keys are person/YYYY-MM-DD[/s1e3], or undated.');
+  }
+  _id(parts[0], 'watches person');
+  if (parts[1] != mediaUndated) _date(parts[1], 'watches day');
+}
+
 /// One layer field. [manual] allows person-only choices; the automatic layer
 /// allows source-only facts.
 void validateMediaLayerField(
@@ -760,14 +777,6 @@ void validateMediaLayerField(
         }
         if (e.value != null) _line(e.value, 'ids.${e.key}');
       }
-    case 'watched':
-      if (value is! Map || value.isEmpty || value.length > 20) {
-        _invalid('watched must be an object with 1-20 people.');
-      }
-      for (final e in value.entries) {
-        _id(e.key, 'watched person');
-        if (e.value != null) _int(e.value, 'watched.count', 0, 100000);
-      }
     case 'watches':
       if (value is! Map ||
           value.isEmpty ||
@@ -775,15 +784,10 @@ void validateMediaLayerField(
         _invalid('watches must be an object with 1-$maximumMediaWatches keys.');
       }
       for (final e in value.entries) {
-        final parts = '${e.key}'.split('/');
-        if (parts.length < 2 ||
-            parts.length > 3 ||
-            (parts.length == 3 && !_watchEpisode.hasMatch(parts[2]))) {
-          _invalid('watches keys are person/YYYY-MM-DD[/s1e3].');
-        }
-        _id(parts[0], 'watches person');
-        _date(parts[1], 'watches day');
-        if (e.value != null && e.value != true) {
+        _watchKey(e.key);
+        if (e.value != null &&
+            e.value != true &&
+            !(manual && e.value == false)) {
           _invalid('a watch is true, or null to remove it.');
         }
       }
@@ -899,7 +903,6 @@ const _playthroughFields = {
   'platform',
   'platformIgdb',
   'platformReason',
-  'episodes',
   'slots',
   'deleted',
 };
@@ -907,14 +910,8 @@ const _playthroughFields = {
 /// Optional in a complete playthrough: added after r2 shipped in test builds
 /// (rc.4), so records from those builds, which never carry it, stay complete.
 /// An older r2 install refuses a record that carries it with the update
-/// message (closed key set, design/media.md §2). `episodes` (rc.8): a
-/// rewatch's own episode count, which rc.7 and earlier refuse the same way.
-const _playthroughOptional = {
-  'deleted',
-  'platformReason',
-  'platformIgdb',
-  'episodes',
-};
+/// message (closed key set, design/media.md §2).
+const _playthroughOptional = {'deleted', 'platformReason', 'platformIgdb'};
 
 void _playthrough(Object? value, {required bool complete}) {
   _keys(
@@ -952,8 +949,6 @@ void _playthrough(Object? value, {required bool complete}) {
         _choice(e.value, mediaVerdicts, 'playthrough.verdict', nullable: true);
       case 'minutes':
         _int(e.value, 'playthrough.minutes', 0, 10000000);
-      case 'episodes':
-        _int(e.value, 'playthrough.episodes', 0, 100000);
       case 'slots':
         _sortedIds(e.value, 'playthrough.slots', maxItems: maximumMediaSlots);
       case 'deleted':
@@ -1145,12 +1140,14 @@ void validateMediaValue(
           final parts = f.split('.');
           final ok = parts.length == 1
               ? mediaManualFields.contains(f) && !mediaKeyedFields.contains(f)
-              : parts.length == 2 &&
-                    mediaKeyedFields.contains(parts[0]) &&
-                    (parts[0] == 'ids'
-                        ? _idKey.hasMatch(parts[1])
-                        : isCanonicalId(parts[1]));
-          if (!ok) _invalid('useAuto names layer field $f.');
+              : parts.length == 2 && mediaKeyedFields.contains(parts[0]);
+          if (!ok ||
+              (parts.length == 2 &&
+                  parts[0] == 'ids' &&
+                  !_idKey.hasMatch(parts[1]))) {
+            _invalid('useAuto names layer field $f.');
+          }
+          if (parts.length == 2 && parts[0] == 'watches') _watchKey(parts[1]);
         }
         if (sorted.toSet().length != sorted.length ||
             canonicalDataJson(sorted) != canonicalDataJson(fields)) {

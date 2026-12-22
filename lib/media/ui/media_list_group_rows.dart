@@ -199,11 +199,16 @@ class MediaEpisodeLine extends StatelessWidget {
     this.marks,
     this.open,
     this.dimmed = false,
+    this.onLongPress,
+    this.tapHint,
   });
   final String title;
   final String? details;
   final Widget? marks;
-  final VoidCallback? onTap;
+  final VoidCallback? onTap, onLongPress;
+
+  /// What a tap does, for assistive tech, where the text doesn't say.
+  final String? tapHint;
 
   /// Non-null: a season, folded or open.
   final bool? open;
@@ -216,6 +221,7 @@ class MediaEpisodeLine extends StatelessWidget {
     final scheme = theme.colorScheme;
     Widget row = InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 40),
         child: Padding(
@@ -263,6 +269,7 @@ class MediaEpisodeLine extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       expanded: open,
+      onTapHint: tapHint,
       child: dimmed ? Opacity(opacity: 0.55, child: row) : row,
     );
   }

@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_state.dart';
 
 import 'support/media_ops.dart';
 
@@ -17,7 +20,7 @@ import 'support/media_ops.dart';
     type: 'Show',
     auto: {
       'episodes': 8,
-      'watched': {kim: 8},
+      'watches': watchesOf({kim: 8}),
       'ids': {'tmdb': 'tv:41'},
     },
     source: 'jelly',
@@ -25,7 +28,7 @@ import 'support/media_ops.dart';
   final eps = [
     for (var n = 1; n <= 5; n++)
       ops.add(
-        'Tin Lantern S01E0$n',
+        'Tin Lantern S1E$n',
         type: 'Episode',
         auto: {
           'ids': {'tmdb': 'tv/41/season/1/episode/$n'},
@@ -43,41 +46,55 @@ void _played(MediaOps ops, String ep, String date) => ops.apply(
       ep,
       source: 'jelly',
       auto: {
-        'watched': {kim: 1},
-        'lastPlayed': date,
+        'watches': watchesOf({kim: 1}, day: date, whole: true),
       },
     )!,
   ],
 );
 
+List<String> _e(int from, int to) => [for (var n = from; n <= to; n++) 's1e$n'];
+
 void main() {
-  test('format: playthrough episodes is optional, bounded, only when set', () {
+  test('format: no count of what was watched exists', () {
     final (ops, show, _) = _watchedShow();
-    final plan = planChange(ops.state, show, person: kim);
-    expect((plan.value['playthrough'] as Map).containsKey('episodes'), isFalse);
-    ops.apply((s) => [plan]);
-    final id = ops.state.entries[show]!.plannedOf(kim)!.id;
+    final id = newMediaId();
     expect(
-      ops.state.entries[show]!.plannedOf(kim)!.toJson().containsKey('episodes'),
-      isFalse,
-      reason: 'entries without it hash as before',
+      () => validateMediaValue('playthrough.edit', show, mediaSpace, {
+        'playthrough': {'id': id, 'episodes': 3},
+      }),
+      throwsFormatException,
     );
-    for (final bad in [-1, 100001, 1.5, '3']) {
+    for (final (family, layer) in [
+      (
+        'entry.edit',
+        {
+          'manual': {
+            'watched': {kim: 3},
+          },
+        },
+      ),
+      (
+        'entry.auto',
+        {
+          'source': 'jelly',
+          'auto': {
+            'watched': {kim: 3},
+          },
+        },
+      ),
+    ]) {
       expect(
-        () => validateMediaValue('playthrough.edit', show, mediaSpace, {
-          'playthrough': {'id': id, 'episodes': bad},
-        }),
+        () => validateMediaValue(family, show, mediaSpace, layer),
         throwsFormatException,
-        reason: '$bad',
+        reason: family,
       );
     }
-    validateMediaValue('playthrough.edit', show, mediaSpace, {
-      'playthrough': {'id': id, 'episodes': 3},
-    });
+    expect(ops.state.entries[show]!.watched, {kim: 8});
   });
 
-  test('a planned rewatch starts at 0, not at the lifetime count; Watched '
-      'up to counts the run, synced episodes after its start count too', () {
+  test('a planned rewatch starts at 0, not at all of it; marking an episode '
+      'starts it, recorded episodes after its start count, the last one '
+      'finishes it', () {
     final (ops, show, eps) = _watchedShow();
     // Watched before the rewatch: never counts for it.
     _played(ops, eps[0], '2026-11-01');
@@ -88,73 +105,275 @@ void main() {
     expect(s.runWatched(e, kim), 0);
     expect(s.episodeEntriesOf(e), hasLength(5));
     ops.apply(
-      (s) => watchedUpToChanges(
+      (s) => watchChanges(
         s,
         show,
         person: kim,
-        count: 2,
-        date: '2026-12-16',
+        episodes: _e(1, 2),
+        day: '2026-12-16',
       ),
     );
     s = ops.state;
     e = s.entries[show]!;
     final run = e.activeOf(kim)!;
-    expect(
-      (run.state, run.started, run.episodes),
-      ('inProgress', '2026-12-16', 2),
-    );
-    expect(e.watched[kim], 8, reason: 'the lifetime count is unchanged');
+    expect((run.state, run.started), ('inProgress', '2026-12-16'));
+    expect(e.watched[kim], 8, reason: 'all of them stay watched');
     expect(s.runWatched(e, kim), 2);
+    expect(s.shownEpisodes(e, kim), {'s1e1', 's1e2'});
     expect(s.view(kim).inProgress.single.rows.single.entry.id, show);
-    // Jellyfin marks episodes 1–3 played today: 3 (higher than the 2 entered).
+    // The source records episodes 1–3 on their own entries today.
     for (final ep in eps.take(3)) {
       _played(ops, ep, '2026-12-16');
     }
     s = ops.state;
     expect(s.runWatched(s.entries[show]!, kim), 3);
-    // The last episode finishes the rewatch with its own count.
+    // Caught up to the end: the rewatch is finished.
     ops.apply(
-      (s) => watchedUpToChanges(
+      (s) => watchChanges(
         s,
         show,
         person: kim,
-        count: 8,
-        date: '2026-12-17',
+        episodes: _e(4, 8),
+        day: '2026-12-17',
       ),
     );
     e = ops.state.entries[show]!;
     final done = e.playthroughsOf(kim).where((p) => p.state == 'finished');
-    expect(done, hasLength(1));
-    expect((done.single.finished, done.single.episodes), ('2026-12-17', 8));
+    expect(done.single.finished, '2026-12-17');
     expect(e.activeOf(kim), isNull);
     expect(ops.state.rewatchOf(e, kim), isNull);
     expect(ops.state.view(kim).inProgress, isEmpty);
   });
 
-  test('a first viewing keeps the lifetime count', () {
+  test('a first viewing counts every episode, of a known day or not; a '
+      'special is recorded but not counted', () {
     final ops = MediaOps(today: '2026-12-16');
     final show = ops.add(
       'Glass Harbor',
       type: 'Season',
       auto: {
         'episodes': 4,
-        'watched': {kim: 1},
+        'watches': watchesOf({kim: 1}),
       },
       source: 'jelly',
     );
-    final e = ops.state.entries[show]!;
-    expect(ops.state.rewatchOf(e, kim), isNull);
-    expect(ops.state.runWatched(e, kim), 1);
-    ops.apply((s) => watchedUpToChanges(s, show, person: kim, count: 2));
-    expect(ops.state.entries[show]!.watched[kim], 2);
-    expect(ops.state.entries[show]!.playthroughs, isEmpty);
+    expect(ops.state.rewatchOf(ops.state.entries[show]!, kim), isNull);
+    ops.apply(
+      (s) => watchChanges(
+        s,
+        show,
+        person: kim,
+        episodes: ['s1e1', 's1e2', 's0e1'],
+      ),
+    );
+    var e = ops.state.entries[show]!;
+    expect(e.watched, {kim: 2});
+    expect(e.episodesWatched(kim, specials: true), hasLength(3));
+    expect(e.watches, hasLength(3), reason: 's1e1 was recorded already');
+    expect(e.playthroughs, isEmpty);
+    // Both catch up: each has their own, and the viewing is both of theirs.
+    ops.apply(
+      (s) => watchChanges(
+        s,
+        show,
+        person: kim,
+        who: [kim, dana],
+        episodes: _e(1, 4),
+      ),
+    );
+    e = ops.state.entries[show]!;
+    expect(e.watched, {kim: 4, dana: 4});
+    expect(e.playthroughs.single.who, [kim, dana]..sort());
+    expect(e.playthroughs.single.finished, isNull, reason: 'no day invented');
+  });
+
+  test('not watched takes back every watch of the episode, whoever recorded '
+      'it, and holds until it is watched another day', () {
+    final (ops, show, eps) = _watchedShow();
+    _played(ops, eps[2], '2026-12-10');
+    ops.apply(
+      (s) => unwatchChanges(s, show, people: [kim], episodes: ['s1e3']),
+    );
+    MediaState s = ops.state;
+    expect(s.entries[show]!.watched, {kim: 7});
+    expect(s.doneFor(s.entries[eps[2]]!, kim), isFalse);
+    // The source says the same again: still not watched.
+    ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          eps[2],
+          source: 'other',
+          auto: {
+            'watches': watchesOf({kim: 1}, day: '2026-12-10', whole: true),
+          },
+        ),
+      ],
+    );
+    expect(ops.state.entries[show]!.watched, {kim: 7});
+    _played(ops, eps[2], '2026-12-15');
+    expect(ops.state.entries[show]!.watched, {kim: 8});
+    // Marked again from the episode's own entry: what was said on the show
+    // no longer holds.
+    ops.apply(
+      (s) => unwatchChanges(s, show, people: [kim], episodes: ['s1e3']),
+    );
+    expect(ops.state.entries[show]!.watched, {kim: 7});
+    ops.apply(
+      (s) => watchChanges(
+        s,
+        eps[2],
+        person: kim,
+        episodes: [null],
+        day: '2026-12-15',
+      ),
+    );
+    s = ops.state;
+    expect(s.entries[show]!.watched, {kim: 8});
+    expect(s.doneFor(s.entries[eps[2]]!, kim), isTrue);
+  });
+
+  test('the entries of one show share what was watched, whichever it was '
+      'recorded on and whenever they were added', () {
+    final (ops, show, eps) = _watchedShow();
+    MediaState s = ops.state;
+    expect(s.doneFor(s.entries[eps[4]]!, kim), isTrue);
+    expect(s.doneFor(s.entries[eps[4]]!, dana), isFalse);
+    final later = ops.add(
+      'Tin Lantern: Season 1',
+      type: 'Season',
+      auto: {
+        'episodes': 8,
+        'ids': {'tmdb': 'tv/41/season/1'},
+      },
+    );
+    final second = ops.add(
+      'Tin Lantern: Season 2',
+      type: 'Season',
+      auto: {
+        'episodes': 8,
+        'ids': {'tmdb': 'tv/41/season/2'},
+      },
+    );
+    s = ops.state;
+    expect(s.entries[later]!.watched, {kim: 8});
+    expect(s.entries[second]!.watched, isEmpty);
+    // A finished viewing of an Episode entry is a watch of that episode.
+    ops.apply(
+      (s) => watchedChanges(
+        s,
+        eps[0],
+        person: dana,
+        who: [dana],
+        date: '2026-12-01',
+      ),
+    );
+    s = ops.state;
+    expect(s.entries[show]!.watched, {kim: 8, dana: 1});
+    expect(s.entries[show]!.lastPlayedOf(dana)?.date, '2026-12-01');
+    // An entry linked elsewhere, or deleted, no longer takes part.
+    ops.apply(
+      (s) => [
+        editEntryChange(s, eps[0], values: {'deleted': true})!,
+      ],
+    );
+    expect(ops.state.entries[show]!.watched, {kim: 8});
+  });
+
+  test('randomized: linked entries built a delivery at a time equal a whole '
+      'fold', () {
+    for (var seed = 0; seed < 150; seed++) {
+      final rnd = Random(seed);
+      final ops = MediaOps(today: '2026-12-16');
+      final ids = [for (var i = 0; i < 5; i++) uid(0xe0 + i)];
+      const types = ['Show', 'Season', 'Episode', 'Episode', 'Show'];
+      String path(int i) => switch (types[i]) {
+        'Show' => 'tv:${41 + rnd.nextInt(2)}',
+        'Season' => 'tv/${41 + rnd.nextInt(2)}/season/${1 + rnd.nextInt(2)}',
+        _ => 'tv/41/season/1/episode/${1 + rnd.nextInt(2)}',
+      };
+      for (final (i, id) in ids.indexed) {
+        ops.apply(
+          (s) => [
+            addEntryChange(
+              id: id,
+              title: 'T$i',
+              type: types[i],
+              added: '2026-01-01',
+            ),
+          ],
+          writer: i.isEven ? writerA : writerB,
+        );
+      }
+      for (var step = 0; step < 25; step++) {
+        final i = rnd.nextInt(ids.length);
+        final person = rnd.nextBool() ? kim : dana;
+        final day = rnd.nextBool() ? null : '2026-12-0${1 + rnd.nextInt(3)}';
+        final key = mediaWatchKey(
+          person,
+          day,
+          types[i] == 'Episode'
+              ? null
+              : 's${1 + rnd.nextInt(2)}e${1 + rnd.nextInt(2)}',
+        );
+        ops.apply(
+          (s) => [
+            if (s.entries[ids[i]]?.deleted == false)
+              ?switch (rnd.nextInt(5)) {
+                0 => autoEntryChange(
+                  s,
+                  ids[i],
+                  source: 'jelly',
+                  auto: {
+                    'ids': {'tmdb': path(i)},
+                  },
+                ),
+                1 => editEntryChange(
+                  s,
+                  ids[i],
+                  manual: {
+                    'watches': {
+                      key: [true, false, null][rnd.nextInt(3)],
+                    },
+                  },
+                ),
+                2 => editEntryChange(
+                  s,
+                  ids[i],
+                  values: {'deleted': rnd.nextInt(4) == 0},
+                ),
+                _ => autoEntryChange(
+                  s,
+                  ids[i],
+                  source: 'jelly',
+                  auto: {
+                    'watches': {key: rnd.nextInt(4) == 0 ? null : true},
+                  },
+                ),
+              },
+          ],
+          writer: rnd.nextBool() ? writerA : writerB,
+        );
+      }
+      final inc = MediaProjection();
+      MediaState? state;
+      for (var n = 0; n < ops.all.length;) {
+        n = min(ops.all.length, n + 1 + rnd.nextInt(4));
+        state = inc.update(ops.all.take(n).toList(), today: ops.today);
+      }
+      List<Object?> snap(MediaState s) => [
+        for (final id in ids)
+          (id, '${s.entries[id]?.watches}', '${s.entries[id]?.watched}'),
+      ];
+      expect(snap(state!), snap(ops.state), reason: 'seed $seed');
+    }
   });
 
   test('In progress names film and show groups in watch words', () {
     final ops = MediaOps(today: '2026-12-16');
     final show = ops.add('Tin Lantern', type: 'Show', auto: {'episodes': 8});
     final game = ops.add('Lantern Road');
-    ops.apply((s) => watchedUpToChanges(s, show, person: kim, count: 2));
+    ops.apply((s) => watchChanges(s, show, person: kim, episodes: _e(1, 2)));
     String name(String id) => id == kim ? 'Kim' : 'Dana';
     var groups = ops.state.view(kim).inProgress;
     expect(groups.single.title(kim, name), 'Just me');

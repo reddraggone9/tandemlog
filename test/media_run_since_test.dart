@@ -315,15 +315,15 @@ void main() {
     expect(_p(ops, series.run), (2, 3, 'Ring Three'));
   });
 
-  test('a synced watch counts by its last-watched date', () {
+  test('a synced watch counts by its own day; one of an unknown day only in '
+      'a run that counts everything', () {
     final ops = MediaOps();
     final old = ops.add(
       'Old Film',
       type: 'Movie',
       auto: {
         'released': '2001-01-01',
-        'watched': {kim: 1},
-        'lastPlayed': '2024-05-01',
+        'watches': watchesOf({kim: 1}, day: '2024-05-01', whole: true),
       },
     );
     final again = ops.add(
@@ -331,8 +331,10 @@ void main() {
       type: 'Movie',
       auto: {
         'released': '2002-01-01',
-        'watched': {kim: 2},
-        'lastPlayed': '2026-12-25',
+        'watches': {
+          ...watchesOf({kim: 1}, day: '2024-05-02', whole: true),
+          ...watchesOf({kim: 1}, day: '2026-12-25', whole: true),
+        },
       },
     );
     final undated = ops.add(
@@ -340,7 +342,8 @@ void main() {
       type: 'Movie',
       auto: {
         'released': '2003-01-01',
-        'watched': {kim: 1},
+        'watches': watchesOf({kim: 1}, whole: true),
+        'lastPlayed': '2026-12-25',
       },
     );
     final films = _run(ops, 'Films', [old, again, undated], base: 0x100);

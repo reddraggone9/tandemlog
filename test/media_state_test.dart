@@ -401,7 +401,7 @@ void main() {
         'lastPlayed': '2026-11-01',
         'playMinutes': 60,
         'episodes': 10,
-        'watched': {kim: 4},
+        'watches': watchesOf({kim: 4}),
       },
       source: 'alpha',
     );
@@ -414,7 +414,7 @@ void main() {
           auto: {
             'lastPlayed': '2026-11-20',
             'playMinutes': 30,
-            'watched': {dana: 10},
+            'watches': watchesOf({dana: 10}),
           },
         )!,
       ],
@@ -427,7 +427,10 @@ void main() {
           manual: {
             'metacritic': 90,
             'lastPlayed': '2026-11-10',
-            'watched': {kim: 6},
+            'watches': {
+              mediaWatchKey(kim, null, 's1e5'): true,
+              mediaWatchKey(kim, null, 's1e6'): true,
+            },
           },
         )!,
       ],
@@ -449,12 +452,19 @@ void main() {
     );
     ops.apply(
       (s) => [
-        editEntryChange(s, e, useAuto: ['metacritic', 'watched.$kim'])!,
+        editEntryChange(
+          s,
+          e,
+          useAuto: [
+            'metacritic',
+            'watches.${mediaWatchKey(kim, null, 's1e5')}',
+          ],
+        )!,
       ],
     );
     x = ops.state.entries[e]!;
     expect(x.metacritic, 81);
-    expect(x.watched[kim], 4);
+    expect(x.watched[kim], 5);
   });
 
   test('synced watches: a watched film or episode is done and leaves the '
@@ -464,15 +474,15 @@ void main() {
       'Paper Comet',
       type: 'Movie',
       auto: {
-        'watched': {kim: 1, dana: 0},
+        'watches': watchesOf({kim: 1}, whole: true),
       },
       source: 'jelly',
     );
     final ep = ops.add(
-      'Harbor Lights S01E02',
+      'Harbor Lights S1E2',
       type: 'Episode',
       auto: {
-        'watched': {kim: 1},
+        'watches': watchesOf({kim: 1}, whole: true),
       },
       source: 'jelly',
     );
@@ -481,7 +491,7 @@ void main() {
       type: 'Show',
       auto: {
         'episodes': 3,
-        'watched': {kim: 3, dana: 3},
+        'watches': watchesOf({kim: 3, dana: 3}),
       },
       source: 'jelly',
     );
@@ -521,7 +531,7 @@ void main() {
           later,
           source: 'jelly',
           auto: {
-            'watched': {kim: 1},
+            'watches': watchesOf({kim: 1}, whole: true),
           },
         )!,
       ],
@@ -545,7 +555,7 @@ void main() {
       type: 'Show',
       auto: {
         'episodes': 8,
-        'watched': {kim: 3},
+        'watches': watchesOf({kim: 3}),
       },
       source: 'jelly',
     );
@@ -584,7 +594,7 @@ void main() {
           show,
           source: 'jelly',
           auto: {
-            'watched': {kim: 5},
+            'watches': watchesOf({kim: 5}),
           },
         )!,
       ],
@@ -596,7 +606,7 @@ void main() {
       type: 'Season',
       auto: {
         'episodes': 4,
-        'watched': {kim: 2},
+        'watches': watchesOf({kim: 2}),
       },
       source: 'jelly',
     );

@@ -29,7 +29,7 @@ const _title = 'Moonlit Harbor';
       type: 'Movie',
       auto: {
         'released': '2005-05-01',
-        'watched': {kim: 1},
+        'watches': watchesOf({kim: 1}, whole: true),
         'lastPlayed': '2024-03-01',
       },
     ),
@@ -388,7 +388,6 @@ void main() {
               e,
               source: 'example',
               auto: {
-                'watched': {kim: 1, dana: 1},
                 'watches': {
                   mediaWatchKey(kim, '2024-05-01'): true,
                   mediaWatchKey(dana, '2024-05-01'): true,

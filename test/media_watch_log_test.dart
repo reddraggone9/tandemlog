@@ -98,7 +98,7 @@ void main() {
       'Paper Moon Run',
       'Movie',
       auto: {
-        'watched': {kim: 1, dana: 1},
+        'watches': watchesOf({kim: 1, dana: 1}, whole: true),
         'lastPlayed': '2024-05-01',
       },
     );
@@ -123,35 +123,32 @@ void main() {
     expect(_done(ops, together), 1, reason: 'each of them, separately');
   });
 
-  test('a title Dana watched and Kim never dated is not ticked for Kim', () {
+  test('a watch of an unknown day counts, but never from a day', () {
     final ops = MediaOps(today: '2026-12-28');
     final film = _title(
       ops,
       'Paper Moon Run',
       'Movie',
       auto: {
-        'watched': {kim: 1, dana: 1},
+        'watches': watchesOf({kim: 1}, whole: true),
         'lastPlayed': '2026-12-22',
       },
     );
-    final run = _run(ops, [film], base: 0x100);
-    // Imported, nothing recorded yet: the title's date is all there is.
-    expect(_done(ops, run), 1);
-    _watch(ops, film, dana, '2026-12-22');
-    expect(_done(ops, run), 0);
+    expect(_done(ops, _run(ops, [film], base: 0x100, since: null)), 1);
+    expect(_done(ops, _run(ops, [film], base: 0x200)), 0);
+    final e = ops.state.entries[film]!;
+    expect(e.watches.single.day, isNull);
+    expect(e.lastWatch(kim), isNull);
+    expect(
+      e.lastPlayedOf(kim)?.date,
+      '2026-12-22',
+      reason: 'the source knows no day of any watch: its own date stands',
+    );
   });
 
   test('a show ticks once every episode was watched on or after the day', () {
     final ops = MediaOps(today: '2026-12-28');
-    final show = _title(
-      ops,
-      'Harbor Lights',
-      'Show',
-      episodes: 3,
-      auto: {
-        'watched': {kim: 3},
-      },
-    );
+    final show = _title(ops, 'Harbor Lights', 'Show', episodes: 3);
     _watch(ops, show, kim, '2024-05-01', ['s1e1', 's1e2', 's2e1']);
     final dated = _run(ops, [show], base: 0x100);
     final any = _run(ops, [show], base: 0x200, since: null);
@@ -177,7 +174,7 @@ void main() {
     );
     final episode = _title(
       ops,
-      'Harbor Lights S01E03',
+      'Harbor Lights S1E03',
       'Episode',
       tmdb: 'tv/501/season/1/episode/3',
     );
@@ -199,41 +196,13 @@ void main() {
     );
     final one = _title(
       ops,
-      'Harbor Lights S01E01',
+      'Harbor Lights S1E01',
       'Episode',
       tmdb: 'tv/501/season/1/episode/1',
     );
     final run = _run(ops, [show], base: 0x100);
     _watch(ops, show, kim, '2026-12-22', ['s1e2']);
     ops.apply((s) => watchedChanges(s, one, person: kim, date: '2026-12-21'));
-    expect(_done(ops, run), 1);
-  });
-
-  test('starting a rewatch keeps a title done where no date is set', () {
-    // The source drops its count while a rewatch is going.
-    final ops = MediaOps(today: '2026-12-28');
-    final film = _title(
-      ops,
-      'Paper Moon Run',
-      'Movie',
-      auto: {
-        'watched': {kim: 1},
-      },
-    );
-    _watch(ops, film, kim, '2024-05-01');
-    final run = _run(ops, [film], base: 0x100, since: null);
-    ops.apply(
-      (s) => [
-        ?autoEntryChange(
-          s,
-          film,
-          source: 'example',
-          auto: {
-            'watched': {kim: 0},
-          },
-        ),
-      ],
-    );
     expect(_done(ops, run), 1);
   });
 
@@ -290,15 +259,7 @@ void main() {
 
   test('a rewatch counts its own person\'s episodes since it started', () {
     final ops = MediaOps(today: '2026-12-28');
-    final show = _title(
-      ops,
-      'Harbor Lights',
-      'Show',
-      episodes: 3,
-      auto: {
-        'watched': {kim: 3},
-      },
-    );
+    final show = _title(ops, 'Harbor Lights', 'Show', episodes: 3);
     _watch(ops, show, kim, '2024-05-01', ['s1e1', 's1e2', 's1e3']);
     ops.apply((s) => startChanges(s, show, person: kim, started: _since));
     _watch(ops, show, kim, '2026-12-21', ['s1e1']);
@@ -324,10 +285,9 @@ void main() {
     ]) {
       expect(() => check(bad), throwsFormatException, reason: '$bad');
     }
-    expect(
-      () => check({'$kim/2026-12-21': true}, manual: true),
-      throwsFormatException,
-      reason: 'a person records a finished viewing instead',
-    );
+    check({'$kim/undated/s1e1': true, '$kim/undated': true});
+    // Only a person says "not this watch".
+    check({'$kim/2026-12-21/s1e1': false}, manual: true);
+    expect(() => check({'$kim/2026-12-21/s1e1': false}), throwsFormatException);
   });
 }

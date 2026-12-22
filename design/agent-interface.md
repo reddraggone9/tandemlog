@@ -698,7 +698,7 @@ version, `hltbMainHours`/`hltb100Hours`, `metacritic`, `lastPlayed` (as
 the app shows it: the latest of the sources, a person's date and the
 person's playthroughs' ends and starts, everyone's without `--for`) with
 `lastPlayedFrom` (`source`, `finished`, `dropped`, `started`, `person`) and,
-for a source, `lastPlayedSources`, `playHours`, `objectives`, `episodes`, `watched` (by name), `owned` (people's
+for a source, `lastPlayedSources`, `playHours`, `objectives`, `episodes`, `watched` (by name, worked out from the episodes watched), `owned` (people's
 copies, `Wii (physical, <name>)` when one person's), `ownedAuto` (the copies each source reports: `{source: [{platform,
 platformIgdb?, format, via?, person?}]}`, person by name), `owns` (any
 copy), lists, `undecidedAddons`, `needsMatch`. Playthroughs and
@@ -714,7 +714,7 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
 - `media edit <entry> [--title] [--type] [--part-of] [--added] [--set …]
   [--use-auto field …] [--version <id>|none] [--counts-for true|false]
   [--delete] [--if-rev]`: manual layer; `--use-auto` removes a manual value
-  (`ids.<key>`, `watched.<person>` for one key).
+  (`ids.<key>`, `watches.<person>/<day>[/s1e3]` for one key).
 - `media start <entry> [--for] [--who …] [--watcher …] [--with] [--goal]
   [--date] [--platform] [--slot …] [--ongoing] [--if-rev]`: one run per
   company can be going at once (a solo and a together run of one game,
@@ -724,11 +724,11 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   run; `media finish <entry> [--for]
   [--date] [--level] [--verdict] [--hours] [--platform] [--playthrough]`
   (with none active, records a dated finished one); `media watched <entry>
-  [--for] [--who …] [--up-to N] [--date]` (films and shows have no Start,
-  rc.8: a film or episode is a finished viewing, finishing a planned one;
-  a show or season needs `--up-to N`, the person's own count, during a
-  rewatch the rewatch's own count, and at the last episode also a finished
-  viewing); `media drop <entry>
+  [--for] [--who …] [--episode s1e3|s1e1-s1e8 …] [--not] [--date D|undated]`
+  (films and shows have no Start, rc.8: a film or Episode entry is a finished
+  viewing, finishing a planned one; a show or season takes the episodes
+  themselves, rc.13, never a count, `--not` takes them back, and the last one
+  also finishes the viewing); `media drop <entry>
   [--for] [--date] [--playthrough]`; `media plan <entry> [--for] [--who …]
   [--watcher …] [--with] [--goal] [--slot …] [--platform]
   [--platform-reason] [--run]` (the next playthrough: a replay or a first go;
@@ -838,7 +838,7 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
 `--set` takes layer fields as JSON (`target="100%"`, `released="2006-11"`,
 `genres=["RPG"]`, `hltbMainHours=28.5`, `playHours=12`, `metacritic=87`,
 `objectives={"open":3,"label":"Plan"}`, `lastPlayed="2026-12-01"`,
-`ids.igdb=1036`, `watched.<person>=4`, `owned=[…]`); hours become whole minutes. MCP marks
+`ids.igdb=1036`, `watches.<person>/2026-12-21/s1e3=true`, `owned=[…]`); hours become whole minutes. MCP marks
 every Media tool that can delete, remove, clear or replace what a person
 entered destructive: `media edit`, `notes set` (replaces or clears the
 notes), `playthrough edit`, `owned`,
