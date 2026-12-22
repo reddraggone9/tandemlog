@@ -1,8 +1,8 @@
-> Historical review. Lee subsequently approved Flutter/Dart and portable file synchronization; see [ADR 0001](../decisions/0001-client-and-storage.md). Open questions here may be superseded.
+> Historical review. The household subsequently approved Flutter/Dart and portable file synchronization; see [ADR 0001](../decisions/0001-client-and-storage.md). Open questions here may be superseded.
 
 # Architecture review — 2026-09-30
 
-**Proposal for Lee; no application implementation or stack commitment made.**
+**Proposal for the household; no application implementation or stack commitment made.**
 
 ## Recommendation
 
@@ -35,7 +35,7 @@ Retain external Syncthing only if separate setup and a trusted household folder 
 
 **Preferences:** Rust versus Dart, Dioxus versus Flutter, external sync versus a small service, one-file logs versus sealed batches. Their costs deserve explicit choices rather than being disguised as requirements.
 
-## Decisions for Lee
+## Decisions for the household
 
 1. Is direct phone-to-phone, no-server operation a hard requirement, and is separately configuring a maintained Syncthing client acceptable? Recommend retaining it conditionally. If not, revisit an authenticated outbox push/pull service; that changes availability/operations and cannot silently replace offline hotspot exchange.
 2. Is a mostly Rust codebase a priority worth Android adapter work, or is shortest path to a polished mobile app the priority? Recommend Rust/Dioxus only with the device spike; otherwise Flutter/Dart. No dual UI implementation.

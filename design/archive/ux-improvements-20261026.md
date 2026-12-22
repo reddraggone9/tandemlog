@@ -7,7 +7,7 @@ Completion chronology and picker details below record the initial bounded implem
 
 ## Accepted scope
 
-Lee requested six concrete refinements: next-24-hour timed tasks in Today;
+A household member requested six concrete refinements: next-24-hour timed tasks in Today;
 completed chronology/date display; carried Search/Add text; Food long-press
 selection; deleted Food editing without restoration; month/year calendar jumps.
 The improvements note's unspecified Food logging, games and tentative menu
@@ -15,7 +15,7 @@ redesign are not implemented. Agent read/write access remains a separate propose
 architecture, not a product endpoint.
 
 Current behavior is specified in [product behavior](../product-behavior.md).
-ADR0016's former explicit-clearing choice is replaced by Lee's newer request.
+ADR0016's former explicit-clearing choice is replaced by a newer request.
 
 ## Implementation boundaries
 
@@ -48,7 +48,7 @@ ADR0016's former explicit-clearing choice is replaced by Lee's newer request.
 - Shared date entry originally composed public Material CalendarDatePicker,
   YearPicker and InputDatePickerFormField. DatePickerDialog does not expose its
   pending date; keeping it would reset a user's newly selected day on month jump.
-  Redesign (Lee 2026-10-27, approved fork): the dialog hosts
+  Redesign (request, 2026-10-27, approved fork): the dialog hosts
   `CivilCalendarDatePicker` (`lib/presentation/calendar_date_picker_fork.dart`),
   a fork of Flutter3.47.5's CalendarDatePicker changed only in its header and
   mode flow. The header reads "October ▾ 2026 ▾ ‹ ›"; month opens the 12-month
@@ -65,7 +65,7 @@ ADR0016's former explicit-clearing choice is replaced by Lee's newer request.
   Existing measured day-cell geometry remains readable at320dp/enlarged text.
   At narrow widths and enlarged text, the editable date format hint stays on one
   line and ellipsizes (e.g. `YYYY-M…`), matching the one-line entered date. RC.5
-  briefly wrapped it to two lines; Lee (10-27) preferred the truncated hint
+  briefly wrapped it to two lines; the household (10-27) preferred the truncated hint
   because the wrap grew the blank field taller than a filled one.
   Compact English month labels match the current English app; full localized
   month/year labels are supplied to semantics (header menus: "Select month,
@@ -197,10 +197,10 @@ logs and review media are in Vex's dated native-check report, outside public
 product artifacts.
 
 
-## Lee’s UX feedback and exact completion instants — final local review, 2026-10-26
+## UX feedback and exact completion instants — final local review, 2026-10-26
 
 Completed rows omit repeated completion dates in both the Completed view and
-Search (Lee 2026-10-26: search is grouped under the same date headings). Month/year grids replace the existing calendar dialog body.
+Search (request, 2026-10-26: search is grouped under the same date headings). Month/year grids replace the existing calendar dialog body.
 Back/Escape returns to the day calendar before dismissing it; Cancel preserves the
 draft. There is no stays-deleted note. Native screenshot iterations corrected the
 large-text selected-year offset, partial year rows and excess grid spacing.

@@ -3,7 +3,7 @@
 Historical test-first evaluation. Current authorized, unreleased integration and
 remaining gates are in [ADR 0010](../decisions/0010-collaborative-text-adoption.md).
 
-Status: Lee authorized a bounded cross-platform investigation, not production
+Status: the household authorized a bounded cross-platform investigation, not production
 adoption. No application dependency, event meaning, durable history, schema,
 signing identity or checklist changes are part of this experiment. The isolated
 working package was first created outside the repository, then mirrored under
@@ -165,12 +165,12 @@ experimental packages; the manual isolated workflow analyzes/tests this one
 explicitly, including Linux native integration and Android APK packaging.
 
 [Adoption options](text-merge-adoption-options.md) distinguish the writer upgrade
-policy needing Lee's decision from engineering recommendations for routing,
+policy needing the household's decision from engineering recommendations for routing,
 actors, checkpoints and measured budgets. None is an adopted production protocol.
 
 ## Activation-policy extension
 
-Lee approved late legacy scalar text writes losing after activation, with original
+The household approved late legacy scalar text writes losing after activation, with original
 records retained and no reconciliation UI. That does not permit upgraded native
 edits to lose. The separate [18-case matrix](../../experiments/yrs-spike/evidence/activation-policy-matrix.json)
 was written before any activation-policy implementation; its historical `not-run`

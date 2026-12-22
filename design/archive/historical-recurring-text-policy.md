@@ -1,6 +1,6 @@
 # Historical recurring text: accepted preservation policy
 
-Status: Lee approved completing the historical parent while retaining the existing
+Status: the household approved completing the historical parent while retaining the existing
 independently initialized successor unchanged. Implemented on the recovery branch;
 independent review and candidate platform acceptance remain pending.
 
@@ -29,7 +29,7 @@ Undo/reopen retracts or cancels the new parent completion, with the historical
 child retained. Its independent draft and scoped Undo survive. Completed or deleted
 children remain completed/deleted. The UI uses its existing completion/Undo feedback
 and reports that the next occurrence was kept. No extra confirmation was part of
-Lee's accepted behavior; the earlier proposal below is historical rationale.
+the household's accepted behavior; the earlier proposal below is historical rationale.
 
 Known source ID/hash/type/entity/child/clock mismatches fail validation. Missing
 source records are retained as transport dependencies and revalidated on arrival;
@@ -38,13 +38,13 @@ same-writer reference fails wire admission even if its source has not arrived.
 
 See [implementation evidence](../../evidence/production-text/historical-recompletion/README.md).
 
-## Earlier proposal, superseded by Lee's approval
+## Earlier proposal, superseded by the household's approval
 
 ## Concrete case
 
 Before shared text, a weekly task **Review plan** was completed. Its deterministic
 child already exists and was edited to **Review next plan**. Shared-text setup
-then seeds that child as its own legacy context. Lee reopens the old parent from
+then seeds that child as its own legacy context. Someone reopens the old parent from
 Completed, edits it and completes it again.
 
 The approved new-text path targets the same child UUID but derives its context
@@ -67,7 +67,7 @@ child, with a confirmation such as **The next occurrence already exists. Keep
 it and complete this historical task?** Do not silently reset its text/schedule,
 alter any old completion record or turn off recurrence. A child already completed
 or deleted also needs a clear policy; this proposal does not invent a replacement.
-Lee must accept this behavior before implementation. Keep the present guard until
+The household must accept this behavior before implementation. Keep the present guard until
 then; any preview retaining it must disclose the limitation.
 
 Required verification for the chosen policy: child edits/drafts and scoped Undo,

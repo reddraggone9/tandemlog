@@ -139,7 +139,7 @@ Focused actual Android acceptance for the complete changed candidate:
 8. Provide a native Android Show taps demo and exact-APK acceptance attestation.
    Linux GTK screenshots/demo and static inspection do not establish Android QA.
 
-Stable promotion requires Lee's acceptance. Preview publication follows all
+Stable promotion requires the household's acceptance. Preview publication follows all
 normal exact-artifact/native/editorial gates and the parent's final clearance.
 
 ## Published RC1/build60 and qualified earlier coverage
@@ -239,7 +239,7 @@ are recorded above; static identity checks do not replace Android acceptance. Wi
 the fresh hosted Linux/Windows installed lifecycle proofs passed. Prior local CLI/storage evidence
 retains its original build57 or stable56 attribution.
 
-Stable promotion requires Lee's acceptance. The
+Stable promotion requires the household's acceptance. The
 [source/evidence checkpoint](../../evidence/food-2026.10.4-rc.1/README.md) and
 [import contract](../food-import-contract.md) separate app behavior from private
 migration. Empty-inventory acceptance can finish before any source cutover.

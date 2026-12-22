@@ -64,7 +64,7 @@ Delete also overflowed at 240px usable height; its investigation log is retained
 This fix does not establish
 universal very-small-window or landscape usability.
 
-Owner: Tandemlog UI maintenance, coordinated by Lee. Revisit after actual
+Owner: Tandemlog UI maintenance, coordinated with the household. Revisit after actual
 small-window/landscape Android use or before stable promotion. Exit condition:
 reviewed host/header or action-layout change makes warning and recovery actions
 usable at the reproduced dimensions, with native evidence and retained drafts,

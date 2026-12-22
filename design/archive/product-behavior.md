@@ -179,13 +179,13 @@ When a timer is running, the app should show a persistent notification reflectin
 
 ## Later Features
 
-- One-off modifications to repeating tasks (e.g. hide this task until my wife will be available because I can't progress on it without her)
+- One-off modifications to repeating tasks (e.g. hide this task until another household member will be available because I can't progress on it without them)
 - Max repetitions (mostly for game stuff)
   - For five weeks after an expansion launch, WoW will release a new campaign quest line each week
   - I need to collect 10 of a certain item, but I can only get one per day
   - World bosses are available on a rotation. To get all 4 of them, I need to do one each week
 - Overlapping time tracking. Examples:
-  - I did the dishes for 25 minutes, but my wife was texting me while I did them, so about 10 minutes of that time was texting instead of dishes. However, I probably swapped back and forth 6 or more times and the overhead of tracking that wouldn't be worth it.
+  - I did the dishes for 25 minutes, but someone was texting me while I did them, so about 10 minutes of that time was texting instead of dishes. However, I probably swapped back and forth 6 or more times and the overhead of tracking that wouldn't be worth it.
   - I played WoW for 3 hours, but I got up to eat somewhere in the middle of it. That break took about 20 contiguous minutes, but I didn't record exactly when it happened.
   - I folded clothes for an hour and a half while watching TV. If I hadn't had the TV going, it might have taken me seventy minutes instead.
 - Longer-term user-readable history views beyond immediate undo and creator display

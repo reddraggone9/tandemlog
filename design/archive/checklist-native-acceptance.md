@@ -10,7 +10,7 @@ native acceptance. No publication or stable feature promotion is implied.
 Use only dedicated synthetic profiles. Android must use the real SAF picker and
 an isolated test installation. Windows must use an isolated account/profile and
 the exact portable manifest or installer from the trusted CI run. Keep existing
-resource caps; a different cap needs Lee's approval through the coordinator.
+resource caps; a different cap needs the household's approval through the coordinator.
 
 ## Starting fixture
 

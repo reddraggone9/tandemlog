@@ -1,4 +1,4 @@
-> Deferred by Lee on 2026-10-18. This investigation is not an implementation or release requirement. Optional duplicate installation names and distinct immutable writer IDs are the approved simpler route.
+> Deferred by the household on 2026-10-18. This investigation is not an implementation or release requirement. Optional duplicate installation names and distinct immutable writer IDs are the approved simpler route.
 
 # Optional device names and abandoned-history adoption
 
