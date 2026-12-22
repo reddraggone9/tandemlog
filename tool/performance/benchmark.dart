@@ -3597,7 +3597,13 @@ Future<void> mediaTracker(Audit a) async {
     final plan = MediaImportPlan.decode(mediaFixturePlan());
     for (final action in plan.actions) {
       final written = await media.apply(
-        (state) => action.changes(state, people: (n) => _mediaPeople[n]!).$1,
+        (state) => action
+            .changes(
+              state,
+              people: (n) => _mediaPeople[n]!,
+              textEngine: media.textEngine,
+            )
+            .$1,
         provenance: plan.provenance(action.index),
       );
       require(written.isNotEmpty, 'Media fixture import wrote nothing');
