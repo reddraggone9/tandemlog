@@ -37,11 +37,11 @@ def historical_version(text):
         return match[1], int(match[2])
 
 
-def verify_release_kind(name, kind, lee_accepted=False):
+def verify_release_kind(name, kind, stable_accepted=False):
     rc = release_components(name)[3]
     if kind == 'prerelease' and rc is not None:
         return
-    if kind == 'stable' and rc is None and lee_accepted:
+    if kind == 'stable' and rc is None and stable_accepted:
         return
     raise ValueError('Release channel/version mismatch or missing explicit Lee stable acceptance')
 

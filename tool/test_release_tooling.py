@@ -62,7 +62,7 @@ class ReleaseTests(unittest.TestCase):
 
     def publisher(self):
         argv = ['publish-stable.py', '--repo-dir', str(self.root), '--output', str(self.root),
-                '--tag', 'v2030.1.1', '--lee-accepted', 'publish']
+                '--tag', 'v2030.1.1', '--stable-accepted', 'publish']
         with patch.object(sys, 'argv', argv):
             return runpy.run_path(str(TOOL / 'publish-stable.py'), run_name='test_module')
 
@@ -136,7 +136,7 @@ class ReleaseTests(unittest.TestCase):
         calls = self.draft('v2030.1.1-rc.1')
         gates = [extra for a, extra in calls if a[0] == 'python3' and 'release_assets' not in a[-1]]
         self.assertEqual([e['RELEASE_KIND'] for e in gates], ['prerelease'] * 2)
-        self.assertFalse(any('LEE_ACCEPTED_STABLE' in e for e in gates))
+        self.assertFalse(any('STABLE_ACCEPTED' in e for e in gates))
         create = next(a for a, _ in calls if a[:3] == ['gh', 'release', 'create'])
         self.assertIn('--prerelease', create)
         self.assertIn('v2030.1.1-rc.1 — experimental', create)
@@ -145,14 +145,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(json.loads((self.root/'draft-release.json').read_text())['phase'], 'draft-verified')
 
     def test_stable_draft_keeps_stable_gates_and_stale_main_refuses(self):
-        calls = self.draft('v2030.1.1', '--lee-accepted')
+        calls = self.draft('v2030.1.1', '--stable-accepted')
         gates = [extra for a, extra in calls if a[0] == 'python3' and 'release_assets' not in a[-1]]
-        self.assertEqual([(e['RELEASE_KIND'], e['LEE_ACCEPTED_STABLE']) for e in gates], [('stable', 'true')] * 2)
+        self.assertEqual([(e['RELEASE_KIND'], e['STABLE_ACCEPTED']) for e in gates], [('stable', 'true')] * 2)
         create = next(a for a, _ in calls if a[:3] == ['gh', 'release', 'create'])
         self.assertNotIn('--prerelease', create)
         self.assertIn(['git', '-C', str(self.root), 'show', 'e' * 40 + ':design/stable-notes.md'], [a for a, _ in calls])
         with self.assertRaises(AssertionError):
-            self.draft('v2030.1.1', '--lee-accepted', remote_main='f' * 40)
+            self.draft('v2030.1.1', '--stable-accepted', remote_main='f' * 40)
         self.assertFalse((self.root/'draft-release.json').exists())
 
     def test_rc_publishes_as_prerelease_and_never_latest(self):
