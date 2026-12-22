@@ -6,7 +6,7 @@ How a Tandemlog release is made today. This file holds the procedure and its rul
 
 - **The household decides:** promoting an RC to stable; any live data migration or cutover; replacing or rotating the Android signing key; paid runners; branch-protection changes; history rewrites; loosening a performance budget.
 - **The maintainer (currently Vex) decides without asking:** pushing development branches, running CI, signing candidates with the existing key, and publishing an RC as an experimental prerelease once the candidate has passed every check below. A household member tries the RC and gives feedback; stable follows only after they report no problems (request, 2026-10-26).
-- Standing exception (request, 2026-10-04): a reviewed stable update that changes no user-facing behavior may be published after every gate without a fresh acceptance. Record why behavior is unchanged in the candidate receipt before setting `lee_accepted`.
+- Standing exception (request, 2026-10-04): a reviewed stable update that changes no user-facing behavior may be published after every gate without a fresh acceptance. Record why behavior is unchanged in the candidate receipt before setting `--stable-accepted`.
 
 ## Rules that shape a release
 
@@ -240,20 +240,20 @@ Only the main-gated manually dispatched signing job references these secrets, sc
 Run from the repository root (Python 3; `gh` uses inherited authentication). All paths are
 explicit; keep `--output` outside the checkout, in private local evidence.
 No command dispatches CI, merges, edits main or rebuilds candidate bytes.
-`--lee-accepted` records an existing acceptance, not a request for one.
+`--stable-accepted` records an existing acceptance, not a request for one.
 
 ```sh
 python3 tool/freeze-prior.py --repo-dir REPO --tag TAG --output EVIDENCE
 python3 tool/verify-candidate.py --repo-dir REPO --tag TAG --output EVIDENCE --dist DIST --source FULL_SHA --build-tools ANDROID_BUILD_TOOLS
-python3 tool/publish-stable.py --repo-dir REPO --tag TAG --output EVIDENCE [--lee-accepted] draft --dist DIST --run-id RUN_ID --android-sha256 ACCEPTED_APK_SHA
-python3 tool/publish-stable.py --repo-dir REPO --tag TAG --output EVIDENCE [--lee-accepted] publish
+python3 tool/publish-stable.py --repo-dir REPO --tag TAG --output EVIDENCE [--stable-accepted] draft --dist DIST --run-id RUN_ID --android-sha256 ACCEPTED_APK_SHA
+python3 tool/publish-stable.py --repo-dir REPO --tag TAG --output EVIDENCE [--stable-accepted] publish
 python3 tool/verify-public.py --repo-dir REPO --tag TAG --output EVIDENCE --build-tools ANDROID_BUILD_TOOLS
 ```
 
 The tag selects the channel. An `-rc.N` tag runs the prerelease gates, uses
 `design/prerelease-notes.md`, and is finalized as an experimental prerelease that
-leaves Latest unchanged; it takes no `--lee-accepted`. A stable tag requires
-`--lee-accepted`, uses `design/stable-notes.md` and becomes Latest. Gate policy,
+leaves Latest unchanged; it takes no `--stable-accepted`. A stable tag requires
+`--stable-accepted`, uses `design/stable-notes.md` and becomes Latest. Gate policy,
 notes and the commit their media links are pinned to come from the current remote
 `main`: fetch first, because the draft refuses a stale `origin/main`.
 

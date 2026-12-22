@@ -65,7 +65,7 @@ for whole-action text Undo across process restarts (sections 6 and 9).
    a later process can undo an earlier one. Food only lets a writer retract its own
    operations. The exception is title/notes text: native text Undo is refused
    outside "its retained editing session". Section 6 covers this.
-4. **Reusing the home server's installation (Bender; called Bender until 2026-11-08) e52144b5 isn't recommended.** Its profile
+4. **Reusing the home server's installation (Bender; called Farnsworth until 2026-11-08) e52144b5 isn't recommended.** Its profile
    is a 32 KB `local.sqlite` in **another household member's** Flatpak data
    (`~/.var/app/com.reddraggone9.tandemlog/data/...` in their account, mode 0600,
    owned by them), last written 10-21, before the cutover. Reusing it would mean:
