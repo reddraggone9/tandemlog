@@ -187,7 +187,8 @@ reach rule and the unpublished playthrough `run` key are gone); done by
 several people is one rule (each finished it, together or separately).
 [Evidence](../evidence/prerelease-2026.12.1-rc.12/README.md).
 
-2026.12.1-rc.13 (build 142, branch `vex/rc13`): what was watched is episodes,
+[2026.12.1-rc.13](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.13)
+(build 142, prerelease 2026-12-22, in the owner's trial): what was watched is episodes,
 never a count (`watched` is gone from the Media format; rc.12 refuses this
 data and this version refuses rc.12's, both earlier test formats); a list page
 shows its series and shows as groups that fold and move as one block, and a
@@ -196,6 +197,7 @@ marked by one tap is taken back by one tap on the same page (notice, ⋮,
 Ctrl+Z); a film's or show's viewing has no Platform, Goal or Hours to edit;
 season and episode numbers have no leading zeros. Design and release tooling
 name roles instead of people.
+[Evidence](../evidence/prerelease-2026.12.1-rc.13/README.md).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
