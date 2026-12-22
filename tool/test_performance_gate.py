@@ -522,7 +522,7 @@ class CalibratedInitialLimitTests(unittest.TestCase):
         for table in tables:
             for label in [k for k in table if k.startswith('media.')]:table.pop(label)
         digest=hashlib.sha256(json.dumps(budgets,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        # The same value at limits 553896b3, the last file under the old rule. Loosening needs Lee.
+        # The same value at limits 553896b3, the last file under the old rule. Loosening needs the household's approval.
         self.assertEqual(digest,'9b82975c770648bf8c82f7d40009b173bfb2e76f830b0e974f20b5c26d313b68')
         self.assertEqual((limits['gateRule'],limits['warmups'],limits['samples']),(policy.GATE_RULE,0,1))
     def test_initial_policy_is_bound_to_workflow_and_keeps_ui_separate(self):

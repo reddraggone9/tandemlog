@@ -1,4 +1,4 @@
-"""Lee's 2026-10-31 gate rule. All reports, logs and children here are synthetic."""
+"""The 2026-10-31 gate rule. All reports, logs and children here are synthetic."""
 import copy
 import json
 from pathlib import Path

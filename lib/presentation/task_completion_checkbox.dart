@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Keeps the native checkbox's hit target, focus, reaction and semantics. Only
-/// open repeating-task perimeter uses Lee's approved 18 × 26 vector. Completed
+/// open repeating-task perimeter uses the approved 18 × 26 vector. Completed
 /// tasks share the native checked appearance, regardless of recurrence.
 class TaskCompletionCheckbox extends StatelessWidget {
   const TaskCompletionCheckbox({
