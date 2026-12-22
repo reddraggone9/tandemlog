@@ -53,6 +53,38 @@ void main() {
       await captureUx(tester, 'rc13-groups-${width.round()}');
     });
 
+    testWidgets('long notes and a Together run ($width)', (tester) async {
+      final f = shelf();
+      f.finish('Lone Kiln');
+      f.ops.setNotes(
+        f.list,
+        'Games to play **before** the old store closes, in this order.\n\n'
+        '- Buy the digital ones first; the discs can wait.\n'
+        '- Series start at their beginning, so a few older games are here '
+        'too, and [the list](https://example.org/list) has the prices.\n'
+        '- Skip anything that needs the retired online service.',
+        list: true,
+      );
+      f.ops.apply(
+        (s) => createRunChanges(
+          s,
+          id: uid(0x7f0),
+          list: f.list,
+          person: kim,
+          queue: 'Together',
+          household: [kim, dana],
+        ),
+      );
+      await _page(tester, f, width);
+      expect(find.text('Together · 0 of 12'), findsOneWidget);
+      await captureUx(tester, 'rc13-notes-${width.round()}');
+      final more = find.byKey(const ValueKey('media-note-more'));
+      if (more.evaluate().isEmpty) return;
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'rc13-notes-open-${width.round()}');
+    });
+
     testWidgets('shows that alternate ($width)', (tester) async {
       final f = Shelf();
       for (var season = 1; season <= 2; season++) {

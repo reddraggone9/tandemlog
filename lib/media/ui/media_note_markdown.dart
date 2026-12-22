@@ -190,7 +190,10 @@ class MediaNoteTile extends StatelessWidget {
           ),
         TextButton(
           key: const ValueKey('media-note-more'),
-          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            alignment: AlignmentDirectional.centerStart,
+          ),
           onPressed: onMore,
           child: Text(open ? 'Less' : 'More'),
         ),
