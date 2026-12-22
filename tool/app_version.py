@@ -43,7 +43,7 @@ def verify_release_kind(name, kind, stable_accepted=False):
         return
     if kind == 'stable' and rc is None and stable_accepted:
         return
-    raise ValueError('Release channel/version mismatch or missing explicit Lee stable acceptance')
+    raise ValueError('Release channel/version mismatch or missing explicit stable acceptance')
 
 
 if __name__ == '__main__':
