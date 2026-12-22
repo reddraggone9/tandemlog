@@ -624,8 +624,8 @@ heading, and `Final Fantasy · Open` over a cover read as a game). Question:
 *which of my slots has nothing in it, and what goes in next?* A slot is one
 person's, so its row is the last of their **Solo** group, after their games,
 in slot order; Solo shows for them even with nothing in progress solo. Line 1
-`Empty slot · <slot>`, line 2 `Next: <title>` (no line 2 with nothing to
-suggest), an empty frame where a game has its cover (the next game's cover
+`Empty slot · <slot>` (wrapping once when long: at 200% text the name was
+cut away), line 2 `Next: <title>` (no line 2 with nothing to suggest), an empty frame where a game has its cover (the next game's cover
 made the row look like that game), dimmed, with Start at the right. Tap opens
 the next game, or the slot's editor when there is none; long-press edits the
 slot. Left out: other people's slots; a filled slot, whose name is a tag on
@@ -1422,8 +1422,8 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   *which series does this slot keep me going in?* The series is the second
   line of its radio row, `Choose…` until picked. Picking that row opens the
   searchable picker of Series lists (by name) right away; tapping the line
-  opens it again. Save stays disabled until a series is picked. A new slot
-  picking a series whose name is empty takes the series's name. Left out:
+  opens it again. Save stays disabled until a series is picked. A slot whose
+  name is empty, or still the old generic `Series`, takes the series's name. Left out:
   lists of other kinds (only a Series list has release order to follow), the
   run's details, a series slot for no series in particular. Next action:
   Save; the open slot's row reads `Empty slot · <slot>`, `Next: <game>`.

@@ -577,12 +577,14 @@ void main() {
     expect(find.byKey(const ValueKey('media-slot-dialog')), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    // Shows & movies, a search: no slots, no empty Solo heading.
+    // A search: no slots, no empty Solo heading.
     await tester.enterText(find.byType(TextField).first, 'glass');
     await tester.pumpAndSettle();
     texts = _texts(tester);
     expect(at('Solo'), -1);
     expect(find.textContaining('Empty slot'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
 
     await _pump(tester, f, person: dana);
     texts = _texts(tester);
@@ -639,8 +641,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
-    expect((slot().name, slot().list), ('Series', f.series));
-    expect(find.text('Empty slot · Series: Orbit Saga'), findsOneWidget);
+    // The generic name gives way to the series's.
+    expect((slot().name, slot().list), ('Orbit Saga', f.series));
+    expect(find.text('Empty slot · Orbit Saga'), findsOneWidget);
 
     // The list it follows is deleted: the slot stays, and asks again.
     f.ops.apply(
@@ -649,7 +652,7 @@ void main() {
       ],
     );
     await _pump(tester, f);
-    expect(find.text('Empty slot · Series'), findsOneWidget);
+    expect(find.text('Empty slot · Orbit Saga'), findsOneWidget);
     await tester.longPress(row);
     await tester.pumpAndSettle();
     expect(find.text('Choose…'), findsOneWidget);

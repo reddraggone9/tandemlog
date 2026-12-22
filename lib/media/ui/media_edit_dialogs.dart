@@ -1420,9 +1420,10 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
     if (id == null || !mounted) return;
     setState(() {
       _list = id;
-      if (widget.name == null && _name.text.trim().isEmpty) {
-        _name.text = _seriesName(id) ?? '';
-      }
+      // No name yet, or the old generic one, which says nothing once the
+      // slot has its series.
+      final name = _name.text.trim().toLowerCase();
+      if (name.isEmpty || name == 'series') _name.text = _seriesName(id) ?? '';
     });
   }
 

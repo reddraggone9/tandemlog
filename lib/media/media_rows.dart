@@ -240,8 +240,13 @@ class MediaRow extends StatelessWidget {
     this.replay = false,
     this.indent = 0,
     this.selected = false,
+    this.wrapTitle = false,
   });
   final String title;
+
+  /// Lets the title take a second line: a slot's name has no page of its own
+  /// that shows it in full.
+  final bool wrapTitle;
   final Map? cover;
   final MediaCatalogAccess? catalog;
   final String? line2, line3;
@@ -283,7 +288,7 @@ class MediaRow extends StatelessWidget {
                         ),
                     ],
                   ),
-                  maxLines: 1,
+                  maxLines: wrapTitle ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyLarge,
                 ),
