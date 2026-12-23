@@ -64,16 +64,16 @@ String? _open(MediaState s, String slot) => s
 
 void main() {
   test('a Series slot suggests a game: a run of films is passed over, a '
-      'mixed run offers its first game', () {
+      'mixed run offers its first game, not its book or film', () {
     final ops = MediaOps();
     // Created last, so on top of the Solo queue: a films run, then games.
     final games = _series(ops, 'Starfall', ['Starfall', 'Starfall II']);
     final mixed = _series(
       ops,
       'Comet saga',
-      ['Comet (film)', 'Comet Racer'],
+      ['Comet (manga)', 'Comet (film)', 'Comet Racer'],
       base: 0x200,
-      types: ['Movie', 'Game'],
+      types: ['Book', 'Movie', 'Game'],
     );
     final films = _series(
       ops,
@@ -99,16 +99,16 @@ void main() {
       ['Hedgehog films', 'Comet saga', 'Starfall'],
     );
     // The films run's Next is a film; the slot skips it and the mixed run
-    // offers its game, not the film that is the run's own Next.
+    // offers its game, not the book that is the run's own Next.
     expect(s.runProgress(s.run(films.run)!).next?.title, 'Hedgehog');
-    expect(s.runProgress(s.run(mixed.run)!).next?.title, 'Comet (film)');
+    expect(s.runProgress(s.run(mixed.run)!).next?.title, 'Comet (manga)');
     expect(_open(s, slot), 'Comet Racer');
     expect(
       s.view(kim).openSlots.single.run?.id,
       mixed.run,
       reason: 'the slot names the series it follows',
     );
-    _finish(ops, mixed.entries[1]);
+    _finish(ops, mixed.entries[2]);
     s = ops.state;
     expect(_open(s, slot), 'Starfall');
     expect(s.view(kim).slotLabel(s.slots.single), 'Series: Starfall');

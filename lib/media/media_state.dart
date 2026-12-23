@@ -1713,7 +1713,7 @@ class MediaState {
   /// not in [last]; when every candidate is saved for last, the first of
   /// those (rc.11: "a member that stays in a run but is skipped for
   /// Next"). [games] limits Next to games (a Series slot's suggestion,
-  /// rc.11: it picked the Sonic films).
+  /// rc.11: it picked the Sonic films; rc.18: it picked a manga).
   ({int done, int total, MediaEntry? next}) _progress(
     List<MediaMember> members,
     List<String> people,
@@ -1730,7 +1730,7 @@ class MediaState {
       if (d) count++;
       if (d ||
           !(next == null || (nextLast == null && last.isNotEmpty)) ||
-          (games && mediaWatchType(e.type)) ||
+          (games && e.type != 'Game') ||
           !mediaReleased(e.released, today) ||
           people.any(
             (p) =>

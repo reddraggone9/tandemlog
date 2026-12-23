@@ -445,7 +445,7 @@ regenerated once a stable release writes Media).
   Solo row (an entry, or a run's Next) whose planned playthrough carries the
   slot; an open `series` slot the Next game of the person's Solo run of the
   series it follows, or nothing when they have none (rc.11: a slot holds a
-  game, so films and shows are passed over).
+  game, so films, shows and books are passed over).
 - **A series slot always follows one series** (requests 2026-12-20: "I'd
   imagine a dedicated FF series slot rather than competing for the modern
   games slot", and 2026-12-22: "do we really need a generic \"Series\" slot
