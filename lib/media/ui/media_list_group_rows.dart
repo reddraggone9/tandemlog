@@ -188,6 +188,17 @@ class MediaGroupEnd extends StatelessWidget {
   }
 }
 
+/// The one control of an episode's row besides its menu: over the viewer's
+/// empty circle, the row's whole height and [width] wide, [end] from the
+/// row's end. An empty circle can always be tapped; a filled one only says
+/// so (design/media.md §11 "Marking").
+typedef MediaMarkTarget = ({
+  String label,
+  double end,
+  double width,
+  VoidCallback onTap,
+});
+
 /// One line under an unfolded show: a season (it opens in turn) or an
 /// episode. [marks] say who watched it, as the show's own row does.
 class MediaEpisodeLine extends StatelessWidget {
@@ -201,6 +212,7 @@ class MediaEpisodeLine extends StatelessWidget {
     this.dimmed = false,
     this.onLongPress,
     this.tapHint,
+    this.target,
   });
   final String title;
   final String? details;
@@ -209,6 +221,9 @@ class MediaEpisodeLine extends StatelessWidget {
 
   /// What a tap does, for assistive tech, where the text doesn't say.
   final String? tapHint;
+
+  /// Marks it watched; null when there is no empty circle of the viewer's.
+  final MediaMarkTarget? target;
 
   /// Non-null: a season, folded or open.
   final bool? open;
@@ -266,11 +281,43 @@ class MediaEpisodeLine extends StatelessWidget {
     if (open != null) {
       row = Material(color: mediaFoldColor(context), child: row);
     }
-    return Semantics(
+    row = Semantics(
+      container: true,
       button: onTap != null,
       expanded: open,
       onTapHint: tapHint,
       child: dimmed ? Opacity(opacity: 0.55, child: row) : row,
+    );
+    final mark = target;
+    if (mark == null) return row;
+    return Stack(
+      children: [
+        row,
+        Positioned.directional(
+          textDirection: Directionality.of(context),
+          end: mark.end,
+          width: mark.width,
+          top: 0,
+          bottom: 0,
+          child: Tooltip(
+            message: 'Mark watched today',
+            // On hover only: a long press is the row's menu here too.
+            triggerMode: TooltipTriggerMode.manual,
+            excludeFromSemantics: true,
+            child: Semantics(
+              container: true,
+              button: true,
+              label: mark.label,
+              child: InkWell(
+                key: const ValueKey('media-episode-mark'),
+                borderRadius: BorderRadius.circular(20),
+                onTap: mark.onTap,
+                onLongPress: onLongPress,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

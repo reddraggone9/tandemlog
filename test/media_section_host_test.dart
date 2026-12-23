@@ -9,6 +9,7 @@ import 'package:tandemlog/main.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_page.dart';
 import 'package:tandemlog/media/ui/media_entry_page.dart';
+import 'package:tandemlog/media/ui/media_list_group_rows.dart';
 import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/platform/android_section_navigation.dart';
 import 'package:tandemlog/presentation/section_menu.dart';
@@ -350,7 +351,15 @@ void main() {
       };
       final notice = find.byKey(const ValueKey('media-undo-notice'));
       Future<void> mark(int n) async {
-        await tester.tap(find.textContaining('Part $n'));
+        await tester.tap(
+          find.descendant(
+            of: find.ancestor(
+              of: find.textContaining('Part $n'),
+              matching: find.byType(MediaEpisodeLine),
+            ),
+            matching: find.byKey(const ValueKey('media-episode-mark')),
+          ),
+        );
         await host.ready(tester, () => seen().contains('s1e$n'));
         await tester.pumpAndSettle();
         expect(notice, findsOneWidget);

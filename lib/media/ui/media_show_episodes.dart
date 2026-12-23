@@ -217,8 +217,19 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       for (final x in rows) {
         final id = 's${season.number}e${x.number}';
         final aired = _aired(state, x);
-        final watched = seen[episodePerson]?.contains(id) ?? false;
-        void menu() => _episodeMenu(state, e, season.number, x, since: since);
+        final mine = people.indexOf(episodePerson);
+        final canMark =
+            aired && mine >= 0 && !seen[episodePerson]!.contains(id);
+        // An unaired episode the workspace knows nothing of has no menu.
+        final menu =
+            aired ||
+                e.watches.any(
+                  (w) => w.person == episodePerson && w.episode == id,
+                ) ||
+                _ownEpisodes(state, e)[(season.number, x.number)] != null
+            ? () => _episodeMenu(state, e, season.number, x, since: since)
+            : null;
+        final title = 'E${x.number}${x.name == null ? '' : ' ${x.name}'}';
         out.add((
           id,
           () => wrap(
@@ -226,37 +237,68 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
               onPointerDown: (p) => MediaMenuAnchor.set(p.position),
               child: GestureDetector(
                 excludeFromSemantics: true,
-                onSecondaryTapUp: (d) {
-                  MediaMenuAnchor.set(d.globalPosition);
-                  menu();
-                },
+                onSecondaryTapUp: menu == null
+                    ? null
+                    : (d) {
+                        MediaMenuAnchor.set(d.globalPosition);
+                        menu();
+                      },
                 child: Builder(
-                  builder: (context) => RowMenuKeys(
-                    onMenu: () {
-                      MediaMenuAnchor.setFrom(context);
-                      menu();
-                    },
-                    child: MediaEpisodeLine(
-                      title:
-                          'E${x.number}${x.name == null ? '' : ' ${x.name}'}',
-                      details: aired ? null : mediaDate(x.released!),
-                      dimmed: !aired,
-                      marks: _marks(
-                        [
-                          for (final p in people)
-                            (seen[p]!.contains(id) ? 1 : 0, 1),
-                        ],
-                        people,
-                        owners != null,
-                        markWidth,
+                  builder: (context) {
+                    // With enlarged text the columns, wide enough for a
+                    // show's counts, would leave the title a few letters; a
+                    // badge with its ✓ or circle needs less.
+                    final large =
+                        MediaQuery.textScalerOf(context).scale(14) > 20;
+                    final column = large && markWidth > 56 ? 56.0 : markWidth;
+                    final last = mine == people.length - 1;
+                    final open = menu == null
+                        ? null
+                        : () {
+                            MediaMenuAnchor.setWithin(context);
+                            menu();
+                          };
+                    return RowMenuKeys(
+                      onMenu: menu == null
+                          ? null
+                          : () {
+                              MediaMenuAnchor.setFrom(context);
+                              menu();
+                            },
+                      child: MediaEpisodeLine(
+                        title: title,
+                        details: aired ? null : mediaDate(x.released!),
+                        dimmed: !aired,
+                        marks: _marks(
+                          [
+                            for (final p in people)
+                              (seen[p]!.contains(id) ? 1 : 0, 1),
+                          ],
+                          people,
+                          owners != null,
+                          column,
+                          open: canMark ? mine : null,
+                        ),
+                        target: !canMark
+                            ? null
+                            : (
+                                label: 'Mark $title watched today',
+                                // Past the circle into the gap before the
+                                // next column's mark.
+                                end: last
+                                    ? 0
+                                    : 6 + (people.length - 1 - mine) * column,
+                                width: owners == null
+                                    ? 56
+                                    : column + (last ? 16 : 10),
+                                onTap: () => _markToday(state, e, id),
+                              ),
+                        tapHint: open == null ? null : 'Show menu',
+                        onTap: open,
+                        onLongPress: open,
                       ),
-                      tapHint: watched || !aired ? null : 'Mark watched today',
-                      onTap: watched || !aired
-                          ? menu
-                          : () => _markToday(state, e, id),
-                      onLongPress: menu,
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -581,14 +623,24 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     }
   }
 
-  /// ✓ or `3 of 8`; a shared list has one mark per owner.
+  /// ✓ or `3 of 8`; a shared list has one mark per owner. [open]: whose
+  /// mark is an empty circle, to be tapped.
   Widget? _marks(
     List<(int, int)> counts,
     List<String> people,
     bool shared,
-    double width,
-  ) {
-    if (counts.every((c) => c.$1 == 0)) return null;
+    double width, {
+    int? open,
+  }) {
+    if (open == null && counts.every((c) => c.$1 == 0)) return null;
+    if (!shared && open != null) {
+      return Builder(
+        builder: (context) => Icon(
+          Icons.radio_button_unchecked,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
     if (!shared) {
       final (n, of) = counts.single;
       return Builder(
@@ -615,17 +667,22 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         for (final (i, (n, of)) in counts.indexed)
           SizedBox(
             width: width,
-            child: n == 0
+            child: n == 0 && i != open
                 ? null
                 : Align(
                     alignment: Alignment.centerRight,
-                    child: MediaPersonMark(
-                      name: episodePeople[people[i]] ?? '?',
-                      index: i,
-                      done: n >= of,
-                      watched: n,
-                      episodes: of,
-                    ),
+                    child: i == open
+                        ? MediaPersonMark.open(
+                            name: episodePeople[people[i]] ?? '?',
+                            index: i,
+                          )
+                        : MediaPersonMark(
+                            name: episodePeople[people[i]] ?? '?',
+                            index: i,
+                            done: n >= of,
+                            watched: n,
+                            episodes: of,
+                          ),
                   ),
           ),
       ],

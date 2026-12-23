@@ -20,6 +20,19 @@ abstract final class MediaMenuAnchor {
     }
   }
 
+  /// For a tap that opens a menu: the point pressed when it was in [context]'s
+  /// box, else (Enter on a focused row) the box's start.
+  static void setWithin(BuildContext context) {
+    final box = context.findRenderObject();
+    final at = _at;
+    if (at == null ||
+        box is! RenderBox ||
+        !box.hasSize ||
+        !box.size.contains(box.globalToLocal(at))) {
+      setFrom(context);
+    }
+  }
+
   static Offset? take() {
     final at = _at;
     _at = null;

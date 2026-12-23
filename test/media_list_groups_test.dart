@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,8 +19,12 @@ import 'support/media_ops.dart';
 const _people = {kim: 'Kim', dana: 'Dana'};
 
 class Shelf {
-  Shelf({this.kind = 'Other'}) {
-    ops.apply((s) => [createListChange(id: list, name: 'Shelf', kind: kind)]);
+  Shelf({this.kind = 'Other', List<String> owners = const []}) {
+    ops.apply(
+      (s) => [
+        createListChange(id: list, name: 'Shelf', kind: kind, owners: owners),
+      ],
+    );
   }
   final String kind;
   final ops = MediaOps();
@@ -181,6 +186,17 @@ Finder _row(Shelf f, String title) =>
 Finder _watched() =>
     find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Watched');
 
+Finder _line(String text) => find.ancestor(
+  of: find.textContaining(text),
+  matching: find.byType(MediaEpisodeLine),
+);
+
+/// The empty circle of the episode whose line has [text].
+Finder _circle(String text) => find.descendant(
+  of: _line(text),
+  matching: find.byKey(const ValueKey('media-episode-mark')),
+);
+
 Future<void> _menu(WidgetTester tester, String item) async {
   await tester.tap(find.byKey(const ValueKey('media-list-menu')));
   await tester.pumpAndSettle();
@@ -203,7 +219,15 @@ Future<void> _drag(WidgetTester tester, Finder from, double dy) async {
 }
 
 class GuideFake implements MediaEpisodeSource {
-  GuideFake(this.shows, {this.online = true, this.names = const []});
+  GuideFake(
+    this.shows, {
+    this.online = true,
+    this.names = const [],
+    this.released = const {},
+  });
+
+  /// Air dates, by (season, episode).
+  final Map<(int, int), String> released;
 
   /// Episode names, in turn (else `Part 3 of 1`).
   final List<String> names;
@@ -232,6 +256,7 @@ class GuideFake implements MediaEpisodeSource {
           name: names.isEmpty
               ? 'Part $i of $season'
               : names[(season * 5 + i) % names.length],
+          released: released[(season, i)],
         ),
     ];
   }
@@ -681,8 +706,14 @@ void main() {
       expect(find.byType(MediaEpisodeLine), findsNWidgets(4));
       expect(_watched(), findsNWidgets(2));
       expect(f.value.members, hasLength(2), reason: 'no entries made');
-      // A tap marks it watched today; its menu does the rest.
+      // A tap on the row only opens its menu; on its circle it marks.
       await tester.tap(find.text('E3 Part 3 of 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Watched today'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.text('2 of 4'), findsOneWidget);
+      await tester.tap(_circle('E3 '));
       await tester.pumpAndSettle();
       expect(find.text('3 of 4'), findsOneWidget);
       expect(f.ops.state.entries[show]!.watches.first, (
@@ -717,6 +748,180 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MediaEpisodeLine), findsNothing);
     });
+
+    testWidgets('only the empty circle marks: a near miss, a watched one and '
+        'an unaired one change nothing', (tester) async {
+      final f = Shelf();
+      final show = f.add('Kelp Street', type: 'Show', auto: tv(1, 4));
+      f.ops.apply(
+        (s) => watchChanges(
+          s,
+          show,
+          person: kim,
+          episodes: ['s1e1'],
+          day: '2026-01-02',
+        ),
+      );
+      await _pump(
+        tester,
+        f,
+        episodes: GuideFake(
+          {
+            1: {1: 4},
+          },
+          released: {(1, 4): '2999-01-01'},
+        ),
+      );
+      List<(String?, String?)> watches() => [
+        for (final w in f.ops.state.entries[show]!.watches) (w.episode, w.day),
+      ];
+      final before = [('s1e1', '2026-01-02')];
+      await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
+      await tester.pumpAndSettle();
+      // The circle's target: the row's height, to the row's end, slim rows.
+      final row = tester.getRect(_line('E2 ')),
+          target = tester.getRect(_circle('E2 '));
+      expect(row.height, 40);
+      expect(target.height, row.height);
+      expect(target.width, greaterThanOrEqualTo(48));
+      expect(target.right, row.right);
+      // Beside it: the menu, where the finger was.
+      final miss = Offset(target.left - 2, target.center.dy);
+      await tester.tapAt(miss);
+      await tester.pumpAndSettle();
+      final item = find.byKey(const ValueKey('media-episode-today'));
+      expect(item, findsOneWidget);
+      expect(
+        (tester.getTopLeft(item).dy - miss.dy).abs(),
+        lessThan(24),
+        reason: 'opens at the tap',
+      );
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(watches(), before);
+      // Watched: no control over its circle; a tap there is the row's.
+      expect(_circle('E1 '), findsNothing);
+      await tester.tap(_watched());
+      await tester.pumpAndSettle();
+      expect(find.text('Watched again today'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(watches(), before);
+      // Unaired, and nothing known of it: no circle, no empty menu.
+      expect(_circle('E4 '), findsNothing);
+      await tester.tap(find.textContaining('E4 '));
+      await tester.longPress(find.textContaining('E4 '));
+      await tester.tap(
+        find.textContaining('E4 '),
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuItem<String>), findsNothing);
+      // A long press on the circle is still the row's menu.
+      await tester.longPress(_circle('E3 '));
+      await tester.pumpAndSettle();
+      expect(item, findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(watches(), before);
+      await tester.tapAt(target.centerRight - const Offset(1, 0));
+      await tester.pumpAndSettle();
+      expect(watches(), [('s1e2', f.ops.today), ...before]);
+    });
+
+    testWidgets('the row and its circle are two actions to a screen reader '
+        'and the keyboard', (tester) async {
+      final handle = tester.ensureSemantics();
+      final f = Shelf();
+      final show = f.add('Kelp Street', type: 'Show', auto: tv(1, 2));
+      await _pump(
+        tester,
+        f,
+        episodes: GuideFake({
+          1: {1: 2},
+        }),
+      );
+      await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
+      await tester.pumpAndSettle();
+      expect(
+        find.semantics.byLabel('Mark E2 Part 2 of 1 watched today'),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      expect(
+        find.semantics.byLabel('E2 Part 2 of 1'),
+        isSemantics(isButton: true, hasTapAction: true, onTapHint: 'Show menu'),
+      );
+      handle.dispose();
+      void focus(Finder of) => Focus.of(tester.element(of)).requestFocus();
+      // A click elsewhere is not where a later Enter opens the menu.
+      await tester.tap(_circle('E1 '));
+      await tester.pumpAndSettle();
+      focus(find.text('E2 Part 2 of 1'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      final item = find.byKey(const ValueKey('media-episode-today'));
+      expect(item, findsOneWidget);
+      expect(
+        (tester.getTopLeft(item).dy - tester.getCenter(_line('E2 ')).dy).abs(),
+        lessThan(24),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      // Tab goes from the row to its circle; Enter there marks it.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(f.ops.state.entries[show]!.watched, {kim: 2});
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('a shared list: only my column has a circle, at '
+          '${scale.round() * 100}% text', (tester) async {
+        final f = Shelf(owners: [kim, dana]);
+        final show = f.add('Kelp Street', type: 'Show', auto: tv(1, 3));
+        f.ops.apply(
+          (s) => watchChanges(s, show, person: dana, episodes: ['s1e1']),
+        );
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pump(
+          tester,
+          f,
+          episodes: GuideFake({
+            1: {1: 3},
+          }),
+        );
+        await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final target = tester.getRect(_circle('E1 '));
+        expect(target.width, greaterThanOrEqualTo(48));
+        final icon = tester.getRect(
+          find.descendant(
+            of: _line('E1 '),
+            matching: find.byIcon(Icons.radio_button_unchecked),
+          ),
+        );
+        expect(target.contains(icon.topLeft), isTrue);
+        expect(target.contains(icon.bottomRight), isTrue);
+        // The other's ✓ is theirs: a tap there is the row's menu.
+        final theirs = tester.getRect(
+          find.descendant(of: _line('E1 '), matching: find.byIcon(Icons.check)),
+        );
+        expect(target.overlaps(theirs), isFalse);
+        await tester.tapAt(theirs.center);
+        await tester.pumpAndSettle();
+        expect(find.text('Watched today'), findsOneWidget);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        await tester.tap(_circle('E1 '));
+        await tester.pumpAndSettle();
+        expect(f.ops.state.entries[show]!.watched, {dana: 1, kim: 1});
+        expect(_circle('E1 '), findsNothing);
+      });
+    }
 
     testWidgets('unfolds on a search hit too', (tester) async {
       final f = Shelf();

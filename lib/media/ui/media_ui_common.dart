@@ -191,10 +191,21 @@ class MediaPersonMark extends StatelessWidget {
     required this.done,
     this.watched,
     this.episodes,
-  });
+  }) : open = false;
+
+  /// Not watched yet, by the person who can mark it: an empty circle where
+  /// the ✓ will be. What a tap does is said by the control over it.
+  const MediaPersonMark.open({
+    super.key,
+    required this.name,
+    required this.index,
+  }) : open = true,
+       done = false,
+       watched = null,
+       episodes = null;
   final String name;
   final int index;
-  final bool done;
+  final bool done, open;
   final int? watched, episodes;
 
   static const double _avatar = 22, _gap = 4, _check = 18;
@@ -233,7 +244,7 @@ class MediaPersonMark extends StatelessWidget {
         ? '$name: done'
         : '$name: $watched of $episodes episodes';
     return Semantics(
-      label: label,
+      label: open ? null : label,
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -247,7 +258,13 @@ class MediaPersonMark extends StatelessWidget {
             ),
           ),
           const SizedBox(width: _gap),
-          if (done)
+          if (open)
+            Icon(
+              Icons.radio_button_unchecked,
+              size: _check,
+              color: scheme.onSurfaceVariant,
+            )
+          else if (done)
             Icon(Icons.check, size: _check, color: scheme.primary)
           else
             Text(
