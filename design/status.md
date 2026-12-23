@@ -199,6 +199,13 @@ season and episode numbers have no leading zeros. Design and release tooling
 name roles instead of people.
 [Evidence](../evidence/prerelease-2026.12.1-rc.13/README.md).
 
+[2026.12.1-rc.14](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.14)
+(build 143, prerelease 2026-12-22, in the owner's trial): empty slots end their
+person's Solo group and read as empty slots; a series slot always follows one
+series; Media searches ignore accents; a list's search takes typing at once;
+sqlite3 3.9.3 and uuid 4.7.0.
+[Evidence](../evidence/prerelease-2026.12.1-rc.14/README.md).
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
