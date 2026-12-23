@@ -100,17 +100,19 @@ class _Block {
 /// One item of the list: a row, a group's header, or a line that belongs to
 /// the row before it.
 class _Item {
-  _Item.row(this.at, this.child, {required this.key, this.group})
+  _Item.row(this.at, this.child, {required this.key, this.group, this.entry})
     : header = false,
       drags = true,
       open = true;
   _Item.header(MediaListGroup this.group, this.child, {required this.open})
     : key = 'media-group-${group.key}',
       at = group.start,
+      entry = null,
       header = true,
       drags = true;
   _Item.line(this.at, this.child, {required this.key, this.group})
-    : header = false,
+    : entry = null,
+      header = false,
       drags = false,
       open = true;
   final String key;
@@ -119,6 +121,9 @@ class _Item {
   /// `Hide N finished` line).
   final int at;
   final MediaListGroup? group;
+
+  /// The title of a row.
+  final MediaEntry? entry;
   final bool header, drags, open;
   final Widget Function() child;
 }
@@ -146,6 +151,14 @@ class _MediaListPageState extends State<MediaListPage>
   };
   @override
   void openEpisodeEntry(String id) => widget.onOpenEntry(id);
+  @override
+  List<String>? get episodeRunPeople => _run(_runs())?.people;
+
+  /// Marked during this visit: these rows stay where they are, with their
+  /// ✓, instead of joining the folded finished ones under the finger.
+  final _markedHere = <String>{};
+  @override
+  void episodeMarked(String entry) => _markedHere.add(entry);
 
   String? _runId;
   bool _searching = false;
@@ -292,10 +305,15 @@ class _MediaListPageState extends State<MediaListPage>
         if (mounted && _picked != null) setState(() => _picked = null);
       });
     }
-    // A long press let go in place asks for the group's menu.
-    if (still && item != null && item.header) {
+    // A long press let go in place asks for the group's menu, or an
+    // episode's.
+    if (still && item != null) {
       if (_down != null) MediaMenuAnchor.set(_down!);
-      unawaited(_groupMenu(list, item.group!));
+      if (item.header) {
+        unawaited(_groupMenu(list, item.group!));
+      } else if (item.entry case final e? when e.type == 'Episode') {
+        unawaited(_memberMenu(list, _run(_runs()), e));
+      }
     }
   }
 
@@ -390,7 +408,8 @@ class _MediaListPageState extends State<MediaListPage>
         : const <String>{};
     var folded = 0, foldedRows = 0;
     for (final b in shown) {
-      if (!head.contains(b.member.entry.id) ||
+      if (_markedHere.contains(b.id) ||
+          !head.contains(b.member.entry.id) ||
           !b.addons.every((a) => head.contains(a.entry.id))) {
         break;
       }
@@ -412,7 +431,13 @@ class _MediaListPageState extends State<MediaListPage>
     // Each owner's marks sit in one column, as wide as its widest mark at
     // the current text scale (never narrower than at 100%), so `24/33` is
     // never cut and the title gives way instead.
-    var markWidth = 72.0;
+    // Without a show nothing counts episodes, and a badge with its ✓ or
+    // circle needs less: the titles get the room.
+    final counts = [
+      ...list.members,
+      ...list.excluded,
+    ].any((m) => m.entry.type == 'Show' || m.entry.type == 'Season');
+    var markWidth = counts ? 72.0 : 56.0;
     if (list.shared) {
       final together = <String>{
         for (final m in list.members)
@@ -450,6 +475,9 @@ class _MediaListPageState extends State<MediaListPage>
       onOpenEntry: widget.onOpenEntry,
       onLongPress: (e) => _memberMenu(list, run, e),
       onFold: (e) => episodeFold(state, e),
+      onMark: (e) => markTitle(state, e),
+      rewatchWaits: (e) => rewatchWaits(state, e),
+      drags: q.isEmpty,
     );
 
     Widget blockWidget(_Block b, {String? title}) => Column(
@@ -482,6 +510,7 @@ class _MediaListPageState extends State<MediaListPage>
           () => wrap(blockWidget(b, title: title)),
           key: 'media-member-${b.id}',
           group: g,
+          entry: b.member.entry,
         ),
       );
       if (!unfolded.contains(b.id)) return;
@@ -1099,48 +1128,65 @@ class _MediaListPageState extends State<MediaListPage>
   /// Long-press a game: only the actions that change something (rule 24).
   /// A game left out of the run shown: include it again. A game the list
   /// doesn't count: count it again. A counted game: leave it out of the run
-  /// shown or stop counting it in the list. Always: remove from the list.
+  /// shown or stop counting it in the list. Always: remove from the list. An
+  /// episode's has what it has in its show's rows first.
   Future<void> _memberMenu(MediaList list, MediaRun? run, MediaEntry e) async {
     final inList = list.members.any((m) => m.entry.id == e.id);
     final listExcluded = list.excluded.any((m) => m.entry.id == e.id);
     final inRun = run?.members.any((m) => m.entry.id == e.id) ?? false;
     final leftOut = run != null && inList && !inRun;
-    final choice = await showMediaMenu<String>(
-      context,
-      items: [
-        // Which plays of this game the run shown counts (rc.12).
-        if (run != null) ...mediaMemberSinceItems(widget.state, run, e),
-        if (run != null && inList)
-          MediaMenuItem(
-            'run',
-            inRun
-                ? 'Leave out of ${run.queue} run'
-                : 'Include in ${run.queue} run',
-            icon: inRun
-                ? Icons.remove_circle_outline
-                : Icons.add_circle_outline,
-            key: const ValueKey('media-member-run'),
-          ),
-        if (!leftOut)
-          MediaMenuItem(
-            'exclude',
-            listExcluded
-                ? 'Count in ${list.name} again'
-                : "Don't count in ${list.name}",
-            icon: listExcluded
-                ? Icons.playlist_add_check
-                : Icons.playlist_remove,
-            subtitle: listExcluded ? null : 'Stays listed; no run includes it',
-            key: const ValueKey('media-member-exclude'),
-          ),
+    final episode = e.type == 'Episode';
+    final items = [
+      // Which plays of this game the run shown counts (rc.12).
+      if (run != null) ...mediaMemberSinceItems(widget.state, run, e),
+      if (run != null && inList)
         MediaMenuItem(
-          'remove',
-          'Remove from ${list.name}',
-          icon: Icons.delete_outline,
-          key: const ValueKey('media-member-remove'),
+          'run',
+          inRun
+              ? 'Leave out of ${run.queue} run'
+              : 'Include in ${run.queue} run',
+          icon: inRun ? Icons.remove_circle_outline : Icons.add_circle_outline,
+          key: const ValueKey('media-member-run'),
         ),
-      ],
-    );
+      if (!leftOut)
+        MediaMenuItem(
+          'exclude',
+          listExcluded
+              ? 'Count in ${list.name} again'
+              : "Don't count in ${list.name}",
+          icon: listExcluded ? Icons.playlist_add_check : Icons.playlist_remove,
+          subtitle: listExcluded ? null : 'Stays listed; no run includes it',
+          key: const ValueKey('media-member-exclude'),
+        ),
+      MediaMenuItem(
+        'remove',
+        'Remove from ${list.name}',
+        icon: Icons.delete_outline,
+        key: const ValueKey('media-member-remove'),
+      ),
+    ];
+    Future<void> act(String? choice) =>
+        _memberAction(list, run, e, choice, inRun, listExcluded);
+    if (episode) {
+      return episodeEntryMenu(
+        widget.state,
+        e,
+        since: run?.sinceOf(e.id),
+        more: [items.first.under, ...items.skip(1)],
+        onMore: act,
+      );
+    }
+    await act(await showMediaMenu<String>(context, items: items));
+  }
+
+  Future<void> _memberAction(
+    MediaList list,
+    MediaRun? run,
+    MediaEntry e,
+    String? choice,
+    bool inRun,
+    bool listExcluded,
+  ) async {
     if (mediaMemberSinceAction(widget.state, e, choice) case final a?) {
       await widget.onApply(a.label, a.changes);
       return;
@@ -1290,6 +1336,9 @@ class _RowContext {
     required this.onOpenEntry,
     required this.onLongPress,
     required this.onFold,
+    required this.onMark,
+    required this.rewatchWaits,
+    required this.drags,
     required this.markWidth,
   });
   final MediaState state;
@@ -1299,6 +1348,15 @@ class _RowContext {
 
   /// The chevron of a show that can unfold its episodes (else null).
   final ({bool open, VoidCallback toggle})? Function(MediaEntry) onFold;
+
+  /// Marks a film or an episode watched today.
+  final void Function(MediaEntry) onMark;
+
+  /// An episode of a show being watched again, not seen this time.
+  final bool Function(MediaEntry) rewatchWaits;
+
+  /// A long press picks a row up (not in a search).
+  final bool drags;
 
   /// The run shown, if any: its company decides which planned replay
   /// counts, and it marks members saved for last (rc.11).
@@ -1420,36 +1478,128 @@ class _MemberRow extends StatelessWidget {
   final String? title;
   final bool indent, excluded;
 
+  /// A film or an episode is watched in one go, so its row has the empty
+  /// circle that marks it, until the run shown counts it (a Together run: by
+  /// each of its people), else until this person has watched it
+  /// (design/media.md §11 "Marking").
+  bool _canMark(MediaEntry e) {
+    final s = ctx.state, p = ctx.person;
+    if (excluded ||
+        (e.type != 'Episode' && e.type != 'Movie') ||
+        !mediaReleased(e.released, s.today) ||
+        (ctx.list.shared && !ctx.list.owners.contains(p))) {
+      return false;
+    }
+    final run = ctx.run;
+    final since = run?.sinceOf(e.id);
+    if (!MediaShowEpisodes.canMarkFrom(s, since)) return false;
+    if (since == null && ctx.rewatchWaits(e)) return true;
+    // A shared list's column has room for one mark: the person's own.
+    if (ctx.list.shared) {
+      return since == null
+          ? !s.doneFor(e, p)
+          : !s.doneSince(e, p, since, company: run!.queue != 'Together');
+    }
+    return run != null
+        ? !s.runDone(run, e)
+        : !s.doneFor(e, p) || e.plannedOf(p) != null;
+  }
+
+  /// The empty circle, [width] wide with [end] of it after the mark; as high
+  /// as the row's cover, so the row keeps its height.
+  Widget _circle(
+    MediaEntry e,
+    Widget mark, {
+    double width = 56,
+    double end = 16,
+  }) => MediaMarkButton(
+    label: 'Mark ${e.title} watched today',
+    onTap: () => ctx.onMark(e),
+    onLongPress: !ctx.drags && e.type == 'Episode'
+        ? () => ctx.onLongPress(e)
+        : null,
+    child: SizedBox(
+      width: width,
+      height: 48,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(end: end),
+        child: Align(alignment: AlignmentDirectional.centerEnd, child: mark),
+      ),
+    ),
+  );
+
   Widget? _mark(BuildContext context, MediaEntry e) {
+    final status = _status(context, e);
+    if (ctx.list.shared || !_canMark(e)) return status;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?status,
+        _circle(
+          e,
+          Icon(
+            Icons.radio_button_unchecked,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Whether a shared list's row shows any owner's mark, which takes the
+  /// row's end: Next and Last then start its second line.
+  bool _sharedMarks(MediaEntry e) =>
+      ctx.list.shared &&
+      !excluded &&
+      (_canMark(e) ||
+          [
+            for (final (i, _) in ctx.list.owners.indexed) _ownerMark(e, i),
+          ].any((m) => m != null));
+
+  /// How far owner [i] of a shared list is with [e]; null: not begun.
+  ({bool done, int? watched})? _ownerMark(MediaEntry e, int i) {
+    final s = ctx.state;
+    final owner = ctx.list.owners[i];
+    // From the day the run shown counts this member, if any (rc.12).
+    final since = ctx.run?.sinceOf(e.id);
+    final done = since == null
+        ? s.doneFor(e, owner)
+        : s.doneSince(e, owner, since, company: ctx.run!.queue != 'Together');
+    final watched = since == null
+        ? e.watched[owner]
+        : s.episodesSince(e, owner, since).length;
+    return !done && (watched == null || watched == 0 || e.episodes == null)
+        ? null
+        : (done: done, watched: watched);
+  }
+
+  Widget? _status(BuildContext context, MediaEntry e) {
     final scheme = Theme.of(context).colorScheme;
     final s = ctx.state;
     final list = ctx.list;
     if (excluded) return null;
     if (list.shared) {
+      if (!_sharedMarks(e)) return _place(context, e);
       final marks = <Widget>[];
-      var any = false;
-      // From the day the run shown counts this member, if any (rc.12).
-      final since = ctx.run?.sinceOf(e.id);
-      final together = since == null && s.doneBy(e, list.owners);
+      final can = _canMark(e);
       for (final (i, owner) in list.owners.indexed) {
-        final done =
-            together ||
-            (since == null
-                ? s.doneFor(e, owner)
-                : s.doneSince(
-                    e,
-                    owner,
-                    since,
-                    company: ctx.run!.queue != 'Together',
-                  ));
-        final watched = since == null
-            ? e.watched[owner]
-            : s.episodesSince(e, owner, since).length;
-        if (!done && (watched == null || watched == 0 || e.episodes == null)) {
+        if (can && owner == ctx.person) {
+          final last = i == list.owners.length - 1;
+          marks.add(
+            _circle(
+              e,
+              MediaPersonMark.open(name: ctx.people[owner] ?? '?', index: i),
+              width: ctx.markWidth + (last ? 16 : 0),
+              end: last ? 16 : 0,
+            ),
+          );
+          continue;
+        }
+        final m = _ownerMark(e, i);
+        if (m == null) {
           marks.add(SizedBox(width: ctx.markWidth));
           continue;
         }
-        any = true;
         marks.add(
           SizedBox(
             width: ctx.markWidth,
@@ -1458,16 +1608,16 @@ class _MemberRow extends StatelessWidget {
               child: MediaPersonMark(
                 name: ctx.people[owner] ?? '?',
                 index: i,
-                done: done,
-                watched: watched,
+                done: m.done,
+                watched: m.watched,
                 episodes: e.episodes,
               ),
             ),
           ),
         );
       }
-      if (!any) {
-        return identical(e, ctx.next) ? _nextLabel(context) : null;
+      if (can && list.owners.last != ctx.person) {
+        marks.add(const SizedBox(width: 16));
       }
       return Row(mainAxisSize: MainAxisSize.min, children: marks);
     }
@@ -1484,9 +1634,11 @@ class _MemberRow extends StatelessWidget {
     // A run shows ↻ for a member it waits to see played again (rc.12,
     // [MediaState.runReplay]; also when only this person has); a list with
     // no run, for a planned replay.
-    final replay = run == null
-        ? e.plannedOf(p) != null
-        : run.sinceOf(e.id) != null && !s.runDone(run, e);
+    final replay =
+        (run?.sinceOf(e.id) == null && ctx.rewatchWaits(e)) ||
+        (run == null
+            ? e.plannedOf(p) != null
+            : run.sinceOf(e.id) != null && !s.runDone(run, e));
     if (done && replay) {
       final icon = Icon(
         Icons.replay,
@@ -1518,10 +1670,15 @@ class _MemberRow extends StatelessWidget {
             )
           : icon;
     }
-    if (identical(e, ctx.next)) return _nextLabel(context);
-    if (run != null && run.last.contains(e.id)) return _lastLabel(context);
-    return null;
+    return _place(context, e);
   }
+
+  /// `Next`, or `Last` on one the run shown saves for last; else null.
+  Widget? _place(BuildContext context, MediaEntry e) => identical(e, ctx.next)
+      ? _nextLabel(context)
+      : ctx.run?.last.contains(e.id) ?? false
+      ? _lastLabel(context)
+      : null;
 
   /// How many episodes of a show or season partly watched (a shared list
   /// has each owner's count beside the title instead).
@@ -1570,6 +1727,12 @@ class _MemberRow extends StatelessWidget {
     final small = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
+    if (_sharedMarks(e) &&
+        !(ctx.run == null
+            ? ctx.state.doneBy(e, ctx.list.owners)
+            : ctx.state.runDone(ctx.run!, e))) {
+      if (_place(context, e) case final label?) add(label);
+    }
     if (ctx.list.shared && e.type != 'Game') add(Text(e.type));
     if (released != null) {
       add(Text(unreleased ? mediaDate(released) : released.substring(0, 4)));
@@ -1608,114 +1771,149 @@ class _MemberRow extends StatelessWidget {
     // Rows in order reorder by long-press drag; a row in Excluded (not
     // draggable) long-presses to its menu, to take it back in. The menu
     // opens from the keyboard too, as on Task rows.
-    final menu = excluded ? () => ctx.onLongPress(e) : null;
+    // An episode's row opens its menu on a tap, as in its show's rows, and
+    // Open there leads to its page.
+    final episode = e.type == 'Episode';
+    final menu = excluded || episode ? () => ctx.onLongPress(e) : null;
+    final markable = _canMark(e);
+    final labelled = _status(context, e) != null;
     // A right click opens the menu on any row, anchored there (rc.8).
     final row0 = Material(
       color: fold?.open ?? false ? mediaFoldColor(context) : Colors.transparent,
-      child: InkWell(
-        key: ValueKey('media-member-row-${e.id}'),
-        onTap: () => ctx.onOpenEntry(e.id),
-        onLongPress: menu,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            indent ? 40 : 16,
-            8,
-            fold == null ? 16 : 4,
-            8,
-          ),
-          child: Row(
-            children: [
-              MediaCover(
-                entry: e,
-                coverImage: ctx.coverImage,
-                width: indent ? 28 : 36,
+      child: Builder(
+        builder: (context) => Semantics(
+          container: true,
+          onTapHint: episode ? 'Show menu' : null,
+          child: InkWell(
+            key: ValueKey('media-member-row-${e.id}'),
+            onTap: episode
+                ? () {
+                    MediaMenuAnchor.setWithin(context);
+                    ctx.onLongPress(e);
+                  }
+                : () => ctx.onOpenEntry(e.id),
+            // Where a long press drags, one let go in place opens the menu.
+            onLongPress: excluded || !ctx.drags ? menu : null,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                indent ? 40 : 16,
+                8,
+                // The circle's target reaches the row's end.
+                markable
+                    ? 0
+                    : fold == null
+                    ? 16
+                    : 4,
+                8,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    // A shared list's owner columns beside a large-text title
-                    // leave it a few letters (rc.8 item 5, request 2026-12-14:
-                    // "Neither seems great. Is there no better option?"): the
-                    // title then takes the whole width and wraps, and year and
-                    // progress share the line below it.
-                    final scaler = MediaQuery.textScalerOf(context);
-                    final markSpace = ctx.list.shared && mark != null
-                        ? 12 + ctx.list.owners.length * ctx.markWidth
-                        : 0.0;
-                    final stacked =
-                        markSpace > 0 &&
-                        box.maxWidth - markSpace < scaler.scale(14) * 8;
-                    final details = line2.isEmpty
-                        ? null
-                        : DefaultTextStyle.merge(
-                            style: small,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            child: _InOrderLine(items: line2),
-                          );
-                    if (stacked) {
-                      return Column(
-                        key: ValueKey('media-member-stacked-${e.id}'),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            shownTitle,
-                            semanticsLabel: e.title,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge,
-                          ),
-                          // Type, year and progress get the full width (rc.8
-                          // review: beside the marks the year was cut off),
-                          // the people's marks under them, at the row's end
-                          // so they line up row to row.
-                          ?details,
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: mark!,
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Column(
+              child: Row(
+                children: [
+                  MediaCover(
+                    entry: e,
+                    coverImage: ctx.coverImage,
+                    width: indent ? 28 : 36,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        // A shared list's owner columns beside a large-text title
+                        // leave it a few letters (rc.8 item 5, request 2026-12-14:
+                        // "Neither seems great. Is there no better option?"): the
+                        // title then takes the whole width and wraps, and year and
+                        // progress share the line below it.
+                        final scaler = MediaQuery.textScalerOf(context);
+                        final markSpace = ctx.list.shared && mark != null
+                            ? 12 +
+                                  ctx.list.owners.length * ctx.markWidth +
+                                  (markable ? 16 : 0)
+                            : 0.0;
+                        final stacked =
+                            markSpace > 0 &&
+                            box.maxWidth - markSpace < scaler.scale(14) * 8;
+                        final details = line2.isEmpty
+                            ? null
+                            : DefaultTextStyle.merge(
+                                style: small,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                child: _InOrderLine(items: line2),
+                              );
+                        if (stacked) {
+                          return Column(
+                            key: ValueKey('media-member-stacked-${e.id}'),
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                shownTitle,
-                                semanticsLabel: e.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: fold?.open ?? false
-                                      ? FontWeight.w600
-                                      : null,
+                              Padding(
+                                // The row's own end margin went to the circle.
+                                padding: EdgeInsetsDirectional.only(
+                                  end: markable ? 16 : 0,
+                                ),
+                                child: Text(
+                                  shownTitle,
+                                  semanticsLabel: e.title,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyLarge,
                                 ),
                               ),
+                              // Type, year and progress get the full width (rc.8
+                              // review: beside the marks the year was cut off),
+                              // the people's marks under them, at the row's end
+                              // so they line up row to row.
                               ?details,
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: mark!,
+                              ),
                             ],
-                          ),
-                        ),
-                        if (mark != null) ...[const SizedBox(width: 12), mark],
-                      ],
-                    );
-                  },
-                ),
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    shownTitle,
+                                    semanticsLabel: e.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      fontWeight: fold?.open ?? false
+                                          ? FontWeight.w600
+                                          : null,
+                                    ),
+                                  ),
+                                  ?details,
+                                ],
+                              ),
+                            ),
+                            // The circle's target starts with room of its own.
+                            if (mark != null) ...[
+                              if (!markable || ctx.list.shared || labelled)
+                                const SizedBox(width: 12),
+                              mark,
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  if (fold != null)
+                    MediaShowFold(
+                      key: ValueKey('media-show-fold-${e.id}'),
+                      title: e.title,
+                      open: fold.open,
+                      onTap: fold.toggle,
+                    ),
+                ],
               ),
-              if (fold != null)
-                MediaShowFold(
-                  key: ValueKey('media-show-fold-${e.id}'),
-                  title: e.title,
-                  open: fold.open,
-                  onTap: fold.toggle,
-                ),
-            ],
+            ),
           ),
         ),
       ),

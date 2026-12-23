@@ -38,6 +38,13 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
   MediaWrite get episodeWrite;
   void openEpisodeEntry(String id);
 
+  /// The people of the run a page shows, else null: what is marked there
+  /// counts for them.
+  List<String>? get episodeRunPeople => null;
+
+  /// [entry] was just marked here (a show, when an episode of it was).
+  void episodeMarked(String entry) {}
+
   /// Shows unfolded, by entry; a season as `entry/season`.
   final unfolded = <String>{};
   final _seasons = <int, _Read<List<MediaGuideSeason>>>{};
@@ -184,8 +191,10 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final seasons = _seasonsOf(state, e);
     if (seasons.isEmpty) return [failed(() => _seasons.remove(show))];
     final people = owners ?? [episodePerson];
+    final counted = episodeRunPeople ?? [episodePerson];
     final seen = {
-      for (final p in people) p: state.shownEpisodes(e, p, since: since),
+      for (final p in {...people, ...counted})
+        p: state.shownEpisodes(e, p, since: since),
     };
     final out = <(String, Widget Function())>[];
     // The episodes of a season row sit behind a line of their own.
@@ -219,7 +228,15 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         final aired = _aired(state, x);
         final mine = people.indexOf(episodePerson);
         final canMark =
-            aired && mine >= 0 && !seen[episodePerson]!.contains(id);
+            aired &&
+            mine >= 0 &&
+            canMarkFrom(state, since) &&
+            // A Together run waits for each of its people: seen by the viewer
+            // alone, it has their ✓ and the circle (a shared list's column
+            // has room for one).
+            (owners == null ? counted : [episodePerson]).any(
+              (p) => !seen[p]!.contains(id),
+            );
         // An unaired episode the workspace knows nothing of has no menu.
         final menu =
             aired ||
@@ -437,8 +454,15 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     return out;
   }
 
-  /// The people of the viewing of [e] this person has going, else them.
+  /// Whether a watch today counts from [since] (a rewatch asked for on the day
+  /// of a watch counts from the next day).
+  static bool canMarkFrom(MediaState state, String? since) =>
+      since == null || since.compareTo(state.today) <= 0;
+
+  /// The people of the run shown, else of the viewing of [e] this
+  /// person has going, else them.
   List<String> _watchingWith(MediaEntry e) =>
+      episodeRunPeople ??
       e
           .activesOf(episodePerson)
           .where((p) => !p.derived && p.who.contains(episodePerson))
@@ -456,36 +480,269 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     return show.isEmpty ? e.title : show;
   }
 
-  Future<void> _markToday(MediaState state, MediaEntry e, String episode) =>
-      episodeWrite(
-        'Watched ${_showName(e)} ${_label(episode)}',
-        (s) => watchChanges(
-          s,
-          e.id,
-          person: episodePerson,
-          who: _watchingWith(e),
-          episodes: [episode],
-          day: s.today,
-        ),
-      );
+  /// The show or season entry that Episode entry [e] is an episode of: the
+  /// one this person is watching, else the show, else the season.
+  MediaEntry? _parentOf(MediaState state, MediaEntry e) {
+    final parents = [
+      for (final x in state.showEntriesOf(e))
+        if (x.type == 'Show' ||
+            (x.type == 'Season' && x.place!.season == e.place!.season))
+          x,
+    ];
+    return parents
+            .where((x) => x.activeOf(episodePerson) != null)
+            .firstOrNull ??
+        parents.where((x) => x.type == 'Show').firstOrNull ??
+        parents.firstOrNull;
+  }
+
+  /// What an action on episode [id] of [e] is called; [own] is its entry when
+  /// the row is that entry, and says its number as its title does.
+  static String _name(
+    MediaState state,
+    MediaEntry e,
+    String? id,
+    MediaEntry? own,
+  ) {
+    if (own == null) return '${_showName(e)} ${_label(id!)}';
+    final u = mediaEpisodeUnit(state, own);
+    return u != null && u.named
+        ? '${u.show} S${u.season}E${u.episode}'
+        : own.title;
+  }
+
+  /// ` with Dana` when an action counts for others too, so its notice says so.
+  String _with(List<String> who) {
+    final names = [
+      for (final p in who)
+        if (p != episodePerson) episodePeople[p] ?? '?',
+    ];
+    return names.isEmpty ? '' : ' with ${names.join(' and ')}';
+  }
+
+  MediaState? _rewatchState;
+  final _rewatches = <String, Set<String>?>{};
+
+  /// Episode entry [e] belongs to a show this person is watching again, and
+  /// they haven't seen it this time: its show's rows have its circle empty,
+  /// so its own row does too.
+  bool rewatchWaits(MediaState state, MediaEntry e) {
+    final at = e.place;
+    if (e.type != 'Episode' || at?.episode == null) return false;
+    if (!identical(state, _rewatchState)) {
+      _rewatchState = state;
+      _rewatches.clear();
+    }
+    final seen = _rewatches.putIfAbsent('${at!.show}/${at.season}', () {
+      final parent = _parentOf(state, e);
+      return parent != null &&
+              state.rewatchOf(parent, episodePerson)?.active == true &&
+              // With no start day nothing says what belongs to it.
+              state.rewatchOf(parent, episodePerson)!.started != null
+          ? state.shownEpisodes(parent, episodePerson)
+          : null;
+    });
+    return seen != null && !seen.contains(at.episode);
+  }
+
+  /// Records episode [id] of show or season [e] (null: [e] is the episode
+  /// itself) watched on [day] by [who]. A viewing going is ended by its last
+  /// episode only when everyone in it has now seen all of it; a plan of the
+  /// episode's own entry is finished with it.
+  List<MediaChange> _watchedBy(
+    MediaState s,
+    String entry,
+    List<String?> episodes,
+    List<String> who,
+    String? day,
+  ) {
+    final e = s.entries[entry]!;
+    final marks = watchChanges(
+      s,
+      entry,
+      person: episodePerson,
+      who: who,
+      episodes: episodes,
+      day: day,
+    );
+    final going =
+        e.activesOf(episodePerson).where((p) => !p.derived).firstOrNull ??
+        s.rewatchOf(e, episodePerson);
+    final behind =
+        going?.who.any(
+          (p) =>
+              !who.contains(p) &&
+              (s.rewatchOf(e, p) != null
+                          ? s.runEpisodes(e, p)!
+                          : e.episodesWatched(p))
+                      .length <
+                  (e.watchTotal ?? 1),
+        ) ??
+        false;
+    final own = e.type == 'Episode'
+        ? e
+        : episodes.length == 1
+        ? s.episodeEntriesOf(e).where((x) {
+            return x.place!.episode == episodes.single;
+          }).firstOrNull
+        : null;
+    return [
+      for (final c in marks)
+        if (!behind || c.family == 'entry.edit') c,
+      if (own != null) ...?_viewingDone(s, own, who, day),
+    ];
+  }
+
+  /// Finishes the viewing of [e] itself that this person has going or
+  /// planned, when [who] covers everyone in it (a plan of theirs alone,
+  /// watched in a Together run, becomes its people's). Null: none such.
+  List<MediaChange>? _viewingDone(
+    MediaState s,
+    MediaEntry e,
+    List<String> who,
+    String? day,
+  ) {
+    final own = [
+      for (final p in e.playthroughsOf(episodePerson))
+        if ((p.active || p.state == 'planned') &&
+            [...p.who, ...p.watchers].every(who.contains))
+          p,
+    ].firstOrNull;
+    if (own == null) return null;
+    return [
+      ...finishChanges(
+        s,
+        e.id,
+        person: episodePerson,
+        date: day,
+        level: 'Watched',
+        playthroughId: own.id,
+      ),
+      if (own.who.length < who.length)
+        playthroughChange(s, e.id, {
+          'id': own.id,
+          'who': [...who]..sort(),
+          'watchers': <String>[],
+        }),
+    ];
+  }
+
+  /// Marks episode [id] of show or season [e] watched today; null: [e] is the
+  /// episode itself.
+  Future<void> _markToday(
+    MediaState state,
+    MediaEntry e,
+    String? id, {
+    MediaEntry? own,
+    List<String>? who,
+  }) {
+    final by = who ?? _watchingWith(e);
+    episodeMarked(own?.id ?? e.id);
+    return episodeWrite(
+      'Watched ${_name(state, e, id, own)}${_with(by)}',
+      (s) => _watchedBy(s, e.id, [id], by, s.today),
+    );
+  }
+
+  /// Marks film or episode [e], an entry of its own, watched today. An
+  /// episode is marked on its show when the workspace has that, exactly as in
+  /// the show's own rows; a film records a finished viewing, as Watched on
+  /// its page does.
+  Future<void> markTitle(MediaState state, MediaEntry e) {
+    final parent = e.type == 'Episode' ? _parentOf(state, e) : null;
+    // With no run shown, a plan says who it is watched with.
+    final who =
+        episodeRunPeople ??
+        e.plannedOf(episodePerson)?.who ??
+        _watchingWith(parent ?? e);
+    if (e.type == 'Episode') {
+      return parent == null
+          ? _markToday(state, e, null, own: e, who: who)
+          : _markToday(state, parent, e.place!.episode, own: e, who: who);
+    }
+    episodeMarked(e.id);
+    return episodeWrite(
+      'Watched ${e.title}${_with(who)}',
+      (s) =>
+          _viewingDone(s, s.entries[e.id]!, who, s.today) ??
+          [
+            // Not [watchedChanges]: it would finish a plan with others in it.
+            playthroughChange(s, e.id, {
+              'id': newMediaId(),
+              'state': 'finished',
+              'who': [...who]..sort(),
+              'watchers': <String>[],
+              'with': null,
+              'goal': null,
+              'started': null,
+              'finished': s.today,
+              'level': 'Watched',
+              'verdict': null,
+              'minutes': null,
+              'platform': null,
+              'slots': <String>[],
+            }),
+          ],
+    );
+  }
+
+  /// The menu of Episode entry [e]: what it is in its show's rows, then
+  /// [more], the list's own choices, given to [onMore].
+  Future<void> episodeEntryMenu(
+    MediaState state,
+    MediaEntry e, {
+    String? since,
+    List<MediaMenuItem<String>> more = const [],
+    Future<void> Function(String choice)? onMore,
+  }) {
+    final parent = _parentOf(state, e);
+    final cut = e.place?.episode?.indexOf('e');
+    return _episodeMenu(
+      state,
+      parent ?? e,
+      cut == null ? 0 : int.parse(e.place!.episode!.substring(1, cut)),
+      (
+        number: cut == null
+            ? 0
+            : int.parse(e.place!.episode!.substring(cut + 1)),
+        name: null,
+        released: e.released,
+      ),
+      since: since,
+      own: e,
+      whole: parent == null,
+      more: more,
+      onMore: onMore,
+    );
+  }
 
   /// Marks the next episode watched today (the show page's button).
   Future<void> watchedNext(MediaState state, MediaEntry e, String episode) =>
       _markToday(state, e, episode);
 
+  /// The menu of an episode of [e]; [whole]: [e] is the episode itself.
+  /// [own]: the row is the episode's entry.
   Future<void> _episodeMenu(
     MediaState state,
     MediaEntry e,
     int season,
     _Episode x, {
     String? since,
+    MediaEntry? own,
+    bool whole = false,
+    List<MediaMenuItem<String>> more = const [],
+    Future<void> Function(String choice)? onMore,
   }) async {
-    final id = 's${season}e${x.number}';
+    final id = whole ? null : 's${season}e${x.number}';
     final me = episodePerson;
     final aired = _aired(state, x);
-    final entry = _ownEpisodes(state, e)[(season, x.number)];
-    final today = e.watches.any(
-      (w) => w.person == me && w.episode == id && w.day == state.today,
+    final entry = own ?? _ownEpisodes(state, e)[(season, x.number)];
+    final name = _name(state, e, id, own);
+    // Everyone a tap counts for has it today already.
+    final today = _watchingWith(e).every(
+      (p) => e.watches.any(
+        (w) => w.person == p && w.episode == id && w.day == state.today,
+      ),
     );
     final watched = e.watches.any((w) => w.person == me && w.episode == id);
     final last = [
@@ -499,17 +756,26 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     // Something before it isn't watched yet.
     final seen = state.shownEpisodes(e, me, since: since);
     final behind =
-        _seasonsOf(state, e).any(
-          (s) =>
-              season != 0 &&
-              s.number != 0 &&
-              s.number < season &&
-              _count(seen, s.number) < s.episodes,
-        ) ||
-        _episodesOf(state, e, season).any(
-          (y) =>
-              y.number < x.number && !seen.contains('s${season}e${y.number}'),
-        );
+        !whole &&
+        (_seasonsOf(state, e).any(
+              (s) =>
+                  season != 0 &&
+                  s.number != 0 &&
+                  s.number < season &&
+                  _count(seen, s.number) < s.episodes,
+            ) ||
+            _episodesOf(state, e, season).any(
+              (y) =>
+                  y.number < x.number &&
+                  !seen.contains('s${season}e${y.number}'),
+            ) ||
+            // The row is an entry of a list: its show's episodes may not have
+            // been read here, so the numbers before it say it.
+            (own != null &&
+                ((season > 1 && _count(seen, season - 1) == 0) ||
+                    [
+                      for (var n = 1; n < x.number; n++) 's${season}e$n',
+                    ].any((y) => !seen.contains(y)))));
     final choice = await showMediaMenu<String>(
       context,
       items: [
@@ -521,11 +787,15 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             key: const ValueKey('media-episode-today'),
           ),
         if (aired && behind)
-          const MediaMenuItem(
+          MediaMenuItem(
             'up-to',
-            'Watched up to here…',
+            // In a list of several shows "here" would read as the list's
+            // order: it is the show's.
+            own == null
+                ? 'Watched up to here…'
+                : 'Watched ${_showName(e)} up to here…',
             icon: Icons.done_all,
-            key: ValueKey('media-episode-up-to'),
+            key: const ValueKey('media-episode-up-to'),
           ),
         if (aired)
           const MediaMenuItem(
@@ -552,17 +822,19 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             icon: Icons.open_in_new,
             key: ValueKey('media-episode-open'),
           ),
+        ...more,
       ],
     );
     if (!mounted || choice == null) return;
+    if (more.any((i) => i.value == choice)) return onMore!(choice);
     switch (choice) {
       case 'today':
-        await _markToday(state, e, id);
+        await (own == null ? _markToday(state, e, id) : markTitle(state, own));
       case 'open':
         openEpisodeEntry(entry!.id);
       case 'not':
         await episodeWrite(
-          '${_showName(e)} ${_label(id)} not watched',
+          '$name not watched',
           (s) => unwatchChanges(s, e.id, people: [me], episodes: [id]),
         );
       default:
@@ -571,10 +843,12 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         final r = await showDialog<({String? day, List<String> who})>(
           context: context,
           builder: (_) => MediaWatchedDialog(
-            verb: upTo
+            verb: id == null
+                ? 'Watched'
+                : upTo
                 ? 'Watched up to ${_label(id)}'
                 : 'Watched ${_label(id)}',
-            title: e.title,
+            title: own != null && !upTo ? own.title : e.title,
             today: state.today,
             person: me,
             people: episodePeople,
@@ -589,7 +863,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
           ),
         );
         if (r == null || !mounted) return;
-        var episodes = [id];
+        List<String?> episodes = [id];
         if (upTo) {
           final read = await airedEpisodes(
             state,
@@ -609,16 +883,12 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
               if (!seen.contains(x) || r.who.length > 1) x,
           ];
         }
+        episodeMarked(own?.id ?? e.id);
         await episodeWrite(
-          'Watched ${_showName(e)} ${upTo ? 'up to ' : ''}${_label(id)}',
-          (s) => watchChanges(
-            s,
-            e.id,
-            person: me,
-            who: r.who,
-            episodes: episodes,
-            day: r.day,
-          ),
+          upTo
+              ? 'Watched ${_showName(e)} up to ${_label(id!)}${_with(r.who)}'
+              : 'Watched $name${_with(r.who)}',
+          (s) => _watchedBy(s, e.id, episodes, r.who, r.day),
         );
     }
   }
@@ -635,10 +905,26 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     if (open == null && counts.every((c) => c.$1 == 0)) return null;
     if (!shared && open != null) {
       return Builder(
-        builder: (context) => Icon(
-          Icons.radio_button_unchecked,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              // Seen by the viewer, not yet by everyone the run waits for.
+              if (counts.single.$1 > 0)
+                Icon(
+                  Icons.check_circle,
+                  color: scheme.primary,
+                  semanticLabel: 'Watched',
+                ),
+              Icon(
+                Icons.radio_button_unchecked,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          );
+        },
       );
     }
     if (!shared) {

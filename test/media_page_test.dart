@@ -358,7 +358,7 @@ void main() {
     final menu = _texts(tester);
     expect(
       menu,
-      containsAllInOrder(['Solo backlog', '7', 'Together backlog', '3']),
+      containsAllInOrder(['Solo backlog', '6', 'Together backlog', '3']),
     );
     expect(menu, containsAllInOrder(['Ongoing', '2']));
     await tester.tap(find.byKey(const ValueKey('media-view-ongoing')));
@@ -1223,7 +1223,6 @@ void main() {
         'Long Winter',
         'Tide Keepers',
         'Paper Moon Rising',
-        'Starfall Tactics',
         'Orbit Saga',
         'achievements · 2 of 5 · next: Orbit Saga 3',
       ]),
@@ -1564,6 +1563,106 @@ void main() {
     await tester.pumpAndSettle();
     expect(together(kim).last, 'Twin Lanterns');
     expect(together(dana), together(kim));
+  });
+
+  testWidgets('In progress says how many episodes of a show are watched', (
+    tester,
+  ) async {
+    final f = MediaUiFixture().build();
+    final show = f.ops.add('Kelp Street', type: 'Show', auto: {'episodes': 12});
+    f.ops.apply(
+      (s) => watchChanges(
+        s,
+        show,
+        person: kim,
+        episodes: [for (var n = 1; n <= 5; n++) 's1e$n'],
+        day: '2026-12-09',
+      ),
+    );
+    await _pump(tester, f);
+    await _choose(tester, 'media-kind-shows');
+    expect(
+      _texts(tester).where((t) => t.startsWith('5 of 12 · watched Dec 9')),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('a backlog leaves out what is not out yet until asked; one with '
+      'no date stays', (tester) async {
+    final f = MediaUiFixture().build();
+    final soon = f.ops.add('Moonward Harbor', auto: {'released': '2999-03-01'});
+    final undated = f.ops.add('Paper Kites');
+    final later = f.ops.add('Kiln Saga 2', auto: {'released': '2999'});
+    final list = uid(0x900), run = uid(0x901);
+    f.ops.apply(
+      (s) => [
+        createListChange(id: list, name: 'Kiln Saga', kind: 'Series'),
+        listChange(
+          list,
+          members: [
+            {'entry': later, 'in': true},
+          ],
+        ),
+      ],
+    );
+    f.ops.apply(
+      (s) => createRunChanges(
+        s,
+        id: run,
+        list: list,
+        person: kim,
+        queue: 'Solo',
+        household: [kim, dana],
+      ),
+    );
+    for (final e in [undated, soon]) {
+      f.ops.apply((s) => [queueAddChange(s, kim, 'Solo', e, kind: 'entry')]);
+    }
+    final page = await _pump(tester, f);
+    await _choose(tester, 'media-view-backlog-solo');
+    expect(find.text('Paper Kites'), findsOneWidget);
+    expect(find.text('Moonward Harbor'), findsNothing);
+    expect(find.byKey(ValueKey('media-run-$run')), findsNothing);
+    expect(find.byIcon(Icons.drag_indicator), findsWidgets);
+    // A search is for a title one knows: it finds it.
+    await tester.enterText(
+      find.byKey(const ValueKey('media-search')),
+      'moonward',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Moonward Harbor'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-search-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('Moonward Harbor'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('media-filter')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-filter-unreleased')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('media-show-unreleased')));
+    await tester.pumpAndSettle();
+    expect(page.showUnreleased, isTrue);
+    expect(find.text('Moonward Harbor'), findsOneWidget);
+    expect(find.byKey(ValueKey('media-run-$run')), findsOneWidget);
+    expect(find.text('Paper Kites'), findsOneWidget);
+    expect(
+      find.byIcon(Icons.drag_indicator),
+      findsWidgets,
+      reason: 'nothing is filtered out, so the order can change',
+    );
+    await _choose(tester, 'media-show-unreleased');
+    expect(find.text('Moonward Harbor'), findsNothing);
+  });
+
+  testWidgets('a backlog with only titles not out yet says where they are', (
+    tester,
+  ) async {
+    final f = MediaUiFixture();
+    final soon = f.ops.add('Moonward Harbor', auto: {'released': '2999-03-01'});
+    f.ops.apply((s) => [queueAddChange(s, kim, 'Solo', soon, kind: 'entry')]);
+    await _pump(tester, f);
+    await _choose(tester, 'media-view-backlog-solo');
+    expect(find.text('Nothing released in Solo'), findsOneWidget);
+    await _choose(tester, 'media-show-unreleased');
+    expect(find.text('Moonward Harbor'), findsOneWidget);
   });
 }
 

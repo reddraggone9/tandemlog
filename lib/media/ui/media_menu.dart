@@ -49,6 +49,7 @@ class MediaMenuItem<T> {
     this.subtitle,
     this.key,
     this.checked,
+    this.divided = false,
   });
   final T value;
   final String label;
@@ -58,6 +59,20 @@ class MediaMenuItem<T> {
 
   /// Non-null: a check item (Saved for watching).
   final bool? checked;
+
+  /// A line above it: it starts another kind of choices.
+  final bool divided;
+
+  /// The same choice with that line.
+  MediaMenuItem<T> get under => MediaMenuItem(
+    value,
+    label,
+    icon: icon,
+    subtitle: subtitle,
+    key: key,
+    checked: checked,
+    divided: true,
+  );
 }
 
 /// A Media row's menu as a popover anchored where it was asked for, as
@@ -85,7 +100,8 @@ Future<T?> showMediaMenu<T>(
     ),
     requestFocus: true,
     items: [
-      for (final i in items)
+      for (final i in items) ...[
+        if (i.divided) const PopupMenuDivider(),
         if (i.checked != null)
           CheckedPopupMenuItem<T>(
             key: i.key,
@@ -104,6 +120,7 @@ Future<T?> showMediaMenu<T>(
               subtitle: i.subtitle == null ? null : Text(i.subtitle!),
             ),
           ),
+      ],
     ],
   );
 }

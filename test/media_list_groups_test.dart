@@ -1024,4 +1024,530 @@ void main() {
       expect(find.byType(MediaShowFold), findsNothing);
     });
   });
+
+  group('an episode or a film that is an entry of the list', () {
+    Finder mark(Shelf f, String title) => find.descendant(
+      of: _row(f, title),
+      matching: find.byKey(const ValueKey('media-episode-mark')),
+    );
+    Finder inRow(Shelf f, String title, String text) =>
+        find.descendant(of: _row(f, title), matching: find.text(text));
+    Map<String, Object?> episode(int show, int n, {String? released}) => {
+      'ids': {'tmdb': 'tv/$show/season/1/episode/$n'},
+      'released': ?released,
+    };
+    void run(Shelf f, String queue, {String? since}) {
+      f.ops.apply(
+        (s) => createRunChanges(
+          s,
+          id: uid(0x7f0),
+          list: f.list,
+          person: kim,
+          queue: queue,
+          household: [kim, dana],
+        ),
+      );
+      if (since != null) {
+        f.ops.apply(
+          (s) => [
+            runChange(uid(0x7f0), values: {'since': since}),
+          ],
+        );
+      }
+    }
+
+    /// Two shows in watch order with a film between; Kelp Street has an entry
+    /// of its own (outside the list), Bell Harbor has none.
+    (Shelf, String) mixed() {
+      final f = Shelf();
+      final show = f.ops.add(
+        'Kelp Street',
+        type: 'Show',
+        auto: {
+          'ids': {'tmdb': 'tv:1'},
+          'episodes': 3,
+        },
+      );
+      f.add(
+        'Kelp Street S1E1 “Low Tide”',
+        type: 'Episode',
+        auto: episode(1, 1),
+      );
+      f.add('Bell Harbor S1E1 “Fog”', type: 'Episode', auto: episode(2, 1));
+      f.add('A Lantern Too Far', type: 'Movie');
+      f.add('Kelp Street S1E2 “Ebb”', type: 'Episode', auto: episode(1, 2));
+      f.add(
+        'Kelp Street S1E3 “Flow”',
+        type: 'Episode',
+        auto: episode(1, 3, released: '2999-01-01'),
+      );
+      return (f, show);
+    }
+
+    testWidgets('the circle marks it, on its show too; the rest of the row '
+        'opens the menu, and Open there its page', (tester) async {
+      final (f, show) = mixed();
+      final opened = <String>[];
+      await _pump(tester, f, openEntry: opened.add);
+      const first = 'Kelp Street S1E1 “Low Tide”';
+      expect(inRow(f, first, 'Next'), findsOneWidget);
+      final row = tester.getRect(_row(f, first)),
+          target = tester.getRect(mark(f, first));
+      expect(target.right, row.right);
+      expect(target.size, const Size(56, 48));
+      expect(row.height, 64, reason: 'as every row of the list');
+      await tester.tapAt(Offset(target.left - 4, target.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.text('Watched today'), findsOneWidget);
+      expect(find.text('Remove from Shelf'), findsOneWidget);
+      expect(find.byType(PopupMenuDivider), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('media-episode-open')));
+      await tester.pumpAndSettle();
+      expect(opened, [f.ids[first]]);
+      await tester.tap(mark(f, first));
+      await tester.pumpAndSettle();
+      final host = tester.state<_HostState>(find.byType(_Host));
+      expect(host.labels, ['Watched Kelp Street S1E1']);
+      expect(f.ops.state.entries[show]!.watched, {kim: 1});
+      expect(
+        f.ops.state.doneFor(f.ops.state.entries[f.ids[first]]!, kim),
+        true,
+      );
+      expect(mark(f, first), findsNothing);
+      // One whose show has no entry is marked on itself.
+      await tester.tap(mark(f, 'Bell Harbor S1E1 “Fog”'));
+      await tester.pumpAndSettle();
+      expect(host.labels.last, 'Watched Bell Harbor S1E1');
+      expect(f.ops.state.entries[f.ids['Bell Harbor S1E1 “Fog”']]!.watched, {
+        kim: 1,
+      });
+      // Not out yet: no circle, but its menu has the list's choices.
+      expect(mark(f, 'Kelp Street S1E3 “Flow”'), findsNothing);
+      await tester.tap(_row(f, 'Kelp Street S1E3 “Flow”'));
+      await tester.pumpAndSettle();
+      expect(find.text('Watched today'), findsNothing);
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('a watch marked on the show shows here, and Not watched here '
+        'takes it back there', (tester) async {
+      final (f, show) = mixed();
+      f.ops.apply(
+        (s) => watchChanges(s, show, person: kim, episodes: ['s1e2']),
+      );
+      await _pump(tester, f);
+      const second = 'Kelp Street S1E2 “Ebb”';
+      expect(mark(f, second), findsNothing);
+      await tester.tap(_row(f, second));
+      await tester.pumpAndSettle();
+      expect(find.text('Watched again today'), findsOneWidget);
+      expect(find.text('Watched Kelp Street up to here…'), findsOneWidget);
+      await tester.tap(find.text('Not watched'));
+      await tester.pumpAndSettle();
+      expect(f.ops.state.entries[show]!.watched[kim] ?? 0, 0);
+      expect(mark(f, second), findsOneWidget);
+    });
+
+    testWidgets('a film has the circle too and its tap still opens its page', (
+      tester,
+    ) async {
+      final (f, _) = mixed();
+      final opened = <String>[];
+      await _pump(tester, f, openEntry: opened.add);
+      const film = 'A Lantern Too Far';
+      expect(
+        tester.getRect(mark(f, film)).right,
+        tester.getRect(mark(f, 'Bell Harbor S1E1 “Fog”')).right,
+      );
+      await tester.tap(_row(f, film));
+      await tester.pumpAndSettle();
+      expect(opened, [f.ids[film]]);
+      await tester.tap(mark(f, film));
+      await tester.pumpAndSettle();
+      final p = f.ops.state.entries[f.ids[film]]!.playthroughs.single;
+      expect((p.state, p.finished), ('finished', f.ops.today));
+      expect(p.who, [kim]);
+      expect(mark(f, film), findsNothing);
+    });
+
+    testWidgets('in a Together run one tap counts for its people', (
+      tester,
+    ) async {
+      final (f, show) = mixed();
+      run(f, 'Together');
+      await _pump(tester, f);
+      await tester.tap(mark(f, 'Kelp Street S1E1 “Low Tide”'));
+      await tester.pumpAndSettle();
+      expect(f.ops.state.entries[show]!.watched, {kim: 1, dana: 1});
+      expect(find.text('Together · 1 of 5'), findsOneWidget);
+      expect(inRow(f, 'Bell Harbor S1E1 “Fog”', 'Next'), findsOneWidget);
+    });
+
+    testWidgets('in a Solo run it counts for its person, whoever the show is '
+        'being watched with', (tester) async {
+      final (f, show) = mixed();
+      f.ops.apply(
+        (s) => startChanges(
+          s,
+          show,
+          person: kim,
+          who: [kim, dana],
+          started: '2026-12-01',
+        ),
+      );
+      await _pump(tester, f);
+      const first = 'Kelp Street S1E1 “Low Tide”';
+      await tester.tap(mark(f, first));
+      await tester.pumpAndSettle();
+      expect(f.ops.state.entries[show]!.watched, {kim: 1, dana: 1});
+      expect(
+        tester.state<_HostState>(find.byType(_Host)).labels.last,
+        'Watched Kelp Street S1E1 with Dana',
+      );
+      run(f, 'Solo');
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, f);
+      await tester.tap(mark(f, 'Kelp Street S1E2 “Ebb”'));
+      await tester.pumpAndSettle();
+      expect(f.ops.state.entries[show]!.watched, {kim: 2, dana: 1});
+    });
+
+    testWidgets('a Together run waits for each of its people: seen by one, a '
+        'title has their ✓ and the circle, on a show\'s rows too', (
+      tester,
+    ) async {
+      final (f, _) = mixed();
+      final other = f.add(
+        'Harbor Lane',
+        type: 'Show',
+        auto: {
+          'ids': {'tmdb': 'tv:3'},
+          'episodes': 2,
+        },
+      );
+      const first = 'Kelp Street S1E1 “Low Tide”', film = 'A Lantern Too Far';
+      f.ops.apply(
+        (s) => [
+          ...watchChanges(s, f.ids[first]!, person: kim, episodes: [null]),
+          ...watchChanges(s, other, person: kim, episodes: ['s1e1']),
+          ...watchedChanges(s, f.ids[film]!, person: kim, date: '2026-01-02'),
+        ],
+      );
+      run(f, 'Together');
+      await _pump(
+        tester,
+        f,
+        episodes: GuideFake({
+          3: {1: 2},
+        }),
+      );
+      for (final t in [first, film]) {
+        expect(
+          find.descendant(
+            of: _row(f, t),
+            matching: find.byIcon(Icons.check_circle),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(mark(f, t));
+        await tester.pumpAndSettle();
+        expect(mark(f, t), findsNothing);
+        expect(
+          f.ops.state.doneBy(f.ops.state.entries[f.ids[t]]!, [kim, dana]),
+          isTrue,
+        );
+      }
+      await tester.tap(find.byKey(ValueKey('media-show-fold-$other')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: _line('E1 '), matching: _watched()),
+        findsOneWidget,
+      );
+      await tester.tap(_circle('E1 '));
+      await tester.pumpAndSettle();
+      expect(f.ops.state.entries[other]!.watched, {kim: 1, dana: 1});
+      expect(_circle('E1 '), findsNothing);
+    });
+
+    testWidgets(
+      'a plan of one\'s own is finished by it: for the run\'s people, '
+      'and on another day',
+      (tester) async {
+        final (f, _) = mixed();
+        const film = 'A Lantern Too Far', fog = 'Bell Harbor S1E1 “Fog”';
+        f.ops.apply(
+          (s) => [
+            for (final t in [film, fog])
+              planChange(s, f.ids[t]!, person: kim, who: [kim]),
+          ],
+        );
+        run(f, 'Together');
+        await _pump(tester, f);
+        await tester.tap(mark(f, film));
+        await tester.pumpAndSettle();
+        final p = f.ops.state.entries[f.ids[film]]!.playthroughs.single;
+        expect(p.state, 'finished');
+        expect(p.who, unorderedEquals([kim, dana]));
+        expect(mark(f, film), findsNothing);
+        await tester.tap(_row(f, fog));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Watched another day…'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        final q = f.ops.state.entries[f.ids[fog]]!.playthroughs.single;
+        expect((q.state, q.finished), ('finished', '2026-12-09'));
+        expect(mark(f, fog), findsNothing);
+      },
+    );
+
+    testWidgets('a viewing or plan with someone else in it stays open when a '
+        'tap counts only for me', (tester) async {
+      final (f, show) = mixed();
+      const film = 'A Lantern Too Far', first = 'Kelp Street S1E1 “Low Tide”';
+      f.ops.apply(
+        (s) => [
+          for (final t in [film, first])
+            planChange(s, f.ids[t]!, person: kim, who: [kim, dana]),
+          ...startChanges(
+            s,
+            show,
+            person: kim,
+            who: [kim, dana],
+            started: '2026-12-01',
+          ),
+        ],
+      );
+      f.ops.apply(
+        (s) => watchChanges(
+          s,
+          show,
+          person: kim,
+          episodes: ['s1e2', 's1e3'],
+          day: '2026-12-02',
+        ),
+      );
+      run(f, 'Solo');
+      await _pump(tester, f);
+      for (final t in [film, first]) {
+        await tester.tap(mark(f, t));
+        await tester.pumpAndSettle();
+        expect(mark(f, t), findsNothing);
+        expect(
+          f.ops.state.entries[f.ids[t]]!.plannedOf(kim)?.who,
+          unorderedEquals([kim, dana]),
+          reason: t,
+        );
+        expect(
+          f.ops.state.doneFor(f.ops.state.entries[f.ids[t]]!, dana),
+          isFalse,
+        );
+      }
+      // It was my last episode, not Dana's: our viewing goes on.
+      final e = f.ops.state.entries[show]!;
+      expect(e.watched, {kim: 3});
+      expect(e.activeOf(dana), isNotNull);
+      expect(f.ops.state.doneFor(e, dana), isFalse);
+    });
+
+    testWidgets('a plan of the episode is finished from its show\'s rows too, '
+        'and with no run by everyone in it', (tester) async {
+      final (f, show) = mixed();
+      const first = 'Kelp Street S1E1 “Low Tide”', film = 'A Lantern Too Far';
+      f.ops.apply(
+        (s) => [
+          planChange(s, f.ids[first]!, person: kim, who: [kim]),
+          planChange(s, f.ids[film]!, person: kim, who: [kim, dana]),
+          listChange(
+            f.list,
+            members: [
+              {'entry': show, 'in': true, 'manualPosition': 90},
+            ],
+          ),
+        ],
+      );
+      await _pump(
+        tester,
+        f,
+        episodes: GuideFake({
+          1: {1: 3},
+        }),
+      );
+      await tester.tap(mark(f, film));
+      await tester.pumpAndSettle();
+      final p = f.ops.state.entries[f.ids[film]]!.playthroughs.single;
+      expect(p.state, 'finished');
+      expect(p.who, unorderedEquals([kim, dana]));
+      await tester.tap(find.byKey(ValueKey('media-show-fold-$show')));
+      await tester.pumpAndSettle();
+      await tester.tap(_circle('E1 '));
+      await tester.pumpAndSettle();
+      expect(mark(f, first), findsNothing);
+      expect(
+        f.ops.state.entries[f.ids[first]]!.playthroughs.single.state,
+        'finished',
+      );
+    });
+
+    testWidgets('while a show is watched again its episode here waits too', (
+      tester,
+    ) async {
+      final (f, show) = mixed();
+      f.ops.apply(
+        (s) => watchChanges(
+          s,
+          show,
+          person: kim,
+          episodes: ['s1e1', 's1e2', 's1e3'],
+          day: '2026-01-02',
+        ),
+      );
+      f.ops.apply(
+        (s) => startChanges(s, show, person: kim, started: '2026-12-01'),
+      );
+      await _pump(tester, f);
+      const first = 'Kelp Street S1E1 “Low Tide”';
+      expect(
+        find.descendant(
+          of: _row(f, first),
+          matching: find.byIcon(Icons.replay),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(mark(f, first));
+      await tester.pumpAndSettle();
+      expect(mark(f, first), findsNothing);
+      final s = f.ops.state;
+      expect(s.shownEpisodes(s.entries[show]!, kim), {'s1e1'});
+    });
+
+    testWidgets('a run from a day: ↻ beside the circle, Last too, until it is '
+        'watched again', (tester) async {
+      final (f, show) = mixed();
+      f.ops.apply(
+        (s) => watchChanges(
+          s,
+          show,
+          person: kim,
+          episodes: ['s1e1'],
+          day: '2026-01-02',
+        ),
+      );
+      run(f, 'Solo', since: '2026-12-01');
+      f.ops.apply(
+        (s) => [
+          runChange(
+            uid(0x7f0),
+            members: [
+              {'entry': f.ids['Bell Harbor S1E1 “Fog”'], 'last': true},
+            ],
+          ),
+        ],
+      );
+      await _pump(tester, f);
+      const first = 'Kelp Street S1E1 “Low Tide”';
+      Finder replay() => find.descendant(
+        of: _row(f, first),
+        matching: find.byIcon(Icons.replay),
+      );
+      expect(replay(), findsOneWidget);
+      expect(inRow(f, 'Bell Harbor S1E1 “Fog”', 'Last'), findsOneWidget);
+      expect(mark(f, 'Bell Harbor S1E1 “Fog”'), findsOneWidget);
+      await tester.tap(mark(f, first));
+      await tester.pumpAndSettle();
+      expect(replay(), findsNothing);
+      expect(mark(f, first), findsNothing);
+      expect(find.text('1 of 5'), findsOneWidget);
+      // Asked for again the same day, it counts from tomorrow: today's tap
+      // would change nothing, so there is no circle.
+      await tester.tap(_row(f, first));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rewatch in Solo run'));
+      await tester.pumpAndSettle();
+      expect(replay(), findsOneWidget);
+      expect(mark(f, first), findsNothing);
+    });
+
+    testWidgets('rows marked here stay in place when they would join the '
+        'folded finished ones', (tester) async {
+      final f = Shelf();
+      for (var n = 1; n <= 7; n++) {
+        f.add(
+          'Kelp Street S1E$n “Part $n”',
+          type: 'Episode',
+          auto: episode(1, n),
+        );
+      }
+      for (var n = 1; n <= 5; n++) {
+        f.ops.apply(
+          (s) => watchChanges(
+            s,
+            f.ids['Kelp Street S1E$n “Part $n”']!,
+            person: kim,
+            episodes: [null],
+          ),
+        );
+      }
+      await _pump(tester, f);
+      expect(find.text('5 finished'), findsOneWidget);
+      const sixth = 'Kelp Street S1E6 “Part 6”';
+      final at = tester.getTopLeft(_row(f, sixth));
+      await tester.tap(mark(f, sixth));
+      await tester.pumpAndSettle();
+      expect(find.text('5 finished'), findsOneWidget);
+      expect(tester.getTopLeft(_row(f, sixth)), at);
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, f);
+      expect(find.text('6 finished'), findsOneWidget);
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('a shared list: my column has the circle, and Next stays '
+          'readable, at ${scale.round() * 100}% text', (tester) async {
+        final f = Shelf(owners: [kim, dana]);
+        const title = 'Kelp Street S1E1 “Low Tide”';
+        f.add(title, type: 'Episode', auto: episode(1, 1));
+        f.ops.apply(
+          (s) => watchChanges(s, f.ids[title]!, person: dana, episodes: [null]),
+        );
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pump(tester, f);
+        expect(tester.takeException(), isNull);
+        expect(inRow(f, title, 'Next'), findsOneWidget);
+        final theirs = tester.getRect(
+          find.descendant(
+            of: _row(f, title),
+            matching: find.byIcon(Icons.check),
+          ),
+        );
+        expect(tester.getRect(mark(f, title)).overlaps(theirs), isFalse);
+        await tester.tap(mark(f, title));
+        await tester.pumpAndSettle();
+        expect(f.ops.state.entries[f.ids[title]]!.watched, {kim: 1, dana: 1});
+        expect(mark(f, title), findsNothing);
+      });
+    }
+
+    testWidgets('a long press let go in place opens the menu; the row and its '
+        'circle are two actions to a screen reader', (tester) async {
+      final handle = tester.ensureSemantics();
+      final (f, _) = mixed();
+      await _pump(tester, f);
+      const first = 'Kelp Street S1E1 “Low Tide”';
+      expect(
+        find.semantics.byLabel('Mark $first watched today'),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      handle.dispose();
+      final before = f.order;
+      final g = await tester.startGesture(tester.getCenter(_row(f, first)));
+      await tester.pump(const Duration(milliseconds: 700));
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Watched today'), findsOneWidget);
+      expect(f.order, before);
+    });
+  });
 }

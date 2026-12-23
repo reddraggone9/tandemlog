@@ -116,6 +116,10 @@ class MediaPageState extends State<MediaPage> {
   /// Games, or Shows & movies.
   var games = true;
   final filters = <MediaFilter>{};
+
+  /// The backlogs show what isn't out yet too (design/media.md §8: hidden
+  /// unless asked for).
+  bool showUnreleased = false;
   String? _actionError;
   BuildContext? _dialog;
   final _search = TextEditingController();
@@ -176,6 +180,7 @@ class MediaPageState extends State<MediaPage> {
       view = MediaView.inProgress;
       queue = 'Solo';
       filters.clear();
+      showUnreleased = false;
       _actionError = null;
       _leaveAdd();
     }
@@ -248,6 +253,8 @@ class MediaPageState extends State<MediaPage> {
   /// copies and a Solo game someone watches); a checked one is kept, neither
   /// shown nor applied where it isn't offered (design/media.md §8, rc.6).
   bool _offered(MediaFilter f) => switch (f) {
+    // A backlog hides them, and has Show unreleased instead.
+    MediaFilter.unreleased => view != MediaView.backlog,
     MediaFilter.saved => view == MediaView.backlog && games,
     MediaFilter.notOwned => view != MediaView.ownedNotPlanned && games,
     _ => true,
@@ -262,8 +269,30 @@ class MediaPageState extends State<MediaPage> {
       if (r.entry != null ? _kind(r.entry!) : _runKind(r.run!)) r,
   ];
 
+  /// Nothing of [r] can be started yet: a title that isn't out, or a run
+  /// with only such titles left. A title with no date counts as out.
+  bool _unreleased(MediaBacklogRow r) {
+    final s = widget.state;
+    if (r.entry case final e?) return !mediaReleased(e.released, s.today);
+    final run = r.run!;
+    if (s.runProgress(run).next != null) return false;
+    final left = [
+      for (final m in run.members)
+        if (!s.runDone(run, m.entry)) m.entry,
+    ];
+    return left.isNotEmpty &&
+        left.every((e) => !mediaReleased(e.released, s.today));
+  }
+
+  /// The rows of backlog [q] as it shows them: without what isn't out yet,
+  /// unless asked for or searched for.
+  List<MediaBacklogRow> _outBacklog(MediaPersonView v, String q) => [
+    for (final r in _backlogOf(v, q))
+      if (showUnreleased || _query.isNotEmpty || !_unreleased(r)) r,
+  ];
+
   List<MediaBacklogRow> _shownBacklog(MediaPersonView v) => [
-    for (final r in _backlogOf(v, queue))
+    for (final r in _outBacklog(v, queue))
       if (_applied.every((f) => _rowFilter(r, f)) &&
           (_query.isEmpty || _rowSearch(r, _query)))
         r,
@@ -305,7 +334,7 @@ class MediaPageState extends State<MediaPage> {
   /// Rows of the current view (search ignored) that [f] keeps.
   int _filterCount(MediaPersonView v, MediaFilter f) {
     if (view == MediaView.backlog) {
-      return _backlogOf(v, queue).where((r) => _rowFilter(r, f)).length;
+      return _outBacklog(v, queue).where((r) => _rowFilter(r, f)).length;
     }
     return _viewEntries(v).where((e) => _entryFilter(e, f)).length;
   }
@@ -344,8 +373,11 @@ class MediaPageState extends State<MediaPage> {
     final person = widget.person;
     if (person == null) return const [];
     final v = widget.state.view(person);
-    final solo = _backlogOf(v, 'Solo').length;
-    final together = _backlogOf(v, 'Together').length;
+    final solo = _outBacklog(v, 'Solo').length;
+    final together = _outBacklog(v, 'Together').length;
+    final unreleased = view == MediaView.backlog
+        ? _backlogOf(v, queue).where(_unreleased).length
+        : 0;
     final ongoing = _ongoingOf(v).length;
     final owned = _ownedOf(v).length;
     // Every view says how many rows it has (rc.8, request 2026-12-14: "Why
@@ -430,7 +462,17 @@ class MediaPageState extends State<MediaPage> {
         radio: true,
         key: const ValueKey('media-kind-shows'),
       ),
-      if (shownFilters.isNotEmpty) const PopupMenuDivider(),
+      if (shownFilters.isNotEmpty || unreleased > 0 || _showing)
+        const PopupMenuDivider(),
+      if (unreleased > 0 || _showing)
+        _menuItem(
+          'unreleased',
+          'Show unreleased',
+          checked: showUnreleased,
+          radio: false,
+          trailing: '$unreleased',
+          key: const ValueKey('media-show-unreleased'),
+        ),
       for (final (f, n) in shownFilters)
         _menuItem(
           f,
@@ -462,7 +504,14 @@ class MediaPageState extends State<MediaPage> {
     ];
   }
 
+  /// Show unreleased is on and this view has it.
+  bool get _showing => showUnreleased && view == MediaView.backlog;
+
   void _onFilter(Object choice) {
+    if (choice == 'unreleased') {
+      setState(() => showUnreleased = !showUnreleased);
+      return;
+    }
     if (choice == 'lists') {
       widget.onOpenLists?.call();
       return;
@@ -620,8 +669,10 @@ class MediaPageState extends State<MediaPage> {
     final person = widget.person!;
     final q = _targetQueue;
     final today = widget.today();
+    String? added;
     await _apply('Add ${c.title}', (state) {
       final built = c.build(state, today);
+      added = built.id;
       final have = state.entries[built.id];
       return [
         ...built.changes,
@@ -646,7 +697,7 @@ class MediaPageState extends State<MediaPage> {
           ),
       ];
     });
-    _afterAdd(q);
+    _afterAdd(q, added);
   }
 
   Future<void> _addTyped(String title) async {
@@ -672,12 +723,15 @@ class MediaPageState extends State<MediaPage> {
         ),
       ],
     );
-    _afterAdd(q);
+    _afterAdd(q, id);
   }
 
-  void _afterAdd(String q) {
+  /// Shows [entry] where it was added; one that isn't out yet too.
+  void _afterAdd(String q, String? entry) {
     if (!mounted || _actionError != null) return;
+    final released = widget.state.entries[entry]?.released;
     setState(() {
+      if (!mediaReleased(released, widget.state.today)) showUnreleased = true;
       _leaveAdd();
       view = MediaView.backlog;
       queue = q;
@@ -779,7 +833,7 @@ class MediaPageState extends State<MediaPage> {
   Future<void> _addOwn(MediaEntry e) async {
     final q = _targetQueue;
     await _addToQueue(e, q);
-    _afterAdd(q);
+    _afterAdd(q, e.id);
   }
 
   String? _ownLine(MediaEntry e, String person) {
@@ -1171,7 +1225,9 @@ class MediaPageState extends State<MediaPage> {
   Future<String?> _pickAfter(MediaBacklogRow moving) {
     final rows = [
       for (final r in widget.state.view(widget.person!).backlog(queue))
-        if (r.row.target != moving.row.target) r,
+        if (r.row.target != moving.row.target &&
+            (showUnreleased || !_unreleased(r)))
+          r,
     ];
     return showDialog<String>(
       context: context,
@@ -1341,6 +1397,14 @@ class MediaPageState extends State<MediaPage> {
       today: widget.state.today,
       slotNames: _slotNames(r.entry, r.playthrough, person),
       since: r.entry.activesOf(person).length > 1,
+      episodes: switch (r.entry.watchTotal) {
+        final total? when r.entry.type == 'Show' || r.entry.type == 'Season' =>
+          (
+            watched: widget.state.runWatched(r.entry, person) ?? 0,
+            total: total,
+          ),
+        _ => null,
+      },
     ),
     line3: mediaLatestNote(r.entry),
     // Opens the entry at this row's run (a game can have several going).
@@ -1682,15 +1746,23 @@ class MediaPageState extends State<MediaPage> {
   Widget _backlog(MediaPersonView v, String person) {
     final rows = _pendingOrder.show(_shownBacklog(v), (r) => r.row.target);
     if (rows.isEmpty) {
+      final waiting = _applied.isEmpty && _query.isEmpty
+          ? _backlogOf(v, queue).length
+          : 0;
       return ListView(
         key: const ValueKey('media-rows'),
         children: [
-          _empty(
-            _applied.isEmpty && _query.isEmpty
-                ? 'Nothing in $queue'
-                : 'Nothing matches',
-            hint: 'Add something above.',
-          ),
+          waiting > 0
+              ? _empty(
+                  'Nothing released in $queue',
+                  hint: 'Show unreleased in the Filter menu has $waiting more.',
+                )
+              : _empty(
+                  _applied.isEmpty && _query.isEmpty
+                      ? 'Nothing in $queue'
+                      : 'Nothing matches',
+                  hint: 'Add something above.',
+                ),
         ],
       );
     }

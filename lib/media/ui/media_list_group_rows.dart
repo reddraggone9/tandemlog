@@ -199,6 +199,42 @@ typedef MediaMarkTarget = ({
   VoidCallback onTap,
 });
 
+/// Marks an episode or a film watched today: the control over or around an
+/// empty circle, the same wherever one shows.
+class MediaMarkButton extends StatelessWidget {
+  const MediaMarkButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.onLongPress,
+    this.child,
+  });
+  final String label;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Mark watched today',
+    // On hover only: a long press is the row's here too (its menu, a drag).
+    triggerMode: TooltipTriggerMode.manual,
+    excludeFromSemantics: true,
+    child: Semantics(
+      container: true,
+      button: true,
+      label: label,
+      child: InkWell(
+        key: const ValueKey('media-episode-mark'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: child,
+      ),
+    ),
+  );
+}
+
 /// One line under an unfolded show: a season (it opens in turn) or an
 /// episode. [marks] say who watched it, as the show's own row does.
 class MediaEpisodeLine extends StatelessWidget {
@@ -299,22 +335,10 @@ class MediaEpisodeLine extends StatelessWidget {
           width: mark.width,
           top: 0,
           bottom: 0,
-          child: Tooltip(
-            message: 'Mark watched today',
-            // On hover only: a long press is the row's menu here too.
-            triggerMode: TooltipTriggerMode.manual,
-            excludeFromSemantics: true,
-            child: Semantics(
-              container: true,
-              button: true,
-              label: mark.label,
-              child: InkWell(
-                key: const ValueKey('media-episode-mark'),
-                borderRadius: BorderRadius.circular(20),
-                onTap: mark.onTap,
-                onLongPress: onLongPress,
-              ),
-            ),
+          child: MediaMarkButton(
+            label: mark.label,
+            onTap: mark.onTap,
+            onLongPress: onLongPress,
           ),
         ),
       ],

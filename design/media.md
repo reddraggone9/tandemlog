@@ -584,7 +584,8 @@ one chosen (radio marks): In progress · Solo backlog `N` · Together backlog
 `N` · Finished · Ongoing `N` · Owned, unplanned `N` (§13). Then Games | Shows & movies, one chosen (radio
 marks). Then filters with their counts, each a checkbox that narrows the
 current view and stacks with the others: Not owned (games), Unreleased,
-Saved for watching (games, Backlog only), Choose match; then All lists…
+Saved for watching (games, Backlog only), Choose match (a backlog has Show
+unreleased instead of Unreleased, below); then All lists…
 (opens the lists chooser) and Slots… (the person's slots, §12).
 **Only what applies (rc.6, request 2026-12-13: "It looks like they're 0 for
 everything; should we hide them if they're empty? And they also show up
@@ -654,7 +655,17 @@ shared Together queue (the same rows and order on every person's device;
 either person's reorder moves it for both). A row is an entry or a **run**: run line 1 is the
 list name, line 2 `goal · 2 of 17 · next: <title>` (only values that exist).
 A row whose entry is being played is hidden while it is (Drop brings it back
-in place). Reorder: drag the handle for short moves; long-press → Move to top
+in place). **What isn't out yet is left out** (request 2026-12-22: "Didn't I
+say something about hiding unreleased entries in the backlog by default?
+Probably not in lists."): the backlog is where one looks for something to
+start. That is an entry with a release date after today, and a run with only
+such titles left; no date counts as out. Filter → **Show unreleased `N`**
+puts them back in their places among the others, dimmed, until Media is
+opened again; it narrows nothing, so rows still drag and the Filter icon
+stays plain. A search finds them without it, and adding one turns it on, so
+what was just added shows. The view's count is of the rows shown. A backlog
+with nothing else says `Nothing released in Solo`. Lists always show them,
+dimmed. Reorder: drag the handle for short moves; long-press → Move to top
 / Move to bottom / Move after… (search picker) / Move to <other queue> /
 Saved for watching (Solo rows) / Remove from <queue> (the row goes; the
 entry stays; a run's row ends the run). "Saved for watching" rows carry a small
@@ -673,7 +684,9 @@ end. Empty state: `Nothing finished`.
 enlarged text line 2 may wrap once so its end, e.g. `played Dec 5`, still shows). Cover
 thumbnail (40×56; the title's initial while no cover is cached), line 1 the
 title (↻ when a replay is planned). Line 2, only values that exist, in this
-order: `played Jun 13` (Last played, §3) · `9½ h` · goal (`Goal: …`, not Credits) · objectives
+order: `5 of 12` (a show in In progress: episodes watched, of a rewatch its
+own; request 2026-12-22; first, as a run's row counts in Backlog, so a phone
+never cuts it) · `played Jun 13` (Last played, §3) · `9½ h` · goal (`Goal: …`, not Credits) · objectives
 (`<label>: N objectives open`) · slot tags · `HLTB 28 h · MC 87`. The
 played date leads: In progress is ordered by it, and a phone cuts the line
 at the end, so long slot tags (`Series: The Long Saga Collection`) must not push it
@@ -1029,9 +1042,7 @@ Question: *what's in this list, in order, where am I and what's next?*
     (`Mark E3 Name watched today`) are two controls. Left out: a ⋮ per row,
     compared 2026-12-22: it adds a second column of controls to every row
     and takes about 44 px from the title, for a menu a tap on the row opens
-    anyway. Episodes that are entries of the list (an order across shows)
-    have no circle: their tap opens the entry's page, where Watched asks who
-    with. One tap writes, so
+    anyway. One tap writes, so
     one tap takes it back where it happened: a brief notice (`Watched Kelp
     Street S2E4 · Undo`, as when a task is completed), then `Undo Watched …`
     first in the page's ⋮, or Ctrl+Z. Not a button in the app bar: one that
@@ -1044,6 +1055,39 @@ Question: *what's in this list, in order, where am I and what's next?*
     When (Today, Yesterday, Pick a day…, Day not known) and Who with.
     Catching up starts at Day not known, in a rewatch or a run that counts
     from a day at Today.
+  - *Lists with single episodes* (an order across shows, or a special among
+    seasons; request 2026-12-22: "Should it be so different?"). An episode
+    that is an entry of the list keeps the list's row (cover, year, drag),
+    and works as in its show's rows: the circle marks it, a tap on the row
+    opens the menu, a long press let go in place too. It is marked on its
+    show when the workspace has that, so it ends the viewing or starts the
+    rewatch there as the show's rows do, and either place shows it (§3 "One
+    show, several entries"). The menu has the same choices, the catching up
+    one with the show's name (`Watched Kelp Street up to here…`: "here" would
+    read as the list's order), Open for its page, then under a line what the
+    list offers (Leave out of … run, Don't count in …, Remove from …).
+    `Next`, `Last` and ↻ stand before the circle. Two differences stay
+    because the list is an order: such rows drag, and one not out yet still
+    has a menu.
+  - *Films* have the circle in every list, for the same reason (watched in
+    one go), so none looks unmarkable between episodes. It records a finished
+    viewing, as Watched on the page does; a tap on the row still opens the
+    page.
+  - *Who a tap counts for:* the people of the run shown, else of the viewing
+    going, else the viewer; the menu's "Who with" starts there too, and the
+    notice names anyone else (`Watched Kelp Street S2E4 with Dana`). A
+    viewing going or planned with someone the tap doesn't count for stays
+    open; a plan it covers is finished, wherever the episode was marked.
+  - *Until when:* the circle stays empty until the run shown counts the title.
+    One the viewer has seen without the others of a Together run has their ✓
+    and then the circle. In a shared list, whose columns are each person's
+    own, the viewer's circle goes with their own watch. While a show is
+    watched again, an episode of it not seen this time has ↻ and the circle.
+  - *No circle where today can't count:* asked to watch again on the day it
+    was watched, a title counts from tomorrow in that run.
+  - *Rows marked on this visit stay put,* with their ✓: they join `N
+    finished` the next time the list opens, so nothing moves under the
+    finger.
   - *One folding style* (request 2026-12-22: "I'm not as sure on the two
     different show styles"): everything that folds looks the same, a shaded
     bold row with its count or ✓ and a chevron (a group, an unfolded show, a
@@ -1077,12 +1121,14 @@ Question: *what's in this list, in order, where am I and what's next?*
 - **Shared list** (two or more owners): instead of one mark, each owner's
   progress on the right: initial badge with ✓, or `24/33` episodes for a
   show, each owner in a column as wide as its widest mark at the current
-  text size. No source header, no per-row source lines. Where those
+  text size (narrower in a
+  list with no shows, which counts nothing). No source header, no per-row source lines. Where those
   columns would leave the title under about eight characters (large text
   on a phone), the title takes the row's width and wraps (up to three
   lines) and the type/year line shares the line below with the progress
   (rc.8, request 2026-12-14: "Neither seems great. Is there no better
-  option?").
+  option?"). Where marks take the row's end, `Next` and `Last` start the
+  line below the title.
 - Left out: the list's kind, sources, any caption. A shared list of
   shows and films keeps each item's type on line 2 (`Movie · 2025`).
 - Rows in those groups keep list order, carry no mark and are not dimmed.

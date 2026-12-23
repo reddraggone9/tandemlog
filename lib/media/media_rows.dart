@@ -68,7 +68,8 @@ List<String> _facts(MediaEntry e) => [
 ];
 
 /// Line 2 of an In progress or Ongoing row: played · hours · goal ·
-/// objectives · slot tags · HLTB · MC (only values that exist). The played
+/// objectives · slot tags · HLTB · MC (only values that exist). A show starts
+/// with how many of its [episodes] are watched (`5 of 12`). The played
 /// date leads because In progress is ordered by it and the line is cut at
 /// the end on a phone; long slot names (`Series: …`) come after it.
 /// [since] puts the run's start first (set when the game has several runs
@@ -81,8 +82,10 @@ String? mediaProgressLine(
   required String today,
   List<String> slotNames = const [],
   bool since = false,
+  ({int watched, int total})? episodes,
 }) {
   final parts = [
+    if (episodes != null) '${episodes.watched} of ${episodes.total}',
     // A game with several runs going: say which run this row is.
     if (since && p.started != null)
       'since ${mediaShortDate(p.started!, today)}',
