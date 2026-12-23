@@ -214,6 +214,12 @@ circle; In progress says `5 of 12` for shows; the backlogs leave out what
 isn't released unless Show unreleased is on.
 [Evidence](../evidence/prerelease-2026.12.1-rc.15/README.md).
 
+[2026.12.1-rc.16](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.16)
+(build 145, prerelease 2026-12-23, in the owner's trial): long lists drop far
+fewer frames while covers and the catalogue's answers arrive; covers on the
+Hidden by filter page appear when they arrive.
+[Evidence](../evidence/prerelease-2026.12.1-rc.16/README.md).
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
