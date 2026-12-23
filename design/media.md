@@ -1011,16 +1011,35 @@ Question: *what's in this list, in order, where am I and what's next?*
   them, specials last. Nothing opens by itself in a list: each show read is
   a request. The show's own page has the same rows under `Episodes`, every
   season a row that folds, the one with the next episode open.
-  - *Marking.* A tap on an unwatched episode marks it watched today, with the
-    people of the viewing going, else just the viewer. One tap writes, so
+  - *Marking.* Every aired episode has a circle at its row's end, empty until
+    watched, then the filled ✓. A tap on the empty circle marks it watched
+    today, with the people of the viewing going, else just the viewer; a tap
+    anywhere else on the row opens its menu there (request 2026-12-22:
+    "Hold for context menu and tap to mark watched on episodes feels a
+    little odd"). An empty circle can always be tapped and nothing else on
+    the row writes, so a stray tap at worst opens a menu, whose first item
+    is Watched today. A filled circle only says so, on every row that has
+    one (a season's too); on an episode a tap on it is the row's, the menu.
+    The circle's target is the row's height (40 at least) by 56, to the
+    row's end; the rows stay slim. In a shared list each owner keeps a
+    column and only the viewer's own has a circle, in place of the ✓; with
+    enlarged text these columns narrow to a badge's width. An unaired
+    episode has no circle, and no menu unless something is recorded for it.
+    For a screen reader and the keyboard the row (Show menu) and the circle
+    (`Mark E3 Name watched today`) are two controls. Left out: a ⋮ per row,
+    compared 2026-12-22: it adds a second column of controls to every row
+    and takes about 44 px from the title, for a menu a tap on the row opens
+    anyway. Episodes that are entries of the list (an order across shows)
+    have no circle: their tap opens the entry's page, where Watched asks who
+    with. One tap writes, so
     one tap takes it back where it happened: a brief notice (`Watched Kelp
     Street S2E4 · Undo`, as when a task is completed), then `Undo Watched …`
     first in the page's ⋮, or Ctrl+Z. Not a button in the app bar: one that
-    appears there cuts the title, and the rows would move under the finger. A
-    tap on a watched one opens its menu instead, so a stray tap never unmarks
-    anything (`Not watched` there says the day it was watched, and takes
-    back a viewing the episode had finished); long press, right click and the row-menu keys open the menu on
-    any: Watched today (again), Watched up to here…, Watched another day…,
+    appears there cuts the title, and the rows would move under the finger.
+    Marking is taken back only from the menu (`Not watched` there says the
+    day it was watched, and takes back a viewing the episode had finished).
+    Long press, right click and the row-menu keys open the same menu:
+    Watched today (again), Watched up to here…, Watched another day…,
     Not watched, Open (when the episode is an entry). The two with a "…" ask
     When (Today, Yesterday, Pick a day…, Day not known) and Who with.
     Catching up starts at Day not known, in a rewatch or a run that counts
