@@ -2382,43 +2382,44 @@ class MediaPersonView {
   /// `tags` slot those whose planned playthrough carries it (an entry, or a
   /// run's Next); for a `series` slot the Solo run of its series. The same
   /// for an open slot as for one a game fills.
-  List<MediaSlotRow> slotRows(MediaSlot slot) => _slotRows.putIfAbsent(
-    slot.id,
-    () {
-      final series = slot.candidates == 'series';
-      // Series lists a slot of this person follows by name: the top-Series
-      // slot passes over them, so the dedicated slot has them to itself.
-      final followed = {
-        for (final s in state.slots)
-          if (s.person == person && s.candidates == 'series') ?s.list,
-      };
-      MediaEntry? pick(MediaBacklogRow row) {
-        final run = row.run;
-        if (!series) {
-          final e =
-              row.entry ?? (run == null ? null : state.runProgress(run).next);
-          final planned = e?.plannedOf(person);
-          return planned != null && planned.slots.contains(slot.id) ? e : null;
-        }
-        if (run == null || run.list.kind != 'Series') return null;
-        final follows = slot.list != null
-            ? run.list.id == slot.list
-            : !followed.contains(run.list.id);
-        return follows ? state.runNextGame(run) : null;
-      }
-
-      return List.unmodifiable([
-        for (final row in backlog('Solo'))
-          if (pick(row) case final next?) (row: row, next: next),
-      ]);
-    },
-  );
+  List<MediaSlotRow> slotRows(MediaSlot slot) =>
+      _slotRows.putIfAbsent(slot.id, () => List.unmodifiable(_picks(slot)));
   final _slotRows = <String, List<MediaSlotRow>>{};
 
-  /// The first of [slotRows] that is out: what goes into [slot] next.
-  MediaSlotRow? nextInSlot(MediaSlot slot) => slotRows(
+  /// The first of [slotRows] that is out: what goes into [slot] next. Looks no
+  /// further, so In progress doesn't count every run for its empty slots.
+  MediaSlotRow? nextInSlot(MediaSlot slot) => _picks(
     slot,
   ).where((r) => mediaReleased(r.next.released, state.today)).firstOrNull;
+
+  Iterable<MediaSlotRow> _picks(MediaSlot slot) sync* {
+    final series = slot.candidates == 'series';
+    // Series lists a slot of this person follows by name: the top-Series
+    // slot passes over them, so the dedicated slot has them to itself.
+    final followed = {
+      for (final s in state.slots)
+        if (s.person == person && s.candidates == 'series') ?s.list,
+    };
+    for (final row in backlog('Solo')) {
+      final run = row.run;
+      if (!series) {
+        final e =
+            row.entry ?? (run == null ? null : state.runProgress(run).next);
+        final planned = e?.plannedOf(person);
+        if (planned != null && planned.slots.contains(slot.id)) {
+          yield (row: row, next: e!);
+        }
+        continue;
+      }
+      if (run == null || run.list.kind != 'Series') continue;
+      if (slot.list != null
+          ? run.list.id != slot.list
+          : followed.contains(run.list.id)) {
+        continue;
+      }
+      if (state.runNextGame(run) case final next?) yield (row: row, next: next);
+    }
+  }
 
   /// The Series list a `series` slot follows (design/media.md §3 "Slots"):
   /// with no [entry], the list its open line's suggestion comes from; for a

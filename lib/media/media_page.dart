@@ -373,9 +373,10 @@ class MediaPageState extends State<MediaPage> {
 
   String get _viewLabel => switch (view) {
     MediaView.inProgress => 'In progress',
+    // The slot first: at large text the end is cut.
     MediaView.backlog => [
-      '$queue backlog',
       if (_slot case final s?) _slotLabel(s),
+      '$queue backlog',
     ].join(' · '),
     MediaView.finished => 'Finished',
     MediaView.ongoing => 'Ongoing',

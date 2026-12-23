@@ -377,6 +377,12 @@
       "boundary": "One playthrough.notes effect on the entry through the same Yrs update, admission and single-entry incremental projection as the entry's notes, timed by media.notes.save and .undo; no label of its own. Correctness: media_playthrough_notes_test, media_playthrough_notes_ui_test, media_format_fixture_test, media_agent_cli_test. Native visible response pending."
     },
     {
+      "interaction": "Media Solo backlog: Filter Slot… and its dialog, × in the Search field, Next in <slot> in an In progress row's menu; Start recording the only platform",
+      "productionAPI": "MediaPersonView.slotRows/nextInSlot; startChanges -> MediaState.startPlatform",
+      "actualUIPath": "media_page.dart _chooseSlot/_showSlot/_inSlot",
+      "boundary": "The filter writes nothing and reads the backlog rows and run counts the view already computed. Start stays one playthrough.edit with two more fields, timed by media.status.start and .undo; the open slots are media.view.slots. Correctness: media_slot_filter_test, media_only_platform_test. Native visible response pending."
+    },
+    {
       "interaction": "Food row ⋮ Move some…: how many + new Location, splitting them into their own row; session Undo",
       "productionAPI": "changeDetails(ids,details,['location']) via FoodInventoryPage.onDetails; undoOperations",
       "actualUIPath": "food_page.dart _moveSome/_MoveSomeDialog; main.dart onDetails",

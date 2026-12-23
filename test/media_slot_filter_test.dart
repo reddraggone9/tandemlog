@@ -249,7 +249,7 @@ void registerMediaSlotFilterTests() {
       await captureUx(tester, 'slot-dialog-$w');
       await tester.tap(_key('media-slot-filter-${f.slot}'));
       await tester.pumpAndSettle();
-      expect(_bar(tester), 'Solo backlog · Desk');
+      expect(_bar(tester), 'Desk · Solo backlog');
       expect(_rows(tester), ['Copper Vale', 'Tide Keepers']);
       expect(find.byIcon(Icons.drag_indicator), findsNothing);
       await captureUx(tester, 'slot-filtered-$w');
@@ -311,7 +311,7 @@ void registerMediaSlotFilterTests() {
     // The chosen one again keeps it; Any takes it off.
     await _choose(tester, 'media-filter-slot');
     await _tap(tester, _key('media-slot-filter-${shelf.attic}'));
-    expect(_bar(tester), 'Solo backlog · Attic');
+    expect(_bar(tester), 'Attic · Solo backlog');
     await _choose(tester, 'media-filter-slot');
     await _tap(tester, _key('media-slot-filter-any'));
     expect(_bar(tester), 'Solo backlog');
@@ -346,7 +346,7 @@ void registerMediaSlotFilterTests() {
     await captureUx(tester, 'slot-row-menu');
     await tester.tap(_key('media-menu-slot-${f.slot}'));
     await tester.pumpAndSettle();
-    expect(_bar(tester), 'Solo backlog · Desk');
+    expect(_bar(tester), 'Desk · Solo backlog');
     expect(_rows(tester), ['Copper Vale', 'Tide Keepers']);
     // A series slot leads to its run's list.
     shelf.ops.apply(
@@ -387,11 +387,11 @@ void registerMediaSlotFilterTests() {
       ],
     );
     await _pump(tester, shelf);
+    await captureUx(tester, 'goal-in-progress');
     expect(
       find.text('played Dec 8 · Desk · HLTB 15½ h · MC 89'),
       findsOneWidget,
     );
-    await captureUx(tester, 'goal-in-progress');
     await _choose(tester, 'media-view-backlog-solo');
     final facts = find.text('2 of 5 · next: Orbit Saga 3');
     final goal = find.text('Goal: $_runGoal');

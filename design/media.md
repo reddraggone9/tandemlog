@@ -649,8 +649,9 @@ person's slots in their order, each with `Next: <title>` under it, so the
 dialog alone can answer; a slot with nothing says `Nothing planned`. A tap
 picks and closes. The backlog then shows the slot's rows (§3 "Slots") and
 nothing else, in backlog order; the menu item is checked and reads `Slot:
-Modern`, the Filter icon is marked, and the Search field's name says `Solo
-backlog · Modern`, with an × that takes the slot off. It stacks with the other
+Modern`, the Filter icon is marked, and the Search field's name says `Modern
+· Solo backlog` (the slot first, as large text cuts the end), with an × that
+takes the slot off. It stacks with the other
 filters; leaving the Solo backlog takes it off, as Saved for watching. Empty:
 `Nothing planned for Modern`, or `Nothing released for Modern` with how many Show
 unreleased has. From a game that fills a slot, its row menu in In progress has
