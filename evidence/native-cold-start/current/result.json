@@ -18,10 +18,10 @@
       "purchaseLines": 34
     }
   },
-  "sourceRevision": "9674f57c85c3e72d705270966fc0e781ed82a847",
+  "sourceRevision": "aa10047c18e5f83a06c5d0691d265f73b1eccfb0",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "1236b8543af09a6779b6f635059daed5c1af5ffa6a1cdcc5b987877551d6d3c7",
+    "sha256": "60bb51bc5ab65d7a3061115bae7fcafdd043a990e192041718e34feca73f8164",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -256,11 +256,15 @@
         "mode": "100644"
       },
       "lib/media/catalog/catalog_http.dart": {
-        "sha256": "d474687beac52e21f679ebb8eba8a830b494171acca888098cb3dd7e599255cd",
+        "sha256": "b2438b120c1e97933f087481658fc49ac7808b630cd3b70ff67fc5e078491515",
+        "mode": "100644"
+      },
+      "lib/media/catalog/catalog_http_aside.dart": {
+        "sha256": "ddca4a2f8d475c1fc3a16428d1bb2a179442f8eb69b1a466ce54f1c709214d96",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_refresh.dart": {
-        "sha256": "8f11471a70b260a0a5d1dac9969a0a12b39e7edd7828b5b7e5f58349beaa9d6a",
+        "sha256": "488c6e5a1ab8b5c02001071d3d826168dbb69d592011620f7fda9a2bbe4dfd9a",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_rules.dart": {
@@ -268,7 +272,11 @@
         "mode": "100644"
       },
       "lib/media/catalog/catalog_service.dart": {
-        "sha256": "070d75b15b9ddf4520083ec12dbf9079610cf2cb9b9bd076dff845114f883b51",
+        "sha256": "c5857c0af3282b8737ccee61cd96e8d9a648faec0198c0edcd02effab8311114",
+        "mode": "100644"
+      },
+      "lib/media/catalog/catalog_slices.dart": {
+        "sha256": "e255ae4dc0dca0c3ca7ce14f163de63eba473e88205f49137a2a4f7f5c0ae802",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_store.dart": {
@@ -276,15 +284,15 @@
         "mode": "100644"
       },
       "lib/media/catalog/cover_cache.dart": {
-        "sha256": "b3fb02a66e49d580007b443bb5cda3eca53f1b3267b4cf795c57ea90f3dbb44a",
+        "sha256": "7a9fcc29ea22d8cb9dffa6cf8ba1634ace654e911be4bb26b8b7b2e797be6f00",
         "mode": "100644"
       },
       "lib/media/catalog/igdb_client.dart": {
-        "sha256": "2bbaac26b24b2d1e2b047f13e46c2c6b6acb3150e082106554f1116f9b75f7a1",
+        "sha256": "6a54cee01f7c44f1006a4efac7798cfabf25b98fcbe17003f5d41b1a457a3efc",
         "mode": "100644"
       },
       "lib/media/catalog/tmdb.dart": {
-        "sha256": "189018bb741108ef3afec360073f094b0fd0557428a73cb113dd23808362805c",
+        "sha256": "980cf21410a7ebe7299bfeeb9fb37b51dbd6173f13ac3278f8945831beb6b4e0",
         "mode": "100644"
       },
       "lib/media/list_groups.dart": {
@@ -312,7 +320,7 @@
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
-        "sha256": "4362b06a12ae36c1328af0d9d3a38c418207c94bd60f42750752d45ed46bab59",
+        "sha256": "28700ec65939024d9e4e2c7eed48955679e6af3dcb0a6fc16650230262801782",
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
@@ -797,8 +805,8 @@
       }
     }
   },
-  "binarySHA256": "44828d093ac5e4e25b7a9578c7c54b62f12c7e7de825908b6e224f43d6c4f516",
-  "appSHA256": "8c791dfa48017dfa7f9d5d945f15ad28d8ba423b6ea22162a3809f7f634c699b",
+  "binarySHA256": "05aa879317d6da74348dc0d6e5e2e57c3bdbd73465e4d8483cac1b014eba6089",
+  "appSHA256": "2d25ce0f4d53e11eb4e76b0ee4abcc28c4e6d9afb0e35f171c76754cc3cf0ad4",
   "hostProfileSHA256": "bf0643cefaef1b6fb6def4f0edb626bf716ced8b93223d9b5dbd71ec3321730d",
   "host": {
     "architecture": "x86_64",
@@ -814,15 +822,15 @@
     "initialized": true,
     "format": "app-action-v5",
     "workload": "mixed-v2",
-    "writer": "fc38ce00-a438-434a-9f4e-c5f942d2c9c4",
-    "user": "3682de9f-4be7-4285-af00-9f40d7a3b209",
+    "writer": "5e4f3af4-6e36-436e-9b24-77dc399310f2",
+    "user": "b590fa60-f0dc-4be5-8efe-68cf0f9790aa",
     "rows": 2001,
     "records": 3667,
     "effectFamilies": {
       "container.add": 564,
       "container.edit": 104,
       "container.remove": 92,
-      "product.edit": 182,
+      "product.edit": 183,
       "purchase.record": 34,
       "task.completed": 560,
       "task.created": 2000,
@@ -833,96 +841,96 @@
     },
     "food": {
       "activeContainers": 522,
-      "groups": 471,
-      "products": 550,
+      "groups": 480,
+      "products": 551,
       "purchases": 34
     },
     "files": 4,
-    "historyBytes": 998753,
-    "settings_sha256": "47b3e56cd764f8d21328be5dd02d71858d87a55726b13948f38370cbb505e070",
+    "historyBytes": 998503,
+    "settings_sha256": "1d2709e8748d26fe41c2ddbb898bae8ceb0351b8bcc0a310270cdc5d30f54dcd",
     "native_sha256": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201"
   },
   "loadAverage1m": {
-    "before": 1.52392578125,
-    "after": 1.5625
+    "before": 1.1884765625,
+    "after": 1.17333984375
   },
   "strictFirstLaunch": {
     "run": 1,
-    "processMs": 1740,
-    "appMs": 1412,
+    "processMs": 1680,
+    "appMs": 1364,
     "food": {
       "activeContainers": 522,
-      "groups": 471,
-      "products": 550,
+      "groups": 480,
+      "products": 551,
       "purchases": 34
     },
-    "externalMs": 1743,
+    "externalMs": 1685,
     "cleanWitnessVerified": false
   },
   "warmStarts": [
     {
       "run": 2,
-      "processMs": 510,
-      "appMs": 384,
-      "food": {
-        "activeContainers": 522,
-        "groups": 471,
-        "products": 550,
-        "purchases": 34
-      },
-      "externalMs": 511,
-      "cleanWitnessVerified": true
-    },
-    {
-      "run": 3,
       "processMs": 480,
-      "appMs": 354,
+      "appMs": 357,
       "food": {
         "activeContainers": 522,
-        "groups": 471,
-        "products": 550,
-        "purchases": 34
-      },
-      "externalMs": 472,
-      "cleanWitnessVerified": true
-    },
-    {
-      "run": 4,
-      "processMs": 480,
-      "appMs": 362,
-      "food": {
-        "activeContainers": 522,
-        "groups": 471,
-        "products": 550,
+        "groups": 480,
+        "products": 551,
         "purchases": 34
       },
       "externalMs": 483,
       "cleanWitnessVerified": true
     },
     {
-      "run": 5,
+      "run": 3,
+      "processMs": 490,
+      "appMs": 381,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 551,
+        "purchases": 34
+      },
+      "externalMs": 496,
+      "cleanWitnessVerified": true
+    },
+    {
+      "run": 4,
       "processMs": 490,
       "appMs": 371,
       "food": {
         "activeContainers": 522,
-        "groups": 471,
-        "products": 550,
+        "groups": 480,
+        "products": 551,
         "purchases": 34
       },
-      "externalMs": 491,
+      "externalMs": 489,
+      "cleanWitnessVerified": true
+    },
+    {
+      "run": 5,
+      "processMs": 500,
+      "appMs": 384,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 551,
+        "purchases": 34
+      },
+      "externalMs": 504,
       "cleanWitnessVerified": true
     },
     {
       "run": 6,
-      "processMs": 490,
-      "appMs": 369,
+      "processMs": 480,
+      "appMs": 366,
       "food": {
         "activeContainers": 522,
-        "groups": 471,
-        "products": 550,
+        "groups": 480,
+        "products": 551,
         "purchases": 34
       },
-      "externalMs": 493,
+      "externalMs": 487,
       "cleanWitnessVerified": true
     }
   ],
@@ -932,12 +940,12 @@
     "budgetMs": 1000,
     "passed": true,
     "samplesMs": [
-      510,
-      480,
       480,
       490,
-      490
+      490,
+      500,
+      480
     ],
-    "strictFirstLaunchMs": 1740
+    "strictFirstLaunchMs": 1680
   }
 }
