@@ -80,7 +80,7 @@ setting ID; the space for Undo):
 | `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
 | `owned.edit` | one item `{id, …fields, deleted?}` |
-| `entry.notes`, `list.notes`, `playthrough.notes` | one save of the entry's, list's or playthrough's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back); `playthrough.notes` is its entry's operation and names the `playthrough` (branch `vex/playthrough-notes`, unreleased) |
+| `entry.notes`, `list.notes`, `playthrough.notes` | one save of the entry's, list's or playthrough's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back); `playthrough.notes` is its entry's operation and names the `playthrough` (2026.12.1-rc.17) |
 | `list.edit` | `values` (name, kind, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
 | `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, `since` a day or null, deleted) and `members[]` `{entry, in?, last?, since?}` (`since` a day, `ever` or null) |
 | `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?, since?}` (`since` a day or null, entry rows only) |
@@ -130,7 +130,7 @@ An import plan's `notes` are the first save of the field.
 **Playthrough notes** (requests 2026-12-22: "Slap that in the … playthrough's
 notes. Notes are per-playthrough, right?", and 2026-12-23 on keeping the
 entry's field and adding an optional one to each playthrough: "Both";
-branch `vex/playthrough-notes`, unreleased). What belongs to one run (where
+2026.12.1-rc.17). What belongs to one run (where
 its base is, what to bring next time) sits on that run; what belongs to the
 game (a checklist, a watch order) stays on the entry. It is the same field
 as above in every way (Markdown, undated, merging, 20,000 characters, Undo of
