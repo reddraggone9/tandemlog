@@ -23,7 +23,7 @@
       "findmnt -n -o FSTYPE -T measurement-path"
     ]
   },
-  "controllerSHA256": "6c39ea3a6ad9426bea344ac4e0b41bac2fa2df87d74ce52f4ea55ff138073a6c",
+  "controllerSHA256": "b51d87b2a24bed62fc6abc8acd92d12919eaea58bde56fa92fb25d40902703ae",
   "resourceBounds": {
     "memory.max": "6442450944",
     "memory.swap.max": "0",

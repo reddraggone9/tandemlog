@@ -43,11 +43,15 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   inventory. A native or dependency change needs new provenance review and
   re-registration before a request. Do not modify binaries or package roots to get a pass.
 - **Controller:** r8, SHA-256
-  `6c39ea3a6ad9426bea344ac4e0b41bac2fa2df87d74ce52f4ea55ff138073a6c`, with its pressure
+  `b51d87b2a24bed62fc6abc8acd92d12919eaea58bde56fa92fb25d40902703ae`, with its pressure
   module `f67076216c21ae898dd0728132bbbfe388af307b8734c056f0ab5d05b7797e10`. The
   controller source is private; only its hash is published. r8 admits the household's
   idle `vex-adb.service` ADB server, so qualification does not stop it
   ([history](#controller-r8-the-owned-adb-server-stays-up-2026-11-02)).
+- **Memory accounting:** the controller checks the running kernel, not its release
+  ([why](#arc-accounting-checked-at-run-time-2026-12-23)). A kernel update needs no
+  review; "Kernel ARC accounting needs review" does. The ZFS version and `arc_os.c`
+  hash stay pinned, so a ZFS update still needs one.
 
 ## Required roles
 
@@ -801,6 +805,35 @@ The controller adds 7.3.9-arch1-1 to the reviewed kernel set (7.3.6-arch1-2 and
 bounds, limits digest and pressure module are as before. New registered SHA256
 `3a4b04cd98a35e0dcd2e7a0ad249c4639e60cbcdca1bdba300868af8870c9a52`; prior controller and receipts are retained. Registration is not a
 qualification.
+
+### ARC accounting checked at run time (2026-12-23)
+
+Every kernel update refused the next qualification until its patch was reviewed and a
+new controller hash registered. Five reviews (7.3.4 to 7.3.9) found no accounting
+change. The controller now checks on the running kernel what those reviews checked by
+hand, and records the release instead of comparing it, as receipts have since 2026-11-12:
+
+- `MemAvailable` still equals the reviewed `si_mem_available()` formula, recomputed from
+  `/proc/meminfo` and `/proc/zoneinfo`: free pages less the reserve, plus file LRU and
+  reclaimable slab, each less the smaller of its half and the low watermarks. Small
+  linear ARC buffers are already in reclaimable slab, so the ARC still gets zero extra
+  credit. A kernel that counted more pages inside one of these terms would still agree.
+  The median of 25 paired reads over one second must agree within 1 MiB (admission needs
+  8 GiB). Single pairs differ because the counters move between two reads.
+- The `meminfo`, `zoneinfo`, `vmstat` and memory PSI fields it reads exist under the
+  reviewed names, units and format.
+- As before: a reviewed ZFS version, every installed `arc_os.c` with a reviewed hash, and
+  `zfs_arc_pc_percent=0`.
+
+A mismatch refuses before any workload with "Kernel ARC accounting needs review". The
+release, ZFS version and differences are written to `arc-accounting.json` beside the
+controller's other receipts. Not checked at run time: a change in how the kernel enforces
+the cgroup caps or defines a memory stall. The caps are read back from the workload's
+cgroup in every run.
+
+Pressure thresholds, admission, caps, lifetime and cleanup are unchanged. New registered
+SHA256 `b51d87b2a24bed62fc6abc8acd92d12919eaea58bde56fa92fb25d40902703ae`; the prior controller (`6c39ea3a…`) and all receipts are retained
+and keep their own rules. Registration is not a qualification.
 
 ### Dependency registration refresh (2026-11-15)
 
