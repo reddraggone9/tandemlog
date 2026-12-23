@@ -35,7 +35,8 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   existing budget, adding four Keeps for labels at the existing Food edit/undo limits
   and six prospective `media.*` labels (2026.12.1-rc.1), plus `media.notes.save` and
   `.undo` (rc.7, 15ms/20ms like Start/Undo), `media.view.listGroups` (8ms/12ms) and
-  `media.list.moveGroup` with `.undo` (15ms/20ms) (rc.13).
+  `media.list.moveGroup` with `.undo` (15ms/20ms) (rc.13), and `food.filter.tag`
+  (10ms/15ms) and `food.product.renameTag` with `.undo` (15ms/20ms) (food tags).
 - **Toolchain and libraries:** Dart 3.13.4 `dart`/`gen_snapshot`, `libtandemlog_text.so`
   and `libsqlite3.so` by hash (`toolHashes`; libraries/dependencies re-registered 2026-11-15, see
   `libraryReregistration`), plus the lockfile, package contract and compiled-dependency
