@@ -385,7 +385,7 @@ class MediaEntry {
   final Map<String, String> addonDecisions = {};
 
   /// The playthroughs as written, oldest first.
-  List<MediaPlaythrough> _written = const [];
+  List<MediaPlaythrough> written = const [];
 
   /// The playthroughs, a viewing whose last episode was watched shown as
   /// finished ([_watchedOut]).
@@ -938,7 +938,7 @@ class MediaEntry {
     );
   }
 
-  /// [_written], with a viewing of a show or season that is In progress
+  /// [written], with a viewing of a show or season that is In progress
   /// finished on the day of its last episode once everyone in it has watched
   /// every episode in it (request 2026-12-23, design/media.md §3 "Watched
   /// out"): the app's own marks write that finish, but a source only records
@@ -947,11 +947,11 @@ class MediaEntry {
   /// choice and stays.
   List<MediaPlaythrough> _watchedOut() {
     final total = type == 'Show' || type == 'Season' ? watchTotal : null;
-    if (total == null || !_written.any((p) => p.state == 'inProgress')) {
-      return _written;
+    if (total == null || !written.any((p) => p.state == 'inProgress')) {
+      return written;
     }
-    var out = _written;
-    for (final p in _written) {
+    var out = written;
+    for (final p in written) {
       if (p.state != 'inProgress') continue;
       String? last;
       final everyone = {...p.who, ...p.watchers};
@@ -999,7 +999,7 @@ class MediaEntry {
           if (x.id == p.id) p._finishedOn(last) else x,
       ]..sort(_byPlaythroughDate);
     }
-    return identical(out, _written) ? out : List.unmodifiable(out);
+    return identical(out, written) ? out : List.unmodifiable(out);
   }
 
   /// Whether [person] had watched this show or season through before viewing
@@ -3119,7 +3119,7 @@ class MediaProjection {
     }
     if (plays.isNotEmpty) {
       plays.sort(_byPlaythroughDate);
-      e._written = List.unmodifiable(plays);
+      e.written = List.unmodifiable(plays);
     }
     e.notesText = _notesField(b.id);
     if (b.owned.isEmpty) return e;
