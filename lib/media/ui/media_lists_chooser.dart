@@ -4,6 +4,7 @@ import '../../text/native_text_engine.dart';
 import '../media_changes.dart';
 import '../media_notes.dart';
 import '../media_state.dart';
+import '../search_text.dart';
 import 'media_edit_dialogs.dart';
 import 'media_ui_common.dart';
 
@@ -70,10 +71,10 @@ class _MediaListsChooserState extends State<MediaListsChooser> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _query.text.trim().toLowerCase();
+    final q = searchText(_query.text.trim());
     final lists = [
       for (final l in widget.state.lists)
-        if (q.isEmpty || l.name.toLowerCase().contains(q)) l,
+        if (q.isEmpty || searchText(l.name).contains(q)) l,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(

@@ -2827,7 +2827,13 @@ List<AgentCommand> _queueCommands() => [
       // An old series slot without a series can still be renamed, moved or
       // deleted; what it suggests changes only to a named series.
       if (call.string('candidates') != null || call.string('series') != null) {
-        _slotFollows(candidates, series);
+        // A series that is gone counts as none.
+        _slotFollows(
+          candidates,
+          series == null || mediaState(call).list(series) != null
+              ? series
+              : null,
+        );
       }
       final values = <String, Object?>{
         if (name != null && name != slot.name) 'name': name,

@@ -1,5 +1,6 @@
 import 'media_platforms.dart';
 import 'media_record.dart';
+import 'search_text.dart';
 
 /// The Media projection (design/media.md §3): a pure fold of admitted Media
 /// operations in canonical order (clock, writer, sequence). Every family is a
@@ -1428,6 +1429,14 @@ String? _pairedIgdb(Map<String, Object?> f) {
 
 // --------------------------------------------------------------- state
 
+/// [folded] (a query through [searchText]) is in [e]'s title, part-of, notes
+/// or developers: what Media search and Add look through.
+bool mediaTextMatch(MediaEntry e, String folded) =>
+    searchText(e.title).contains(folded) ||
+    searchText(e.partOf ?? '').contains(folded) ||
+    searchText(e.notesText).contains(folded) ||
+    e.list('developers').any((d) => searchText(d).contains(folded));
+
 class MediaState {
   MediaState._(
     this.entries,
@@ -1543,17 +1552,13 @@ class MediaState {
       if (r.list.id == listId) r,
   ];
 
-  /// Search across title, part-of, notes and developer.
+  /// The entries [mediaTextMatch] finds, by title.
   List<MediaEntry> search(String query, {String? type}) {
-    final q = query.trim().toLowerCase();
+    final q = searchText(query.trim());
     return [
       for (final e in visible)
         if ((type == null || e.type == type) &&
-            (q.isEmpty ||
-                e.title.toLowerCase().contains(q) ||
-                (e.partOf ?? '').toLowerCase().contains(q) ||
-                e.notesText.toLowerCase().contains(q) ||
-                e.list('developers').any((d) => d.toLowerCase().contains(q))))
+            (q.isEmpty || mediaTextMatch(e, q)))
           e,
     ]..sort(_byTitle);
   }

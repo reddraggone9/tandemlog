@@ -21,6 +21,7 @@ import 'media_record.dart' show mediaQueues;
 import 'media_rows.dart';
 import 'media_state.dart';
 import 'media_store.dart';
+import 'search_text.dart';
 import 'ui/media_edit_dialogs.dart';
 import 'ui/media_menu.dart';
 import 'ui/media_ui_common.dart';
@@ -212,12 +213,6 @@ class MediaPageState extends State<MediaPage> {
   bool _runKind(MediaRun r) =>
       r.members.isEmpty ? games : r.members.any((m) => _kind(m.entry));
 
-  bool _textMatch(MediaEntry e, String q) =>
-      e.title.toLowerCase().contains(q) ||
-      (e.partOf ?? '').toLowerCase().contains(q) ||
-      e.notesText.toLowerCase().contains(q) ||
-      e.list('developers').any((d) => d.toLowerCase().contains(q));
-
   bool _entryFilter(MediaEntry e, MediaFilter f, {bool saved = false}) =>
       switch (f) {
         MediaFilter.notOwned =>
@@ -238,15 +233,15 @@ class MediaPageState extends State<MediaPage> {
   }
 
   bool _rowSearch(MediaBacklogRow r, String q) {
-    if (r.entry != null) return _textMatch(r.entry!, q);
+    if (r.entry != null) return mediaTextMatch(r.entry!, q);
     final run = r.run!;
-    return run.list.name.toLowerCase().contains(q) ||
-        run.members.any((m) => m.entry.title.toLowerCase().contains(q));
+    return searchText(run.list.name).contains(q) ||
+        run.members.any((m) => searchText(m.entry.title).contains(q));
   }
 
   bool _passes(MediaEntry e, {bool saved = false}) =>
       _applied.every((f) => _entryFilter(e, f, saved: saved)) &&
-      (_query.isEmpty || _textMatch(e, _query));
+      (_query.isEmpty || mediaTextMatch(e, _query));
 
   /// Filters this view and kind offer: Owned, unplanned has no Not owned or
   /// Saved for watching; Not owned and Saved for watching are games' (owned
@@ -594,7 +589,7 @@ class MediaPageState extends State<MediaPage> {
   }
 
   void _onSearchChanged(String text) {
-    setState(() => _query = text.trim().toLowerCase());
+    setState(() => _query = searchText(text.trim()));
     if (adding) _runSearch(text);
   }
 
@@ -694,14 +689,14 @@ class MediaPageState extends State<MediaPage> {
   List<Widget> _addRows(String person) {
     final theme = Theme.of(context);
     final text = _search.text.trim();
-    final q = text.toLowerCase();
+    final q = searchText(text);
     final own = q.isEmpty
         ? const <MediaEntry>[]
         : [
             for (final e in widget.state.search(text))
               if (_kind(e)) e,
           ];
-    final ownTitles = {for (final e in own) e.title.toLowerCase()};
+    final ownTitles = {for (final e in own) searchText(e.title)};
     final results = [
       for (final r in _results ?? const <MediaAddCandidate>[])
         if (r.catalogId == null ||
@@ -1882,7 +1877,7 @@ class _AfterPickerState extends State<_AfterPicker> {
   Widget build(BuildContext context) {
     final rows = [
       for (final r in widget.rows)
-        if (_q.isEmpty || r.$2.toLowerCase().contains(_q)) r,
+        if (_q.isEmpty || searchText(r.$2).contains(_q)) r,
     ];
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
@@ -1907,7 +1902,7 @@ class _AfterPickerState extends State<_AfterPicker> {
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Search the queue',
               ),
-              onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+              onChanged: (v) => setState(() => _q = searchText(v.trim())),
             ),
           ),
           Expanded(

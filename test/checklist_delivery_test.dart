@@ -35,6 +35,7 @@ class _DeliveryFixture {
   int _remoteMs = 1;
   static Future<_DeliveryFixture> create() async {
     final root = await Directory.systemTemp.createTemp('checklist-delivery-');
+    addTearDown(() => root.delete(recursive: true));
     final folder = LocalLogFolder(
       (await Directory('${root.path}/shared').create()).path,
     );

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../media_record.dart';
 import '../media_state.dart';
+import '../search_text.dart';
 import 'media_platform_picker.dart';
 import 'media_ui_common.dart';
 
@@ -1418,12 +1419,15 @@ class _MediaSlotDialogState extends State<MediaSlotDialog> {
           MediaPickDialog(title: 'Series to follow', items: widget.series),
     );
     if (id == null || !mounted) return;
+    final before = _seriesName(_list)?.trim().toLowerCase();
     setState(() {
       _list = id;
-      // No name yet, or the old generic one, which says nothing once the
-      // slot has its series.
+      // No name yet, the old generic one, which says nothing once the slot
+      // has its series, or the name of the series it followed until now.
       final name = _name.text.trim().toLowerCase();
-      if (name.isEmpty || name == 'series') _name.text = _seriesName(id) ?? '';
+      if (name.isEmpty || name == 'series' || name == before) {
+        _name.text = _seriesName(id) ?? '';
+      }
     });
   }
 
@@ -1542,10 +1546,10 @@ class _MediaPickDialogState extends State<MediaPickDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _query.text.trim().toLowerCase();
+    final q = searchText(_query.text.trim());
     final shown = [
       for (final i in widget.items)
-        if (q.isEmpty || i.$2.toLowerCase().contains(q)) i,
+        if (q.isEmpty || searchText(i.$2).contains(q)) i,
     ];
     return AlertDialog(
       key: const ValueKey('media-pick-dialog'),
@@ -1563,6 +1567,7 @@ class _MediaPickDialogState extends State<MediaPickDialog> {
                 controller: _query,
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
+                  hintText: 'Search',
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -1574,6 +1579,10 @@ class _MediaPickDialogState extends State<MediaPickDialog> {
                       children: [
                         for (final (id, label) in shown)
                           ListTile(
+                            // In line with the title and the search field.
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                            ),
                             key: ValueKey('media-pick-$id'),
                             title: Text(label),
                             onTap: () => Navigator.pop(context, id),

@@ -17,6 +17,7 @@ import '../member_titles.dart';
 import '../media_notes.dart';
 import '../media_record.dart';
 import '../media_state.dart';
+import '../search_text.dart';
 import 'media_edit_dialogs.dart';
 import 'media_list_group_rows.dart';
 import 'media_menu.dart';
@@ -362,8 +363,8 @@ class _MediaListPageState extends State<MediaListPage>
         blocks.add(_Block(m));
       }
     }
-    final q = _query.text.trim().toLowerCase();
-    bool matches(MediaMember m) => m.entry.title.toLowerCase().contains(q);
+    final q = searchText(_query.text.trim());
+    bool matches(MediaMember m) => searchText(m.entry.title).contains(q);
     final shown = q.isEmpty
         ? _pendingOrder.show(blocks, (b) => b.member.entry.id)
         : [

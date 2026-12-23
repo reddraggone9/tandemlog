@@ -3,6 +3,7 @@
 /// No I/O; `now` is always passed in.
 library;
 
+import '../search_text.dart';
 import 'catalog_game.dart';
 
 /// DLC is offered only with at least this many IGDB ratings…
@@ -36,45 +37,6 @@ const _roman = {
   'xvi': '16',
 };
 
-const _fold = {
-  'à': 'a',
-  'á': 'a',
-  'â': 'a',
-  'ã': 'a',
-  'ä': 'a',
-  'å': 'a',
-  'ā': 'a',
-  'ç': 'c',
-  'è': 'e',
-  'é': 'e',
-  'ê': 'e',
-  'ë': 'e',
-  'ē': 'e',
-  'ì': 'i',
-  'í': 'i',
-  'î': 'i',
-  'ï': 'i',
-  'ī': 'i',
-  'ñ': 'n',
-  'ò': 'o',
-  'ó': 'o',
-  'ô': 'o',
-  'õ': 'o',
-  'ö': 'o',
-  'ō': 'o',
-  'ø': 'o',
-  'ù': 'u',
-  'ú': 'u',
-  'û': 'u',
-  'ü': 'u',
-  'ū': 'u',
-  'ý': 'y',
-  'ÿ': 'y',
-  'ß': 'ss',
-  'æ': 'ae',
-  'œ': 'oe',
-};
-
 /// Comparable form of a title: lower case, accents folded, punctuation
 /// dropped, "&" as "and", leading "the" dropped; [roman] turns roman
 /// numerals into digits.
@@ -82,7 +44,7 @@ String catalogNorm(String s, {bool roman = false}) {
   final b = StringBuffer();
   for (final r in s.toLowerCase().runes) {
     final c = String.fromCharCode(r);
-    b.write(_fold[c] ?? c);
+    b.write(accentFold[c] ?? c);
   }
   var t = b
       .toString()

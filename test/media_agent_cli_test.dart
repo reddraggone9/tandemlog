@@ -1075,6 +1075,18 @@ void main() {
       'Odyssey',
     ]);
     expect(r['error']?['kind'], 'validation', reason: '$r');
+    // Its series is gone: it can't be set to follow it again.
+    r = await json(['media', 'list', 'edit', 'Odyssey', '--delete']);
+    expect(r['error'], isNull, reason: '$r');
+    r = await json([
+      'media',
+      'slot',
+      'edit',
+      'Odyssey',
+      '--candidates',
+      'series',
+    ]);
+    expect(r['error']?['kind'], 'validation', reason: '$r');
   });
 
   test(

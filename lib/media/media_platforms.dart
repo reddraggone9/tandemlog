@@ -11,6 +11,8 @@
 /// `NDS`, `X360`).
 library;
 
+import 'search_text.dart';
+
 part 'media_platform_data.dart';
 
 /// One IGDB platform.
@@ -288,7 +290,7 @@ abstract final class MediaPlatforms {
   /// alternative name: exact matches, then prefixes, then the rest, each in
   /// [all]'s order. An empty query gives every row.
   static List<MediaPlatform> search(String query) {
-    final q = query.trim().toLowerCase();
+    final q = searchText(query.trim());
     if (q.isEmpty) return all;
     final exact = <MediaPlatform>[], prefix = <MediaPlatform>[];
     final other = <MediaPlatform>[];
@@ -300,7 +302,7 @@ abstract final class MediaPlatforms {
         ...p.alternatives,
         for (final a in _aliases.entries)
           if (a.value == p.id) a.key,
-      ].map((w) => w.toLowerCase());
+      ].map(searchText);
       if (words.any((w) => w == q)) {
         exact.add(p);
       } else if (words.any((w) => w.startsWith(q) || w.contains(' $q'))) {

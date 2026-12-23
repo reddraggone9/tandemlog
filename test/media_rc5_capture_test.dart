@@ -339,6 +339,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Use “Meta Quest”'), findsOneWidget);
       await _shot(tester, 'rc5-04-picker-typed-$tag');
+      // The listed name without its accent is that platform, not new text.
+      await tester.enterText(
+        find.byKey(const ValueKey('media-platform-search')),
+        'pokemon mini',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pokémon mini'), findsOneWidget);
+      expect(find.text('Use “pokemon mini”'), findsNothing);
     }
   });
 

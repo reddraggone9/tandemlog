@@ -106,6 +106,7 @@ void main() {
       expect(MediaPlatforms.all, hasLength(220));
       expect(MediaPlatforms.all.first.type, 1);
       expect(MediaPlatforms.search('gamecube').first.id, 21);
+      expect(MediaPlatforms.search('pokemon').map((p) => p.id), [166]);
       expect(MediaPlatforms.search('xbox').map((p) => p.id), contains(12));
       expect(MediaPlatforms.label('PlayStation 3', '9'), 'PS3');
       expect(MediaPlatforms.label('Console', null), 'Console');

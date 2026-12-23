@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 
 import '../media_platforms.dart';
+import '../search_text.dart';
 import '../media_state.dart';
 
 /// A picked platform: an IGDB row (name + id), typed text (no id), or None
@@ -169,7 +170,7 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
       if (p != null) {
         // The game's own platforms show once, in their section.
         if (shown(p) && !widget.options.game.contains(p)) used.add(row(p));
-      } else if (q.isEmpty || u.name!.toLowerCase().contains(q.toLowerCase())) {
+      } else if (q.isEmpty || searchText(u.name!).contains(searchText(q))) {
         used.add(_Choice(u, u.name!));
       }
     }
@@ -189,8 +190,9 @@ class _MediaPlatformPickerState extends State<MediaPlatformPicker> {
     final exact =
         q.isNotEmpty &&
         (MediaPlatforms.find(q) != null ||
+            all.any((p) => searchText(p.name) == searchText(q)) ||
             widget.options.used.any(
-              (u) => u.name!.toLowerCase() == q.toLowerCase(),
+              (u) => searchText(u.name!) == searchText(q),
             ));
     if (q.isNotEmpty && !exact) {
       rows.add(_Choice(MediaPlatformChoice(q), 'Use “$q”', typed: true));

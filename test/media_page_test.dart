@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_catalog_access.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_page.dart';
+import 'package:tandemlog/media/ui/media_edit_dialogs.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
@@ -434,6 +435,40 @@ void main() {
     expect(find.byKey(ValueKey('media-slot-${couch.id}')), findsNothing);
   });
 
+  testWidgets('a slot named after its series takes the new one\'s name', (
+    tester,
+  ) async {
+    for (final (name, after) in [
+      ('Orbit Saga', 'Tide Runner'),
+      ('Evenings', 'Evenings'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaSlotDialog(
+            key: ValueKey(name),
+            name: name,
+            candidates: 'series',
+            list: 'a',
+            series: const [('a', 'Orbit Saga'), ('b', 'Tide Runner')],
+          ),
+        ),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('media-slot-candidates-item-series-line')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-pick-b')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('media-slot-name')))
+            .controller!
+            .text,
+        after,
+      );
+    }
+  });
+
   testWidgets('Slots: a slot that follows one series (rc.11)', (tester) async {
     final f = MediaUiFixture().build();
     await _pump(tester, f);
@@ -495,6 +530,14 @@ void main() {
     await tester.tap(line);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('media-pick-dialog')), findsOneWidget);
+    // Accents don't matter either way round.
+    await tester.enterText(
+      find.byKey(const ValueKey('media-pick-search')),
+      'örbît s',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No match'), findsNothing);
+    await captureUx(tester, 'rc14-pick-series');
     await tester.tap(find.text('Orbit Saga').last);
     await tester.pumpAndSettle();
     // An empty name takes the series's name.

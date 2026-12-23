@@ -699,6 +699,10 @@ dialog, a queue chip row, any footer hint.
 
 **Search** (the field when not adding). Filters the current view's rows by
 title, part of, note text and developer, keeping its grouping.
+Every Media search ignores case and accents, in the text and in what is
+typed (`pokemon` finds Pokémon): this one, Add's own entries, a list page,
+the lists chooser, the pickers and the CLI's `media search`
+(`lib/media/search_text.dart`).
 
 **Pages opened from here** (entry page, list page, lists chooser, Settings)
 are briefed with those pages.
@@ -1426,7 +1430,8 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   line of its radio row, `Choose a series…` until picked. Picking that row opens the
   searchable picker of Series lists (by name) right away; tapping the line
   opens it again. Save stays disabled until a series is picked. A slot whose
-  name is empty, or still the old generic `Series`, takes the series's name. Left out:
+  name is empty, still the old generic `Series`, or the name of the series it
+  followed until now, takes the series's name. Left out:
   lists of other kinds (only a Series list has release order to follow), the
   run's details, a series slot for no series in particular. Next action:
   Save; the open slot's row reads `Empty <slot> slot`, `Next: <game>`.
