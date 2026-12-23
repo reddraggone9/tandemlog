@@ -76,6 +76,7 @@ const _productLabels = {
   'links': 'Store link',
   'minimum': 'Keep at least',
   'keepsFor': 'Keeps for',
+  'tags': 'Tags',
 };
 const _undoTypes = {
   'task.undo',

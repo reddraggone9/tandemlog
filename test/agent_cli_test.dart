@@ -1207,6 +1207,102 @@ void main() {
     expect(cleared['product']['rev'], p['rev']);
   });
 
+  test('tags: set, list, filter, reviewed list and rename', () async {
+    await setUpAgent();
+    for (final name in ['Lemon drops', 'Ginger chews', 'Milk']) {
+      await json(['food', 'add', '--name', name, '--expiry', '2026-11-20']);
+    }
+    Future<Map<String, Map>> products([
+      List<String> extra = const [],
+    ]) async => {
+      for (final p
+          in (await json(['products', 'list', ...extra]))['products'] as List)
+        (p as Map)['name'] as String: p,
+    };
+    final first = await products();
+    final drops = first['Lemon drops']!;
+    expect(drops['tags'], isEmpty);
+    final set = await json([
+      'products',
+      'set',
+      drops['id'] as String,
+      '--if-rev',
+      drops['rev'] as String,
+      '--tag',
+      'Snacks -> Candy -> Hard candy',
+    ]);
+    expect(set['product']['tags'], ['Snacks > Candy > Hard candy']);
+    expect(set['product']['rev'], isNot(drops['rev']));
+
+    final file = File('${root.path}/tags.json')
+      ..writeAsStringSync(
+        jsonEncode([
+          {
+            'product': first['Ginger chews']!['id'],
+            'tags': ['snacks > candy'],
+          },
+          {
+            'product': drops['id'],
+            'tags': ['Snacks'],
+          },
+        ]),
+      );
+    final dry = await json(['products', 'tag', file.path, '--dry-run']);
+    expect(dry['error'], isNull, reason: '$dry');
+    final done = await json([
+      'products',
+      'tag',
+      file.path,
+      '--expect-plan',
+      dry['planHash'] as String,
+    ]);
+    expect(done['actions'], hasLength(1), reason: '$done');
+    expect(done['changed'], hasLength(1), reason: 'Snacks is implied');
+
+    expect((await products(['--tag', 'snacks'])).keys, [
+      'Ginger chews',
+      'Lemon drops',
+    ]);
+    final rows = await json(['food', 'list', '--tag', 'Snacks > Candy']);
+    expect(rows['total'], 2);
+    expect((await json(['food', 'search', 'candy']))['total'], 2);
+    expect((await json(['context']))['foodTags'], [
+      'Snacks',
+      'Snacks > Candy',
+      'Snacks > Candy > Hard candy',
+    ]);
+    final unknown = await json(['food', 'list', '--tag', 'Sweets']);
+    expect(unknown['error']['kind'], 'validation');
+
+    final renameDry = await json([
+      'products',
+      'rename-tag',
+      'Snacks > Candy',
+      '--to',
+      'Sweets',
+      '--dry-run',
+    ]);
+    final renamed = await json([
+      'products',
+      'rename-tag',
+      'Snacks > Candy',
+      '--to',
+      'Sweets',
+      '--expect-plan',
+      renameDry['planHash'] as String,
+    ]);
+    expect(renamed['actions'], hasLength(1), reason: '$renamed');
+    final after = await products();
+    expect(after['Lemon drops']!['tags'], ['Sweets > Hard candy']);
+    expect(after['Ginger chews']!['tags'], ['Sweets']);
+    expect(after['Milk']!['tags'], isEmpty);
+    await json([
+      'food', 'add', '--name', 'Milk', '--expiry', '2026-11-22', //
+      '--tag', 'Dairy',
+    ]);
+    expect((await products())['Milk']!['tags'], ['Dairy']);
+  });
+
   test('products keeps-for sets a reviewed list as one action', () async {
     await setUpAgent();
     for (final name in ['Grapes', 'Cilantro']) {

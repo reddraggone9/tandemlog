@@ -1,9 +1,11 @@
 import '../domain/event.dart' show isCanonicalId;
 import '../domain/event_chain.dart' show canonicalDataJson;
 import 'food_products.dart';
+import 'food_tags.dart';
 import 'shelf_life.dart';
 
 export 'food_products.dart';
+export 'food_tags.dart';
 export 'shelf_life.dart';
 
 /// Container actions plus the product-level families (ADR pending,
@@ -751,6 +753,7 @@ class FoodState {
         ),
         minimum: fields['minimum'] as int?,
         keepsFor: FoodKeepsFor.fromJson(fields['keepsFor']),
+        tags: _tags(id),
         onHand: items.where((e) => !e.deleted).length,
         containers: items.length,
         purchases: List.unmodifiable(
@@ -813,6 +816,23 @@ class FoodState {
       containers.where((e) => e.deleted).toList();
   List<FoodGroup> get groups => _group(active, usesProducts);
   List<String> get brands => _fieldValues((details) => details.brand);
+
+  List<String> _tags(String product) => List.unmodifiable(
+    (catalog.products[product]?['tags'] as List?)?.cast<String>() ??
+        const <String>[],
+  );
+
+  /// The tags of a container's food.
+  List<String> tagsOf(FoodContainer item) =>
+      catalog.products.isEmpty ? const [] : _tags(item.product);
+
+  /// Every tag in use and the ones above it, whatever is in stock.
+  late final List<String> tags = List.unmodifiable(
+    foodTagsWithParents([
+      for (final id in catalog.products.keys)
+        if (catalog.resolve(id) == id) ..._tags(id),
+    ]),
+  );
   List<String> get locations => _fieldValues((details) => details.location);
   List<String> _fieldValues(String Function(FoodDetails) field) =>
       (containers
@@ -834,6 +854,7 @@ class FoodState {
     Set<String> reasons = const {},
     Set<String> brands = const {},
     Set<String> locations = const {},
+    Set<String> tags = const {},
   }) {
     final terms = search
         .toLowerCase()
@@ -853,12 +874,14 @@ class FoodState {
                   e.details.retention,
                   e.details.location,
                   e.details.size,
+                  ...tagsOf(e),
                 ].join(' ').toLowerCase();
                 return terms.every(text.contains);
               }
               if ((brands.isNotEmpty && !brands.contains(e.details.brand)) ||
                   (locations.isNotEmpty &&
-                      !locations.contains(e.details.location))) {
+                      !locations.contains(e.details.location)) ||
+                  (tags.isNotEmpty && !matchesFoodTags(tagsOf(e), tags))) {
                 return false;
               }
               return switch (view) {

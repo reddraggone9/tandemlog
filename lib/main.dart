@@ -1481,6 +1481,27 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           },
           verb: 'adding',
         ),
+        onAddTagged: (details, count, addTags, removeTags) => _foodCommand(
+          origin,
+          'add:$count:${details.groupKey}:${jsonEncode([addTags, removeTags])}',
+          (store) async {
+            await store.add(
+              details,
+              count,
+              addTags: addTags,
+              removeTags: removeTags,
+            );
+          },
+          verb: 'adding',
+        ),
+        onRenameTag: (from, to) => _foodCommand(
+          origin,
+          'tag:${jsonEncode([from, to])}',
+          (store) async {
+            await store.renameTag(from, to);
+          },
+          verb: 'retagging',
+        ),
         onRemove: (ids) =>
             _foodCommand(origin, 'remove:${ids.join(',')}', (store) async {
               await store.remove(ids);

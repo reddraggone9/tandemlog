@@ -19,6 +19,7 @@ const productFieldNames = {
   'links',
   'minimum',
   'keepsFor',
+  'tags',
 };
 const purchaseFieldNames = {
   'product',
@@ -295,6 +296,8 @@ void validateFoodProductValues(Map<String, Object?> values) {
         if (value != null && FoodKeepsFor.fromJson(value) == null) {
           _invalid('keeps for');
         }
+      case 'tags':
+        if (!isFoodTagList(value)) _invalid('tags');
     }
   }
 }
@@ -550,6 +553,7 @@ class FoodProductSummary {
     required this.links,
     required this.minimum,
     this.keepsFor,
+    this.tags = const [],
     required this.onHand,
     required this.containers,
     required this.purchases,
@@ -560,6 +564,9 @@ class FoodProductSummary {
 
   /// Shelf life of fresh food with no printed date; null for everything else.
   final FoodKeepsFor? keepsFor;
+
+  /// Paths such as `Snacks > Candy`; parents are implied, not listed.
+  final List<String> tags;
 
   /// Non-deleted containers (decision 5), and every container.
   final int onHand, containers;
@@ -606,6 +613,7 @@ String foodDescriptionKey(String name, String brand, String size) =>
 
 /// Product changes requested with a Food edit: [changes] holds only changed
 /// fields (name/brand/size, and links/minimum from the single-row editor).
+/// `addTags` and `removeTags` are tag lists applied to each product's own tags.
 class FoodProductChange {
   const FoodProductChange({this.roots = const [], this.changes = const {}});
   final List<String> roots;
@@ -632,9 +640,11 @@ class FoodProductMerge extends FoodProductStep {
 
 /// Plans product changes. [changes] holds only the fields the user changed:
 /// name/brand/size and, from the single-row editor, links/minimum/keepsFor
-/// (keepsFor as its JSON object, or null to clear). Products
+/// (keepsFor as its JSON object, or null to clear), and addTags/removeTags,
+/// which change each product's own tags. Products
 /// whose resulting descriptions coincide with each other, or with another
-/// existing product, merge (decisions 2 and 4).
+/// existing product, merge (decisions 2 and 4), unless only tags change:
+/// tagging a selection never merges foods.
 List<FoodProductStep> planFoodProductChanges(
   FoodState state,
   List<String> roots,
@@ -642,6 +652,7 @@ List<FoodProductStep> planFoodProductChanges(
 ) {
   final products = state.products;
   final selected = roots.toSet();
+  final tagsOnly = foodChangesOnlyTags(changes);
   final steps = <FoodProductStep>[];
   final groups = <String, List<FoodProductSummary>>{};
   for (final root in roots) {
@@ -654,7 +665,8 @@ List<FoodProductStep> planFoodProductChanges(
     final name = changes['name'] as String? ?? product.name,
         brand = changes['brand'] as String? ?? product.brand,
         size = changes['size'] as String? ?? product.size;
-    (groups[foodDescriptionKey(name, brand, size)] ??= []).add(product);
+    (groups[tagsOnly ? root : foodDescriptionKey(name, brand, size)] ??= [])
+        .add(product);
   }
   for (final MapEntry(key: description, value: members) in groups.entries) {
     final outside = state.productsByDescription[description]
@@ -705,13 +717,23 @@ List<FoodProductStep> planFoodProductChanges(
       final kept = sources.map((p) => p.keepsFor).nonNulls.firstOrNull;
       if (kept != null) values['keepsFor'] = kept.toJson();
     }
+    final addTags = changes['addTags'] as List? ?? const [],
+        removeTags = changes['removeTags'] as List? ?? const [];
+    if (addTags.isNotEmpty || removeTags.isNotEmpty || sources.isNotEmpty) {
+      // A merge keeps the tags of every product it joins.
+      final tags = changeFoodTags(
+        [...target.tags, for (final source in sources) ...source.tags],
+        add: addTags.cast(),
+        remove: removeTags.cast(),
+      );
+      if (canonicalDataJson(tags) != canonicalDataJson(target.tags)) {
+        values['tags'] = tags;
+      }
+    }
     // The first edit of an implicit product, or a merge into it, records its
     // description so it no longer depends on any container's own fields.
-    if ((values.isNotEmpty || sources.isNotEmpty) &&
-        !state.catalog.products.containsKey(target.id)) {
-      values.putIfAbsent('name', () => target.name);
-      values.putIfAbsent('brand', () => target.brand);
-      values.putIfAbsent('size', () => target.size);
+    if (values.isNotEmpty || sources.isNotEmpty) {
+      _describeFoodProduct(state, target, values);
     }
     if (values.isNotEmpty) steps.add(FoodProductEdit(target.id, values));
     for (final source in sources) {
@@ -720,6 +742,57 @@ List<FoodProductStep> planFoodProductChanges(
   }
   return steps;
 }
+
+bool foodChangesOnlyTags(Map<String, Object?> changes) =>
+    changes.isNotEmpty &&
+    changes.keys.every((k) => k == 'addTags' || k == 'removeTags');
+
+void _describeFoodProduct(
+  FoodState state,
+  FoodProductSummary product,
+  Map<String, Object?> values,
+) {
+  if (state.catalog.products.containsKey(product.id)) return;
+  values.putIfAbsent('name', () => product.name);
+  values.putIfAbsent('brand', () => product.brand);
+  values.putIfAbsent('size', () => product.size);
+}
+
+/// Tag changes for a list of foods as product edits for one action; foods
+/// whose tags stay the same plan nothing.
+List<FoodProductEdit> planFoodTags(
+  FoodState state,
+  Map<String, List<String> Function(List<String> tags)> changes,
+) {
+  final steps = <FoodProductEdit>[];
+  final seen = <String>{};
+  for (final MapEntry(:key, :value) in changes.entries) {
+    final product = state.products[state.catalog.resolve(key)];
+    if (product == null) throw FormatException('Unknown product $key.');
+    if (!seen.add(product.id)) {
+      throw const FormatException('A product is listed twice.');
+    }
+    final tags = value(product.tags);
+    if (canonicalDataJson(tags) == canonicalDataJson(product.tags)) continue;
+    final values = <String, Object?>{'tags': tags};
+    _describeFoodProduct(state, product, values);
+    steps.add(FoodProductEdit(product.id, values));
+  }
+  return steps;
+}
+
+/// Renames or moves [from] and everything below it on every food, or takes
+/// it off when [to] is null. Foods with nothing in stock are included, so a
+/// later purchase doesn't bring the old tag back.
+List<FoodProductEdit> planFoodTagRename(
+  FoodState state,
+  String from,
+  String? to,
+) => planFoodTags(state, {
+  for (final product in state.products.values)
+    if (product.tags.any((t) => foodTagWithin(t, from)))
+      product.id: (tags) => renameFoodTag(tags, from, to),
+});
 
 /// One line of a shelf-life list: an existing product by ID, or a
 /// description that may not have a product yet (cut or cooked food).

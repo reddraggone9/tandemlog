@@ -40,6 +40,7 @@ FoodView? foodViewOf(FoodState state, String container) {
       reasons: const {},
       brands: const {},
       locations: const {},
+      tags: const {},
     ).rows;
     if (rows.any((g) => g.containers.any((c) => c.id == container))) {
       return candidate;
@@ -54,6 +55,8 @@ class FoodInventoryPage extends StatefulWidget {
     required this.state,
     this.workspaceIdentity,
     required this.onAdd,
+    this.onAddTagged,
+    this.onRenameTag,
     required this.onRemove,
     required this.onRestore,
     this.onRestoreBatch,
@@ -80,6 +83,16 @@ class FoodInventoryPage extends StatefulWidget {
   final FoodState state;
   final Object? workspaceIdentity;
   final FutureOr<void> Function(FoodDetails, int) onAdd;
+  final FutureOr<void> Function(
+    FoodDetails,
+    int,
+    List<String> addTags,
+    List<String> removeTags,
+  )?
+  onAddTagged;
+
+  /// Renames a tag on every food, or takes it off when the new one is null.
+  final FutureOr<void> Function(String from, String? to)? onRenameTag;
   final FutureOr<void> Function(List<String>) onRemove;
   final FutureOr<void> Function(FoodContainer) onRestore;
   final FutureOr<void> Function(List<FoodContainer>)? onRestoreBatch;
@@ -111,9 +124,11 @@ class _FoodGrouping {
     required Set<String> reasons,
     required Set<String> brands,
     required Set<String> locations,
+    required Set<String> tags,
   }) : reasons = Set.unmodifiable(reasons),
        brands = Set.unmodifiable(brands),
-       locations = Set.unmodifiable(locations) {
+       locations = Set.unmodifiable(locations),
+       tags = Set.unmodifiable(tags) {
     final composed = FoodRows(
       state: state,
       view: view,
@@ -121,6 +136,7 @@ class _FoodGrouping {
       reasons: this.reasons,
       brands: this.brands,
       locations: this.locations,
+      tags: this.tags,
     );
     matches = composed.matches;
     inbox = composed.inbox;
@@ -135,7 +151,7 @@ class _FoodGrouping {
   final Object? workspace;
   final FoodView view;
   final String query;
-  final Set<String> reasons, brands, locations;
+  final Set<String> reasons, brands, locations, tags;
   late final List<FoodGroup> matches, inbox, groups, deletedGroups;
 
   /// Visible rows in display order, including Deleted rows; selection ranges
@@ -155,6 +171,7 @@ class _FoodGrouping {
     Set<String> nextReasons,
     Set<String> nextBrands,
     Set<String> nextLocations,
+    Set<String> nextTags,
   ) =>
       identical(state, nextState) &&
       workspace == nextWorkspace &&
@@ -162,14 +179,15 @@ class _FoodGrouping {
       query == nextQuery &&
       setEquals(reasons, nextReasons) &&
       setEquals(brands, nextBrands) &&
-      setEquals(locations, nextLocations);
+      setEquals(locations, nextLocations) &&
+      setEquals(tags, nextTags);
 }
 
 class FoodInventoryPageState extends State<FoodInventoryPage> {
   FoodView view = FoodView.inventory;
   final search = TextEditingController();
   String _lastSearchText = '';
-  Set<String> reasons = {}, brands = {}, locations = {};
+  Set<String> reasons = {}, brands = {}, locations = {}, tags = {};
 
   /// Selected rows by [FoodGroup.rowKey]. A selected row means whichever
   /// containers are in it at use time: arrivals join, departures leave.
@@ -453,6 +471,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
       reasons = {};
       brands = {};
       locations = {};
+      tags = {};
       view = target;
     });
     await WidgetsBinding.instance.endOfFrame;
@@ -554,6 +573,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
           reasons,
           brands,
           locations,
+          tags,
         )) {
       return memo;
     }
@@ -565,6 +585,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
       reasons: reasons,
       brands: brands,
       locations: locations,
+      tags: tags,
     );
   }
 
@@ -685,6 +706,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
               .where(
                 (product) =>
                     (brands.isEmpty || brands.contains(product.brand)) &&
+                    matchesFoodTags(product.tags, tags) &&
                     (locations.isEmpty ||
                         widget.state.active.any(
                           (item) =>
@@ -1163,7 +1185,8 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
             view == FoodView.deleted ||
             view == FoodView.retained ||
             brands.isNotEmpty ||
-            locations.isNotEmpty);
+            locations.isNotEmpty ||
+            tags.isNotEmpty);
     final label = switch (view) {
       FoodView.deleted => 'Deleted',
       FoodView.retained => 'Retained',
@@ -1260,12 +1283,14 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
     var selectedBrands = Set<String>.of(brands);
     var selectedLocations = Set<String>.of(locations);
     var selectedReasons = Set<String>.of(reasons);
+    var selectedTags = Set<String>.of(tags);
     final retained = view == FoodView.retained;
     final brandValues = widget.state.brands,
         locationValues = widget.state.locations;
     final brandQuery = TextEditingController(),
         locationQuery = TextEditingController(),
-        reasonQuery = TextEditingController();
+        reasonQuery = TextEditingController(),
+        tagQuery = TextEditingController();
     final route = DialogRoute<void>(
       context: context,
       builder: (dialogContext) {
@@ -1273,12 +1298,67 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
         return StatefulBuilder(
           builder: (context, setDialog) => AlertDialog(
             scrollable: true,
+            // As wide as the Food editor, so a tag with levels fits a phone.
+            insetPadding: const EdgeInsets.all(16),
             title: const Text('More filters…'),
             content: SizedBox(
               width: 480,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (widget.state.tags.isNotEmpty ||
+                      selectedTags.isNotEmpty) ...[
+                    TagInput(
+                      tags: widget.state.tags,
+                      selected: selectedTags,
+                      queryController: tagQuery,
+                      queryKey: const ValueKey('food-tag-filter-query'),
+                      queryLabel: 'Tags',
+                      hint: 'Find tags',
+                      valuePrefix: '',
+                      clearLabel: 'Clear tag filters',
+                      expandLabel: 'Show tags',
+                      collapseLabel: 'Hide tags',
+                      normalizeQuery: (text) =>
+                          foodTagQuery(text, widget.state.tags),
+                      clearQueryOnSelection: true,
+                      onDropdownChanged: (_) {},
+                      onChanged: (next) => setDialog(() => selectedTags = next),
+                    ),
+                    if (selectedTags.length == 1 &&
+                        widget.onRenameTag != null &&
+                        widget.state.tags.contains(selectedTags.single))
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          onPressed: () async {
+                            final from = selectedTags.single;
+                            // Coming back must not reopen the tag list over
+                            // the renamed tag.
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            final renamed = await _renameTag(from);
+                            if (renamed == null || !context.mounted) return;
+                            final to = renamed.isEmpty ? null : renamed;
+                            // A filter in use follows the tag's new name.
+                            if (mounted) {
+                              setState(
+                                () => tags = renameFoodTag(
+                                  tags,
+                                  from,
+                                  to,
+                                ).toSet(),
+                              );
+                            }
+                            // The page has the renamed tags after this frame.
+                            await WidgetsBinding.instance.endOfFrame;
+                            if (!context.mounted) return;
+                            setDialog(() => selectedTags = {?to});
+                          },
+                          child: const Text('Rename tag…'),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
                   TagInput(
                     tags: brandValues,
                     selected: selectedBrands,
@@ -1357,6 +1437,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                   setState(() {
                     brands = selectedBrands;
                     locations = selectedLocations;
+                    tags = selectedTags;
                     if (retained && view == FoodView.retained) {
                       reasons = selectedReasons;
                     }
@@ -1377,7 +1458,32 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
       brandQuery.dispose();
       locationQuery.dispose();
       reasonQuery.dispose();
+      tagQuery.dispose();
     }
+  }
+
+  /// The tag's new name, empty when it was taken off, or null when nothing
+  /// changed.
+  Future<String?> _renameTag(String tag) {
+    final workspace = widget.workspaceIdentity;
+    return showDialog<String>(
+      context: context,
+      builder: (_) => _RenameTagDialog(
+        tag: tag,
+        state: widget.state,
+        rename: (to) async {
+          final pending = widget.hasPendingSave?.call() ?? widget.savePending;
+          if (!mounted || workspace != widget.workspaceIdentity || pending) {
+            throw FormatException(
+              pending
+                  ? 'Finish the pending save first.'
+                  : 'The food workspace changed. Close and try again.',
+            );
+          }
+          await widget.onRenameTag!(tag, to);
+        },
+      ),
+    );
   }
 
   String _groupMenuIdentity(FoodGroup group) => jsonEncode([
@@ -1999,6 +2105,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
         today: () => _expirationClock.today,
         state: widget.state,
         onAdd: add,
+        onAddTagged: widget.onAddTagged,
         onDetails: changeDetails,
         pending: () => widget.hasPendingSave?.call() ?? widget.savePending,
         isOriginCurrent: () =>
@@ -2363,6 +2470,134 @@ class _MoveSomeDialogState extends State<_MoveSomeDialog> {
           child: const Text('Move'),
         ),
       ],
+    );
+  }
+}
+
+/// One tag on every food that has it: a new path renames or moves it with
+/// everything below it, an existing one joins the two.
+class _RenameTagDialog extends StatefulWidget {
+  const _RenameTagDialog({
+    required this.tag,
+    required this.state,
+    required this.rename,
+  });
+  final String tag;
+  final FoodState state;
+  final Future<void> Function(String? to) rename;
+  @override
+  State<_RenameTagDialog> createState() => _RenameTagDialogState();
+}
+
+class _RenameTagDialogState extends State<_RenameTagDialog> {
+  late final _name = TextEditingController(text: widget.tag)
+    ..addListener(() => setState(() => _error = null));
+  late final int _foods = widget.state.products.values
+      .where((p) => p.tags.any((t) => foodTagWithin(t, widget.tag)))
+      .length;
+
+  late final bool _below = widget.state.tags.any(
+    (t) => foodTagWithin(t, widget.tag) && !sameFoodTag(t, widget.tag),
+  );
+
+  /// Other tags lend their spelling; this one may change its own.
+  late final List<String> _others = widget.state.tags
+      .where((t) => !foodTagWithin(t, widget.tag))
+      .toList();
+  bool _saving = false;
+  String? _error;
+
+  String? get _to {
+    final tag = parseFoodTag(_name.text);
+    return tag == null ? null : spellFoodTag(tag, _others);
+  }
+
+  Future<void> _save(String? to) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.rename(to);
+      if (mounted) Navigator.pop(context, to ?? '');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = failureMessage(e);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final to = _to;
+    final changed = to != null && to != widget.tag && !_saving;
+    final foods = '$_foods ${_foods == 1 ? 'food' : 'foods'}';
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        scrollable: true,
+        title: const Text('Rename tag'),
+        content: SizedBox(
+          width: 480,
+          child: TextField(
+            key: const ValueKey('food-tag-name'),
+            controller: _name,
+            autofocus: true,
+            enabled: !_saving,
+            onSubmitted: (_) => changed ? unawaited(_save(to)) : null,
+            decoration: InputDecoration(
+              labelText: 'Tag',
+              helperText: to != null && _others.contains(to)
+                  ? 'Joins $to on $foods'
+                  : 'On $foods${_below ? ', with the tags below it' : ''}',
+              helperMaxLines: 3,
+              errorText:
+                  _error ??
+                  (to == null && _name.text.trim().isNotEmpty
+                      ? 'Enter a tag. $foodTagHint'
+                      : null),
+              errorMaxLines: 3,
+            ),
+          ),
+        ),
+        actions: [
+          // As in the bulk editor: the side action keeps the left edge, also
+          // when enlarged text wraps the row.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runSpacing: 4,
+              children: [
+                TextButton(
+                  onPressed: _saving ? null : () => unawaited(_save(null)),
+                  child: const Text('Remove tag'),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: _saving ? null : () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: changed ? () => unawaited(_save(to)) : null,
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

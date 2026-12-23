@@ -23,6 +23,7 @@ class FoodEditor extends StatefulWidget {
     this.targets,
     required this.state,
     required this.onAdd,
+    this.onAddTagged,
     required this.onDetails,
     required this.pending,
     required this.isOriginCurrent,
@@ -48,6 +49,15 @@ class FoodEditor extends StatefulWidget {
   final List<FoodContainer>? targets;
   final FoodState state;
   final FutureOr<void> Function(FoodDetails, int) onAdd;
+
+  /// Add with tag changes for the food; without it Add has no Tags field.
+  final FutureOr<void> Function(
+    FoodDetails,
+    int,
+    List<String> addTags,
+    List<String> removeTags,
+  )?
+  onAddTagged;
 
   /// Container fields plus product changes of one Save (one Undo action).
   final FutureOr<void> Function(
@@ -85,7 +95,9 @@ class FoodEditorState extends State<FoodEditor> {
       retentionQuery,
       link,
       minimum,
-      keepsFor;
+      keepsFor,
+      tagQuery,
+      removeTagQuery;
   late final FoodDetails? original;
 
   /// The day the edited row was bought, when all of it came from one day's
@@ -158,12 +170,16 @@ class FoodEditorState extends State<FoodEditor> {
     link,
     minimum,
     keepsFor,
+    tagQuery,
+    removeTagQuery,
   ];
   String snapshot() => jsonEncode([
     for (final controller in _controllers) controller.text,
     retention,
     estimated,
     [...applied]..sort(),
+    [..._addTags]..sort(),
+    [..._removeTags]..sort(),
   ]);
   @override
   void initState() {
@@ -189,6 +205,8 @@ class FoodEditorState extends State<FoodEditor> {
     link = TextEditingController(text: product?.links.firstOrNull ?? '');
     minimum = TextEditingController(text: product?.minimum?.toString() ?? '');
     keepsFor = TextEditingController(text: product?.keepsFor?.label ?? '');
+    tagQuery = TextEditingController();
+    removeTagQuery = TextEditingController();
     _showKeepsFor = keepsFor.text.isNotEmpty;
     for (final controller in [expiry, keepsFor]) {
       controller.addListener(() {
@@ -268,6 +286,10 @@ class FoodEditorState extends State<FoodEditor> {
       _autofilledExpiry = date.isEmpty ? null : date;
       _autofillKeepsFor = keeps;
     }
+    if (_matched?.id != match?.id) {
+      _matched = match;
+      if (mounted) setState(() {});
+    }
     if (location.text.trim().isEmpty || location.text == _autofilledLocation) {
       final usual = match == null
           ? ''
@@ -275,6 +297,70 @@ class FoodEditorState extends State<FoodEditor> {
       if (location.text != usual) location.text = usual;
       _autofilledLocation = usual.isEmpty ? null : usual;
     }
+  }
+
+  /// Add: the existing food the typed description names; its tags show.
+  FoodProductSummary? _matched;
+
+  /// What this draft changes about the food's own tags; for several foods,
+  /// what Save adds to and takes off each.
+  final _addTags = <String>{}, _removeTags = <String>{};
+  List<String> get _ownTags => (product ?? _matched)?.tags ?? const [];
+  bool get _tagsShown => bulk || product != null || widget.onAddTagged != null;
+
+  List<String> get _shownTags =>
+      changeFoodTags(_ownTags, add: _addTags, remove: _removeTags);
+
+  void _setTags(Set<String> next) => setState(() {
+    final shown = _shownTags.toSet();
+    for (final tag in next.difference(shown)) {
+      _removeTags.removeWhere((t) => sameFoodTag(t, tag));
+      _addTags.add(tag);
+    }
+    for (final tag in shown.difference(next)) {
+      _addTags.remove(tag);
+      if (_ownTags.contains(tag)) _removeTags.add(tag);
+    }
+  });
+
+  String _tagText(TextEditingController query) =>
+      foodTagQuery(query.text, widget.state.tags);
+
+  /// Typed text counts on Save, as in Tasks.
+  FoodProductChange _tagChange(List<String> roots) {
+    final add = {
+      ..._addTags,
+      if (tagQuery.text.trim().isNotEmpty) _tagText(tagQuery),
+    }.toList();
+    final remove = {
+      ..._removeTags,
+      if (removeTagQuery.text.trim().isNotEmpty) _tagText(removeTagQuery),
+    }.toList();
+    final changes = {
+      if (add.isNotEmpty) 'addTags': add,
+      if (remove.isNotEmpty) 'removeTags': remove,
+    };
+    final same =
+        !bulk &&
+        jsonEncode(changeFoodTags(_ownTags, add: add, remove: remove)) ==
+            jsonEncode(_ownTags);
+    return FoodProductChange(roots: roots, changes: same ? const {} : changes);
+  }
+
+  String? _tagIssue(String field) {
+    final query = _fields[field]!, text = query.text.trim();
+    if (text.isEmpty) return null;
+    if (field == 'removeTags') {
+      return widget.state.tags.contains(_tagText(query))
+          ? null
+          : 'Choose an existing tag to remove.';
+    }
+    if (parseFoodTag(text) == null) {
+      return 'Enter a tag. $foodTagHint';
+    }
+    return _shownTags.length >= maximumFoodTags
+        ? 'A food can have up to $maximumFoodTags tags.'
+        : null;
   }
 
   /// The edited row's date is the app's estimate from Keeps for.
@@ -359,6 +445,8 @@ class FoodEditorState extends State<FoodEditor> {
     'link': link,
     'minimum': minimum,
     'keepsFor': keepsFor,
+    'tags': tagQuery,
+    'removeTags': removeTagQuery,
   };
 
   void _validationChanged() {
@@ -368,7 +456,7 @@ class FoodEditorState extends State<FoodEditor> {
   List<FieldIssue> _issues() {
     final issues = <FieldIssue>[];
     final active = bulk
-        ? bulkFields.where(applied.contains).toList()
+        ? [...bulkFields.where(applied.contains), 'tags', 'removeTags']
         : [
             'name',
             'brand',
@@ -376,6 +464,7 @@ class FoodEditorState extends State<FoodEditor> {
             'location',
             if (product != null) 'keepsFor',
             'size',
+            if (_tagsShown) 'tags',
             if (product != null) ...['minimum', 'link'],
             if (widget.group == null) 'count',
             if (widget.group != null) 'retention',
@@ -384,6 +473,11 @@ class FoodEditorState extends State<FoodEditor> {
       final controller = _fields[field]!;
       if (_composing(controller)) {
         issues.add(FieldIssue(field, 'Finish composing text before saving.'));
+        continue;
+      }
+      if (field == 'tags' || field == 'removeTags') {
+        final issue = _tagIssue(field);
+        if (issue != null) issues.add(FieldIssue(field, issue));
         continue;
       }
       final value = controller.text.trim();
@@ -662,7 +756,18 @@ class FoodEditorState extends State<FoodEditor> {
         }
         if (mounted) widget.onBulkApplied();
       } else if (group == null) {
-        await add(details, amount);
+        final tags = retry ? _attemptProducts! : _tagChange(const []);
+        if (!retry) _attemptProducts = tags;
+        if (tags.changes.isEmpty) {
+          await add(details, amount);
+        } else {
+          await widget.onAddTagged!(
+            details,
+            amount,
+            (tags.changes['addTags'] as List? ?? const []).cast(),
+            (tags.changes['removeTags'] as List? ?? const []).cast(),
+          );
+        }
       } else {
         final before = original!.toJson(), after = details.toJson();
         final fields = retry
@@ -732,6 +837,7 @@ class FoodEditorState extends State<FoodEditor> {
     if (keep != current.minimum) changes['minimum'] = keep;
     final keeps = FoodKeepsFor.parse(keepsFor.text);
     if (keeps != current.keepsFor) changes['keepsFor'] = keeps?.toJson();
+    changes.addAll(_tagChange(const []).changes);
     return FoodProductChange(roots: [current.id], changes: changes);
   }
 
@@ -745,6 +851,7 @@ class FoodEditorState extends State<FoodEditor> {
               (e) => e.details.toJson()[field] != after[field],
             ))
           field: after[field],
+      ..._tagChange(const []).changes,
     };
     return FoodProductChange(
       roots: {for (final e in widget.targets!) e.product}.toList(),
@@ -784,7 +891,8 @@ class FoodEditorState extends State<FoodEditor> {
     final into = state.productsByDescription[key]
         ?.where((p) => p.id != current.id)
         .firstOrNull;
-    if (into != null) {
+    if (into != null &&
+        !foodChangesOnlyTags(_productChange(_details()).changes)) {
       return 'Merges with ${into.containers} '
           '${into.containers == 1 ? 'container' : 'containers'} of ${into.name}';
     }
@@ -919,8 +1027,10 @@ class FoodEditorState extends State<FoodEditor> {
     'retention': 'Retention reason',
   };
 
-  /// Bulk fields get the shared Apply control beside their input.
-  Widget _bulkApply(String field, Widget input) => !bulk
+  /// Bulk fields get the shared Apply control beside their input. Add tags and
+  /// Remove tags apply what they hold, as in Tasks.
+  Widget _bulkApply(String field, Widget input) =>
+      !bulk || !_labels.containsKey(field)
       ? input
       : Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -950,6 +1060,67 @@ class FoodEditorState extends State<FoodEditor> {
   // Mixed is state, not a placeholder: keep it visible without focus.
   FloatingLabelBehavior? _floatMixed(String field) =>
       mixed.contains(field) ? FloatingLabelBehavior.always : null;
+
+  Widget _tagInput(String field, bool enabled) {
+    final removing = field == 'removeTags', query = _fields[field]!;
+    final label = !bulk
+        ? 'Tags'
+        : removing
+        ? 'Remove tags'
+        : 'Add tags';
+    void change(Set<String> next) => bulk
+        ? setState(() {
+            (removing ? _removeTags : _addTags)
+              ..clear()
+              ..addAll(next);
+          })
+        : _setTags(next);
+    final selected = !bulk
+        ? _shownTags.toSet()
+        : removing
+        ? _removeTags
+        : _addTags;
+    return TagInput(
+      key: ValueKey('food-$field'),
+      tags: widget.state.tags,
+      selected: selected,
+      queryController: query,
+      queryKey: ValueKey('food-$field-query'),
+      label: label,
+      queryLabel: label,
+      // Until a tag has levels, show how one is written.
+      hint: removing
+          ? 'Find existing tags'
+          : widget.state.tags.any((t) => t.contains(foodTagSeparator))
+          ? 'Find or add tags'
+          : 'e.g. Snacks > Candy',
+      valuePrefix: '',
+      clearLabel: 'Clear $label',
+      chipContext: label,
+      expandLabel: 'Expand $label options',
+      collapseLabel: 'Collapse $label options',
+      clearQueryOnSelection: true,
+      enabled: enabled,
+      allowCreate: !removing,
+      createLabelFor: (typed) => 'Add “$typed”',
+      normalizeQuery: (text) => foodTagQuery(text, widget.state.tags),
+      queryErrorText: _validation.errorFor(field),
+      canSubmitQuery: () => _tagIssue(field) == null,
+      onSubmitQuery: () {
+        if (_composing(query) ||
+            query.text.trim().isEmpty ||
+            _tagIssue(field) != null) {
+          _validation.blur(field);
+          return false;
+        }
+        change({...selected, _tagText(query)});
+        query.clear();
+        return true;
+      },
+      onChanged: change,
+      onDropdownChanged: (_) {},
+    );
+  }
 
   Widget _applyOffer() => IconButton(
     key: const ValueKey('food-expiry-offer'),
@@ -1146,6 +1317,7 @@ class FoodEditorState extends State<FoodEditor> {
           helperMaxLines: 2,
         ),
       ),
+      'tags' || 'removeTags' => _tagInput(field, enabled),
       _ => TagInput(
         queryErrorText: _validation.errorFor('retention'),
         enabled: enabled,
@@ -1217,6 +1389,8 @@ class FoodEditorState extends State<FoodEditor> {
             'location',
             if (product != null) 'keepsFor',
             'size',
+            if (_tagsShown) 'tags',
+            if (bulk) 'removeTags',
             if (product != null) ...['minimum', 'link'],
             if (!bulk && group == null) 'count',
             if (bulk || group != null) 'retention',

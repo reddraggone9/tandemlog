@@ -5,6 +5,11 @@ import 'package:tandemlog/food/inventory.dart';
 import 'package:tandemlog/presentation/tag_input.dart';
 import 'food_stock_toolbar_workflow_test.dart' show chooseFoodView;
 
+/// The Tags field is a TagInput too.
+final _retention = find.byWidgetPredicate(
+  (w) => w is TagInput && w.queryLabel == 'Retention reason',
+);
+
 void main() {
   testWidgets('Add omits retention and creates ordinary stock', (tester) async {
     FoodDetails? added;
@@ -21,7 +26,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('Add food'));
     await tester.pumpAndSettle();
-    expect(find.byType(TagInput), findsNothing);
+    expect(_retention, findsNothing);
     await tester.enterText(
       find.widgetWithText(TextField, 'Food name'),
       'Synthetic beans',
@@ -76,9 +81,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Synthetic retained beans'));
     await tester.pumpAndSettle();
-    expect(tester.widget<TagInput>(find.byType(TagInput)).selected, {
-      'Emergency',
-    });
+    expect(tester.widget<TagInput>(_retention).selected, {'Emergency'});
     await tester.tap(find.byTooltip('Clear retention reason'));
     final query = find.byWidgetPredicate(
       (w) => w is TextField && w.decoration?.hintText == 'Retention reason',
@@ -87,12 +90,10 @@ void main() {
     await tester.pumpAndSettle();
     tester.widget<TextField>(query).onSubmitted!('Synthetic trip');
     await tester.pumpAndSettle();
-    expect(tester.widget<TagInput>(find.byType(TagInput)).selected, {
-      'Synthetic trip',
-    });
+    expect(tester.widget<TagInput>(_retention).selected, {'Synthetic trip'});
     tester.widget<InputChip>(find.byType(InputChip)).onDeleted!();
     await tester.pumpAndSettle();
-    expect(tester.widget<TagInput>(find.byType(TagInput)).selected, isEmpty);
+    expect(tester.widget<TagInput>(_retention).selected, isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(saved?.retention, isEmpty);

@@ -49,6 +49,8 @@ const covered = {
   ],
   'commitPurchaseImport': ['purchases import'],
   'applyKeepsFor': ['products keeps-for'],
+  'changeTags': ['products tag'],
+  'renameTag': ['products rename-tag'],
   'undoOperations': ['undo'],
   // Every Media write goes through MediaStore.apply.
   'apply': [
@@ -157,7 +159,10 @@ void main() {
     final food = const FoodDetails(name: '').toJson().keys.toSet()
       ..remove('estimated'); // no longer user-facing (inventory.dart)
     expect(argsOf('food edit').containsAll(food), isTrue);
-    expect(argsOf('products set'), containsAll(['link', 'min', 'keeps-for']));
+    expect(
+      argsOf('products set'),
+      containsAll(['link', 'min', 'keeps-for', 'tag', 'untag']),
+    );
     expect(argsOf('checklist edit'), containsAll(['title', 'notes']));
   });
 }

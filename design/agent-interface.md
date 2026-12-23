@@ -176,7 +176,9 @@ Media Undo is listed under the item it reverted), and `verify` (the Settings int
   minimum and Keeps for (`products set <id> --link URL --min 2 --keeps-for "2 weeks"`),
   apply a reviewed shelf-life list as one action (`products keeps-for <file>`, with
   `--dry-run` then `--expect-plan`; it can create a product that has no containers
-  yet), and `products merge <src>
+  yet), tags (`food add --tag`, `products set <id> --tag "Snacks > Candy"`, `products tag <file>` for a
+  reviewed list, `products rename-tag <tag> --to <tag>`; [food-tags.md](food-tags.md)),
+  and `products merge <src>
   --into <dst> [--keep source|target]`.
 - Undo (see below). Excluded: device-local settings (folder, appearance, device
   name).
