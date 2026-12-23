@@ -18,10 +18,10 @@
       "purchaseLines": 34
     }
   },
-  "sourceRevision": "fa2478d472c31d5ed173e5202cb1cf508f940e12",
+  "sourceRevision": "5c7b005c50524bcf4d2ebbd8fea2f516a6cec9d2",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "49f300633700f790756d6bee7fc6636232f98c28154377959e4586c115940130",
+    "sha256": "54da8bd3089ea7e03084e4cff85538fdb51afcca5a54a3b30cb80bb38ac6aeab",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -304,7 +304,7 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "918824748d4a55f90e9e242b247141fd0e856c52514c4523457586a0294f343f",
+        "sha256": "d4d6be708e796230b1254cfaabb1fa6d142389bb997e31fe0d61045a192b2cd6",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
@@ -328,11 +328,11 @@
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "61f41aa5f3776a5adf99a8f5903ef0ff94a222c5af23465d6879ec8269754c92",
+        "sha256": "53492214fcdc270df91436256b8943fca08829e089bd1883b7ed6315894f12c3",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
-        "sha256": "2e4cc9e5e366bd19ac73cf8851abc71b5ed9c87e782b87b1e95fb3aa8d39d072",
+        "sha256": "271a989e2cb85c9a4fef9f5a832639991d0afc3611d9d2751105c1761c5a71bb",
         "mode": "100644"
       },
       "lib/media/search_text.dart": {
@@ -810,7 +810,7 @@
     }
   },
   "binarySHA256": "05aa879317d6da74348dc0d6e5e2e57c3bdbd73465e4d8483cac1b014eba6089",
-  "appSHA256": "7272c77fd5b4abf6e25af155bb16f222c7c4e18e793f5830e8cff9e1aa03559e",
+  "appSHA256": "518647164d947d372a60f014b6d863e5f997382562c28a3bb409512dd31c4c22",
   "hostProfileSHA256": "1f23e70a38629fba0a19c4ab6d55404f4a90c146af979735cdc68e9087c999e0",
   "host": {
     "architecture": "x86_64",
@@ -826,15 +826,15 @@
     "initialized": true,
     "format": "app-action-v5",
     "workload": "mixed-v2",
-    "writer": "6ff95aec-9ca1-472a-b52d-ea1ed9903626",
-    "user": "c94f0a0e-a52c-41fc-be01-98621da85d1b",
+    "writer": "593ba14f-ce9f-41a5-b63e-895455bb891e",
+    "user": "3d60ce25-ce7b-4fb7-b16c-9efc6796cc7a",
     "rows": 2001,
     "records": 3667,
     "effectFamilies": {
       "container.add": 564,
       "container.edit": 104,
       "container.remove": 92,
-      "product.edit": 182,
+      "product.edit": 183,
       "purchase.record": 34,
       "task.completed": 560,
       "task.created": 2000,
@@ -845,111 +845,111 @@
     },
     "food": {
       "activeContainers": 522,
-      "groups": 478,
-      "products": 550,
+      "groups": 477,
+      "products": 551,
       "purchases": 34
     },
     "files": 4,
-    "historyBytes": 998358,
-    "settings_sha256": "16619a9fb7f2a1edd31d719f2e18d56342a887324a359b47d616913ee9dd068b",
+    "historyBytes": 998679,
+    "settings_sha256": "705d77b9115b5d7f6affacdac833a637cb4e617d3a06823350f045135e97e3a5",
     "native_sha256": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201"
   },
   "loadAverage1m": {
-    "before": 1.3193359375,
-    "after": 1.21337890625
+    "before": 1.4755859375,
+    "after": 1.4375
   },
   "strictFirstLaunch": {
     "run": 1,
-    "processMs": 1680,
-    "appMs": 1396,
+    "processMs": 1750,
+    "appMs": 1471,
     "food": {
       "activeContainers": 522,
-      "groups": 478,
-      "products": 550,
+      "groups": 477,
+      "products": 551,
       "purchases": 34
     },
-    "externalMs": 1680,
+    "externalMs": 1750,
     "cleanWitnessVerified": false
   },
   "warmStarts": [
     {
       "run": 2,
-      "processMs": 460,
-      "appMs": 349,
+      "processMs": 480,
+      "appMs": 362,
       "food": {
         "activeContainers": 522,
-        "groups": 478,
-        "products": 550,
-        "purchases": 34
-      },
-      "externalMs": 467,
-      "cleanWitnessVerified": true
-    },
-    {
-      "run": 3,
-      "processMs": 490,
-      "appMs": 369,
-      "food": {
-        "activeContainers": 522,
-        "groups": 478,
-        "products": 550,
-        "purchases": 34
-      },
-      "externalMs": 487,
-      "cleanWitnessVerified": true
-    },
-    {
-      "run": 4,
-      "processMs": 490,
-      "appMs": 367,
-      "food": {
-        "activeContainers": 522,
-        "groups": 478,
-        "products": 550,
+        "groups": 477,
+        "products": 551,
         "purchases": 34
       },
       "externalMs": 485,
       "cleanWitnessVerified": true
     },
     {
-      "run": 5,
-      "processMs": 460,
-      "appMs": 343,
+      "run": 3,
+      "processMs": 470,
+      "appMs": 348,
       "food": {
         "activeContainers": 522,
-        "groups": 478,
-        "products": 550,
+        "groups": 477,
+        "products": 551,
         "purchases": 34
       },
-      "externalMs": 462,
+      "externalMs": 471,
+      "cleanWitnessVerified": true
+    },
+    {
+      "run": 4,
+      "processMs": 460,
+      "appMs": 338,
+      "food": {
+        "activeContainers": 522,
+        "groups": 477,
+        "products": 551,
+        "purchases": 34
+      },
+      "externalMs": 460,
+      "cleanWitnessVerified": true
+    },
+    {
+      "run": 5,
+      "processMs": 480,
+      "appMs": 359,
+      "food": {
+        "activeContainers": 522,
+        "groups": 477,
+        "products": 551,
+        "purchases": 34
+      },
+      "externalMs": 476,
       "cleanWitnessVerified": true
     },
     {
       "run": 6,
-      "processMs": 460,
-      "appMs": 346,
+      "processMs": 490,
+      "appMs": 371,
       "food": {
         "activeContainers": 522,
-        "groups": 478,
-        "products": 550,
+        "groups": 477,
+        "products": 551,
         "purchases": 34
       },
-      "externalMs": 461,
+      "externalMs": 494,
       "cleanWitnessVerified": true
     }
   ],
   "decision": {
     "case": "native.coldStart.firstList",
-    "medianMs": 460,
+    "medianMs": 480,
     "budgetMs": 1000,
     "passed": true,
     "samplesMs": [
+      480,
+      470,
       460,
-      490,
-      490,
-      460,
-      460
+      480,
+      490
     ],
-    "strictFirstLaunchMs": 1680
+    "strictFirstLaunchMs": 1750
   }
 }
