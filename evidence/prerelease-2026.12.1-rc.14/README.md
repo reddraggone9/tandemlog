@@ -60,6 +60,11 @@ Exact bytes in the retained synthetic labs ([receipt](native-acceptance512255154
 rc.12/13/13/12): first open 17.9 / 17.2 / 17.2 / 17.0 s; warm reopens 21.8-27.5 s in both. The 56-64 s
 recorded for rc.13 came from the busy host; there is no regression.
 
+**rc.14 against rc.13, after publication**, for the new Android SQLite build (published APKs, quiet
+window, order rc.13/14/14/13): first open 22.6 / 21.6 / 17.2 / 17.3 s; warm reopens 31.4+26.8 /
+31.6+26.8 / 21.7+21.8 / 21.9+21.8 s. The first two runs were slower for both versions as the host
+settled; no difference between the versions. The acceptance times above are from a shared host.
+
 Not covered: Windows GUI (the owner's own trial; hosted install/portable gates passed); GTK on an
 unconverted v5 folder (last observed with rc.11); install over the published rc.13 (same format).
 
