@@ -864,6 +864,78 @@ void main() {
     }
   });
 
+  test('names without their accents; an exact name wins', () async {
+    await people();
+    Future<String> list(String name, String kind) async =>
+        ((await json([
+                      'media',
+                      'list',
+                      'add',
+                      name,
+                      '--kind',
+                      kind,
+                    ]))['affected']
+                    as List)
+                .first['id']
+            as String;
+    final vale = await list('Lémon Vale', 'Series');
+    var r = await json([
+      'media',
+      'slot',
+      'add',
+      'Evenings',
+      '--for',
+      'Kim',
+      '--series',
+      'lemon vale',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    final slots = (await json([
+      'media',
+      'inprogress',
+      '--for',
+      'Kim',
+    ]))['openSlots'];
+    expect((slots as List).single['follows'], vale);
+    // A second list with the plain name: the exact name means that one, in
+    // both spellings, and a third spelling is ambiguous.
+    final plain = await list('Lemon Vale', 'Other');
+    expect((await json(['media', 'list', 'LEMON VALE']))['id'], plain);
+    expect((await json(['media', 'list', 'lémon vale']))['id'], vale);
+    r = await json(['media', 'list', 'lemón vale']);
+    expect(r['error']?['kind'], 'ambiguous_id', reason: '$r');
+  });
+
+  test('empty slots under shows in progress solo read Solo', () async {
+    await people();
+    await json(['media', 'slot', 'add', 'Handheld', '--for', 'Kim']);
+    final show = await add('Glass Weather', ['--type', 'Show', '--for', 'Kim']);
+    await json([
+      'media',
+      'auto',
+      show,
+      '--source',
+      'tracker',
+      '--set',
+      'episodes=4',
+    ]);
+    await json([
+      'media',
+      'watched',
+      show,
+      '--for',
+      'Kim',
+      '--episode',
+      's1e1-e2',
+    ]);
+    final (_, out) = await cli(['media', 'inprogress', '--for', 'Kim']);
+    final lines = out.trim().split('\n');
+    final film = lines.indexOf('Just me'), solo = lines.indexOf('Solo');
+    expect(film, 0, reason: '$lines');
+    expect(solo, greaterThan(film), reason: '$lines');
+    expect(lines[solo + 1], contains('Handheld'));
+  });
+
   test('slot edit: rename, a series slot needs a series, delete', () async {
     await people();
     var r = await json([

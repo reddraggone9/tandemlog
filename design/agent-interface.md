@@ -634,8 +634,10 @@ list and run progress, HowLongToBeat, goals, verdicts and notes for picks;
 write imports, outside-source facts and edits. Command names may have three
 words (`media list add` is tried before `media list <name>`; a list literally
 named "add", "edit" or "member" is addressed by ID). Entries, lists, runs and
-slots resolve by ID, unique 8+ character prefix or exact (case-insensitive)
-title or name (a run as `<list name> <queue>`); ambiguity is `ambiguous_id`.
+slots resolve by ID, unique 8+ character prefix or whole title or name (a run
+as `<list name> <queue>`), ignoring case; when nothing has that exact name,
+accents are ignored too (`--series pokemon` finds Pokémon). Ambiguity is
+`ambiguous_id`.
 
 **People.** `--for <person>` (name or ID) chooses whose view or playthrough a
 command means; without it the person this profile opens as (`init

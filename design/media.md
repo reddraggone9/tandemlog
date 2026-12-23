@@ -713,7 +713,7 @@ dialog, a queue chip row, any footer hint.
 **Search** (the field when not adding). Filters the current view's rows by
 title, part of, note text and developer, keeping its grouping.
 Every Media search ignores case and accents, in the text and in what is
-typed (`pokemon` finds Pokémon): this one, Add's own entries, a list page,
+typed (`pokemon` finds Pokémon, `lodz` finds Łódź): this one, Add's own entries, a list page,
 the lists chooser, the pickers and the CLI's `media search`
 (`lib/media/search_text.dart`).
 

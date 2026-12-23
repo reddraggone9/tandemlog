@@ -11,6 +11,7 @@ import '../media/media_platforms.dart';
 import '../media/media_record.dart';
 import '../media/media_state.dart';
 import '../media/media_store.dart';
+import '../media/search_text.dart';
 import 'agent_profile.dart';
 import 'command.dart';
 import 'commands_more.dart' show readAgentInput;
@@ -72,7 +73,12 @@ T _pick<T>(
     final byId = items.where((i) => id(i).startsWith(lower)).toList();
     if (byId.length == 1) return byId.single;
   }
-  final byName = items.where((i) => name(i).toLowerCase() == named).toList();
+  var byName = items.where((i) => name(i).toLowerCase() == named).toList();
+  // `pokemon` names Pokémon too, but a name typed exactly always wins.
+  if (byName.isEmpty) {
+    final folded = searchText(named);
+    byName = items.where((i) => searchText(name(i)) == folded).toList();
+  }
   if (byName.length == 1) return byName.single;
   if (byName.length > 1) {
     throw AgentFailure(
@@ -998,6 +1004,12 @@ List<AgentCommand> _readCommands() => [
           ]) ...[
             _groupTitle(g, person, names),
             ..._rowsText(state, g.rows, person),
+            // Slots hold games: under films alone (`Just me`) they get the
+            // app's own Solo heading.
+            if (g.company == MediaCompany.solo &&
+                g.watchOnly &&
+                view.openSlots.isNotEmpty)
+              mediaCompanyLabel(MediaCompany.solo, const []),
             if (g.company == MediaCompany.solo)
               for (final s in view.openSlots)
                 '${mediaOpenSlotTitle(view.slotLabel(s.slot))} · next: '
@@ -2270,6 +2282,16 @@ List<AgentCommand> _playCommands() => [
           '${r.list.name} ${r.queue}'.toLowerCase() == named)
         r,
   ];
+  if (runs.isEmpty &&
+      !state.visible.any((e) => e.title.toLowerCase() == named)) {
+    // Accents left out, as in [_pick]: a name typed exactly wins.
+    final folded = searchText(named);
+    runs.addAll(
+      state.runs.where(
+        (r) => searchText('${r.list.name} ${r.queue}') == folded,
+      ),
+    );
+  }
   if (runs.length == 1) return (id: runs.single.id, kind: 'run');
   return (id: resolveEntry(call, input).id, kind: 'entry');
 }
