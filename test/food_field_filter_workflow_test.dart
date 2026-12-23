@@ -64,6 +64,11 @@ Future<void> verifyFoodFieldFilters(
     ),
   ];
   Future<void> tap(Finder target) async {
+    // The dialog scrolls at 320 px and 200% text.
+    if (Scrollable.maybeOf(tester.element(target)) != null) {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+    }
     if (input == null) {
       await tester.tap(target);
     } else {
@@ -79,7 +84,10 @@ Future<void> verifyFoodFieldFilters(
 
   Future<void> option(String field, String query, String label) async {
     final target = find.byKey(ValueKey('food-$field-filter-query'));
-    await tester.ensureVisible(target);
+    // To the top of the dialog: at 320 px and 200% text its options would
+    // open below the edge.
+    await Scrollable.ensureVisible(tester.element(target));
+    await tester.pumpAndSettle();
     await tap(target);
     await tester.enterText(target, query);
     await tester.pumpAndSettle();
@@ -123,7 +131,7 @@ Future<void> verifyFoodFieldFilters(
   expect(find.byTooltip('Filter food: Stock · active filters'), findsOneWidget);
   await capture?.call('filtered-stock');
   await chooseFoodView(tester, 'Deleted', input: input);
-  expect(find.text('No deleted containers'), findsOneWidget);
+  expect(find.text('No matching food'), findsOneWidget);
   await openFilters();
   await option('location', 'old', 'Old freezer');
   await tap(find.widgetWithText(FilledButton, 'Apply'));

@@ -19,7 +19,8 @@ and does a food bought again still have its tags.
   Tasks' tags use. Add shows the tags of the food the typed description names.
 - **Several foods:** Add tags and Remove tags, as in Tasks; other tags stay.
   Tagging never merges foods, even two with the same description.
-- **More filters:** Tags first, and only when there are any. Within one top-level
+- **More filters:** Tags first; with none yet, a line says so and where to add
+  one (request 2026-12-23: the filter couldn't be found). Within one top-level
   tag any choice matches (Candy or Nuts); different top-level tags must all match
   (Snacks and Dairy-free). Tasks' tags stay match-any: they have no levels.
 - **Search** looks in tags too, so `candy` finds ginger chews.

@@ -499,7 +499,9 @@ void registerFoodTagsUiTests() {
     expect(host.tagsOf('Black beans'), ['Pantry staples']);
   });
 
-  testWidgets('No tags yet: More filters offers none', (tester) async {
+  testWidgets('No tags yet: More filters says where to add one', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: tandemlogTheme(Brightness.dark),
@@ -514,6 +516,8 @@ void registerFoodTagsUiTests() {
     );
     await _moreFilters(tester);
     expect(_field('food-tag-filter-query'), findsNothing);
+    expect(find.textContaining("No tags yet."), findsOneWidget);
+    await captureUx(tester, "filter-no-tags");
     expect(_field('food-brand-filter-query'), findsOneWidget);
   });
 }

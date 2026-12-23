@@ -1440,6 +1440,28 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                         ),
                       ),
                     const SizedBox(height: 16),
+                  ] else ...[
+                    // Always here, so the filter can be found before the
+                    // first tag exists.
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Column(
+                        key: const ValueKey('food-tag-filter-empty'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tags',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'No tags yet. Add one in the Tags field when you '
+                            'edit a food.',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                   ],
                   TagInput(
                     tags: brandValues,

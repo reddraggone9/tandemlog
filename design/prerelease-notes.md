@@ -5,3 +5,4 @@
 - Undoing a tag rename now also puts the old name back in the food filter. Before, the filter kept the new name and the list was empty.
 - When a filter leaves no food, the list says that a filter is on.
 - Searching or filtering food shows the results from the top, also when you had scrolled down.
+- More filters… for food always shows Tags. With no tags yet, it says where to add one.
