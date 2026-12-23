@@ -320,6 +320,21 @@ void main() {
       expect(ops.state.entries[id]!.playthroughs.single.finished, '2026-12-03');
     });
 
+    test('one person having seen it before does not finish it for both', () {
+      final (ops, id) = show(5);
+      // Dana saw all of it, nobody knows when; Kim is partway.
+      sync(ops, id, {
+        for (var n = 1; n <= 5; n++)
+          mediaWatchKey(dana, mediaUndated, 's1e$n'): true,
+        ...days({1: '2024-02-10', 2: '2025-03-01', 3: '2026-12-07'}),
+      });
+      final run = start(ops, id, '2024-02-10', who: [kim, dana]);
+      final e = ops.state.entries[id]!;
+      expect(e.activeOf(kim)?.id, run);
+      expect(e.activeOf(dana)?.id, run);
+      expect(ops.state.runWatched(e, kim), 3);
+    });
+
     test('a rewatch counts from its start; Ongoing stays', () {
       final (ops, id) = show(2);
       sync(ops, id, days({1: '2024-01-01', 2: '2024-01-02'}));
@@ -337,6 +352,88 @@ void main() {
       );
       sync(more, other, days({1: '2026-12-02'}));
       expect(more.state.entries[other]!.activeOf(kim)?.state, 'ongoing');
+    });
+
+    test('a rewatch keeps the first viewing when a new season comes', () {
+      final (ops, id) = show(2);
+      final first = start(ops, id, '2026-12-01');
+      sync(ops, id, days({1: '2026-12-01', 2: '2026-12-05'}));
+      ops.apply((s) => startChanges(s, id, person: kim, started: '2026-12-10'));
+      ops.apply(
+        (s) => [
+          autoEntryChange(s, id, source: 'jelly', auto: {'episodes': 4})!,
+        ],
+      );
+      var e = ops.state.entries[id]!;
+      final again = e.activesOf(kim).single;
+      expect(again.id, isNot(first));
+      ops.apply((s) => finishChanges(s, id, person: kim, date: '2026-12-16'));
+      e = ops.state.entries[id]!;
+      expect(
+        [for (final p in e.playthroughs) (p.id, p.state, p.finished)],
+        [
+          (first, 'finished', '2026-12-05'),
+          (again.id, 'finished', '2026-12-16'),
+        ],
+      );
+    });
+
+    test('marking an episode of a planned rewatch keeps it too', () {
+      final (ops, id) = show(1);
+      final first = start(ops, id, '2026-12-01');
+      sync(ops, id, days({1: '2026-12-05'}));
+      ops.apply((s) => [planChange(s, id, person: kim)]);
+      ops.apply(
+        (s) => watchChanges(
+          s,
+          id,
+          person: kim,
+          episodes: ['s1e1'],
+          day: '2026-12-10',
+        ),
+      );
+      ops.apply(
+        (s) => [
+          autoEntryChange(s, id, source: 'jelly', auto: {'episodes': 2})!,
+        ],
+      );
+      final e = ops.state.entries[id]!;
+      expect(
+        [for (final p in e.playthroughs) (p.state, p.finished)],
+        [('finished', '2026-12-05'), ('finished', '2026-12-10')],
+      );
+      expect(e.playthroughs.first.id, first);
+    });
+
+    test('a rating, a date or a drop is stored whole', () {
+      for (final (fields, state, day) in [
+        ({'verdict': 'Loved it'}, 'finished', '2026-12-05'),
+        ({'finished': '2026-12-06'}, 'finished', '2026-12-06'),
+        ({'state': 'dropped'}, 'dropped', '2026-12-05'),
+      ]) {
+        final (ops, id) = show(1);
+        final run = start(ops, id, '2026-12-01');
+        sync(ops, id, days({1: '2026-12-05'}));
+        ops.apply(
+          (s) => [
+            playthroughChange(s, id, {'id': run, ...fields}),
+          ],
+        );
+        ops.apply(
+          (s) => [
+            autoEntryChange(s, id, source: 'jelly', auto: {'episodes': 2})!,
+          ],
+        );
+        final p = ops.state.entries[id]!.playthroughs.single;
+        expect((p.state, p.finished), (state, day), reason: '$fields');
+      }
+      // Finish with none going means this viewing.
+      final (ops, id) = show(1);
+      final run = start(ops, id, '2026-12-01');
+      sync(ops, id, days({1: '2026-12-05'}));
+      ops.apply((s) => finishChanges(s, id, person: kim));
+      final p = ops.state.entries[id]!.playthroughs.single;
+      expect((p.id, p.finished, p.watchedOut), (run, '2026-12-05', false));
     });
 
     test('a rewatch of an unknown start day stays; one viewing started on '

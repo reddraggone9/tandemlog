@@ -330,7 +330,9 @@ regenerated once a stable release writes Media).
   stored: when the catalogue's total grows (a new season, announced episodes
   with numbers) or a watch is taken back, it is In progress again. A rewatch
   counts from its start; one since an unknown day is never finished this way.
-  Ongoing is a person's choice and stays Ongoing. Not covered: a next season
+  Ongoing is a person's choice and stays Ongoing. It becomes a stored finish
+  when a person changes its end or rates it, and with the action that begins
+  another viewing, so the first one never reopens beside a rewatch. Not covered: a next season
   that is announced without episodes isn't in the total, so the show is
   Finished until it has some.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
@@ -1458,7 +1460,9 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   for an ended one), Hours, Slot (the person's slots, labelled as above).
   Dates take `2015`, `2015-06` or `2015-06-21` typed, or a day picked.
   Changing a finish back to In progress clears its end date (undoing a
-  finish or a drop); Delete removes the playthrough.
+  finish or a drop), except for a show or season watched to its last episode,
+  which stays finished (§3 "Watched out"): take back an episode instead.
+  Delete removes the playthrough.
 - **Entry** (⋮ Edit): Title, Type, Released (a person's date over the
   catalogue's; emptying it goes back to the catalogue's), Part of (the game
   this is DLC or an add-on of); Delete deletes the entry and goes back
