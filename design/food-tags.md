@@ -26,6 +26,9 @@ and does a food bought again still have its tags.
 - **Rename tag…** under a single chosen tag in More filters: renames or moves it
   with everything below it on every food, in stock or not; an existing name
   joins the two; Remove tag takes it off. One Undo each.
+  A filter in use follows the rename and its Undo.
+- **Nothing left:** a filter that matches no food says `No matching food` and that
+  a filter is on. A new search or filter starts at the top of its results.
 - **Next action:** open the food from the filtered list; Undo after a wrong tag.
 
 Left out: tags on rows (density), a tag screen, colors and icons, and any meaning

@@ -86,7 +86,18 @@ class _HostState extends State<_Host> {
   }
 
   void _apply(void Function() change) => setState(() {
+    final before = events.length;
     change();
+    actions.add(events.length - before);
+    state = projectFood(events);
+  });
+
+  /// Events per action. Undo drops the last action, which gives the page the
+  /// same state as the app's inverse operations.
+  final actions = <int>[];
+
+  void _undo() => setState(() {
+    events.removeRange(events.length - actions.removeLast(), events.length);
     state = projectFood(events);
   });
 
@@ -109,6 +120,7 @@ class _HostState extends State<_Host> {
     }),
     onRenameTag: (from, to) =>
         _apply(() => _steps(planFoodTagRename(state, from, to))),
+    onUndo: actions.isEmpty ? null : _undo,
     onRemove: (_) {},
     onRestore: (_) {},
     onDetails: (items, _, fields, products) => _apply(
@@ -320,6 +332,151 @@ void registerFoodTagsUiTests() {
     await tester.pumpAndSettle();
     expect(host.tagsOf('Lemon drops'), isEmpty);
     expect(find.text('Rename tag…'), findsNothing);
+  });
+
+  Future<void> rename(WidgetTester tester, String to) async {
+    await tester.tap(find.text('Rename tag…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('food-tag-name')), to);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> apply(WidgetTester tester) async {
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> undo(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('undo-food-action')));
+    await tester.pumpAndSettle();
+  }
+
+  void showsCandy() {
+    expect(find.text('Lemon drops'), findsOneWidget);
+    expect(find.text('Ginger chews'), findsOneWidget);
+    expect(find.text('Whole milk'), findsNothing);
+    expect(find.text('Oat bars'), findsNothing);
+  }
+
+  testWidgets('Rename then Undo: the filter follows both', (tester) async {
+    final host = await _pump(tester);
+    // The filter is in use before the rename.
+    await _moreFilters(tester);
+    await _pick(tester, 'food-tag-filter-query', 'Snacks > Candy');
+    await apply(tester);
+    await _moreFilters(tester);
+    await rename(tester, 'Sweets');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    showsCandy();
+    // A second rename, so two Undos walk back through both.
+    await _moreFilters(tester);
+    await rename(tester, 'Treats > Sweets');
+    await apply(tester);
+    showsCandy();
+    await undo(tester);
+    expect(host.tagsOf('Ginger chews'), ['Sweets', 'Travel']);
+    showsCandy();
+    await undo(tester);
+    expect(host.tagsOf('Ginger chews'), ['Snacks > Candy', 'Travel']);
+    showsCandy();
+    await _moreFilters(tester);
+    expect(_field('selected-tag-Snacks > Candy'), findsOneWidget);
+  });
+
+  testWidgets('Undo of a rename: a filter chosen after it goes back too', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _moreFilters(tester);
+    await _pick(tester, 'food-tag-filter-query', 'Snacks > Candy');
+    await rename(tester, 'Sweets');
+    await apply(tester);
+    showsCandy();
+    await undo(tester);
+    showsCandy();
+    await _moreFilters(tester);
+    expect(_field('selected-tag-Snacks > Candy'), findsOneWidget);
+  });
+
+  testWidgets('Undo of a rename that joined another tag', (tester) async {
+    await _pump(tester);
+    await _moreFilters(tester);
+    await _pick(tester, 'food-tag-filter-query', 'Snacks > Candy');
+    await apply(tester);
+    await _moreFilters(tester);
+    await rename(tester, 'Snacks > Nuts');
+    await apply(tester);
+    expect(find.text('Roasted almonds'), findsOneWidget);
+    await undo(tester);
+    showsCandy();
+    expect(find.text('Roasted almonds'), findsNothing);
+  });
+
+  testWidgets('Undo of Remove tag brings the filter back', (tester) async {
+    await _pump(tester);
+    await _moreFilters(tester);
+    await _pick(tester, 'food-tag-filter-query', 'Snacks > Candy');
+    await apply(tester);
+    await _moreFilters(tester);
+    await tester.tap(find.text('Rename tag…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove tag'));
+    await tester.pumpAndSettle();
+    await apply(tester);
+    expect(find.text('Black beans'), findsOneWidget);
+    await undo(tester);
+    showsCandy();
+  });
+
+  testWidgets('A filter that leaves nothing says a filter is on', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _moreFilters(tester);
+    await _pick(tester, 'food-tag-filter-query', 'Snacks > Candy');
+    await _pick(tester, 'food-tag-filter-query', 'Dairy-free');
+    await apply(tester);
+    expect(find.text('No matching food'), findsOneWidget);
+    expect(
+      find.text('A filter is on. Change it in More filters… to see more.'),
+      findsOneWidget,
+    );
+    expect(find.text('No food in stock'), findsNothing);
+    await captureUx(tester, 'filtered-empty');
+  });
+
+  testWidgets('Search and filter show their first results from far down', (
+    tester,
+  ) async {
+    await _pump(tester, size: const Size(390, 420));
+    final list = tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .controller!;
+    void down() => list.jumpTo(list.position.maxScrollExtent);
+    down();
+    expect(list.offset, greaterThan(100));
+    await tester.enterText(find.byType(TextField).first, 'a');
+    await tester.pumpAndSettle();
+    expect(list.offset, 0);
+    down();
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+    expect(list.offset, 0);
+    down();
+    await _moreFilters(tester);
+    await _pick(tester, 'food-tag-filter-query', 'Snacks');
+    await apply(tester);
+    expect(list.offset, 0);
+    // Applying the same filter again keeps the place.
+    down();
+    final place = list.offset;
+    expect(place, greaterThan(0));
+    await _moreFilters(tester);
+    await apply(tester);
+    expect(list.offset, place);
   });
 
   testWidgets('Several foods: Add tags and Remove tags leave the rest', (

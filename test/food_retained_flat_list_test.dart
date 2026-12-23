@@ -296,7 +296,7 @@ Future<void> verifyFlatRetained(
     ]),
   );
   await tester.pumpAndSettle();
-  expect(find.text('No retained food'), findsOneWidget);
+  expect(find.text('No matching food'), findsOneWidget);
   expect(key.currentState!.reasons, {_zeta});
   expect(commands, isEmpty);
   expect(food.containers.map((e) => e.toJson()).toList(), before);

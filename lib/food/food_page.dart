@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
@@ -183,6 +183,53 @@ class _FoodGrouping {
       setEquals(tags, nextTags);
 }
 
+/// A tag rename of this session, so the filter in use goes back with its Undo.
+class _TagRename {
+  _TagRename(FoodState state, this.from, this.to, this.before, this.after)
+    : foods = {
+        for (final p in state.products.values)
+          if (p.tags.any((t) => foodTagWithin(t, from))) p.id: p.tags,
+      };
+  final String from;
+
+  /// Null when the tag was taken off.
+  final String? to;
+
+  /// The filter in use before and after the rename.
+  final Set<String> before, after;
+
+  /// The renamed foods' tags before it.
+  final Map<String, List<String>> foods;
+
+  /// [state] has the tags of before again: some food does, and none still has
+  /// what the rename gave it.
+  bool undoneIn(FoodState state) {
+    var back = false;
+    for (final food in foods.entries) {
+      final now = state.products[food.key]?.tags;
+      if (now == null) continue;
+      if (listEquals(now, renameFoodTag(food.value, from, to))) return false;
+      back = back || listEquals(now, food.value);
+    }
+    return back;
+  }
+
+  /// [tags], a filter in use, after the Undo. A tag chosen since the rename
+  /// goes back only when it is gone from [state].
+  Set<String> restore(Set<String> tags, FoodState state) {
+    if (setEquals(tags, after)) return before;
+    final to = this.to;
+    if (to == null) return tags;
+    return {
+      for (final tag in tags)
+        if (state.tags.contains(tag))
+          tag
+        else
+          ...renameFoodTag([tag], to, from),
+    };
+  }
+}
+
 class FoodInventoryPageState extends State<FoodInventoryPage> {
   FoodView view = FoodView.inventory;
   final search = TextEditingController();
@@ -219,6 +266,14 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
   /// Wide windows edit a selection in the side pane, as Tasks does.
   bool _wide = false;
   final _scroll = ScrollController();
+
+  /// A new search or filter shows its first results, also from far down the
+  /// list.
+  void _showTop() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  final _tagRenames = <_TagRename>[];
   final _rowFocus = <String, FocusNode>{};
 
   /// Applies the shared Tasks/Food selection rules to the visible rows.
@@ -371,6 +426,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
         : {if (_editingGroup != null) _rowKey(_editingGroup!)};
     if (before.isNotEmpty && before.every(shown.contains)) {
       setState(() => _lastSearchText = value);
+      _showTop();
       return;
     }
     final kept = selecting ? before.intersection(shown) : const <String>{};
@@ -424,6 +480,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
         ..addAll(survivors);
       if (!survivors.contains(_selectionAnchor)) _selectionAnchor = null;
     });
+    _showTop();
     if (single != null) {
       unawaited(
         _edit(
@@ -556,6 +613,14 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
     if (oldWidget.workspaceIdentity != widget.workspaceIdentity) {
       _clearBulkSelection();
       _focusedGroup = null;
+      _tagRenames.clear();
+    }
+    if (!identical(oldWidget.state, widget.state)) {
+      for (final rename in _tagRenames.reversed.toList()) {
+        if (!rename.undoneIn(widget.state)) continue;
+        tags = rename.restore(tags, widget.state);
+        _tagRenames.remove(rename);
+      }
     }
     // An action refused for a pending save no longer applies once it finished.
     if (oldWidget.savePending && !widget.savePending) _actionError = null;
@@ -987,6 +1052,16 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                                                     SliverToBoxAdapter(
                                                       child: _foodEmpty(
                                                         querying: querying,
+                                                        filtered:
+                                                            brands.isNotEmpty ||
+                                                            locations
+                                                                .isNotEmpty ||
+                                                            tags.isNotEmpty ||
+                                                            (view ==
+                                                                    FoodView
+                                                                        .retained &&
+                                                                reasons
+                                                                    .isNotEmpty),
                                                         view: view,
                                                       ),
                                                     )
@@ -1214,9 +1289,11 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
           ? 'Filter food: all food; saved $label filters paused${low ? ' · $lowLabel' : ''}'
           : 'Filter food: $label${active ? ' · active filters' : ''}${low ? ' · $lowLabel' : ''}',
       enabled: !widget.busy,
-      onSelected: (next) => setState(() {
-        view = next;
-      }),
+      onSelected: (next) {
+        if (next == view) return;
+        setState(() => view = next);
+        _showTop();
+      },
       itemBuilder: (_) {
         final observed = Set.of(_grouping.visibleRows);
         final workspace = widget.workspaceIdentity;
@@ -1333,13 +1410,15 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                         child: TextButton(
                           onPressed: () async {
                             final from = selectedTags.single;
+                            final was = widget.state, filter = tags;
                             // Coming back must not reopen the tag list over
                             // the renamed tag.
                             FocusManager.instance.primaryFocus?.unfocus();
                             final renamed = await _renameTag(from);
                             if (renamed == null || !context.mounted) return;
                             final to = renamed.isEmpty ? null : renamed;
-                            // A filter in use follows the tag's new name.
+                            // A filter in use follows the tag's new name, and
+                            // its Undo.
                             if (mounted) {
                               setState(
                                 () => tags = renameFoodTag(
@@ -1347,6 +1426,9 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                                   from,
                                   to,
                                 ).toSet(),
+                              );
+                              _tagRenames.add(
+                                _TagRename(was, from, to, filter, tags),
                               );
                             }
                             // The page has the renamed tags after this frame.
@@ -1434,6 +1516,13 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                       ModalRoute.of(dialogContext)?.isCurrent != true) {
                     return;
                   }
+                  final changed =
+                      !setEquals(brands, selectedBrands) ||
+                      !setEquals(locations, selectedLocations) ||
+                      !setEquals(tags, selectedTags) ||
+                      (retained &&
+                          view == FoodView.retained &&
+                          !setEquals(reasons, selectedReasons));
                   setState(() {
                     brands = selectedBrands;
                     locations = selectedLocations;
@@ -1442,6 +1531,7 @@ class FoodInventoryPageState extends State<FoodInventoryPage> {
                       reasons = selectedReasons;
                     }
                   });
+                  if (changed) _showTop();
                   answer(null);
                 },
                 child: const Text('Apply'),
@@ -2256,7 +2346,12 @@ class FoodInventoryToolbar extends StatelessWidget {
 /// An empty Food view, as Tasks and Media show theirs (rc.9, request
 /// 2026-12-18: "The empty list looks different between 'Tasks' and 'Food'.
 /// I prefer the former."). Titles are unchanged.
-Widget _foodEmpty({required bool querying, required FoodView view}) {
+/// A filter that leaves nothing says so and how to see more, as Media's does.
+Widget _foodEmpty({
+  required bool querying,
+  required bool filtered,
+  required FoodView view,
+}) {
   const key = ValueKey('food-empty');
   if (querying) {
     return const SectionEmptyState(
@@ -2265,6 +2360,15 @@ Widget _foodEmpty({required bool querying, required FoodView view}) {
       icon: Icons.search_off,
       title: 'No matching food',
       hint: 'Change the search to see more.',
+    );
+  }
+  if (filtered) {
+    return const SectionEmptyState(
+      key: key,
+      top: sectionListTopInset,
+      icon: Icons.search_off,
+      title: 'No matching food',
+      hint: 'A filter is on. Change it in More filters… to see more.',
     );
   }
   return switch (view) {
