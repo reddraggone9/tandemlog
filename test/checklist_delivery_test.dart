@@ -35,7 +35,6 @@ class _DeliveryFixture {
   int _remoteMs = 1;
   static Future<_DeliveryFixture> create() async {
     final root = await Directory.systemTemp.createTemp('checklist-delivery-');
-    addTearDown(() => root.delete(recursive: true));
     final folder = LocalLogFolder(
       (await Directory('${root.path}/shared').create()).path,
     );
@@ -244,6 +243,8 @@ class _DeliveryFixture {
   Future<void> close() async {
     await store.close();
     engine.dispose();
+    // After the store: Windows deletes no open file.
+    await root.delete(recursive: true);
   }
 }
 
