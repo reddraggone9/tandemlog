@@ -911,7 +911,7 @@ List<AgentCommand> moreCommands() => [
   ),
   AgentCommand(
     'products set',
-    'Set a product\'s store link, minimum to keep and Keeps for.',
+    'Set a product\'s store link, minimum to keep, Keeps for and tags.',
     CommandKind.write,
     const [
       AgentArg('id', 'string', 'Product.', required: true, positional: true),
@@ -929,6 +929,18 @@ List<AgentCommand> moreCommands() => [
         'Shelf life of fresh food with no printed date ("5 days", "2 weeks", '
             '"3 months"), or "none". New imports and hand entries are dated '
             'from it; existing containers keep their dates.',
+      ),
+      AgentArg(
+        'tag',
+        'string',
+        'Tag to add; levels separated by ">" ("Snacks > Candy").',
+        repeated: true,
+      ),
+      AgentArg(
+        'untag',
+        'string',
+        'Tag to take off, with the tags below it.',
+        repeated: true,
       ),
     ],
     (call) async {
@@ -986,6 +998,14 @@ List<AgentCommand> moreCommands() => [
         }
         changes['keepsFor'] = value?.toJson();
       }
+      final add = [
+        for (final text in call.strings('tag')) newFoodTag(call, text),
+      ];
+      final remove = [
+        for (final text in call.strings('untag')) knownFoodTag(call, text),
+      ];
+      if (add.isNotEmpty) changes['addTags'] = add;
+      if (remove.isNotEmpty) changes['removeTags'] = remove;
       final before = ownHead(call);
       final store = call.ws.session.food;
       await store.changeDetails(
@@ -1134,6 +1154,117 @@ List<AgentCommand> moreCommands() => [
           'changed': changed,
           'unchanged': entries.length - changed.length,
         },
+      );
+    },
+    requiresPlan: true,
+  ),
+  AgentCommand(
+    'products tag',
+    'Add tags to a reviewed list of products in one action (one Undo). The '
+        'file is a JSON list of {"product": ID, "tags": ["Snacks > Candy"]}; '
+        'tags a product already has stay.',
+    CommandKind.write,
+    const [
+      AgentArg(
+        'file',
+        'string',
+        'JSON list of products and tags.',
+        required: true,
+        positional: true,
+      ),
+    ],
+    (call) async {
+      final state = foodState(call);
+      Never invalid(String message) => throw AgentFailure(
+        'validation',
+        message,
+        details: const {'field': 'file', 'error': 'invalid'},
+      );
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(
+          utf8.decode(await readAgentInput(call.require('file'), 'file')),
+        );
+      } on FormatException {
+        invalid('The tag list is not valid JSON.');
+      }
+      if (decoded is! List || decoded.isEmpty || decoded.length > 500) {
+        invalid('The tag list must hold 1 to 500 entries.');
+      }
+      final changes = <String, List<String> Function(List<String>)>{};
+      for (final (index, item) in decoded.indexed) {
+        if (item is! Map ||
+            item.length != 2 ||
+            item['product'] is! String ||
+            item['tags'] is! List ||
+            (item['tags'] as List).isEmpty ||
+            (item['tags'] as List).any((t) => t is! String)) {
+          invalid('Entry ${index + 1} needs "product" and a list of "tags".');
+        }
+        final id = resolveId(
+          item['product'] as String,
+          state.products.keys,
+          'product',
+        );
+        final add = [
+          for (final text in item['tags'] as List)
+            newFoodTag(call, text as String),
+        ];
+        if (changes.containsKey(id)) invalid('A product is listed twice.');
+        changes[id] = (tags) => changeFoodTags(tags, add: add);
+      }
+      final before = ownHead(call);
+      final List<FoodProductEdit> planned;
+      try {
+        planned = await call.ws.session.food.changeTags(
+          changes,
+          canCommit: call.commitGuard(() => true),
+        );
+      } on FormatException catch (e) {
+        invalid(e.message);
+      }
+      return _tagResult(
+        call,
+        before,
+        planned,
+        'Tags: ${planned.length} changed, '
+        '${changes.length - planned.length} already set',
+      );
+    },
+    requiresPlan: true,
+  ),
+  AgentCommand(
+    'products rename-tag',
+    'Rename or move a tag, with everything below it, on every product as one '
+        'action; --remove takes it off instead.',
+    CommandKind.write,
+    const [
+      AgentArg('tag', 'string', 'Tag now.', required: true, positional: true),
+      AgentArg('to', 'string', 'New tag; an existing one joins the two.'),
+      AgentArg('remove', 'boolean', 'Take the tag off every product.'),
+    ],
+    (call) async {
+      final from = knownFoodTag(call, call.require('tag'));
+      final to = call.string('to');
+      if ((to == null) != call.flag('remove')) {
+        throw const AgentFailure(
+          'validation',
+          'Give either --to or --remove.',
+          details: {'field': 'to', 'error': 'invalid'},
+        );
+      }
+      final before = ownHead(call);
+      final planned = await call.ws.session.food.renameTag(
+        from,
+        to == null ? null : newFoodTag(call, to, except: from),
+        canCommit: call.commitGuard(() => true),
+      );
+      return _tagResult(
+        call,
+        before,
+        planned,
+        '${to == null ? 'Removed' : 'Renamed'} $from on '
+        '${planned.length} ${planned.length == 1 ? 'product' : 'products'}',
       );
     },
     requiresPlan: true,
@@ -1397,3 +1528,32 @@ List<AgentCommand> moreCommands() => [
     planCheckedInAppend: true,
   ),
 ];
+
+AgentResult _tagResult(
+  AgentCall call,
+  int before,
+  List<FoodProductEdit> planned,
+  String heading,
+) {
+  final now = foodState(call).products;
+  final changed = [
+    for (final step in planned)
+      {
+        'product': step.product,
+        'name': now[step.product]?.name,
+        'tags': step.values['tags'],
+      },
+  ];
+  return writeResult(
+    call,
+    before,
+    [
+      heading,
+      for (final c in changed)
+        '${c['name']} \u00b7 ${(c['tags'] as List).join(', ')}',
+    ].join('\n'),
+    const [],
+    containerIds: [for (final step in planned) step.product],
+    extra: {'changed': changed},
+  );
+}

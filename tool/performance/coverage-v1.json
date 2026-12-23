@@ -362,6 +362,12 @@
       "boundary": "food.details.1/3 and .undo measure and assert all five bulk-editable fields with unchanged limits. Widget food_bulk_edit_fields_test covers applied/mixed fields; one-Undo store/replay correctness there too. Native bulk-editor visible response pending. Product-level name/brand/size/link/minimum edits and merges are measured by food.product.edit, bulkEdit, merge and their .undo labels with prospective unchanged 15ms median/20ms maximum limits; see food-products family for correctness and native/UI gaps. Setting Keeps for from the single-row editor (typed, or via the Remember offer) is the same changeDetails call, timed by food.product.keepsFor and .undo with the same limits."
     },
     {
+      "interaction": "Food tags: editor Tags field, bulk Add tags/Remove tags, More filters Tags and Rename tag…",
+      "productionAPI": "changeDetails(products: addTags/removeTags) -> planFoodProductChanges; FoodStore.add(addTags); renameTag -> planFoodTagRename; FoodState.view(tags)",
+      "actualUIPath": "food_editor.dart _tagInput; food_page.dart _fieldFilters/_RenameTagDialog; main.dart onAddTagged/onRenameTag",
+      "boundary": "A tag edit is one product.edit through the same changeDetails call as Keeps for, timed by food.product.keepsFor and .undo. Not timed yet: Rename tag over many foods (one product.edit per food in one action) and the tag filter; register food.product.renameTag, .undo and food.filter.tag before the release that ships tags. Correctness: food_tags_test, food_tags_ui_test, food_products_test. Native visible response pending."
+    },
+    {
       "interaction": "Food row ⋮ Move some…: how many + new Location, splitting them into their own row; session Undo",
       "productionAPI": "changeDetails(ids,details,['location']) via FoodInventoryPage.onDetails; undoOperations",
       "actualUIPath": "food_page.dart _moveSome/_MoveSomeDialog; main.dart onDetails",

@@ -277,7 +277,121 @@ void main() {
     expectReplayEquivalent();
   });
 
+  test('tags: one action with Add, one for a rename, one Undo each', () async {
+    await food.add(
+      const FoodDetails(name: 'Ginger chews', expiry: '2026-11-01'),
+      1,
+      addTags: const ['Snacks > Candy'],
+    );
+    expect(
+      [for (final r in food.lastPreparedRecords) r.operation.action],
+      [FoodAction.product, FoodAction.add],
+    );
+    expect(
+      records().first.currentOperation.revision,
+      3,
+      reason: 'an app without tags stops instead of dropping them',
+    );
+    await food.add(
+      const FoodDetails(name: 'Lemon drops', expiry: '2026-11-02'),
+      1,
+      addTags: const ['Snacks > Candy > Hard candy'],
+    );
+    final edit = records().first;
+    expect(FoodRecord.decode(edit.encode()).encode(), edit.encode());
+    expect(
+      () => frozen.CurrentOperation.decode(edit.encode(), module: 'food'),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('Update the app; history was preserved'),
+        ),
+      ),
+    );
+    for (final wrong in [1, 2]) {
+      final forged = jsonDecode(edit.encode()) as Map<String, dynamic>;
+      (forged['operation'] as Map)['revision'] = wrong;
+      expect(
+        () => FoodRecord.decode(jsonEncode(forged)),
+        throwsFormatException,
+      );
+    }
+    // The same food again keeps its tag and writes a plain Add.
+    await food.add(
+      const FoodDetails(name: 'Ginger chews', expiry: '2026-12-01'),
+      1,
+    );
+    expect(food.lastPreparedRecords, hasLength(1));
+    List<String> tags(String name) =>
+        food.state.products.values.firstWhere((p) => p.name == name).tags;
+    expect(tags('Ginger chews'), ['Snacks > Candy']);
+
+    final planned = await food.renameTag('Snacks > Candy', 'Sweets');
+    expect(planned, hasLength(2));
+    expect(tags('Lemon drops'), ['Sweets > Hard candy']);
+    final renamed = food.lastPreparedRecords;
+    expectReplayEquivalent();
+    await food.undoOperations(renamed);
+    expect(tags('Lemon drops'), ['Snacks > Candy > Hard candy']);
+    expect(tags('Ginger chews'), ['Snacks > Candy']);
+    final count = records().length;
+    expect(await food.renameTag('Sweets', null), isEmpty);
+    expect(records(), hasLength(count), reason: 'nothing to change');
+    expectReplayEquivalent();
+  });
+
+  test('two devices tag different foods and both changes stay', () async {
+    await food.add(const FoodDetails(name: 'Milk', expiry: '2026-11-01'), 1);
+    await food.add(const FoodDetails(name: 'Oats', expiry: '2026-11-01'), 1);
+    String id(String name) => implicitFoodProductId(FoodDetails(name: name));
+    await withPeer((peer, _) async {
+      await peer.changeTags({
+        id('Milk'): (tags) => changeFoodTags(tags, add: ['Dairy']),
+      });
+    });
+    await food.changeTags({
+      id('Oats'): (tags) => changeFoodTags(tags, add: ['Breakfast']),
+      id('Milk'): (tags) => changeFoodTags(tags, add: ['Breakfast']),
+    });
+    expect(food.state.products[id('Milk')]!.tags, ['Breakfast', 'Dairy']);
+    expect(food.state.products[id('Oats')]!.tags, ['Breakfast']);
+    expectReplayEquivalent();
+  });
+
   group('purchase import', () {
+    test('new containers of a tagged food have its tags', () async {
+      await food.add(
+        const FoodDetails(name: 'Milk', expiry: '2026-11-01'),
+        1,
+        addTags: const ['Dairy'],
+      );
+      await food.commitPurchaseImport(
+        FoodPurchaseImportPlan(
+          space: food.space,
+          importId: '11111111-1111-4111-8111-111111111111',
+          sourceSha256: 'a' * 64,
+          lines: [
+            FoodPurchaseLine(
+              sourceKind: 'ynab',
+              sourceKey: 'txn-9#1',
+              date: '2026-12-01',
+              store: 'Walmart',
+              amount: 696,
+              quantity: 2,
+              name: 'milk',
+            ),
+          ],
+        ),
+      );
+      final inbox = food.state
+          .view(FoodView.inbox, tags: {'Dairy'})
+          .single
+          .containers;
+      expect(inbox, hasLength(2));
+      expect(food.state.products.values.single.tags, ['Dairy']);
+    });
+
     FoodPurchaseImportPlan plan(
       List<FoodPurchaseLine> lines, {
       String importId = '11111111-1111-4111-8111-111111111111',

@@ -10,9 +10,11 @@ class FoodRows {
     Set<String> reasons = const {},
     Set<String> brands = const {},
     Set<String> locations = const {},
+    Set<String> tags = const {},
   }) : reasons = Set.unmodifiable(reasons),
        brands = Set.unmodifiable(brands),
-       locations = Set.unmodifiable(locations) {
+       locations = Set.unmodifiable(locations),
+       tags = Set.unmodifiable(tags) {
     final querying = query.trim().isNotEmpty;
     matches = List.unmodifiable(
       state.view(
@@ -21,11 +23,17 @@ class FoodRows {
         reasons: reasons,
         brands: brands,
         locations: locations,
+        tags: tags,
       ),
     );
     inbox = List.unmodifiable(
       (view == FoodView.inventory || view == FoodView.inbox) && !querying
-          ? state.view(FoodView.inbox, brands: brands, locations: locations)
+          ? state.view(
+              FoodView.inbox,
+              brands: brands,
+              locations: locations,
+              tags: tags,
+            )
           : <FoodGroup>[],
     );
     groups = querying
@@ -40,7 +48,7 @@ class FoodRows {
   final FoodState state;
   final FoodView view;
   final String query;
-  final Set<String> reasons, brands, locations;
+  final Set<String> reasons, brands, locations, tags;
   late final List<FoodGroup> matches, inbox, groups, deletedGroups;
 
   /// Visible rows in display order, including Deleted rows.

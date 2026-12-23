@@ -31,6 +31,7 @@ class TagInput extends StatefulWidget {
     this.sortSelected = true,
     this.enterPicksFirstMatch = true,
     this.createLabelFor,
+    this.normalizeQuery,
     required this.onDropdownChanged,
   });
   final List<String> tags;
@@ -52,6 +53,10 @@ class TagInput extends StatefulWidget {
 
   /// The create option's text for the typed query; default `Add #tag`.
   final String Function(String query)? createLabelFor;
+
+  /// The typed text as a value would be written, for matching and creating
+  /// (`snacks->candy` as `Snacks > Candy`); default as typed.
+  final String Function(String text)? normalizeQuery;
   final String? label, queryErrorText;
   final String queryLabel,
       hint,
@@ -91,6 +96,7 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
       _query.value.composing.isValid && !_query.value.composing.isCollapsed;
   String get _normalizedQuery {
     final text = _query.text.trim();
+    if (widget.normalizeQuery != null) return widget.normalizeQuery!(text);
     return widget.valuePrefix.isNotEmpty && text.startsWith(widget.valuePrefix)
         ? text.substring(widget.valuePrefix.length)
         : text;
@@ -113,9 +119,14 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
 
   bool get dropdownOpen => _open;
   bool get hasQuery => _query.text.isNotEmpty;
-  List<String> get _matches => widget.tags
-      .where((tag) => tag.toLowerCase().contains(_query.text.toLowerCase()))
-      .toList();
+  List<String> get _matches {
+    final typed =
+        (widget.normalizeQuery == null ? _query.text : _normalizedQuery)
+            .toLowerCase();
+    return widget.tags
+        .where((tag) => tag.toLowerCase().contains(typed))
+        .toList();
+  }
 
   @override
   void initState() {
@@ -347,7 +358,7 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
         textDirection: Directionality.of(context),
         textScaler: media.textScaler,
         maxLines: 2,
-      )..layout(maxWidth: math.max(1, width - 72));
+      )..layout(maxWidth: math.max(1, width - 52));
       final height = math.max(56.0, painter.height + 16);
       painter.dispose();
       return height;
@@ -419,6 +430,11 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
                                   key: _createKey,
                                   enabled: _canCreate,
                                   child: ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    horizontalTitleGap: 8,
+                                    minLeadingWidth: 20,
                                     key: const ValueKey('tag-create'),
                                     title: Text(_createLabel),
                                     leading: const Icon(Icons.add, size: 20),
@@ -437,7 +453,14 @@ class TagInputState extends State<TagInput> with WidgetsBindingObserver {
                                   GlobalKey.new,
                                 ),
                                 selected: selected,
+                                // Tight sides: a tag with several levels
+                                // still fits on a phone.
                                 child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  horizontalTitleGap: 8,
+                                  minLeadingWidth: 20,
                                   key: ValueKey('tag-option-$tag'),
                                   selected: selected,
                                   tileColor: index == _highlighted

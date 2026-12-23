@@ -56,6 +56,7 @@ class _CountingFood extends FoodState {
     Set<String> reasons = const {},
     Set<String> brands = const {},
     Set<String> locations = const {},
+    Set<String> tags = const {},
   }) {
     views++;
     return super.view(
@@ -64,6 +65,7 @@ class _CountingFood extends FoodState {
       reasons: reasons,
       brands: brands,
       locations: locations,
+      tags: tags,
     );
   }
 }

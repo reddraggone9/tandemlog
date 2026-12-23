@@ -253,7 +253,7 @@ class FoodRecord {
 
 /// Required wire revision of an operation. container.add: 2 with a product
 /// link, 3 when a receipt birth is prefilled. product.edit: 2 when it sets or
-/// clears Keeps for. An older app stops at a revision it does not know.
+/// clears Keeps for, 3 when it changes tags. An older app stops at a revision it does not know.
 int foodOperationRevision(FoodOperation operation) =>
     _foodRevision(operation.action, operation.link, operation.product);
 
@@ -261,7 +261,11 @@ int _foodRevision(FoodAction action, Object? link, Object? product) =>
     switch (action) {
       FoodAction.add when link is Map => link.containsKey('prefill') ? 3 : 2,
       FoodAction.product when product is Map =>
-        product.containsKey('keepsFor') ? 2 : 1,
+        product.containsKey('tags')
+            ? 3
+            : product.containsKey('keepsFor')
+            ? 2
+            : 1,
       _ => 1,
     };
 

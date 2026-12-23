@@ -619,6 +619,12 @@ List<AgentCommand> writeCommands() => [
       AgentArg('inbox', 'boolean', 'Add to Inbox without an expiry.'),
       AgentArg('location', 'string', 'Location.'),
       AgentArg('count', 'integer', 'Number of containers (default 1).'),
+      AgentArg(
+        'tag',
+        'string',
+        'Tag to add to the food; levels separated by ">".',
+        repeated: true,
+      ),
       _requestId,
     ],
     (call) async {
@@ -651,6 +657,9 @@ List<AgentCommand> writeCommands() => [
         ),
         count,
         ids: requestIds(call, count),
+        addTags: [
+          for (final text in call.strings('tag')) newFoodTag(call, text),
+        ],
       );
       final added = [
         for (final c in store.state.containers)

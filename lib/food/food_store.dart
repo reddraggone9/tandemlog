@@ -514,7 +514,15 @@ class FoodStore {
   ///
   /// Caller-chosen [ids] make a retry idempotent: when every ID is already
   /// present the add is complete and appends nothing.
-  Future<void> add(FoodDetails details, int count, {List<String>? ids}) {
+  ///
+  /// [addTags] and [removeTags] change the food's tags in the same action.
+  Future<void> add(
+    FoodDetails details,
+    int count, {
+    List<String>? ids,
+    List<String> addTags = const [],
+    List<String> removeTags = const [],
+  }) {
     if (count < 1 || count > 100) {
       return Future.error(
         const FormatException('Choose between 1 and 100 physical containers.'),
@@ -537,11 +545,28 @@ class FoodStore {
           }
         }
         final plan = planFoodAdd(state, details);
+        final product = plan.create ?? <String, Object?>{};
+        final target = addTags.isEmpty && removeTags.isEmpty
+            ? plan.product
+            : state.catalog.resolve(
+                plan.product ?? implicitFoodProductId(details),
+              );
+        if (addTags.isNotEmpty || removeTags.isNotEmpty) {
+          final known = state.products[target];
+          final before = known?.tags ?? const <String>[];
+          final tags = changeFoodTags(before, add: addTags, remove: removeTags);
+          if (canonicalDataJson(tags) != canonicalDataJson(before)) {
+            product['tags'] = tags;
+            if (!state.catalog.products.containsKey(target)) {
+              product['name'] = known?.name ?? details.name;
+              product['brand'] = known?.brand ?? details.brand;
+              product['size'] = known?.size ?? details.size;
+            }
+          }
+        }
         return [
-          if (plan.create != null)
-            _FoodChange(FoodAction.product, [
-              plan.product!,
-            ], product: plan.create),
+          if (product.isNotEmpty)
+            _FoodChange(FoodAction.product, [target!], product: product),
           _FoodChange(
             FoodAction.add,
             List.generate(count, (i) => ids?[i] ?? const Uuid().v4()),
@@ -751,6 +776,33 @@ class FoodStore {
     var planned = const <FoodProductEdit>[];
     await _freshCommandLocked(canCommit: canCommit, () {
       planned = planFoodKeepsFor(state, entries);
+      return _productChanges(planned);
+    });
+    return planned;
+  });
+
+  /// Tag changes for a reviewed list of foods, planned against current Food
+  /// as one action and one Undo. Returns the planned edits.
+  Future<List<FoodProductEdit>> changeTags(
+    Map<String, List<String> Function(List<String> tags)> changes, {
+    bool Function()? canCommit,
+  }) => _planTags((state) => planFoodTags(state, changes), canCommit);
+
+  /// Renames or moves a tag on every food, or takes it off ([to] null), as
+  /// one action and one Undo.
+  Future<List<FoodProductEdit>> renameTag(
+    String from,
+    String? to, {
+    bool Function()? canCommit,
+  }) => _planTags((state) => planFoodTagRename(state, from, to), canCommit);
+
+  Future<List<FoodProductEdit>> _planTags(
+    List<FoodProductEdit> Function(FoodState state) plan,
+    bool Function()? canCommit,
+  ) => _queue(() async {
+    var planned = const <FoodProductEdit>[];
+    await _freshCommandLocked(canCommit: canCommit, () {
+      planned = plan(state);
       return _productChanges(planned);
     });
     return planned;

@@ -44,6 +44,11 @@ Future<void> editReviewBeans(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// The Tags field is a TagInput too.
+final _retention = find.byWidgetPredicate(
+  (w) => w is TagInput && w.queryLabel == 'Retention reason',
+);
+
 void main() {
   testWidgets(
     '101-container group removal and Undo use bounded captured batches',
@@ -188,6 +193,6 @@ void main() {
     await tester.pump();
     field.onSubmitted!('Partial');
     await tester.pump();
-    expect(tester.widget<TagInput>(find.byType(TagInput)).selected, isEmpty);
+    expect(tester.widget<TagInput>(_retention).selected, isEmpty);
   });
 }

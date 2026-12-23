@@ -235,7 +235,53 @@ const _foodFilterArgs = [
     repeated: true,
   ),
   AgentArg('reason', 'string', 'Retention reason (OR within).', repeated: true),
+  _foodTagArg,
 ];
+
+const _foodTagArg = AgentArg(
+  'tag',
+  'string',
+  'Food tag, lower tags included, as in the app: any within one top-level '
+      'tag, all across them ("Snacks > Candy").',
+  repeated: true,
+);
+
+/// Chosen tag filters; an unknown tag is refused rather than matching nothing.
+Set<String> _foodTags(AgentCall call) => {
+  for (final text in call.strings('tag')) knownFoodTag(call, text),
+};
+
+String knownFoodTag(AgentCall call, String text) {
+  final known = foodState(call).tags, tag = parseFoodTag(text);
+  final match = tag == null ? null : spellFoodTag(tag, known);
+  if (match == null || !known.contains(match)) {
+    throw AgentFailure(
+      'validation',
+      'No food has the tag "$text".',
+      details: {'field': 'tag', 'error': 'unknown', 'tags': known},
+    );
+  }
+  return match;
+}
+
+/// A tag to write, spelled as it already is in use; [except] is being renamed
+/// and doesn't lend its spelling.
+String newFoodTag(AgentCall call, String text, {String? except}) {
+  final tag = parseFoodTag(text);
+  if (tag == null) {
+    throw AgentFailure(
+      'validation',
+      '"$text" is not a tag. $foodTagHint',
+      details: const {'field': 'tag', 'error': 'invalid'},
+    );
+  }
+  return spellFoodTag(
+    tag,
+    foodState(
+      call,
+    ).tags.where((t) => except == null || !foodTagWithin(t, except)),
+  );
+}
 
 Future<AgentResult> _food(AgentCall call, {String? query}) async {
   final view = switch (call.string('view')) {
@@ -250,6 +296,7 @@ Future<AgentResult> _food(AgentCall call, {String? query}) async {
     reasons: call.strings('reason').toSet(),
     brands: call.strings('brand').toSet(),
     locations: call.strings('location').toSet(),
+    tags: _foodTags(call),
   );
   final tagged = [
     for (final g in rows.inbox) ('inbox', g),
@@ -333,6 +380,7 @@ Map<String, Object?> productJson(dynamic p) => {
   'links': p.links,
   'minimum': p.minimum,
   'keepsFor': p.keepsFor?.label,
+  'tags': p.tags,
   'onHand': p.onHand,
   'containers': p.containers,
   'runningLow': p.runningLow,
@@ -348,7 +396,7 @@ Map<String, Object?> productJson(dynamic p) => {
 };
 
 /// A product's rev hashes its described fields (name, brand, size, links,
-/// minimum, Keeps for); a Food container's hashes its projected state. Both are
+/// minimum, Keeps for, tags); a Food container's hashes its projected state. Both are
 /// projected-state revisions, unlike a task's admitted operation IDs (see the
 /// feasibility record).
 String productRev(dynamic p) => revOf([
@@ -360,6 +408,8 @@ String productRev(dynamic p) => revOf([
   p.minimum,
   // Only when set, so products without Keeps for keep their revs.
   if (p.keepsFor != null) p.keepsFor.label,
+  // Likewise for tags.
+  if ((p.tags as List).isNotEmpty) {'tags': p.tags},
 ]);
 
 /// Current rev of any Food target an action can name: a container, a live or
@@ -395,6 +445,7 @@ String productLine(dynamic p) => [
   'on hand ${p.onHand}${p.minimum == null ? '' : '/min ${p.minimum}'}',
   if (p.runningLow == true) 'running low',
   if (p.keepsFor != null) 'keeps ${p.keepsFor.label}',
+  if ((p.tags as List).isNotEmpty) 'tags ${(p.tags as List).join(', ')}',
   if ((p.links as List).isNotEmpty) (p.links as List).first,
   'rev ${productRev(p)}',
 ].join(' · ');
@@ -454,6 +505,7 @@ List<AgentCommand> readCommands() => [
         'brands': food.brands,
         'locations': food.locations,
         'reasons': food.reasons,
+        'foodTags': food.tags,
         'counts': counts,
         'runningLow': [
           for (final p in food.runningLow)
@@ -480,6 +532,7 @@ List<AgentCommand> readCommands() => [
             'Running low: ${food.runningLow.map((p) => '${p.name} ${p.onHand}/${p.minimum}').join(', ')}',
           'Locations: ${food.locations.join(', ')}',
           'Brands: ${food.brands.join(', ')}',
+          if (food.tags.isNotEmpty) 'Food tags: ${food.tags.join(', ')}',
           'Tasks: ${counts['openTasks']} open, ${counts['completedTasks']} completed',
           'Writers: ${writers.entries.map((e) => '${e.value}${e.key == call.ws.writer ? ' (me)' : ''}').join(', ')}',
           'Time zone: ${call.options.timeZone}',
@@ -612,9 +665,11 @@ List<AgentCommand> readCommands() => [
     CommandKind.read,
     const [
       AgentArg('running-low', 'boolean', 'Only products below their minimum.'),
+      _foodTagArg,
     ],
     (call) async {
       final state = foodState(call);
+      final tags = _foodTags(call);
       final all =
           (call.flag('running-low')
                   ? state.runningLow
@@ -622,12 +677,13 @@ List<AgentCommand> readCommands() => [
                       (a, b) =>
                           a.name.toLowerCase().compareTo(b.name.toLowerCase()),
                     )))
+              .where((p) => matchesFoodTags(p.tags, tags))
               .toList();
       final page = Page.of(
         all,
         limit: call.integer('limit'),
         cursor: call.string('cursor'),
-        query: 'products|${call.flag('running-low')}',
+        query: 'products|${call.flag('running-low')}|${tags.join('|')}',
       );
       return AgentResult(
         {
