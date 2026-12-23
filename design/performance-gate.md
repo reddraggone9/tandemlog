@@ -328,6 +328,34 @@ responsiveness bounds, not a measured baseline or qualification. The dialog's
 open, typing and paint, and moves of hundreds of containers, remain separate
 gaps. Both labels are in every current qualification.
 
+<a id="food-tags-prospective-coverage-2026-12-23"></a>
+## Food tags coverage (added 2026-12-23)
+
+Three additive labels in family `food-tags` ([food-tags.md](food-tags.md)):
+`food.filter.tag` (the foods in both of two top-level tags, over 200 added foods
+beside the fixture's), and `food.product.renameTag` with `.undo` (a top-level tag
+with the tags below it moved into a new one on 100 foods, one action with one
+product.edit per food, exact confirmation and session Undo). Each repetition
+starts with a fresh sealed fixture copy; adding and tagging the foods is outside
+the timers. Previous 274 labels and bounds remain unchanged.
+
+Declared before any measurement: rename and Undo 15ms median/20ms maximum like
+`food.product.keepsFor`, the filter 10ms/15ms like the other `food.filter`
+labels, ordinary paired growth.
+
+**Open before a release takes these labels.** Diagnostic runs on 2026-12-23
+(reference host, but busy; not a qualification) gave about 1ms for the filter,
+and a minimum of 32ms for the rename and 34ms for its Undo, which miss 15ms.
+By size, rename/Undo minimum: one food 5/8ms, 25 foods 11/14ms, 50 foods
+18/22ms, 100 foods 32/34ms. Profiling found repeated work, which is removed
+(an operation was validated again on every fold, tags were checked with
+patterns, and records were matched to foods pairwise). What remains is spread
+over each food's own edit: it is built, hashed, written canonically, read back
+and admitted. Reusing the built operation instead of reading it back would save
+about 3ms and drop a check on new writes, so it was not done. The choice left is
+a budget of its own for this bulk action, which needs the household's approval,
+or letting frames run during a large write.
+
 ## Media coverage (added 2026-12-09)
 
 Branch `vex/media-tracker` ([media.md](media.md)). Six additive labels in family

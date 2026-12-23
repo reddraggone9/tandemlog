@@ -729,6 +729,7 @@
     "budgets": "Prospective, declared before measurement on all3shapes: rename and Undo15ms median/20ms maximum like food.product.keepsFor, filter10ms/15ms like the other food.filter labels; both ordinary growth pairs1.25x+3ms /1.4x+5ms.",
     "gaps": [
       "No actual widget/input/paint timing acceptance for the dialog, the tag picker or the filtered list.",
+      "OPEN: food.product.renameTag and .undo miss their declared 15ms on 100 foods (diagnostic minimum 32ms and 34ms on 2026-12-23, busy host; 25 foods 11ms and 14ms, one food 5ms and 8ms). See design/performance-gate.md Food tags.",
       "One rename size (100 foods); adding or removing a tag on many selected foods shares the write path and is not timed separately."
     ]
   },

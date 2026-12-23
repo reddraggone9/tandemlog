@@ -54,7 +54,9 @@ allergens.
   `products tag FILE` for a reviewed list; `products rename-tag`.
 - Performance: a tag edit is the same single-product edit as Keeps for. A rename
   writes one product edit per food with the tag. Filtering and Search look up each
-  container's product in the catalog.
+  container's product in the catalog. The filter and the rename have
+  [budgets](performance-gate.md#food-tags-prospective-coverage-2026-12-23); the
+  rename on 100 foods misses its budget, which is open there.
 
 ## UX review (2026-12-23, independent, widget captures)
 
