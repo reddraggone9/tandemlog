@@ -85,6 +85,8 @@ void expectSingleLineDateGuidance(WidgetTester tester) {
 // Use the SDK's production font: Ahem's square glyphs cannot establish native
 // text readability.
 Future<void> loadSdkRoboto() async {
+  // A native run draws with the platform's own fonts and is not inside the SDK.
+  if (!Platform.resolvedExecutable.contains('flutter_tester')) return;
   var directory = File(Platform.resolvedExecutable).parent;
   while (true) {
     final font = File(
