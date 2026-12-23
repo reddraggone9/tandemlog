@@ -213,6 +213,153 @@ void main() {
     expect(e.playthroughs.single.finished, isNull, reason: 'no day invented');
   });
 
+  // Request 2026-12-23: "Does it make sense for [a show] to be in progress
+  // with 12 of 12?" A source records episodes and never a finish.
+  group('watched out:', () {
+    Map<String, Object?> days(Map<int, String> on, {String who = kim}) => {
+      for (final MapEntry(key: n, value: day) in on.entries)
+        mediaWatchKey(who, day, 's1e$n'): true,
+    };
+    (MediaOps, String) show(int total) {
+      final ops = MediaOps(today: '2026-12-16');
+      return (
+        ops,
+        ops.add(
+          'Kelp Street',
+          type: 'Show',
+          auto: {'episodes': total},
+          source: 'jelly',
+        ),
+      );
+    }
+
+    void sync(MediaOps ops, String show, Map<String, Object?> watches) =>
+        ops.apply(
+          (s) => [
+            autoEntryChange(
+              s,
+              show,
+              source: 'jelly',
+              auto: {'watches': watches},
+            )!,
+          ],
+        );
+    String start(
+      MediaOps ops,
+      String show,
+      String? day, {
+      List<String> who = const [kim],
+    }) {
+      final id = newMediaId();
+      ops.apply(
+        (s) => [
+          playthroughChange(s, show, {
+            'id': id,
+            'state': 'inProgress',
+            'who': who,
+            'watchers': <String>[],
+            'started': day,
+          }),
+        ],
+      );
+      return id;
+    }
+
+    test('the last synced episode finishes the viewing on its day; new '
+        'episodes or a watch taken back bring it back', () {
+      final (ops, id) = show(3);
+      start(ops, id, '2026-12-01');
+      sync(ops, id, days({1: '2026-12-01', 2: '2026-12-10'}));
+      expect(ops.state.entries[id]!.activeOf(kim)?.state, 'inProgress');
+      sync(ops, id, days({3: '2026-12-08'}));
+      var e = ops.state.entries[id]!;
+      expect(e.activeOf(kim), isNull);
+      expect(e.playthroughs.single.state, 'finished');
+      expect(e.playthroughs.single.finished, '2026-12-10');
+      expect(ops.state.view(kim).inProgress, isEmpty);
+      // Watching one again doesn't move the day.
+      sync(ops, id, days({1: '2026-12-15'}));
+      expect(ops.state.entries[id]!.playthroughs.single.finished, '2026-12-10');
+      // A new season.
+      ops.apply(
+        (s) => [
+          autoEntryChange(s, id, source: 'jelly', auto: {'episodes': 5})!,
+        ],
+      );
+      expect(ops.state.entries[id]!.activeOf(kim)?.state, 'inProgress');
+      ops.apply(
+        (s) => [
+          autoEntryChange(s, id, source: 'jelly', auto: {'episodes': 3})!,
+        ],
+      );
+      expect(ops.state.entries[id]!.activeOf(kim), isNull);
+      ops.apply(
+        (s) => unwatchChanges(s, id, people: [kim], episodes: ['s1e3']),
+      );
+      e = ops.state.entries[id]!;
+      expect(e.activeOf(kim)?.started, '2026-12-01');
+    });
+
+    test('taking a watch back keeps a viewing with no start day', () {
+      final (ops, id) = show(2);
+      final run = start(ops, id, null);
+      sync(ops, id, days({1: '2026-12-01', 2: '2026-12-02'}));
+      expect(ops.state.entries[id]!.playthroughs.single.state, 'finished');
+      ops.apply(
+        (s) => unwatchChanges(s, id, people: [kim], episodes: ['s1e2']),
+      );
+      expect(ops.state.entries[id]!.activeOf(kim)?.id, run);
+    });
+
+    test('everyone in the viewing has to have seen it all', () {
+      final (ops, id) = show(2);
+      start(ops, id, '2026-12-01', who: [kim, dana]);
+      sync(ops, id, days({1: '2026-12-01', 2: '2026-12-02'}));
+      expect(ops.state.entries[id]!.activeOf(kim)?.state, 'inProgress');
+      sync(ops, id, days({1: '2026-12-01', 2: '2026-12-03'}, who: dana));
+      expect(ops.state.entries[id]!.playthroughs.single.finished, '2026-12-03');
+    });
+
+    test('a rewatch counts from its start; Ongoing stays', () {
+      final (ops, id) = show(2);
+      sync(ops, id, days({1: '2024-01-01', 2: '2024-01-02'}));
+      start(ops, id, '2026-12-01');
+      expect(ops.state.entries[id]!.activeOf(kim)?.state, 'inProgress');
+      expect(ops.state.runWatched(ops.state.entries[id]!, kim), 0);
+      sync(ops, id, days({1: '2026-12-01', 2: '2026-12-05'}));
+      expect(ops.state.entries[id]!.playthroughs.single.finished, '2026-12-05');
+      final (more, other) = show(1);
+      final run = start(more, other, '2026-12-01');
+      more.apply(
+        (s) => [
+          playthroughChange(s, other, {'id': run, 'state': 'ongoing'}),
+        ],
+      );
+      sync(more, other, days({1: '2026-12-02'}));
+      expect(more.state.entries[other]!.activeOf(kim)?.state, 'ongoing');
+    });
+
+    test('a rewatch of an unknown start day stays; one viewing started on '
+        'two devices finishes whole', () {
+      final (ops, id) = show(1);
+      sync(ops, id, days({1: '2024-01-01'}));
+      ops.apply(
+        (s) =>
+            watchedChanges(s, id, person: kim, who: [kim], date: '2024-01-01'),
+      );
+      start(ops, id, null);
+      expect(ops.state.entries[id]!.activeOf(kim)?.state, 'inProgress');
+      final (two, twin) = show(2);
+      start(two, twin, '2026-12-01');
+      start(two, twin, '2026-12-02');
+      sync(two, twin, days({1: '2026-12-01', 2: '2026-12-05'}));
+      expect(two.state.entries[twin]!.activeOf(kim), isNull);
+      // Started again the day it ended: a rewatch.
+      start(two, twin, '2026-12-05');
+      expect(two.state.entries[twin]!.activeOf(kim)?.started, '2026-12-05');
+    });
+  });
+
   test('not watched takes back every watch of the episode, whoever recorded '
       'it, and holds until it is watched another day', () {
     final (ops, show, eps) = _watchedShow();

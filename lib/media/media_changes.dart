@@ -682,7 +682,9 @@ Iterable<MediaChange> _unfinishedBy(
               ? b
               : a,
         );
-    if (p == null || p.verdict != null || p.minutes != null) continue;
+    // One the last episode finished by itself goes on without a write.
+    if (p == null || p.watchedOut) continue;
+    if (p.verdict != null || p.minutes != null) continue;
     // A viewing that ended another day wasn't ended by this episode.
     if (p.started != null &&
         !e.watches.any(

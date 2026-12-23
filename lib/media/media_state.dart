@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'media_platforms.dart';
 import 'media_record.dart';
 import 'search_text.dart';
@@ -52,6 +54,7 @@ class MediaPlaythrough {
     this.platformIgdb,
     this.notes = '',
     this.derived = false,
+    this.watchedOut = false,
   });
 
   /// The playthrough's own notes field (design/media.md §2 "Notes").
@@ -60,6 +63,10 @@ class MediaPlaythrough {
   /// Not stored: [MediaEntry.watchingOf], a show watched partway with no
   /// run (rc.8). Never edited by id; Finish and Drop write a new one.
   final bool derived;
+
+  /// Written as In progress, finished by its last episode
+  /// ([MediaEntry._watchedOut]).
+  final bool watchedOut;
   final String id, state, level;
   final List<String> who, watchers;
   final String? withText, goal, started, finished, verdict, platform;
@@ -86,6 +93,28 @@ class MediaPlaythrough {
   bool involves(String person) =>
       who.contains(person) || watchers.contains(person);
   bool get active => state == 'inProgress' || state == 'ongoing';
+
+  /// This viewing as finished on [day] ([MediaEntry._watchedOut]).
+  MediaPlaythrough _finishedOn(String? day) => MediaPlaythrough._(
+    id,
+    'finished',
+    who,
+    watchers,
+    withText,
+    goal,
+    started,
+    finished ?? day,
+    level == 'unknown' ? 'Watched' : level,
+    verdict,
+    minutes,
+    platform,
+    platformReason,
+    slots,
+    order,
+    platformIgdb: platformIgdb,
+    notes: notes,
+    watchedOut: true,
+  );
   bool get hasOutsidePeople => (withText ?? '').trim().isNotEmpty;
 
   /// Who this playthrough is with, as [person] sees it ([mediaCompanyKey]);
@@ -349,12 +378,18 @@ class MediaEntry {
   final Map<String, Object?> manual = {};
 
   /// Automatic values by field, one per source.
-  final Map<String, Map<String, MediaAutoValue>> autoBySource = {};
+  Map<String, Map<String, MediaAutoValue>> autoBySource = const {};
 
   /// Add-on decisions by catalogue id: included or skipped (absent =
   /// undecided).
   final Map<String, String> addonDecisions = {};
-  List<MediaPlaythrough> playthroughs = const [];
+
+  /// The playthroughs as written, oldest first.
+  List<MediaPlaythrough> _written = const [];
+
+  /// The playthroughs, a viewing whose last episode was watched shown as
+  /// finished ([_watchedOut]).
+  late final List<MediaPlaythrough> playthroughs = _watchedOut();
 
   /// The notes field (design/media.md §2 "Notes").
   String notesText = '';
@@ -362,8 +397,10 @@ class MediaEntry {
 
   /// The automatic value shown for [name]: the newest write among sources.
   MediaAutoValue? auto(String name) {
+    final bySource = autoBySource[name];
+    if (bySource == null) return null;
     MediaAutoValue? best;
-    for (final v in (autoBySource[name] ?? const {}).values) {
+    for (final v in bySource.values) {
       if (best == null || v.order > best.order) best = v;
     }
     return best;
@@ -372,7 +409,7 @@ class MediaEntry {
   /// Display value (design/media.md §3): manual beats automatic, except
   /// lastPlayed (latest of all), playMinutes (sum of sources unless a person
   /// set one) and the keyed maps (per key).
-  Object? field(String name) => _display.putIfAbsent(name, () {
+  Object? field(String name) {
     switch (name) {
       case 'ids':
         return ids;
@@ -388,8 +425,7 @@ class MediaEntry {
         return values.isEmpty ? null : values.fold<int>(0, (a, b) => a + b);
     }
     return manual.containsKey(name) ? manual[name] : auto(name)?.value;
-  });
-  final _display = <String, Object?>{};
+  }
 
   bool isManual(String name) => manual.containsKey(name);
 
@@ -564,7 +600,7 @@ class MediaEntry {
         run?.id,
         true,
       ), () => _latestPlayed(person, run, true));
-  final _lastPlayed = <(String?, String?, bool), MediaLastPlayed?>{};
+  late final _lastPlayed = <(String?, String?, bool), MediaLastPlayed?>{};
 
   /// [lastPlayedOf] without the person's own date: what that date has to be
   /// later than to change Last played.
@@ -900,6 +936,99 @@ class MediaEntry {
       -1,
       derived: true,
     );
+  }
+
+  /// [_written], with a viewing of a show or season that is In progress
+  /// finished on the day of its last episode once everyone in it has watched
+  /// every episode in it (request 2026-12-23, design/media.md §3 "Watched
+  /// out"): the app's own marks write that finish, but a source only records
+  /// episodes. Worked out, never stored, so more episodes bring it back to
+  /// In progress, and so does taking back a watch. Ongoing is a person's
+  /// choice and stays.
+  List<MediaPlaythrough> _watchedOut() {
+    final total = type == 'Show' || type == 'Season' ? watchTotal : null;
+    if (total == null || !_written.any((p) => p.state == 'inProgress')) {
+      return _written;
+    }
+    var out = _written;
+    for (final p in _written) {
+      if (p.state != 'inProgress') continue;
+      String? last;
+      final everyone = {...p.who, ...p.watchers};
+      if (everyone.isEmpty) continue;
+      final done = everyone.every((person) {
+        // One that this rule finished after [p] started is the same viewing,
+        // started on two devices.
+        final again = _watchedBefore(p, person, [
+          for (final x in out)
+            if (!x.watchedOut ||
+                (p.started != null &&
+                    x.finished != null &&
+                    compareMediaDates(x.finished!, p.started!) <= 0))
+              x,
+        ]);
+        final since = again ? p.started : null;
+        // A rewatch since an unknown day: no telling which watches are its.
+        if (again && since == null) return false;
+        // Each episode's first day in this viewing; the latest of them is
+        // the day it was complete.
+        final first = <String, String?>{};
+        for (final w in watches) {
+          final x = w.episode;
+          if (w.person != person || x == null || x.startsWith('s0e')) continue;
+          if (since != null && (w.day == null || w.day!.compareTo(since) < 0)) {
+            continue;
+          }
+          final had = first[x];
+          if (!first.containsKey(x) ||
+              (w.day != null && (had == null || w.day!.compareTo(had) < 0))) {
+            first[x] = w.day;
+          }
+        }
+        if (first.length < total) return false;
+        for (final day in first.values) {
+          if (day != null && (last == null || day.compareTo(last!) > 0)) {
+            last = day;
+          }
+        }
+        return true;
+      });
+      if (!done) continue;
+      out = [
+        for (final x in out)
+          if (x.id == p.id) p._finishedOn(last) else x,
+      ]..sort(_byPlaythroughDate);
+    }
+    return identical(out, _written) ? out : List.unmodifiable(out);
+  }
+
+  /// Whether [person] had watched this show or season through before viewing
+  /// [run] (one of [plays]): a finished viewing, or every episode on a day
+  /// before it started (or a day nobody knows). A viewing going since an
+  /// unknown day that has reached the end is still that viewing.
+  bool _watchedBefore(
+    MediaPlaythrough run,
+    String person,
+    List<MediaPlaythrough> plays,
+  ) {
+    if (plays.any(
+      (p) => p.id != run.id && p.state == 'finished' && p.involves(person),
+    )) {
+      return true;
+    }
+    if (run.state == 'planned') return watchedAllBy(person);
+    final start = run.started, total = watchTotal;
+    return start != null &&
+        total != null &&
+        {
+              for (final w in watches)
+                if (w.person == person &&
+                    w.episode != null &&
+                    !w.episode!.startsWith('s0e') &&
+                    (w.day == null || w.day!.compareTo(start) < 0))
+                  w.episode,
+            }.length >=
+            total;
   }
 
   MediaPlaythrough? plannedOf(String person) => playthroughs
@@ -1328,14 +1457,44 @@ class _SlotBuilder {
   bool deleted = false;
 }
 
+/// One field's automatic values by source, in the order the sources first
+/// wrote. Nearly every field of every entry has exactly one, so a hash map
+/// each, copied for the built entry, was most of what a whole fold allocated.
+class _AutoSources extends UnmodifiableMapBase<String, MediaAutoValue> {
+  _AutoSources(this.values);
+  @override
+  final List<MediaAutoValue> values;
+  @override
+  MediaAutoValue? operator [](Object? source) {
+    for (final v in values) {
+      if (v.source == source) return v;
+    }
+    return null;
+  }
+
+  @override
+  bool containsKey(Object? key) => this[key] != null;
+  @override
+  int get length => values.length;
+  @override
+  Iterable<String> get keys => values.map((v) => v.source);
+}
+
 class _EntryBuilder {
   _EntryBuilder(this.id);
   final String id;
   final base = <String, Object?>{};
   final manual = <String, Object?>{};
 
-  /// field → source → (value, order).
-  final auto = <String, Map<String, MediaAutoValue>>{};
+  /// field → source → (value, order). The built entry has this same map, so
+  /// a write after [shareAuto] goes into a copy.
+  Map<String, Map<String, MediaAutoValue>> _auto = {};
+  bool _autoShared = false;
+  Map<String, Map<String, MediaAutoValue>> shareAuto() {
+    _autoShared = true;
+    return _auto;
+  }
+
   final addons = <String, String>{};
   final playthroughs = <String, Map<String, Object?>>{};
   final playOrder = <String, int>{};
@@ -1365,33 +1524,55 @@ class _EntryBuilder {
   }
 
   void autoLayer(String source, Map values, int order) {
-    for (final e in values.entries) {
-      final key = e.key as String;
-      final bySource = auto[key] ??= {};
-      if (e.value == null) {
-        bySource.remove(source);
-      } else if (mediaKeyedFields.contains(key)) {
-        final merged = Map<String, Object?>.from(
-          (bySource[source]?.value as Map?) ?? const {},
-        )..addAll(Map<String, Object?>.from(e.value as Map));
-        merged.removeWhere((_, v) => v == null);
-        if (merged.isEmpty) {
-          bySource.remove(source);
-        } else {
-          bySource[source] = MediaAutoValue(source, merged, order);
-        }
-      } else {
-        bySource[source] = MediaAutoValue(source, e.value, order);
+    values.forEach((name, written) {
+      final key = name as String;
+      var value = written as Object?;
+      if (value != null && mediaKeyedFields.contains(key)) {
+        final merged = <String, Object?>{
+          ...?(_auto[key]?[source]?.value as Map?)?.cast<String, Object?>(),
+        };
+        (value as Map).forEach((k, v) {
+          if (v == null) {
+            merged.remove(k);
+          } else {
+            merged[k as String] = v;
+          }
+        });
+        value = merged.isEmpty ? null : merged;
       }
-      if (bySource.isEmpty) auto.remove(key);
+      _setAuto(
+        key,
+        source,
+        value == null ? null : MediaAutoValue(source, value, order),
+      );
+    });
+  }
+
+  void _setAuto(String key, String source, MediaAutoValue? value) {
+    final had = _auto[key];
+    if (value == null && !(had?.containsKey(source) ?? false)) return;
+    if (_autoShared) {
+      _auto = Map.of(_auto);
+      _autoShared = false;
+    }
+    final now = had == null
+        ? [value!]
+        : [
+            for (final v in had.values)
+              if (v.source != source) v else ?value,
+            if (value != null && !had.containsKey(source)) value,
+          ];
+    if (now.isEmpty) {
+      _auto.remove(key);
+    } else {
+      _auto[key] = _AutoSources(now);
     }
   }
 
   void dropSource(String source) {
-    for (final m in auto.values) {
-      m.remove(source);
+    for (final key in _auto.keys.toList()) {
+      _setAuto(key, source, null);
     }
-    auto.removeWhere((_, v) => v.isEmpty);
   }
 }
 
@@ -1400,6 +1581,12 @@ void _play(_EntryBuilder e, Object? item, int order, String op) {
   e.playOrder.putIfAbsent(id, () => order);
   _merge(e.playthroughs, item, op);
 }
+
+/// Every field of [values] into [into], with no copy in between.
+void _put(Map<String, Object?> into, Map values, {String? except}) =>
+    values.forEach((key, value) {
+      if (key != except) into[key as String] = value;
+    });
 
 /// Which operation wrote an item's winning `platform` / `platformIgdb`
 /// (kept beside the fields; never read as a field).
@@ -1413,10 +1600,7 @@ void _merge(
   final map = item as Map;
   final id = map['id'] as String;
   final fields = into[id] ??= {};
-  fields.addAll({
-    for (final e in map.entries)
-      if (e.key != 'id') e.key as String: e.value,
-  });
+  _put(fields, map, except: 'id');
   if (op != null) {
     if (map.containsKey('platform')) fields[_platformBy] = op;
     if (map.containsKey('platformIgdb')) fields[_platformIgdbBy] = op;
@@ -1758,29 +1942,7 @@ class MediaState {
         e.activesOf(person).where((p) => !p.derived).firstOrNull ??
         e.plannedOf(person);
     if (run == null) return null;
-    // Watched through before this viewing: a finished one, or every episode
-    // on a day before it started (or a day nobody knows). A viewing going
-    // since an unknown day that has reached the end is still that viewing.
-    final start = run.state == 'planned' ? null : run.started;
-    final total = e.watchTotal;
-    final before =
-        e
-            .playthroughsOf(person)
-            .any((p) => p.id != run.id && p.state == 'finished') ||
-        (run.state == 'planned'
-            ? e.watchedAllBy(person)
-            : start != null &&
-                  total != null &&
-                  {
-                        for (final w in e.watches)
-                          if (w.person == person &&
-                              w.episode != null &&
-                              !w.episode!.startsWith('s0e') &&
-                              (w.day == null || w.day!.compareTo(start) < 0))
-                            w.episode,
-                      }.length >=
-                      total);
-    return before ? run : null;
+    return e._watchedBefore(run, person, e.playthroughs) ? run : null;
   }
 
   /// The episodes (`s1e3`) of show or season [e] that [person] watched on or
@@ -2751,7 +2913,7 @@ class MediaProjection {
         final e = _entry(op.subject);
         final order = _orderOf(op, replaying: replaying);
         e.created = true;
-        e.base.addAll(Map<String, Object?>.from(v['values'] as Map));
+        _put(e.base, v['values'] as Map);
         e.manualLayer(v['manual'] as Map);
         for (final s in (v['auto'] as Map).entries) {
           e.autoLayer(s.key as String, s.value as Map, order);
@@ -2768,7 +2930,7 @@ class MediaProjection {
         if (v['values'] != null) {
           final values = v['values'] as Map;
           if (values.containsKey('title')) e.created = true;
-          e.base.addAll(Map<String, Object?>.from(values));
+          _put(e.base, values);
         }
         if (v['manual'] != null) e.manualLayer(v['manual'] as Map);
         for (final f in (v['useAuto'] as List? ?? const []).cast<String>()) {
@@ -2835,10 +2997,7 @@ class MediaProjection {
           final entry = member['entry'] as String;
           l.firstSeen.putIfAbsent(entry, () => l.firstSeen.length);
           (_memberOf[entry] ??= {}).add(l.id);
-          (l.members[entry] ??= {}).addAll({
-            for (final e in member.entries)
-              if (e.key != 'entry') e.key as String: e.value,
-          });
+          _put(l.members[entry] ??= {}, member, except: 'entry');
         }
       case 'run.edit':
         final r = _runs[op.subject] ??= _RunBuilder(op.subject);
@@ -2888,10 +3047,7 @@ class MediaProjection {
             : [v['person'] as String];
         for (final r in v['rows'] as List) {
           final row = r as Map;
-          (q.rows[row['target'] as String] ??= {}).addAll({
-            for (final e in row.entries)
-              if (e.key != 'target') e.key as String: e.value,
-          });
+          _put(q.rows[row['target'] as String] ??= {}, row, except: 'target');
         }
       case 'slot.edit':
         final s = _slots[op.subject] ??= _SlotBuilder(op.subject);
@@ -2931,9 +3087,7 @@ class MediaProjection {
     e.addonOf = base['addonOf'] as String?;
     e.deleted = base['deleted'] == true;
     e.manual.addAll(b.manual);
-    for (final f in b.auto.entries) {
-      e.autoBySource[f.key] = Map.unmodifiable(f.value);
-    }
+    e.autoBySource = b.shareAuto();
     e.addonDecisions.addAll(b.addons);
     final plays = <MediaPlaythrough>[];
     for (final p in b.playthroughs.entries) {
@@ -2963,9 +3117,12 @@ class MediaProjection {
         ),
       );
     }
-    plays.sort(_byPlaythroughDate);
-    e.playthroughs = List.unmodifiable(plays);
+    if (plays.isNotEmpty) {
+      plays.sort(_byPlaythroughDate);
+      e._written = List.unmodifiable(plays);
+    }
     e.notesText = _notesField(b.id);
+    if (b.owned.isEmpty) return e;
     e.owned = List.unmodifiable(
       [
         for (final o in b.owned.entries)

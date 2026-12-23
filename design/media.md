@@ -321,6 +321,18 @@ regenerated once a stable release writes Media).
   hides P's Solo row, and a Together row only when every person of the
   queue watches partway. Drop writes a dropped playthrough of P's (it
   leaves In progress, the row comes back); Finish writes a finished one.
+- **Watched out** (request 2026-12-23: "Does it make sense for [a show] to
+  be in progress with 12 of 12?"): an In progress viewing of a show or season
+  is shown as finished, on the day of its last episode, once everyone in it
+  (players and watchers) has watched every episode in it. Marking the last
+  episode in the app writes that finish; a source only records episodes, so
+  the viewing stayed. It is worked out (`MediaEntry._watchedOut`), never
+  stored: when the catalogue's total grows (a new season, announced episodes
+  with numbers) or a watch is taken back, it is In progress again. A rewatch
+  counts from its start; one since an unknown day is never finished this way.
+  Ongoing is a person's choice and stays Ongoing. Not covered: a next season
+  that is announced without episodes isn't in the total, so the show is
+  Finished until it has some.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
   additions (`in: true`) − removals (`in: false`); excluded members form a
   group at the end. Series and Developer lists sort by displayed release
