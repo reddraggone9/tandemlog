@@ -751,10 +751,13 @@ covers only, `archives.bulbagarden.net` (rc.12; a fixed host list in
 **Beside the UI (request 2026-12-22, dropped frames).** A pass runs while
 someone scrolls, so none of it may hold the UI isolate for a frame. The app's
 transport runs in an isolate of its own (`catalog_http_aside.dart`: TLS and
-reading answers), large answers are parsed in another, and loops over the
-whole library work in 2 ms pieces with a pause after each
-(`catalog_slices.dart`). What is the same for every list is worked out once a
-pass. A new loop over all entries here needs the same.
+reading answers; it ends after 30 s without a request), large answers are
+parsed in another, and the IGDB pass's loops over the whole library work in
+2 ms pieces with a pause after each (`catalog_slices.dart`). What is the same
+for every list is worked out once a pass. A new loop over all entries here
+needs the same. Still in one piece: the snapshot a pass starts from, and
+TMDB's own loops. A pass that was stopped stays stopped, also when Media opens
+again meanwhile: a partly read list must not count as the whole one.
 
 **Linking.** Always by IGDB id (`ids.igdb`), never by title. An unlinked game
 is matched once (exact name, year as a hint): one confident match links

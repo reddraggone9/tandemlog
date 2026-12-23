@@ -165,6 +165,11 @@ void main() {
     },
   );
 
+  test('a catalogue entry has the same ID on every device and version', () {
+    // Written out, not computed: made with another UUID library.
+    expect(catalogEntryId(102), '18ee0297-4fee-5129-98db-13405de6a133');
+  });
+
   test('a pass over a large library lets the screen draw meanwhile', () async {
     // Hashing thousands of IDs for each due list held the UI isolate for
     // 100 ms at a time on a phone (request 2026-12-22, dropped frames).
@@ -675,6 +680,28 @@ void main() {
     );
     expect(r.stopped, isTrue);
     expect(http.igdbRequests.length, lessThanOrEqualTo(1));
+  });
+
+  test('Media closing and reopening halfway never counts a part of a list '
+      'as the whole', () async {
+    store.add('mine', 'Starfall', manualLink: 101);
+    store.list('L', 'Starfall', CatalogListKind.series);
+    await refresh().run(store.snapshot());
+    final members = store.lists['L']!.members.toSet();
+    expect(members, isNotEmpty);
+    // Closed at the n-th question only, open again at the next one.
+    for (var n = 1; n < 8; n++) {
+      ledger.times.removeWhere((k, _) => k.startsWith('list:'));
+      var calls = 0;
+      final r = await refresh().run(
+        store.snapshot(),
+        keepGoing: () => ++calls != n,
+      );
+      expect(store.lists['L']!.members, members, reason: 'closed at $n');
+      if (r.stopped) {
+        expect(ledger.times.keys, isNot(contains('list:L')), reason: '$n');
+      }
+    }
   });
 
   test('the ledger file survives a restart and damage', () async {

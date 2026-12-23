@@ -88,4 +88,32 @@ void main() {
       throwsA(isA<CatalogOffline>()),
     );
   });
+
+  test(
+    'the isolate ends when unused; closing as it starts fails what waits',
+    () async {
+      http = AsideCatalogHttp(
+        debugClient: _client,
+        idle: const Duration(milliseconds: 60),
+      );
+      await http.send('GET', at('/quick'));
+      // Longer than idle: a request under way keeps it.
+      expect((await http.send('GET', at('/slow'))).text, contains(' 2 '));
+      expect(http.debugRunning, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(http.debugRunning, isFalse);
+      // Another starts, and counts from one again.
+      expect((await http.send('GET', at('/new'))).text, contains(' 1 '));
+
+      final starting = AsideCatalogHttp(debugClient: _client);
+      final failed = expectLater(
+        starting.send('GET', at('/a')),
+        throwsA(isA<CatalogOffline>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      starting.close();
+      await failed;
+      expect(starting.debugRunning, isFalse);
+    },
+  );
 }

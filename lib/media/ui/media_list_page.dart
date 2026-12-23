@@ -18,6 +18,7 @@ import '../media_notes.dart';
 import '../media_record.dart';
 import '../media_state.dart';
 import '../search_text.dart';
+import 'media_cover_images.dart';
 import 'media_edit_dialogs.dart';
 import 'media_list_group_rows.dart';
 import 'media_menu.dart';
@@ -1278,32 +1279,37 @@ class _MediaListPageState extends State<MediaListPage>
 
   void _showHidden(MediaList list) {
     final titles = _rowTitles(list);
+    // A route of its own: it isn't under this page's arrivals.
+    final arrivals = MediaCoverArrivals.of(context);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => Scaffold(
-          appBar: AppBar(
-            title: Text('Hidden by filter (${list.hidden.length})'),
-          ),
-          body: ListView(
-            key: const ValueKey('media-hidden-rows'),
-            children: [
-              for (final m in list.hidden)
-                ListTile(
-                  key: ValueKey('media-hidden-${m.entry.id}'),
-                  leading: MediaCover(
-                    entry: m.entry,
-                    coverImage: widget.coverImage,
+        builder: (context) => MediaCoverArrivals(
+          arrivals: arrivals,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text('Hidden by filter (${list.hidden.length})'),
+            ),
+            body: ListView(
+              key: const ValueKey('media-hidden-rows'),
+              children: [
+                for (final m in list.hidden)
+                  ListTile(
+                    key: ValueKey('media-hidden-${m.entry.id}'),
+                    leading: MediaCover(
+                      entry: m.entry,
+                      coverImage: widget.coverImage,
+                    ),
+                    title: Text(
+                      titles[m.entry.id] ?? m.entry.title,
+                      semanticsLabel: m.entry.title,
+                    ),
+                    subtitle: m.entry.released == null
+                        ? null
+                        : Text(m.entry.released!.substring(0, 4)),
+                    onTap: () => widget.onOpenEntry(m.entry.id),
                   ),
-                  title: Text(
-                    titles[m.entry.id] ?? m.entry.title,
-                    semanticsLabel: m.entry.title,
-                  ),
-                  subtitle: m.entry.released == null
-                      ? null
-                      : Text(m.entry.released!.substring(0, 4)),
-                  onTap: () => widget.onOpenEntry(m.entry.id),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

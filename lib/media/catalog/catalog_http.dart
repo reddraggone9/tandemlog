@@ -164,5 +164,11 @@ void checkCatalogUrl(Uri url) {
 }
 
 /// Alone, so the closure sent to the isolate holds only [body].
-Future<Object?> _jsonAside(List<int> body) =>
-    Isolate.run(() => jsonDecode(utf8.decode(body, allowMalformed: true)));
+Future<Object?> _jsonAside(List<int> body) async {
+  Object? read() => jsonDecode(utf8.decode(body, allowMalformed: true));
+  try {
+    return await Isolate.run(read);
+  } on IsolateSpawnException {
+    return read();
+  }
+}

@@ -382,6 +382,9 @@ class CatalogRefresh implements CatalogPass {
     _newLinks.clear();
     final start = service.igdb.requests;
     bool go() {
+      // Stopped stays stopped: Media reopening halfway must not make a
+      // list that was only partly read count as the whole one.
+      if (result.stopped) return false;
       final ok =
           (keepGoing == null || keepGoing()) &&
           service.igdb.requests - start < maxRequests;

@@ -7,14 +7,16 @@ import 'catalog_http.dart';
 /// [IoCatalogHttp] in an isolate of its own, for the app: TLS handshakes and
 /// reading answers run where the sockets are, and on a phone each took a
 /// frame or more of a scrolling list (request 2026-12-22). Same rules, same
-/// failures. The isolate starts with the first request and stays, so its
-/// connections are reused.
+/// failures. The isolate starts with the first request, reuses its
+/// connections, and ends after [idle] without one, so nobody has to close it
+/// when a key or the workspace changes.
 class AsideCatalogHttp implements CatalogHttp {
   AsideCatalogHttp({
     this.timeout = const Duration(seconds: 20),
+    this.idle = const Duration(seconds: 30),
     this.debugClient,
   });
-  final Duration timeout;
+  final Duration timeout, idle;
 
   /// Tests: what the isolate sends with (a top-level or static function).
   final CatalogHttp Function(Duration timeout)? debugClient;
@@ -23,8 +25,12 @@ class AsideCatalogHttp implements CatalogHttp {
   Future<SendPort>? _worker;
   Completer<SendPort>? _starting;
   final _waiting = <int, Completer<CatalogHttpResponse>>{};
+  Timer? _unused;
   int _next = 0;
   bool _closed = false;
+
+  /// Whether an isolate is running or starting.
+  bool get debugRunning => _answers != null;
 
   Future<SendPort> _start() {
     final ready = _starting = Completer<SendPort>();
@@ -47,26 +53,43 @@ class AsideCatalogHttp implements CatalogHttp {
       case final SendPort worker:
         _starting?.complete(worker);
         _starting = null;
+        // Closed while it started: what waited for it fails in [send].
+        if (_closed) _end(worker);
       case (
         final int id,
         final int status,
         final Map headers,
         final Object body,
       ):
-        _waiting
-            .remove(id)
-            ?.complete(
-              CatalogHttpResponse(
-                status,
-                (body as TransferableTypedData).materialize().asUint8List(),
-                headers: headers.cast<String, String>(),
-              ),
-            );
+        _settled(id)?.complete(
+          CatalogHttpResponse(
+            status,
+            (body as TransferableTypedData).materialize().asUint8List(),
+            headers: headers.cast<String, String>(),
+          ),
+        );
       case (final int id, final String offline):
-        _waiting.remove(id)?.completeError(CatalogOffline(offline));
+        _settled(id)?.completeError(CatalogOffline(offline));
       case null:
         _gone(from, 'stopped');
     }
+  }
+
+  Completer<CatalogHttpResponse>? _settled(int id) {
+    final answer = _waiting.remove(id);
+    if (_waiting.isEmpty) {
+      _unused?.cancel();
+      _unused = Timer(idle, () {
+        if (_waiting.isEmpty) unawaited(_worker?.then(_end));
+      });
+    }
+    return answer;
+  }
+
+  /// Tells [worker] to end and forgets it; what still waits fails.
+  void _end(SendPort worker) {
+    worker.send(null);
+    if (_answers case final answers?) _gone(answers, 'closed');
   }
 
   /// The isolate ended: what waits fails like a lost connection, and the
@@ -76,6 +99,7 @@ class AsideCatalogHttp implements CatalogHttp {
     if (!identical(from, _answers)) return;
     _answers = null;
     _worker = null;
+    _unused?.cancel();
     _starting?.completeError(CatalogOffline(why));
     _starting = null;
     for (final c in _waiting.values.toList()) {
@@ -95,6 +119,7 @@ class AsideCatalogHttp implements CatalogHttp {
     if (_closed) throw const CatalogOffline('closed');
     final worker = await (_worker ??= _start());
     if (_closed) throw const CatalogOffline('closed');
+    _unused?.cancel();
     final id = _next++;
     final answer = _waiting[id] = Completer<CatalogHttpResponse>();
     worker.send((id, method, url.toString(), Map.of(headers), body));
@@ -104,10 +129,7 @@ class AsideCatalogHttp implements CatalogHttp {
   @override
   void close() {
     _closed = true;
-    final answers = _answers;
-    if (answers == null) return;
-    unawaited(_worker?.then<void>((w) => w.send(null), onError: (Object _) {}));
-    _gone(answers, 'closed');
+    if (_starting == null) unawaited(_worker?.then(_end));
   }
 
   static void _serve(
