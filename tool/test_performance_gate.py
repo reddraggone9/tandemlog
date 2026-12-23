@@ -298,7 +298,9 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
         self.assertEqual({a for a in coverage if a.startswith('food.product.')},products)
         for values in limits['actionsBySize'].values():
             for action in products:
-                self.assertEqual(values[action],{'medianMs':15,'maxMs':20})
+                # A rename edits every food with the tag: 50/75, set by the household 2026-12-23.
+                bulk=action.startswith('food.product.renameTag')
+                self.assertEqual(values[action],{'medianMs':50,'maxMs':75} if bulk else {'medianMs':15,'maxMs':20})
         self.assertTrue(limits['prospectiveFoodProductBudgets']['declaredBeforeMeasurement'])
         for values in limits['actionsBySize'].values():
             self.assertEqual(values['food.filter.tag'],values['food.filter.search'])
@@ -520,10 +522,10 @@ class CalibratedInitialLimitTests(unittest.TestCase):
                 budgets['additionalPairedScaling']['food-own-history']['rules']]
         for table in tables:
             for label in added:self.assertEqual(table.pop(label),table['food.product.import.undo'])
-        # Tag labels added 2026-12-23 at the limits of the edits and filters beside them.
+        # Tag labels added 2026-12-23: the filter at its neighbours' limits, the rename at the household's 50/75 with ordinary growth.
         for table in tables:
             for label in ('food.product.renameTag','food.product.renameTag.undo'):
-                self.assertEqual(table.pop(label),table['food.product.import.undo'])
+                self.assertEqual(table.pop(label),{'medianMs':50,'maxMs':75} if 'medianMs' in table['food.product.import.undo'] else table['food.product.import.undo'])
             self.assertEqual(table.pop('food.filter.tag'),table['food.filter.search'])
         # Media labels added 2026-12-09 with their own prospective budgets
         # (checked in test_original146_and_converted_metrics...); no earlier number changes.

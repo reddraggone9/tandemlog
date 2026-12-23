@@ -30,7 +30,7 @@
     "cpu.max": "200000 100000",
     "pids.max": "128"
   },
-  "limitsSHA256": "8dd9561ac2366ea7ccfc43cb5157d483c025dba8c65b1f8aa4bdbab26d6ec389",
+  "limitsSHA256": "7aca6d0442f2bf8fd464bb3b649231f628f917d0f9be2022846f2b79dd8e86ce",
   "pubspecLockSHA256": "99f78b3b38ebe2e58b0f843b02654cfc001b0456378ef3fffc407ec0d04c3feb",
   "compiledDependencies": {
     "count": 5387,
@@ -130,7 +130,7 @@
     "/bin/utils/gen_snapshot": "85d0beecbf834cc6e617dd5adb1b28008292ddd1198d7c476bf751c1460fcb7c",
     "/libtandemlog_text.so": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201",
     "/libsqlite3.so": "0a65852703763619a7a34633b4959b3b86c4103804a4dfe4e8b27b5de1c0647b",
-    "/tool/performance/limits-v1.json": "8dd9561ac2366ea7ccfc43cb5157d483c025dba8c65b1f8aa4bdbab26d6ec389"
+    "/tool/performance/limits-v1.json": "7aca6d0442f2bf8fd464bb3b649231f628f917d0f9be2022846f2b79dd8e86ce"
   },
   "libraryReregistration": {
     "reason": "Reviewed serde_json 1.0.157 (RUSTSEC-2026-0649/0650) in the production text engine; SQLite library, lockfile and compiled Dart inventory unchanged",

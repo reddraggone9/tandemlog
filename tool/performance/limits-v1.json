@@ -1005,12 +1005,12 @@
         "maxMs": 20
       },
       "food.product.renameTag": {
-        "medianMs": 15,
-        "maxMs": 20
+        "medianMs": 50,
+        "maxMs": 75
       },
       "food.product.renameTag.undo": {
-        "medianMs": 15,
-        "maxMs": 20
+        "medianMs": 50,
+        "maxMs": 75
       },
       "food.product.importEstimated.commit": {
         "medianMs": 15,
@@ -2115,12 +2115,12 @@
         "maxMs": 20
       },
       "food.product.renameTag": {
-        "medianMs": 15,
-        "maxMs": 20
+        "medianMs": 50,
+        "maxMs": 75
       },
       "food.product.renameTag.undo": {
-        "medianMs": 15,
-        "maxMs": 20
+        "medianMs": 50,
+        "maxMs": 75
       },
       "food.product.importEstimated.commit": {
         "medianMs": 15,
@@ -3225,12 +3225,12 @@
         "maxMs": 20
       },
       "food.product.renameTag": {
-        "medianMs": 15,
-        "maxMs": 20
+        "medianMs": 50,
+        "maxMs": 75
       },
       "food.product.renameTag.undo": {
-        "medianMs": 15,
-        "maxMs": 20
+        "medianMs": 50,
+        "maxMs": 75
       },
       "food.product.importEstimated.commit": {
         "medianMs": 15,
@@ -6717,7 +6717,7 @@
   "prospectiveFoodTagBudgets": {
     "declaredBeforeMeasurement": true,
     "actions": 3,
-    "basis": "Declared 2026-12-23 before any measurement, for the release that ships food tags (design/food-tags.md). food.product.renameTag and its Undo 15ms median /20ms maximum like food.product.keepsFor, although the one action edits 100 foods: the write runs beside the UI, where 16.7ms is a frame. food.filter.tag 10ms/15ms like the other food.filter labels, over 200 foods beside the fixture's. Ordinary paired growth. No existing bound changed.",
+    "basis": "Declared 2026-12-23 before any measurement, for the release that ships food tags (design/food-tags.md). food.product.renameTag and its Undo were declared at 15ms median /20ms maximum like food.product.keepsFor and missed it on 100 foods (one edit per food in one action). The household set 50ms median /75ms maximum for these two labels on 2026-12-23, as media.projection.rebuild has (design/performance-gate.md, Food tags). food.filter.tag 10ms/15ms like the other food.filter labels, over 200 foods beside the fixture's. Ordinary paired growth. No existing bound changed.",
     "qualificationPending": true
   },
   "prospectiveAgentCliBudgets": {

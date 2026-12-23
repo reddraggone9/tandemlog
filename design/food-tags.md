@@ -1,6 +1,6 @@
 # Tags on foods
 
-Status: **built on branch `vex/food-tags`, unreleased.** Request: "Arbitrary tags
+Status: **in 2026.12.1-rc.17 (prerelease).** Request: "Arbitrary tags
 for foods (e.g. Dairy-Free); make them capable of hierarchy (e.g. snacks -> candy
 -> hard candy)", as "a small change to the food inventory" (2026-12-22).
 
@@ -56,7 +56,7 @@ allergens.
   writes one product edit per food with the tag. Filtering and Search look up each
   container's product in the catalog. The filter and the rename have
   [budgets](performance-gate.md#food-tags-prospective-coverage-2026-12-23); the
-  rename on 100 foods misses its budget, which is open there.
+  rename has one of its own, because it edits every food with the tag.
 
 ## UX review (2026-12-23, independent, widget captures)
 

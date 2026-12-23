@@ -343,18 +343,19 @@ Declared before any measurement: rename and Undo 15ms median/20ms maximum like
 `food.product.keepsFor`, the filter 10ms/15ms like the other `food.filter`
 labels, ordinary paired growth.
 
-**Open before a release takes these labels.** Diagnostic runs on 2026-12-23
-(reference host, but busy; not a qualification) gave about 1ms for the filter,
-and a minimum of 32ms for the rename and 34ms for its Undo, which miss 15ms.
-By size, rename/Undo minimum: one food 5/8ms, 25 foods 11/14ms, 50 foods
-18/22ms, 100 foods 32/34ms. Profiling found repeated work, which is removed
-(an operation was validated again on every fold, tags were checked with
-patterns, and records were matched to foods pairwise). What remains is spread
-over each food's own edit: it is built, hashed, written canonically, read back
-and admitted. Reusing the built operation instead of reading it back would save
-about 3ms and drop a check on new writes, so it was not done. The choice left is
-a budget of its own for this bulk action, which needs the household's approval,
-or letting frames run during a large write.
+**The rename has a budget of its own: 50ms median, 75ms maximum**, set by the
+household on 2026-12-23 for these two labels only, on all three shapes, as
+`media.projection.rebuild` has. Growth rules and every other limit are unchanged.
+Diagnostic runs on that day (reference host, but busy; not a qualification) gave
+about 1ms for the filter, and a minimum of 32ms for the rename and 34ms for its
+Undo on 100 foods, which missed 15ms. By size, rename/Undo minimum: one food
+5/8ms, 25 foods 11/14ms, 50 foods 18/22ms, 100 foods 32/34ms. Profiling found
+repeated work, which was removed first (an operation was validated again on every
+fold, tags were checked with patterns, and records were matched to foods
+pairwise). What remains is spread over each food's own edit: it is built, hashed,
+written canonically, read back and admitted. Reusing the built operation instead
+of reading it back would save about 3ms and drop a check on new writes, so it was
+not done. A single tag edit stays under Keeps for's 15ms/20ms.
 
 ## Media coverage (added 2026-12-09)
 
