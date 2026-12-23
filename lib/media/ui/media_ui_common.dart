@@ -105,7 +105,9 @@ String mediaInitial(String text) {
   return t.isEmpty ? '?' : String.fromCharCode(t.runes.first).toUpperCase();
 }
 
-/// A cover thumbnail: the cached image, else the title's initial.
+/// A cover thumbnail: the cached image, else the title's initial. `title` is
+/// what the row shows where that isn't the entry's own title (a list row
+/// without the list's name), so the letter matches the text beside it.
 class MediaCover extends StatelessWidget {
   MediaCover({
     super.key,
@@ -113,7 +115,8 @@ class MediaCover extends StatelessWidget {
     this.coverImage,
     this.width = 36,
     this.large = false,
-  }) : title = entry.title,
+    String? title,
+  }) : title = title ?? entry.title,
        cover = entry.cover;
 
   /// A cover that isn't an entry's (a Choose match candidate).

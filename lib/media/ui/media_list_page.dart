@@ -577,6 +577,7 @@ class _MediaListPageState extends State<MediaListPage>
                     ? next
                     : members.where((e) => !counted(e)).firstOrNull ??
                           members.first,
+                title: g.title,
                 coverImage: widget.coverImage,
               ),
               open: open,
@@ -1297,6 +1298,7 @@ class _MediaListPageState extends State<MediaListPage>
                     key: ValueKey('media-hidden-${m.entry.id}'),
                     leading: MediaCover(
                       entry: m.entry,
+                      title: titles[m.entry.id],
                       coverImage: widget.coverImage,
                     ),
                     title: Text(
@@ -1894,6 +1896,7 @@ class _MemberRow extends StatelessWidget {
                 children: [
                   MediaCover(
                     entry: e,
+                    title: shownTitle,
                     coverImage: ctx.coverImage,
                     width: indent ? 28 : 36,
                   ),

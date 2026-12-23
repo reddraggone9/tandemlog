@@ -76,6 +76,7 @@ class TaskToolbar extends StatelessWidget {
               ? 48.0
               : measure('Undo', theme.textTheme.labelLarge).width + 68) +
           (compact || filter == null ? 0.0 : _outlinedGap) +
+          (compact || inputModeAction == null ? 0.0 : _outlinedGap) +
           (inputModeAction == null
               ? 0.0
               : compact
@@ -254,8 +255,10 @@ class TaskToolbar extends StatelessWidget {
                         64,
               child: inputModeAction!(compact),
             ),
+          // Outlined buttons would touch side by side: one even gap.
+          if (inputModeAction != null && !compact)
+            const SizedBox(width: _outlinedGap),
           undoAction?.call(compact) ?? undo,
-          // Outlined Undo and Filter would touch side by side.
           if (filter != null && !compact) const SizedBox(width: _outlinedGap),
           if (filter != null) filter!(compact),
           identityMenu(identity),

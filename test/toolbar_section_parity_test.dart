@@ -164,6 +164,17 @@ void main() {
               );
             }
           }
+          // One even gap: Add and Undo touched where Undo and Filter didn't,
+          // so the two read as one button (review 2026-12-19).
+          for (final section in _sections) {
+            final s = seen[section]!;
+            final toUndo = s['undo']!.left - s['add']!.right;
+            final toFilter = s['filter']!.left - s['undo']!.right;
+            expect(toUndo, moreOrLessEquals(toFilter), reason: where);
+            if (find.text('Filter').evaluate().isNotEmpty) {
+              expect(toUndo, moreOrLessEquals(8), reason: where);
+            }
+          }
           if (named[AppSection.tasks]! && scale == 1) {
             namedAt.add('$name@$width');
           }
