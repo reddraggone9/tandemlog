@@ -21,6 +21,30 @@ String? parseFoodTag(String text) {
   return tag.length > maximumFoodTagLength ? null : tag;
 }
 
+/// [tag] is written as [parseFoodTag] returns it. Plain ASCII, as nearly every
+/// tag is, is read in one pass; every edit, open and sync checks each tag.
+bool isFoodTag(String tag) {
+  if (tag.isEmpty || tag.length > maximumFoodTagLength) return false;
+  const space = 0x20, separator = 0x3e;
+  var depth = 1, before = space, last = space;
+  for (var i = 0; i < tag.length; i++) {
+    final unit = tag.codeUnitAt(i);
+    if (unit < space || unit > 0x7e) return parseFoodTag(tag) == tag;
+    if (unit == separator) {
+      // A level ends in one space, and the next begins after another.
+      if (last != space || before == separator || i < 2) return false;
+      if (++depth > maximumFoodTagDepth) return false;
+    } else if (last == separator && unit != space) {
+      return false;
+    } else if (unit == space && last == space) {
+      return false;
+    }
+    before = last;
+    last = unit;
+  }
+  return last != space && last != separator;
+}
+
 /// What is being typed, spelled as a tag as far as it goes, for matching and
 /// for the Add option.
 String foodTagQuery(String text, Iterable<String> known) {
@@ -45,7 +69,7 @@ bool foodTagWithin(String tag, String parent) =>
 bool isFoodTagList(Object? value) =>
     value is List &&
     value.length <= maximumFoodTags &&
-    value.every((t) => t is String && parseFoodTag(t) == t) &&
+    value.every((t) => t is String && isFoodTag(t)) &&
     value.map((t) => _key(t as String)).toSet().length == value.length;
 
 int compareFoodTags(String a, String b) {

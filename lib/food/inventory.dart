@@ -202,9 +202,9 @@ class FoodOperation {
     List<String> observedEdits = const [],
     List<String>? fields,
   }) : targets = List.unmodifiable(targets),
-       product = product == null ? null : Map.unmodifiable(product),
-       purchase = purchase == null ? null : Map.unmodifiable(purchase),
-       link = link == null ? null : Map.unmodifiable(link),
+       product = _frozen(product),
+       purchase = _frozen(purchase),
+       link = _frozen(link),
        observedDeletes = List.unmodifiable(observedDeletes),
        observedEdits = List.unmodifiable(observedEdits),
        fields = List.unmodifiable(
@@ -213,6 +213,21 @@ class FoodOperation {
                  ? details.toJson().keys.toList()
                  : <String>[]),
        );
+
+  /// The values and the one list or map a value can be, so that an operation
+  /// found valid stays valid.
+  static Map<String, Object?>? _frozen(Map<String, Object?>? values) =>
+      values == null
+      ? null
+      : Map.unmodifiable({
+          for (final MapEntry(:key, :value) in values.entries)
+            key: switch (value) {
+              List() => List<Object?>.unmodifiable(value),
+              Map() => Map<String, Object?>.unmodifiable(value),
+              _ => value,
+            },
+        });
+
   final String id;
   final int order;
   final FoodAction action;
@@ -235,7 +250,19 @@ class FoodOperation {
 
   /// product.merge target.
   final String? into;
+
+  bool _valid = false;
+
+  /// Throws for an invalid operation. Its fields never change, so a second
+  /// call on a valid one costs nothing: every edit folds the whole history of
+  /// the foods it touches.
   void validate() {
+    if (_valid) return;
+    _validate();
+    _valid = true;
+  }
+
+  void _validate() {
     _reference(id);
     if (action.productLevel || action == FoodAction.link) {
       _validateProductLevel();

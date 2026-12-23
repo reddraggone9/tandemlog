@@ -309,10 +309,16 @@ FoodAdmission? appendReadyFoodRecords(
     if (!refs.every(ready.contains)) return null;
     ready.add(r.id);
   }
+  final added = <String, List<FoodRecord>>{};
+  for (final record in delta) {
+    for (final target in targets[record.id]!) {
+      (added[target] ??= []).add(record);
+    }
+  }
   for (final target in affected) {
     byTarget[target] = List.unmodifiable([
       ...?index.byTarget[target],
-      ...delta.where((r) => r.operation.targets.contains(target)),
+      ...added[target]!,
     ]);
   }
   final history = <String, FoodOperation>{};
