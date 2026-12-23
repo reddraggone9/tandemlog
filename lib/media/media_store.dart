@@ -141,7 +141,7 @@ class MediaStore {
   }) async {
     List<UnifiedEffectBuilder> build() {
       if (canCommit != null && !canCommit()) throw const StaleMediaState();
-      final changes = plan(_state);
+      final changes = settleWatchedOut(_state, plan(_state));
       if (changes.isEmpty) throw const _EmptyMediaPlan();
       _checkBounds(changes);
       return [

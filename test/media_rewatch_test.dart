@@ -378,6 +378,48 @@ void main() {
       );
     });
 
+    test('so does any other way to write another viewing', () {
+      for (final write in <List<MediaChange> Function(MediaState, String)>[
+        // The edit dialog turning a plan into In progress.
+        (s, id) => [
+          playthroughChange(s, id, {
+            'id': s.entries[id]!.plannedOf(kim)!.id,
+            'state': 'inProgress',
+          }),
+        ],
+        // Finishing the plan, and a finish with company.
+        (s, id) => finishChanges(
+          s,
+          id,
+          person: kim,
+          date: '2026-12-10',
+          playthroughId: s.entries[id]!.plannedOf(kim)!.id,
+        ),
+        (s, id) => startChanges(
+          s,
+          id,
+          person: dana,
+          who: [kim, dana],
+          started: '2026-12-10',
+        ),
+      ]) {
+        final (ops, id) = show(1);
+        final first = start(ops, id, '2026-12-01');
+        ops.apply((s) => [planChange(s, id, person: kim)]);
+        sync(ops, id, days({1: '2026-12-05'}));
+        ops.apply((s) => write(s, id));
+        ops.apply(
+          (s) => [
+            autoEntryChange(s, id, source: 'jelly', auto: {'episodes': 2})!,
+          ],
+        );
+        final p = ops.state.entries[id]!.playthroughs.firstWhere(
+          (p) => p.id == first,
+        );
+        expect((p.state, p.finished), ('finished', '2026-12-05'));
+      }
+    });
+
     test('marking an episode of a planned rewatch keeps it too', () {
       final (ops, id) = show(1);
       final first = start(ops, id, '2026-12-01');
@@ -427,13 +469,6 @@ void main() {
         final p = ops.state.entries[id]!.playthroughs.single;
         expect((p.state, p.finished), (state, day), reason: '$fields');
       }
-      // Finish with none going means this viewing.
-      final (ops, id) = show(1);
-      final run = start(ops, id, '2026-12-01');
-      sync(ops, id, days({1: '2026-12-05'}));
-      ops.apply((s) => finishChanges(s, id, person: kim));
-      final p = ops.state.entries[id]!.playthroughs.single;
-      expect((p.id, p.finished, p.watchedOut), (run, '2026-12-05', false));
     });
 
     test('a rewatch of an unknown start day stays; one viewing started on '

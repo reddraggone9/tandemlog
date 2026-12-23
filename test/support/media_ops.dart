@@ -128,7 +128,8 @@ class MediaOps {
     List<MediaChange> Function(MediaState state) plan, {
     String writer = writerA,
   }) => [
-    for (final c in plan(state))
+    // As MediaStore.apply does.
+    for (final c in settleWatchedOut(state, plan(state)))
       op(writer, _clock++, c.family, c.subject, c.value),
   ];
 

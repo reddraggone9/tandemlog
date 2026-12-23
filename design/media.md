@@ -331,8 +331,9 @@ regenerated once a stable release writes Media).
   with numbers) or a watch is taken back, it is In progress again. A rewatch
   counts from its start; one since an unknown day is never finished this way.
   Ongoing is a person's choice and stays Ongoing. It becomes a stored finish
-  when a person changes its end or rates it, and with the action that begins
-  another viewing, so the first one never reopens beside a rewatch. Not covered: a next season
+  when a person changes its end or rates it, and with any action that writes
+  another viewing of the title (`settleWatchedOut`), so the first one never
+  reopens beside a rewatch. Not covered: a next season
   that is announced without episodes isn't in the total, so the show is
   Finished until it has some.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual

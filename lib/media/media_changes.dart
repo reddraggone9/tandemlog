@@ -242,15 +242,29 @@ Map<String, Object?>? _settledFields(
   return {'state': 'finished', 'finished': p.finished, 'level': p.level};
 }
 
-/// [person]'s viewings of [e] that only their last episode finished, stored
-/// as finished. Every action that begins another viewing has these, or new
-/// episodes would reopen the old one beside it, where it would pass for the
-/// same viewing started on two devices ([_twinsOf]) and be deleted.
-List<MediaChange> _settle(MediaState state, MediaEntry e, String person) => [
-  for (final p in e.playthroughs)
-    if (p.watchedOut && p.involves(person))
-      playthroughChange(state, e.id, {'id': p.id, 'state': 'finished'}),
-];
+/// [changes] of one action, with the other viewings of an edited entry that
+/// only their last episode finished stored as finished first
+/// ([MediaStore.apply] passes every action through here). Else new episodes
+/// would reopen such a viewing beside a rewatch or a later finish, where it
+/// would pass for the same viewing started on two devices ([_twinsOf]) and be
+/// deleted.
+List<MediaChange> settleWatchedOut(
+  MediaState state,
+  List<MediaChange> changes,
+) {
+  final edited = <String, Set<Object?>>{};
+  for (final c in changes) {
+    if (c.family != 'playthrough.edit') continue;
+    (edited[c.subject] ??= {}).add((c.value['playthrough'] as Map)['id']);
+  }
+  final settled = [
+    for (final MapEntry(key: entry, value: ids) in edited.entries)
+      for (final p in state.entries[entry]?.playthroughs ?? const [])
+        if (p.watchedOut && !ids.contains(p.id))
+          playthroughChange(state, entry, {'id': p.id, 'state': 'finished'}),
+  ];
+  return settled.isEmpty ? changes : [...settled, ...changes];
+}
 
 String _defaultLevel(MediaEntry e, String? goal) => switch (goal ?? e.target) {
   '100%' => '100%',
@@ -318,7 +332,6 @@ List<MediaChange> startChanges(
   }
   if (planned != null && useKey == plannedKey) {
     return [
-      ..._settle(state, e, person),
       playthroughChange(state, entry, {
         'id': planned.id,
         'state': target,
@@ -331,7 +344,6 @@ List<MediaChange> startChanges(
     ];
   }
   return [
-    ..._settle(state, e, person),
     playthroughChange(state, entry, {
       'id': playthroughId ?? newMediaId(),
       'state': target,
@@ -400,24 +412,11 @@ List<MediaChange> finishChanges(
 }) {
   final e = requireEntry(state, entry);
   final igdb = platform == null ? null : platformIgdb;
-  // With none going, one its last episode finished is the one meant, unless
-  // the date is an earlier viewing's.
   final p = playthroughId == null
-      ? _onlyActive(e, person) ??
-            e.playthroughs
-                .where(
-                  (x) =>
-                      x.watchedOut &&
-                      x.involves(person) &&
-                      (date == null ||
-                          x.finished == null ||
-                          compareMediaDates(date, x.finished!) >= 0),
-                )
-                .lastOrNull
+      ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) {
     return [
-      ..._settle(state, e, person),
       playthroughChange(state, entry, {
         // A show watched partway with no run (MediaEntry.watchingOf) is
         // never stored: finishing it writes a new playthrough.
@@ -444,7 +443,7 @@ List<MediaChange> finishChanges(
     playthroughChange(state, entry, {
       'id': p.id,
       'state': 'finished',
-      'finished': date ?? (p.watchedOut ? p.finished : null),
+      'finished': date,
       'level': level ?? _defaultLevel(e, p.goal),
       'verdict': ?verdict,
       'minutes': ?minutes,
@@ -633,14 +632,13 @@ List<MediaChange> watchChanges(
   ];
   if (e.type != 'Show' && e.type != 'Season') return out;
   if (rewatch != null && rewatch.state == 'planned' && day != null) {
-    out.addAll([
-      ..._settle(state, e, person),
+    out.add(
       playthroughChange(state, entry, {
         'id': rewatch.id,
         'state': 'inProgress',
         'started': day,
       }),
-    ]);
+    );
   }
   final total = e.watchTotal;
   bool all(String p) =>
@@ -661,7 +659,6 @@ List<MediaChange> watchChanges(
     out.removeWhere((c) => c.family == 'playthrough.edit');
     return [
       ...out,
-      ..._settle(state, e, person),
       playthroughChange(state, entry, {
         'id': p.id,
         'state': 'finished',
