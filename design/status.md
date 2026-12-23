@@ -206,6 +206,14 @@ series; Media searches ignore accents; a list's search takes typing at once;
 sqlite3 3.9.3 and uuid 4.7.0.
 [Evidence](../evidence/prerelease-2026.12.1-rc.14/README.md).
 
+[2026.12.1-rc.15](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.15)
+(build 144, prerelease 2026-12-23, in the owner's trial): an episode's empty
+circle marks it watched today and the rest of its row opens the menu, in a
+show's rows and in lists with single episodes alike; films in lists have the
+circle; In progress says `5 of 12` for shows; the backlogs leave out what
+isn't released unless Show unreleased is on.
+[Evidence](../evidence/prerelease-2026.12.1-rc.15/README.md).
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that

@@ -1,0 +1,30 @@
+{
+  "source": "c6fe176dc7ffed5b4f466ea6fbe11d4c7edbd4aa",
+  "version": [
+    "2026.12.1-rc.15",
+    144
+  ],
+  "pin": "0a39694089338ce29d9b5407a58d16b819621c9697e15830679a4fee24d49b2d",
+  "apk_sha256": "1896ff8e1638bc87eaf2dbfc2c573d0d115a4e2644ffce092e242db21ea86f84",
+  "checksums": {
+    "tandemlog-linux-x64.flatpak": "60de7ababb207c3abc08b29db140cc8fdb80ec832a84b36d2842749e79dfb400",
+    "tandemlog-windows-x64-unsigned-setup.exe": "222493ac7cc7db0920073b3f0f094530313a5430aecd79bee4ce39b027d624b8",
+    "tandemlog-android.apk": "1896ff8e1638bc87eaf2dbfc2c573d0d115a4e2644ffce092e242db21ea86f84",
+    "tandemlog-windows-x64-unsigned-portable.zip": "0351fc2fefd1cdcc5ea95e2cc5052180e0f4f75375135475e09dec143470ceeb"
+  },
+  "apksigner_schemes": [
+    "Verified using v1 scheme (JAR signing): false",
+    "Verified using v2 scheme (APK Signature Scheme v2): true",
+    "Verified using v3 scheme (APK Signature Scheme v3): false",
+    "Verified using v3.1 scheme (APK Signature Scheme v3.1): false",
+    "Verified using v4 scheme (APK Signature Scheme v4): false"
+  ],
+  "sdk_line": [
+    "sdkVersion:'24'"
+  ],
+  "native_code": [
+    "native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'"
+  ],
+  "debuggable": false,
+  "result": "PASS"
+}
