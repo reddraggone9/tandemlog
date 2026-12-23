@@ -96,7 +96,20 @@ void main() {
     tester,
   ) async {
     final lib = Library();
-    // Starfall Saga II: not done, nothing planned.
+    // Starfall Saga II: not done, nothing planned, on several platforms (with
+    // one there is nothing to choose: media_only_platform_test.dart).
+    lib.ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          lib.second,
+          source: 'igdb',
+          auto: {
+            'platforms': ['PlayStation 3', 'Nintendo Switch'],
+          },
+        ),
+      ],
+    );
     await _entry(tester, lib, lib.second);
     await _tap(tester, 'media-entry-plan-replay');
     expect(find.text('Plan Starfall Saga II'), findsOneWidget);
