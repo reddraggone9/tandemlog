@@ -470,7 +470,10 @@ void registerFoodTagsUiTests() {
     await _pick(tester, 'food-tag-filter-query', 'Snacks');
     await apply(tester);
     expect(list.offset, 0);
-    // Applying the same filter again keeps the place.
+    // Applying the same filter again keeps the place. Lower window: desktop
+    // rows are denser, so the four snacks would fit and nothing would scroll.
+    tester.view.physicalSize = const Size(390, 300);
+    await tester.pumpAndSettle();
     down();
     final place = list.offset;
     expect(place, greaterThan(0));
@@ -503,14 +506,17 @@ void registerFoodTagsUiTests() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: tandemlogTheme(Brightness.dark),
-        home: FoodInventoryPage(
-          state: projectFood(const []),
-          onAdd: (_, _) {},
-          onRemove: (_) {},
-          onRestore: (_) {},
-          onDetails: (_, _, _, _) {},
+      RepaintBoundary(
+        key: const ValueKey('ux-root'),
+        child: MaterialApp(
+          theme: tandemlogTheme(Brightness.dark),
+          home: FoodInventoryPage(
+            state: projectFood(const []),
+            onAdd: (_, _) {},
+            onRemove: (_) {},
+            onRestore: (_) {},
+            onDetails: (_, _, _, _) {},
+          ),
         ),
       ),
     );
