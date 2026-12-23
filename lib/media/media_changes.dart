@@ -242,25 +242,38 @@ Map<String, Object?>? _settledFields(
   return {'state': 'finished', 'finished': p.finished, 'level': p.level};
 }
 
-/// [changes] of one action, with the other viewings of an edited entry that
-/// only their last episode finished stored as finished first
-/// ([MediaStore.apply] passes every action through here). Else new episodes
-/// would reopen such a viewing beside a rewatch or a later finish, where it
-/// would pass for the same viewing started on two devices ([_twinsOf]) and be
-/// deleted.
+/// [changes] of one action, with the other viewings that only their last
+/// episode finished, of the people whose viewings of an entry it edits,
+/// stored as finished first ([MediaStore.apply] passes every action through
+/// here). Else new episodes would reopen such a viewing beside a rewatch or a
+/// later finish, where it would pass for the same viewing started on two
+/// devices ([_twinsOf]) and be deleted. That takes a person in both, so
+/// anyone else's viewing stays worked out and new episodes bring it back.
 List<MediaChange> settleWatchedOut(
   MediaState state,
   List<MediaChange> changes,
 ) {
-  final edited = <String, Set<Object?>>{};
+  final edited = <String, Set<Object?>>{}, people = <String, Set<Object?>>{};
   for (final c in changes) {
     if (c.family != 'playthrough.edit') continue;
-    (edited[c.subject] ??= {}).add((c.value['playthrough'] as Map)['id']);
+    final fields = c.value['playthrough'] as Map;
+    (edited[c.subject] ??= {}).add(fields['id']);
+    final before = state.entries[c.subject]?.playthroughs
+        .where((p) => p.id == fields['id'])
+        .firstOrNull;
+    (people[c.subject] ??= {}).addAll([
+      ...?before?.who,
+      ...?before?.watchers,
+      ...?fields['who'] as List?,
+      ...?fields['watchers'] as List?,
+    ]);
   }
   final settled = [
     for (final MapEntry(key: entry, value: ids) in edited.entries)
       for (final p in state.entries[entry]?.playthroughs ?? const [])
-        if (p.watchedOut && !ids.contains(p.id))
+        if (p.watchedOut &&
+            !ids.contains(p.id) &&
+            [...p.who, ...p.watchers].any(people[entry]!.contains))
           playthroughChange(state, entry, {'id': p.id, 'state': 'finished'}),
   ];
   return settled.isEmpty ? changes : [...settled, ...changes];
@@ -284,7 +297,8 @@ String _defaultLevel(MediaEntry e, String? goal) => switch (goal ?? e.target) {
 /// person's planned playthrough starts (whatever its company) unless a run
 /// with that company is already going; otherwise a solo run starts or is
 /// reused. With a company given, the planned one starts only when its company
-/// matches.
+/// matches. With no [platform] given or planned, the one there is no choice
+/// about is recorded ([MediaState.startPlatform]).
 List<MediaChange> startChanges(
   MediaState state,
   String entry, {
@@ -302,7 +316,6 @@ List<MediaChange> startChanges(
 }) {
   final e = requireEntry(state, entry);
   final target = ongoing ? 'ongoing' : 'inProgress';
-  final igdb = platform == null ? null : platformIgdb;
   final given = who != null || watchers.isNotEmpty || withText != null;
   final key = mediaCompanyKey(
     person: person,
@@ -330,10 +343,17 @@ List<MediaChange> startChanges(
       playthroughChange(state, entry, {'id': active.id, 'state': target}),
     ];
   }
-  if (planned != null && useKey == plannedKey) {
+  final starts = planned != null && useKey == plannedKey ? planned : null;
+  if (platform == null && starts?.platform == null) {
+    final only = state.startPlatform(e, person);
+    platform = only?.name;
+    platformIgdb = only?.igdb;
+  }
+  final igdb = platform == null ? null : platformIgdb;
+  if (starts != null) {
     return [
       playthroughChange(state, entry, {
-        'id': planned.id,
+        'id': starts.id,
         'state': target,
         'started': ?started,
         'goal': ?goal,

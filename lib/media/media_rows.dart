@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../presentation/list_row_surface.dart';
 import '../presentation/row_menu_keys.dart';
 import 'media_catalog_access.dart';
+import 'media_platforms.dart';
 import 'media_state.dart';
 import 'ui/media_cover_images.dart';
 import 'ui/media_note_markdown.dart';
@@ -75,10 +76,12 @@ String mediaEntryNotesName(String type) => switch (type) {
   _ => '$type notes',
 };
 
-String? _goal(String? goal) =>
-    goal == null || goal.trim().isEmpty || goal == 'Credits'
-    ? null
-    : 'Goal: $goal';
+/// A row's goal, on a line of its own (design/media.md §8 "The goal"): a
+/// long one pushed the facts out of line 2. Credits is every game's.
+String? mediaGoalLine(String? goal) {
+  final text = goal?.trim() ?? '';
+  return text.isEmpty || text == 'Credits' ? null : 'Goal: $text';
+}
 
 String? _objectives(MediaEntry e) {
   final o = e.objectives;
@@ -91,8 +94,7 @@ List<String> _facts(MediaEntry e) => [
   if (e.metacritic != null) 'MC ${e.metacritic}',
 ];
 
-/// Line 2 of an In progress or Ongoing row: played · hours · goal ·
-/// objectives · slot tags · HLTB · MC (only values that exist). A show starts
+/// Line 2 of an In progress or Ongoing row: played · hours · objectives · slot tags · HLTB · MC (only values that exist). A show starts
 /// with how many of its [episodes] are watched (`5 of 12`). The played
 /// date leads because In progress is ordered by it and the line is cut at
 /// the end on a phone; long slot names (`Series: …`) come after it.
@@ -117,7 +119,6 @@ String? mediaProgressLine(
       '${mediaWatchType(e.type) ? 'watched' : 'played'} '
           '${mediaShortDate(played.date, today)}',
     if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
-    ?_goal(p.goal),
     ?_objectives(e),
     ...slotNames,
     ..._facts(e),
@@ -125,15 +126,17 @@ String? mediaProgressLine(
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
-/// Line 2 of a Backlog entry row: year · goal of a planned go · `on PS3`
-/// (the platform it's meant to be played on) · HLTB · MC.
-String? mediaBacklogLine(MediaEntry e, {required String person}) {
+/// Line 2 of a Backlog entry row: year · `on PS3` (the platform it's meant to
+/// be played on, else the [only] one it came out on) · HLTB · MC.
+String? mediaBacklogLine(
+  MediaEntry e, {
+  required String person,
+  MediaOnlyPlatform? only,
+}) {
   final released = e.released;
-  final planned = e.plannedOf(person);
-  final platform = planned?.platformLabel?.trim();
+  final platform = e.plannedOf(person)?.platformLabel?.trim() ?? only?.label;
   final parts = [
     if (released != null) released.substring(0, 4),
-    ?_goal(planned?.goal),
     if (platform != null && platform.isNotEmpty) 'on $platform',
     ..._facts(e),
   ];
@@ -160,15 +163,11 @@ String? mediaOwnedLine(
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
-/// Line 2 of a run row: `goal · 2 of 17 · next: Title`.
-String mediaRunLine(MediaRun run, ({int done, int total, MediaEntry? next}) p) {
-  final goal = run.goal?.trim();
-  return [
-    if (goal != null && goal.isNotEmpty) goal,
-    '${p.done} of ${p.total}',
-    if (p.next != null) 'next: ${p.next!.title}',
-  ].join(' · ');
-}
+/// Line 2 of a run row: `2 of 17 · next: Title`.
+String mediaRunLine(({int done, int total, MediaEntry? next}) p) => [
+  '${p.done} of ${p.total}',
+  if (p.next != null) 'next: ${p.next!.title}',
+].join(' · ');
 
 /// Line 2 of a Finished row: `Oct 13 · 100% · Loved it`. Under a year
 /// heading ([underYear]) the date leaves the year out (`Nov 8` under 2025).
@@ -252,8 +251,8 @@ class MediaCover extends StatelessWidget {
   }
 }
 
-/// One Media row: cover, title, up to two lines below, optional trailing
-/// control. Rows of every view look alike (ux-principles 13).
+/// One Media row: cover, title, the facts, then a line each for a [goal] and
+/// notes ([line3]) when there are any; optional trailing control. Rows of every view look alike (ux-principles 13).
 class MediaRow extends StatelessWidget {
   const MediaRow({
     super.key,
@@ -261,6 +260,7 @@ class MediaRow extends StatelessWidget {
     this.cover,
     this.catalog,
     this.line2,
+    this.goal,
     this.line3,
     this.trailing,
     this.leading,
@@ -284,7 +284,7 @@ class MediaRow extends StatelessWidget {
   final bool quietTitle;
   final Map? cover;
   final MediaCatalogAccess? catalog;
-  final String? line2, line3;
+  final String? line2, goal, line3;
   final Widget? trailing, leading;
   final VoidCallback? onTap, onLongPress;
   final bool dimmed, replay;
@@ -346,9 +346,9 @@ class MediaRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: muted,
                   ),
-                if (line3 != null)
+                for (final text in [?goal, ?line3])
                   Text(
-                    line3!,
+                    text,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: muted.copyWith(

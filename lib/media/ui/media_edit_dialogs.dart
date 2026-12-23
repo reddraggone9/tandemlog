@@ -149,6 +149,7 @@ class MediaPlaythroughDialog extends StatefulWidget {
     required this.today,
     this.subtitle,
     this.clash,
+    this.suggestedPlatform,
     this.platforms = const MediaPlatformOptions(),
     this.watch = false,
     this.notesLabel,
@@ -169,6 +170,11 @@ class MediaPlaythroughDialog extends StatefulWidget {
   /// Which run: its company ("I play, Dana watches"), under the title.
   final String? subtitle;
   final MediaPlaythrough playthrough;
+
+  /// The platform there is no choice about, and why: shown dimmed while none
+  /// is picked, and not saved by it (design/media.md §13 "The only
+  /// platform").
+  final (MediaPlatformChoice, String)? suggestedPlatform;
 
   /// Why the edited playthrough can't be saved as it stands (a run of the
   /// same company already going), or null.
@@ -429,7 +435,14 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                 title: widget.title,
                 options: widget.platforms,
                 onChanged: (v) => setState(() => _platform = v),
-                helperText: _state == 'planned'
+                // A past playthrough shows only what was recorded.
+                suggested: _ended ? null : widget.suggestedPlatform?.$1,
+                helperText:
+                    !_ended &&
+                        _platform.isNone &&
+                        widget.suggestedPlatform != null
+                    ? widget.suggestedPlatform!.$2
+                    : _state == 'planned'
                     ? 'The one you mean to use'
                     : null,
               ),

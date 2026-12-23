@@ -996,6 +996,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     ];
     final watch = mediaWatchType(e.type);
     final withText = _withText(p, watch: watch);
+    final only = s.onlyPlatform(e);
     return [
       if (several)
         KeyedSubtree(
@@ -1029,12 +1030,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       ],
       // With a reason the platform gets its own line (the reason under it);
       // otherwise it stays beside the start date.
-      if (p.platformReason == null && (p.started != null || p.platform != null))
+      if (p.platformReason == null &&
+          (p.started != null || p.platform != null || only != null))
         _Line(
           label: 'Since',
           value: [
             if (p.started != null) mediaDate(p.started!, today: today),
-            ?p.platformLabel,
+            ?p.platformLabel ?? only?.label,
           ].join(' · '),
         )
       else if (p.platformReason != null) ...[
@@ -1154,8 +1156,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     label: 'Platform',
     // A reason with no platform (data from before rc.5, when that was
     // possible) says so plainly instead of a dash.
-    value: p.platform ?? 'Not set',
-    mutedValue: p.platform == null,
+    value: p.platform ?? s.onlyPlatform(e)?.name ?? 'Not set',
+    mutedValue: p.platform == null && s.onlyPlatform(e) == null,
     below: p.platformReason,
     onTap: () => _editPlaythrough(e, p),
   );
@@ -1169,7 +1171,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       label: mediaWatchType(e.type) ? 'Who with' : 'Company',
       value: _withText(p, watch: mediaWatchType(e.type)),
     ),
-    if (p.platform != null || p.platformReason != null)
+    if (p.platform != null ||
+        p.platformReason != null ||
+        s.onlyPlatform(e) != null)
       _platformLine(e, p, suffix: '-next'),
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
     _runNotes(e, p, suffix: '-next', offer: false),
@@ -1615,6 +1619,15 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         clash: (state, who, watchers, withText) =>
             _clash(e, p.id, state, who, watchers, withText),
         platforms: MediaPlatformOptions.of(s, e),
+        suggestedPlatform: switch (s.startPlatform(e, me)) {
+          final x? => (
+            MediaPlatformChoice(x.name, x.igdb),
+            s.onlyPlatform(e) == null
+                ? 'Where you own it'
+                : 'The only one it came out on',
+          ),
+          null => null,
+        },
         notesLabel: engine == null ? null : mediaRunNotesName(e.type),
       ),
     );

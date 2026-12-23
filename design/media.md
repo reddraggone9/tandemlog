@@ -332,8 +332,9 @@ regenerated once a stable release writes Media).
   counts from its start; one since an unknown day is never finished this way.
   Ongoing is a person's choice and stays Ongoing. It becomes a stored finish
   when a person changes its end or rates it, and with any action that writes
-  another viewing of the title (`settleWatchedOut`), so the first one never
-  reopens beside a rewatch. Not covered: a next season
+  another viewing of the title by one of its people (`settleWatchedOut`), so
+  the first one never reopens beside a rewatch. A viewing of other people is
+  left as it is: new episodes still bring it back for them. Not covered: a next season
   that is announced without episodes isn't in the total, so the show is
   Finished until it has some.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
@@ -460,7 +461,10 @@ regenerated once a stable release writes Media).
   Solo row (an entry, or a run's Next) whose planned playthrough carries the
   slot; an open `series` slot the Next game of the person's Solo run of the
   series it follows, or nothing when they have none (rc.11: a slot holds a
-  game, so films, shows and books are passed over).
+  game, so films, shows and books are passed over). A game that isn't out yet
+  is passed over. The rows it picks from (`MediaPersonView.slotRows`), in
+  backlog order, are also what the Backlog's Slot filter shows (§8), open
+  slot or not, so the filter's first row is what the slot suggests.
 - **A series slot always follows one series** (requests 2026-12-20: "I'd
   imagine a dedicated FF series slot rather than competing for the modern
   games slot", and 2026-12-22: "do we really need a generic \"Series\" slot
@@ -617,7 +621,7 @@ marks). Then filters with their counts, each a checkbox that narrows the
 current view and stacks with the others: Not owned (games), Unreleased,
 Saved for watching (games, Backlog only), Choose match (a backlog has Show
 unreleased instead of Unreleased, below); then All lists…
-(opens the lists chooser) and Slots… (the person's slots, §12).
+(opens the lists chooser) and Edit slots… (the person's slots, §12).
 **Only what applies (rc.6, request 2026-12-13: "It looks like they're 0 for
 everything; should we hide them if they're empty? And they also show up
 when 'Shows & Movies' is selected? … I don't think the pop-up changes at
@@ -635,6 +639,27 @@ with no filter.) Radio items are
 menu radio items to assistive tech, filters menu checkboxes (ux-principles
 39). Left out: sort options (each view has one order), who/status filters
 (views are per person and per state).
+
+**Slot filter** (UX brief, request 2026-12-23: "Is there a way to filter by
+slot in the backlog? I'm trying to see what's next in the Modern slot").
+Question: *what comes after the game I'm playing in this slot?* Among the
+filters of the Solo backlog (Games, and only for a person with slots) stands
+`Slot…`, unchecked. It opens a dialog **Slot** with radio rows: `Any`, then the
+person's slots in their order, each with `Next: <title>` under it, so the
+dialog alone can answer; a slot with nothing says `Nothing planned`. A tap
+picks and closes. The backlog then shows the slot's rows (§3 "Slots") and
+nothing else, in backlog order; the menu item is checked and reads `Slot:
+Modern`, the Filter icon is marked, and the Search field's name says `Solo
+backlog · Modern`, with an × that takes the slot off. It stacks with the other
+filters; leaving the Solo backlog takes it off, as Saved for watching. Empty:
+`Nothing planned for Modern`, or `Nothing released for Modern` with how many Show
+unreleased has. From a game that fills a slot, its row menu in In progress has
+`Next in Modern`, with the next title under it: a tag slot opens this filtered
+backlog, a series slot its run's list; left out when nothing waits. The menu's
+last item, which makes and changes slots, is `Edit slots…`, so no two items
+read alike. Left out: slot names as rows of the Filter menu (six slots made it
+taller than a phone), counts, a slot filter in Together and in In progress (a
+row there names its slot). Next action: open a game, or start it.
 
 **In progress** (default view). Question: *what can I play or watch now, and
 with whom?* Groups by company for the viewing person, in household order
@@ -684,7 +709,8 @@ entry rows (line 2: objectives, last played, hours). No footer. Empty state:
 in the Filter menu, top first: the viewer's Solo queue, or the household's one
 shared Together queue (the same rows and order on every person's device;
 either person's reorder moves it for both). A row is an entry or a **run**: run line 1 is the
-list name, line 2 `goal · 2 of 17 · next: <title>` (only values that exist).
+list name, line 2 `2 of 17 · next: <title>` (only values that exist), its goal
+on the line below (Entry row, "The goal").
 A row whose entry is being played is hidden while it is (Drop brings it back
 in place). **What isn't out yet is left out** (request 2026-12-22: "Didn't I
 say something about hiding unreleased entries in the backlog by default?
@@ -711,22 +737,30 @@ Finished playthroughs, newest finish first, under year headings (`2026`,
 values). Dropped ones are one collapsed `Dropped (N)` group at the
 end. Empty state: `Nothing finished`.
 
-**Entry row** (every view; two lines at most, three only with notes; at
+**Entry row** (every view; two lines, one more each for a goal and notes; at
 enlarged text line 2 may wrap once so its end, e.g. `played Dec 5`, still shows). Cover
 thumbnail (40×56; the title's initial while no cover is cached), line 1 the
 title (↻ when a replay is planned). Line 2, only values that exist, in this
 order: `5 of 12` (a show in In progress: episodes watched, of a rewatch its
 own; request 2026-12-22; first, as a run's row counts in Backlog, so a phone
-never cuts it) · `played Jun 13` (Last played, §3) · `9½ h` · goal (`Goal: …`, not Credits) · objectives
+never cuts it) · `played Jun 13` (Last played, §3) · `9½ h` · objectives
 (`<label>: N objectives open`) · slot tags · `HLTB 28 h · MC 87`. The
 played date leads: In progress is ordered by it, and a phone cuts the line
 at the end, so long slot tags (`Series: The Long Saga Collection`) must not push it
 off (seen 2026-12-12 at 384 dp, 90% text); then the first line of the notes as a dimmed
 third line, as plain text (a Markdown link shows its label, no list or
 heading markers; §11 "Notes as Markdown"). A Backlog entry row's line 2 is
-`1993 · Goal: … · on PS3 · HLTB · MC`: release year, the planned
-playthrough's goal and the platform it is meant to be played on (§2
-"Platform and why"; the reason only on the entry page). Left out: who (the group says it), genres, the catalogue's platforms, sources.
+`1993 · on PS3 · HLTB · MC`: release year and the platform it is meant to be
+played on (§2 "Platform and why"; the reason only on the entry page), or the
+only one it came out on (§13 "The only platform").
+*The goal* (UX brief, request 2026-12-23: a long goal pushed the count and the
+next game out of the row; "a line of its own" "makes more sense"). Question:
+*where am I, and what am I after?* The facts are short and compared from row to
+row, so they keep line 2; a goal is free text, so it has the line below, dimmed
+as notes are: `Goal: …` (not Credits), one line, on runs too. A row with a goal
+and notes shows both, the goal first: they are different things, and either
+alone would hide the other. The same in Solo, Together, In progress and
+Ongoing. List pages show no goals. Left out: who (the group says it), genres, the catalogue's platforms, sources.
 
 **Add.** Question: *is it already here, and if not, which exact game or
 show?* Add turns the Search field into the Add field (focused) and the rows
@@ -1548,7 +1582,7 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   remake of the same name); off removes the choice.
 - **Add-on back to not decided**: long-press a decided add-on → Mark not
   decided.
-- **Slots** (Filter → Slots…, or long-press an open slot's row): New slot,
+- **Slots** (Filter → Edit slots…, or long-press an open slot's row): New slot,
   then name and "When empty, suggest" (Next game of a series / A game
   planned for this slot, as radio rows); Delete; drag a slot's handle to
   reorder.
@@ -1732,6 +1766,32 @@ would repeat). Source copies (`Steam · automatic`) follow the same line
 rule and stay uneditable. Left out: an owner filter, bulk reassign (the
 agent CLI does bulk), per-person counts. Next action: Save; Undo
 reverses it.
+
+**The only platform** (UX brief, request 2026-12-23: "I imagine a lot of those
+games are only on a single platform. Does that not set automatically?").
+Question: *what do I play this on?*, for a game where there is nothing to
+choose. Goal: nobody picks a platform that isn't a choice, and a wrong one is
+never stated.
+- `MediaState.onlyPlatform`: the catalogue lists exactly one platform, and
+  nothing says there is another version. IGDB files ports, remasters and
+  remakes as games of their own (a game's Wii port lists only the Wii), so a
+  game that is one, or has one (its versions, or another entry that remakes
+  it), is a choice. Editions of the same game are not. Nor is it the only one
+  when someone's copy or playthrough is on another platform: the catalogue
+  missed that release.
+- **Worked out, never stored**, so a later port just makes it a choice. The
+  Backlog row (`on PS3`), the entry page's planned and running playthroughs
+  and the agent's `onlyPlatform` show it where no platform is recorded; past
+  playthroughs show only what was recorded.
+- **Start records it** with the playthrough, as if picked. When the platform is
+  a choice but all copies the person has are for one platform, and there is no
+  other version, Start records that one (`MediaState.startPlatform`). A planned or
+  given platform always wins; the playthrough's editor changes it.
+- The editor's Platform field shows either one dimmed, with why under it
+  (`The only one it came out on`, `Where you own it`), until one is picked
+  (ux-principles 37); saving something else doesn't record it.
+Left out: a mark on the row that the platform is worked out (it reads the same
+and means the same), a question at Start, filling in past playthroughs.
 
 **Owned, unplanned.** Goal (request): owned games with no plan get a place:
 in no backlog or queue, changing no view's order, findable, one action

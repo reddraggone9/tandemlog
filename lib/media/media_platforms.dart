@@ -118,6 +118,15 @@ const _aliases = <String, int>{
   'wiiu': 41,
 };
 
+/// A platform nobody had to pick (`MediaState.onlyPlatform`): its name and,
+/// when the bundled list knows it, its IGDB id.
+typedef MediaOnlyPlatform = ({String name, String? igdb});
+
+extension MediaOnlyPlatformLabel on MediaOnlyPlatform {
+  /// What rows show for it, as for a picked one.
+  String get label => MediaPlatforms.label(name, igdb);
+}
+
 /// What `--platform` (and an importer string) resolved to.
 sealed class MediaPlatformMatch {
   const MediaPlatformMatch();

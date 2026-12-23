@@ -321,6 +321,7 @@ Map<String, Object?> entryJson(
       'developers': e.list('developers'),
       'publishers': e.list('publishers'),
       'platforms': e.list('platforms'),
+      'onlyPlatform': ?state.onlyPlatform(e)?.name,
       'ids': e.ids,
       'cover': e.cover,
       'gameType': e.gameType,

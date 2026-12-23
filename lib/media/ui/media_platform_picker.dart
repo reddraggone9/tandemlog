@@ -338,8 +338,12 @@ class MediaPlatformField extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.helperText,
+    this.suggested,
   });
   final MediaPlatformChoice value;
+
+  /// Shown dimmed while [value] is none (ux-principles 37).
+  final MediaPlatformChoice? suggested;
 
   /// The game, for the chooser's title.
   final String title;
@@ -361,7 +365,7 @@ class MediaPlatformField extends StatelessWidget {
         if (picked != null) onChanged(picked);
       },
       child: InputDecorator(
-        isEmpty: value.isNone,
+        isEmpty: value.isNone && suggested == null,
         decoration: InputDecoration(
           labelText: 'Platform',
           helperText: helperText,
@@ -372,10 +376,14 @@ class MediaPlatformField extends StatelessWidget {
         // platform doesn't make the field (and its dialog) taller (rc.6 UX
         // review: ux-principles 19).
         child: Text(
-          value.name ?? '',
+          value.name ?? suggested?.name ?? '',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyLarge,
+          style: value.isNone
+              ? theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                )
+              : theme.textTheme.bodyLarge,
         ),
       ),
     );

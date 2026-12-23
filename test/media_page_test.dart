@@ -166,12 +166,14 @@ void main() {
     );
     final run = s.run(f.soloRun)!;
     expect(
-      mediaRunLine(run, s.runProgress(run)),
-      'achievements · 2 of 5 · next: Orbit Saga 3',
+      mediaRunLine(s.runProgress(run)),
+      '2 of 5 · next: Orbit Saga 3',
+      reason: 'a goal has the line below (request 2026-12-23)',
     );
+    expect(mediaGoalLine(run.goal), 'Goal: achievements');
     final together = s.run(f.togetherRun)!;
     expect(
-      mediaRunLine(together, s.runProgress(together)),
+      mediaRunLine(s.runProgress(together)),
       '0 of 5 · next: Orbit Saga',
       reason: 'solo finishes do not count for a Together run',
     );
@@ -762,7 +764,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('media-run-save')));
     await tester.pumpAndSettle();
     expect(f.state.run(f.soloRun)!.goal, 'every ending');
-    expect(find.textContaining('every ending · '), findsOneWidget);
+    expect(find.text('Goal: every ending'), findsOneWidget);
   });
 
   testWidgets('row menus open as a popover at the row, by long press, right '
@@ -1018,22 +1020,17 @@ void main() {
     expect(f.state.entries[f.ids['Paper Moon Rising']!]!.deleted, isFalse);
     // A run's row: the run ends with it (one action).
     await tester.scrollUntilVisible(
-      find.text('achievements · 2 of 5 · next: Orbit Saga 3'),
+      find.text('2 of 5 · next: Orbit Saga 3'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.longPress(
-      find.text('achievements · 2 of 5 · next: Orbit Saga 3'),
-    );
+    await tester.longPress(find.text('2 of 5 · next: Orbit Saga 3'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('media-menu-remove')));
     await tester.pumpAndSettle();
     expect(f.state.run(f.soloRun), isNull);
     expect(f.state.run(f.togetherRun), isNotNull);
-    expect(
-      find.text('achievements · 2 of 5 · next: Orbit Saga 3'),
-      findsNothing,
-    );
+    expect(find.text('2 of 5 · next: Orbit Saga 3'), findsNothing);
   });
 
   // The Add button is one node: its name, tap and the labelled long press
@@ -1224,7 +1221,8 @@ void main() {
         'Tide Keepers',
         'Paper Moon Rising',
         'Orbit Saga',
-        'achievements · 2 of 5 · next: Orbit Saga 3',
+        '2 of 5 · next: Orbit Saga 3',
+        'Goal: achievements',
       ]),
     );
     expect(find.text('Harbor Lights'), findsNothing, reason: 'Games only');

@@ -120,6 +120,9 @@ class MediaPageState extends State<MediaPage> {
   /// The backlogs show what isn't out yet too (design/media.md §8: hidden
   /// unless asked for).
   bool showUnreleased = false;
+
+  /// The slot the Solo backlog is narrowed to ([_slot]).
+  String? _slotId;
   String? _actionError;
   BuildContext? _dialog;
   final _search = TextEditingController();
@@ -173,6 +176,7 @@ class MediaPageState extends State<MediaPage> {
       view = MediaView.inProgress;
       queue = 'Solo';
       filters.clear();
+      _slotId = null;
       showUnreleased = false;
       _actionError = null;
       _leaveAdd();
@@ -256,12 +260,44 @@ class MediaPageState extends State<MediaPage> {
 
   Iterable<MediaFilter> get _applied => filters.where(_offered);
 
+  /// The person's slots where the Slot filter is offered: the Solo backlog's
+  /// games (design/media.md §8 "Slot filter").
+  List<MediaSlot> get _slotsOffered =>
+      view == MediaView.backlog && queue == 'Solo' && games
+      ? [
+          for (final s in widget.state.slots)
+            if (s.person == widget.person) s,
+        ]
+      : const [];
+
+  /// The slot whose rows the backlog shows, or null for all of it.
+  MediaSlot? get _slot => _slotId == null
+      ? null
+      : _slotsOffered.where((s) => s.id == _slotId).firstOrNull;
+
+  String _slotLabel(MediaSlot s) =>
+      widget.state.view(widget.person!).slotLabel(s);
+
+  /// A filter narrows the view (a search aside).
+  bool get _narrowed => _applied.isNotEmpty || _slot != null;
+
   // ------------------------------------------------------------ view data
 
   List<MediaBacklogRow> _backlogOf(MediaPersonView v, String q) => [
     for (final r in v.backlog(q))
       if (r.entry != null ? _kind(r.entry!) : _runKind(r.run!)) r,
   ];
+
+  /// [rows] that [_slot] picks from, or all of them with none chosen.
+  List<MediaBacklogRow> _inSlot(MediaPersonView v, List<MediaBacklogRow> rows) {
+    final slot = _slot;
+    if (slot == null) return rows;
+    final targets = {for (final r in v.slotRows(slot)) r.row.row.target};
+    return [
+      for (final r in rows)
+        if (targets.contains(r.row.target)) r,
+    ];
+  }
 
   /// Nothing of [r] can be started yet: a title that isn't out, or a run
   /// with only such titles left. A title with no date counts as out.
@@ -286,7 +322,7 @@ class MediaPageState extends State<MediaPage> {
   ];
 
   List<MediaBacklogRow> _shownBacklog(MediaPersonView v) => [
-    for (final r in _outBacklog(v, queue))
+    for (final r in _inSlot(v, _outBacklog(v, queue)))
       if (_applied.every((f) => _rowFilter(r, f)) &&
           (_query.isEmpty || _rowSearch(r, _query)))
         r,
@@ -337,7 +373,10 @@ class MediaPageState extends State<MediaPage> {
 
   String get _viewLabel => switch (view) {
     MediaView.inProgress => 'In progress',
-    MediaView.backlog => '$queue backlog',
+    MediaView.backlog => [
+      '$queue backlog',
+      if (_slot case final s?) _slotLabel(s),
+    ].join(' · '),
     MediaView.finished => 'Finished',
     MediaView.ongoing => 'Ongoing',
     MediaView.ownedNotPlanned => 'Owned, unplanned',
@@ -394,6 +433,7 @@ class MediaPageState extends State<MediaPage> {
           if (_filterCount(v, f) case final n when n > 0 || filters.contains(f))
             (f, n),
     ];
+    final slot = _slot, slots = _slotsOffered.isNotEmpty;
     return [
       _menuItem(
         MediaView.inProgress,
@@ -456,7 +496,7 @@ class MediaPageState extends State<MediaPage> {
         radio: true,
         key: const ValueKey('media-kind-shows'),
       ),
-      if (shownFilters.isNotEmpty || unreleased > 0 || _showing)
+      if (shownFilters.isNotEmpty || unreleased > 0 || _showing || slots)
         const PopupMenuDivider(),
       if (unreleased > 0 || _showing)
         _menuItem(
@@ -466,6 +506,14 @@ class MediaPageState extends State<MediaPage> {
           radio: false,
           trailing: '$unreleased',
           key: const ValueKey('media-show-unreleased'),
+        ),
+      if (slots)
+        _menuItem(
+          'slot',
+          slot == null ? 'Slot…' : 'Slot: ${_slotLabel(slot)}',
+          checked: slot != null,
+          radio: false,
+          key: const ValueKey('media-filter-slot'),
         ),
       for (final (f, n) in shownFilters)
         _menuItem(
@@ -493,7 +541,7 @@ class MediaPageState extends State<MediaPage> {
       const PopupMenuItem<Object>(
         value: 'slots',
         key: ValueKey('media-slots'),
-        child: Text('Slots…'),
+        child: Text('Edit slots…'),
       ),
     ];
   }
@@ -510,6 +558,10 @@ class MediaPageState extends State<MediaPage> {
       widget.onOpenLists?.call();
       return;
     }
+    if (choice == 'slot') {
+      unawaited(_chooseSlot());
+      return;
+    }
     if (choice == 'slots') {
       unawaited(_slotsDialog());
       return;
@@ -518,10 +570,10 @@ class MediaPageState extends State<MediaPage> {
       switch (choice) {
         case MediaView v:
           view = v;
-          if (v != MediaView.backlog) filters.remove(MediaFilter.saved);
+          if (v != MediaView.backlog) _leaveSoloBacklog();
         case _QueueChoice(:final queue):
           if (view != MediaView.backlog || this.queue != queue) {
-            filters.remove(MediaFilter.saved);
+            _leaveSoloBacklog();
           }
           view = MediaView.backlog;
           this.queue = queue;
@@ -531,6 +583,92 @@ class MediaPageState extends State<MediaPage> {
           if (!filters.remove(f)) filters.add(f);
       }
       if (adding) _runSearch(_search.text);
+    });
+  }
+
+  /// What only a backlog narrows by goes when its view does.
+  void _leaveSoloBacklog() {
+    filters.remove(MediaFilter.saved);
+    _slotId = null;
+  }
+
+  /// The Slot filter's dialog: each slot with what is next in it, so it can
+  /// answer without filtering.
+  Future<void> _chooseSlot() async {
+    final v = widget.state.view(widget.person!);
+    final slot = _slot;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (c) {
+        _dialog = c;
+        Widget row(
+          String id,
+          String title,
+          String? subtitle,
+        ) => RadioListTile<String>(
+          key: ValueKey('media-slot-filter-${id.isEmpty ? 'any' : id}'),
+          value: id,
+          toggleable: true,
+          contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 24),
+          radioScaleFactor: MediaQuery.textScalerOf(
+            c,
+          ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(1),
+          title: Text(title),
+          subtitle: subtitle == null
+              ? null
+              : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        );
+        return AlertDialog(
+          key: const ValueKey('media-slot-filter-dialog'),
+          title: const MediaDialogTitle('Slot'),
+          scrollable: true,
+          contentPadding: const EdgeInsets.only(top: 12),
+          content: SizedBox(
+            width: 420,
+            child: RadioGroup<String>(
+              groupValue: slot?.id ?? '',
+              // Tapping the chosen one again (null) keeps it.
+              onChanged: (id) => Navigator.pop(c, id ?? slot?.id ?? ''),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  row('', 'Any', null),
+                  for (final s in _slotsOffered)
+                    row(s.id, v.slotLabel(s), switch (v.nextInSlot(s)) {
+                      final n? => 'Next: ${n.next.title}',
+                      null => 'Nothing planned',
+                    }),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            MediaDialogActions(
+              end: [mediaButton('Cancel', () => Navigator.pop(c))],
+            ),
+          ],
+        );
+      },
+    );
+    _dialog = null;
+    if (picked == null || !mounted) return;
+    setState(() => _slotId = picked.isEmpty ? null : picked);
+  }
+
+  /// What waits for [slot]: a series' run on its list page, else the Solo
+  /// backlog narrowed to the slot.
+  void _showSlot(MediaSlot slot, MediaSlotRow next) {
+    if (next.row.run case final run? when slot.candidates == 'series') {
+      _openRun(run);
+      return;
+    }
+    setState(() {
+      _leaveAdd();
+      filters.clear();
+      view = MediaView.backlog;
+      queue = 'Solo';
+      games = true;
+      _slotId = slot.id;
     });
   }
 
@@ -544,7 +682,7 @@ class MediaPageState extends State<MediaPage> {
       context: context,
       compact: compact,
       label: 'Filter',
-      icon: toolbarFilterIcon(active: _applied.isNotEmpty),
+      icon: toolbarFilterIcon(active: _narrowed),
       key: const ValueKey('media-filter'),
       tooltip: 'Media view: $_viewLabel',
       enabled: !widget.busy && widget.person != null,
@@ -730,6 +868,7 @@ class MediaPageState extends State<MediaPage> {
       view = MediaView.backlog;
       queue = q;
       filters.clear();
+      _slotId = null;
     });
     _searchFocus.unfocus();
   }
@@ -943,7 +1082,15 @@ class MediaPageState extends State<MediaPage> {
     (s) => [?playedTodayChange(s, e.id, widget.today())],
   );
 
-  Future<void> _progressMenu(MediaEntry e) async {
+  Future<void> _progressMenu(MediaProgressRow r) async {
+    final e = r.entry, person = widget.person!;
+    final v = widget.state.view(person);
+    // What comes after this game in the slots it fills.
+    final after = {
+      for (final s in widget.state.slots)
+        if (s.person == person && r.playthrough.slots.contains(s.id))
+          s: ?v.nextInSlot(s),
+    };
     final choice = await showMediaMenu<String>(
       context,
       items: [
@@ -954,8 +1101,20 @@ class MediaPageState extends State<MediaPage> {
           key: const ValueKey('media-menu-played'),
         ),
         const MediaMenuItem('open', 'Open', icon: Icons.open_in_new),
+        for (final MapEntry(key: s, value: n) in after.entries)
+          MediaMenuItem(
+            s.id,
+            'Next in ${v.slotLabel(s)}',
+            icon: Icons.playlist_play,
+            subtitle: n.next.title,
+            key: ValueKey('media-menu-slot-${s.id}'),
+          ),
       ],
     );
+    if (!mounted) return;
+    for (final MapEntry(key: s, value: n) in after.entries) {
+      if (choice == s.id) _showSlot(s, n);
+    }
     if (choice == 'played') await _playedToday(e);
     if (choice == 'open') _open(e);
   }
@@ -1400,6 +1559,7 @@ class MediaPageState extends State<MediaPage> {
         _ => null,
       },
     ),
+    goal: mediaGoalLine(r.playthrough.goal),
     line3: mediaLatestNote(
       r.entry,
       run: r.playthrough,
@@ -1409,7 +1569,7 @@ class MediaPageState extends State<MediaPage> {
     onTap: widget.busy
         ? null
         : () => _open(r.entry, playthrough: r.playthrough.id),
-    onLongPress: widget.busy ? null : () => _progressMenu(r.entry),
+    onLongPress: widget.busy ? null : () => _progressMenu(r),
   );
 
   /// An empty view, as Tasks and Food show theirs (rc.9). A search or
@@ -1716,7 +1876,8 @@ class MediaPageState extends State<MediaPage> {
         title: run.list.name,
         cover: p.next?.cover,
         catalog: widget.catalog,
-        line2: mediaRunLine(run, p),
+        line2: mediaRunLine(p),
+        goal: mediaGoalLine(run.goal),
         trailing: trailing,
         selected: selected,
         onTap: tap,
@@ -1732,7 +1893,12 @@ class MediaPageState extends State<MediaPage> {
       // A row that counts from a day waits for a new playthrough (rc.12).
       replay: r.row.since != null && widget.state.doneFor(e, person),
       dimmed: !mediaReleased(e.released, widget.state.today),
-      line2: mediaBacklogLine(e, person: person),
+      line2: mediaBacklogLine(
+        e,
+        person: person,
+        only: widget.state.onlyPlatform(e),
+      ),
+      goal: mediaGoalLine(e.plannedOf(person)?.goal),
       line3: mediaLatestNote(e, run: e.plannedOf(person)),
       trailing: trailing,
       selected: selected,
@@ -1744,27 +1910,33 @@ class MediaPageState extends State<MediaPage> {
   Widget _backlog(MediaPersonView v, String person) {
     final rows = _pendingOrder.show(_shownBacklog(v), (r) => r.row.target);
     if (rows.isEmpty) {
-      final waiting = _applied.isEmpty && _query.isEmpty
-          ? _backlogOf(v, queue).length
-          : 0;
+      final plain = _applied.isEmpty && _query.isEmpty;
+      final waiting = plain ? _inSlot(v, _backlogOf(v, queue)).length : 0;
+      final slot = _slot;
       return ListView(
         key: const ValueKey('media-rows'),
         children: [
           waiting > 0
               ? _empty(
-                  'Nothing released in $queue',
+                  'Nothing released '
+                  '${slot == null ? 'in $queue' : 'for ${_slotLabel(slot)}'}',
                   hint: 'Show unreleased in the Filter menu has $waiting more.',
                 )
+              : plain && slot != null
+              ? _empty(
+                  'Nothing planned for ${_slotLabel(slot)}',
+                  hint: slot.candidates == 'series'
+                      ? 'It follows its series in $queue.'
+                      : 'Plan a game and choose this slot in the plan.',
+                )
               : _empty(
-                  _applied.isEmpty && _query.isEmpty
-                      ? 'Nothing in $queue'
-                      : 'Nothing matches',
+                  plain ? 'Nothing in $queue' : 'Nothing matches',
                   hint: 'Add something above.',
                 ),
         ],
       );
     }
-    final drag = _applied.isEmpty && _query.isEmpty && !widget.busy;
+    final drag = !_narrowed && _query.isEmpty && !widget.busy;
     final list = ReorderableListView.builder(
       key: const ValueKey('media-rows'),
       buildDefaultDragHandles: false,
@@ -1860,13 +2032,21 @@ class MediaPageState extends State<MediaPage> {
         decoration: sectionSearchDecoration(
           prefixIcon: Icon(adding ? Icons.add : Icons.search),
           label: adding ? 'Add to $_targetQueue' : _viewLabel,
-          suffixIcon: adding || _search.text.isNotEmpty
+          suffixIcon: adding || _search.text.isNotEmpty || _slot != null
               ? IconButton(
                   key: const ValueKey('media-search-close'),
-                  tooltip: adding ? 'Close Add' : 'Clear search',
+                  tooltip: adding
+                      ? 'Close Add'
+                      : _search.text.isNotEmpty
+                      ? 'Clear search'
+                      : 'Show every slot',
                   icon: const Icon(Icons.close),
                   onPressed: () {
-                    setState(_leaveAdd);
+                    setState(() {
+                      // The search first, then the slot it was in.
+                      if (!adding && _search.text.isEmpty) _slotId = null;
+                      _leaveAdd();
+                    });
                     _searchFocus.unfocus();
                   },
                 )

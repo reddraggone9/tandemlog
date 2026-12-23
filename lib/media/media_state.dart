@@ -1839,6 +1839,70 @@ class MediaState {
     return out;
   }();
 
+  /// The IGDB ids some entry remakes.
+  late final Set<String> _remade = {
+    for (final e in visible)
+      if (e.remakeOf case {'provider': 'igdb', 'id': final String id}) id,
+  };
+
+  /// Whether game [e] is, or has, another version: a port, remaster, remake
+  /// or expanded edition, also one the catalogue files as a game of its own.
+  /// Editions of the same game are not versions.
+  bool _hasVersions(MediaEntry e) =>
+      const {
+        'port',
+        'remaster',
+        'remake',
+        'expandedGame',
+      }.contains(e.gameType) ||
+      e.remakeOf != null ||
+      _remade.contains(e.ids['igdb']) ||
+      e.versions.any((v) => v.gameType != 'main' && v.gameType != 'bundle');
+
+  /// The one platform game [e] came out on, so nobody has to pick it
+  /// (design/media.md §13 "The only platform"); null when there is a choice,
+  /// or when someone has or played it elsewhere (the catalogue missed a
+  /// release). Worked out, never stored: a later port makes it a choice.
+  MediaOnlyPlatform? onlyPlatform(MediaEntry e) {
+    if (e.type != 'Game') return null;
+    final names = e.list('platforms');
+    if (names.length != 1 || _hasVersions(e)) return null;
+    final only = _platform(names.single, null);
+    bool elsewhere(String? name, String? igdb) =>
+        name != null && _platform(name, igdb) != only;
+    return e.ownedCopies.any((o) => elsewhere(o.platform, o.platformIgdb)) ||
+            e.playthroughs.any((p) => elsewhere(p.platform, p.platformIgdb))
+        ? null
+        : only;
+  }
+
+  /// What Start records when no platform was picked: the only one [e] came
+  /// out on, else the one all of [person]'s copies are for, when it has no
+  /// other version.
+  MediaOnlyPlatform? startPlatform(MediaEntry e, String person) {
+    if (e.type != 'Game') return null;
+    if (onlyPlatform(e) case final only?) return only;
+    if (_hasVersions(e)) return null;
+    final have = {
+      for (final o in e.ownedCopies)
+        if (o.person == null || o.person == person)
+          _platform(o.platform, o.platformIgdb),
+    };
+    return have.length == 1 ? have.single : null;
+  }
+
+  /// A platform by its IGDB row when the list knows it, so a typed name and a
+  /// picked one are the same.
+  static MediaOnlyPlatform _platform(String name, String? igdb) {
+    final row =
+        MediaPlatforms.byKey(igdb) ??
+        MediaPlatforms.byName(name) ??
+        MediaPlatforms.find(name);
+    return row == null
+        ? (name: name, igdb: igdb)
+        : (name: row.name, igdb: row.key);
+  }
+
   /// The entry [remake] remakes, when it is in the workspace.
   MediaEntry? remakeTarget(MediaEntry remake) {
     final r = remake.remakeOf;
@@ -2190,6 +2254,9 @@ class MediaBacklogRow {
   final MediaRun? run;
 }
 
+/// A backlog row a slot picks from, and the game it stands for there.
+typedef MediaSlotRow = ({MediaBacklogRow row, MediaEntry next});
+
 /// A finished or dropped playthrough of the viewing person.
 class MediaFinishedRow {
   const MediaFinishedRow(this.entry, this.playthrough);
@@ -2301,49 +2368,57 @@ class MediaPersonView {
         filled.addAll(p.slots);
       }
     }
-    final solo = backlog('Solo');
-    // Series lists a slot of this person follows by name: the top-Series
-    // slot passes over them, so the dedicated slot has them to itself.
-    final followed = {
-      for (final s in mine)
-        if (s.candidates == 'series' && s.list != null) s.list!,
-    };
     final out = <MediaOpenSlot>[];
     for (final s in mine) {
       if (filled.contains(s.id)) continue;
-      MediaEntry? candidate;
-      MediaRun? from;
-      for (final row in solo) {
-        if (s.candidates == 'series') {
-          final run = row.run;
-          if (run == null || run.list.kind != 'Series') continue;
-          if (s.list != null
-              ? run.list.id != s.list
-              : followed.contains(run.list.id)) {
-            continue;
-          }
-          final next = state.runNextGame(run);
-          if (next != null) {
-            candidate = next;
-            from = run;
-            break;
-          }
-          if (s.list != null) break;
-        } else {
-          final e =
-              row.entry ??
-              (row.run == null ? null : state.runProgress(row.run!).next);
-          if (e != null && e.plannedOf(person)?.slots.contains(s.id) == true) {
-            candidate = e;
-            from = row.run;
-            break;
-          }
-        }
-      }
-      out.add(MediaOpenSlot(s, candidate, from));
+      final first = nextInSlot(s);
+      out.add(MediaOpenSlot(s, first?.next, first?.row.run));
     }
     return List<MediaOpenSlot>.unmodifiable(out);
   }();
+
+  /// The visible Solo rows [slot] picks its next game from, in backlog order,
+  /// each with the game it stands for (design/media.md §3 "Slots"): for a
+  /// `tags` slot those whose planned playthrough carries it (an entry, or a
+  /// run's Next); for a `series` slot the Solo run of its series. The same
+  /// for an open slot as for one a game fills.
+  List<MediaSlotRow> slotRows(MediaSlot slot) => _slotRows.putIfAbsent(
+    slot.id,
+    () {
+      final series = slot.candidates == 'series';
+      // Series lists a slot of this person follows by name: the top-Series
+      // slot passes over them, so the dedicated slot has them to itself.
+      final followed = {
+        for (final s in state.slots)
+          if (s.person == person && s.candidates == 'series') ?s.list,
+      };
+      MediaEntry? pick(MediaBacklogRow row) {
+        final run = row.run;
+        if (!series) {
+          final e =
+              row.entry ?? (run == null ? null : state.runProgress(run).next);
+          final planned = e?.plannedOf(person);
+          return planned != null && planned.slots.contains(slot.id) ? e : null;
+        }
+        if (run == null || run.list.kind != 'Series') return null;
+        final follows = slot.list != null
+            ? run.list.id == slot.list
+            : !followed.contains(run.list.id);
+        return follows ? state.runNextGame(run) : null;
+      }
+
+      return List.unmodifiable([
+        for (final row in backlog('Solo'))
+          if (pick(row) case final next?) (row: row, next: next),
+      ]);
+    },
+  );
+  final _slotRows = <String, List<MediaSlotRow>>{};
+
+  /// The first of [slotRows] that is out: what goes into [slot] next.
+  MediaSlotRow? nextInSlot(MediaSlot slot) => slotRows(
+    slot,
+  ).where((r) => mediaReleased(r.next.released, state.today)).firstOrNull;
 
   /// The Series list a `series` slot follows (design/media.md §3 "Slots"):
   /// with no [entry], the list its open line's suggestion comes from; for a

@@ -471,6 +471,85 @@ void main() {
       }
     });
 
+    test("another person's viewing is not stored: new episodes bring it "
+        'back for her', () {
+      // Both watched it through, each in a viewing of their own.
+      (MediaOps, String) both() {
+        final (ops, id) = show(2);
+        for (final p in [kim, dana]) {
+          ops.apply(
+            (s) => startChanges(s, id, person: p, started: '2026-11-01'),
+          );
+        }
+        ops.apply(
+          (s) => [
+            ?autoEntryChange(
+              s,
+              id,
+              source: 'server',
+              auto: {
+                'watches': {
+                  ...watchesOf({kim: 2}, day: '2026-11-10'),
+                  ...watchesOf({dana: 2}, day: '2026-11-12'),
+                },
+              },
+            ),
+          ],
+        );
+        for (final p in [kim, dana]) {
+          expect(ops.state.entries[id]!.activeOf(p), isNull);
+        }
+        return (ops, id);
+      }
+
+      void grows(MediaOps ops, String id) => ops.apply(
+        (s) => [
+          ?autoEntryChange(s, id, source: 'tmdb', auto: {'episodes': 3}),
+        ],
+      );
+      MediaPlaythrough viewing(MediaOps ops, String id, String person) => ops
+          .state
+          .entries[id]!
+          .playthroughs
+          .firstWhere((p) => p.who.contains(person));
+      // Kim rates hers, then starts again.
+      for (final edit in <List<MediaChange> Function(MediaState, String)>[
+        (s, id) => [
+          playthroughChange(s, id, {
+            'id': s.entries[id]!.playthroughs
+                .firstWhere((p) => p.who.contains(kim))
+                .id,
+            'verdict': 'Loved it',
+          }),
+        ],
+        (s, id) => startChanges(s, id, person: kim, started: '2026-12-01'),
+      ]) {
+        final (ops, id) = both();
+        ops.apply((s) => edit(s, id));
+        grows(ops, id);
+        expect(viewing(ops, id, dana).state, 'inProgress');
+        expect(viewing(ops, id, kim).state, 'finished');
+      }
+      // One they are both in is stored, or it would reopen beside Kim's.
+      final (ops, id) = both();
+      ops.apply(
+        (s) => startChanges(
+          s,
+          id,
+          person: kim,
+          who: [kim, dana],
+          started: '2026-12-01',
+        ),
+      );
+      grows(ops, id);
+      expect(
+        ops.state.entries[id]!.playthroughs
+            .where((p) => p.started == '2026-11-01')
+            .map((p) => p.state),
+        everyElement('finished'),
+      );
+    });
+
     test('a rewatch of an unknown start day stays; one viewing started on '
         'two devices finishes whole', () {
       final (ops, id) = show(1);
