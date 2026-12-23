@@ -7,12 +7,12 @@
 
 - Search finds foods by their tags.
 - To rename a tag on every food, choose it in More filters…, then Rename tag…. This also moves it under another tag, joins it with an existing one, or removes it.
-- A playthrough or viewing can have its own notes. The notes for the whole game, film or show stay in their own field.
+- A playthrough or viewing can have its own notes.
 - In progress and the backlog show a playthrough's own notes on its row.
+
+  ![A game with notes on one playthrough and game notes below, and the In progress list with those notes on that playthrough's row](media/rc17-20261223/playthrough-notes.png)
+
 - Media search looks in the notes of your playthroughs too.
-
-  ![A game with notes on the playthrough with Dana and game notes below, and the In progress list with those notes on that playthrough's row](media/rc17-20261223/playthrough-notes.png)
-
 - Media search finds titles with letters such as ł, đ or ı when you type l, d or i.
 - Add, Undo and Filter are evenly spaced in wide windows.
 
