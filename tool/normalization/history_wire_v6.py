@@ -56,7 +56,8 @@ PLAYTHROUGH = dict(finished=None, goal=None, level=None, minutes=None, platform=
 CONTAINERS = ['food.container.add/1', 'food.container.add/2', 'food.container.add/3',
               'food.container.edit/1', 'food.container.remove/1', 'food.container.restore/1']
 FOOD = CONTAINERS + ['food.container.undo/1', 'food.container.link/1', 'food.product.edit/1',
-                     'food.product.edit/2', 'food.product.merge/1', 'food.purchase.record/1']
+                     'food.product.edit/2', 'food.product.edit/3', 'food.product.merge/1',
+                     'food.purchase.record/1']
 _SPEC = [
     (['tasks.task.create/1', 'tasks.task.update/1'], '.values.schedule', SCHEDULE),
     (['tasks.task.create/1'], '.values', dict(description='')),

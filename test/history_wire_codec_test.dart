@@ -150,6 +150,30 @@ void main() {
       },
     );
 
+    test('a tag edit has one frozen spelling on the line', () {
+      // product.edit revision 3 (food tags, 2026.12.1-rc.17): never changes.
+      final value = {
+        'creationBasis': <String, dynamic>{},
+        'values': {
+          'brand': 'Fernway',
+          'name': 'Ginger chews',
+          'size': '3 oz',
+          'tags': ['Snacks > Candy', 'Travel'],
+        },
+      };
+      const type = 'food.product.edit/3';
+      final slim = slimOpValue(type, value)!;
+      expect(
+        canonicalDataJson(slim),
+        '{"values":{"brand":"Fernway","name":"Ginger chews","size":"3 oz",'
+        '"tags":["Snacks > Candy","Travel"]}}',
+      );
+      expect(
+        canonicalDataJson(expandOpValue(type, slim)),
+        canonicalDataJson(value),
+      );
+    });
+
     test('a full schedule leaves out null fields and restores them', () {
       const type = 'tasks.task.update/1';
       final value = {

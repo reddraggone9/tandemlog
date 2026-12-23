@@ -62,6 +62,7 @@ Map<String, Map<String, Map<String, Object?>>> _buildRules() {
     'food.container.link/1',
     'food.product.edit/1',
     'food.product.edit/2',
+    'food.product.edit/3',
     'food.product.merge/1',
     'food.purchase.record/1',
   ];
