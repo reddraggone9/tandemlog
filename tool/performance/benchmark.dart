@@ -1923,6 +1923,7 @@ Future<void> main(List<String> args) async {
     'converted-food-confirmed': convertedConfirmedFood,
     'food-products': foodProducts,
     'food-move-some': foodMoveSome,
+    'food-tags': foodTags,
     'media-tracker': mediaTracker,
     'first-derived-tags': (a) =>
         firstDerivedPointAction(a, sampleStart, 'tags'),
@@ -1940,6 +1941,7 @@ Future<void> main(List<String> args) async {
     if (only != null && entry.key != only) continue;
     if (entry.key == 'food-products' ||
         entry.key == 'food-move-some' ||
+        entry.key == 'food-tags' ||
         entry.key == 'media-tracker' ||
         entry.key == 'agent-cli' ||
         entry.key == 'derived-recurring' ||
@@ -3417,6 +3419,116 @@ Future<void> foodMoveSome(Audit a) async {
     'Move some Undo differs from the prior row',
   );
   require(jsonEncode(a.tasks.rows) == tasksBefore, 'Move some changed Tasks');
+}
+
+/// Tags on foods (design/food-tags.md): 200 added foods beside the fixture's,
+/// 100 of them below one tag and every second one Dairy-free. Times the filter
+/// for what is in both, then Rename tag on the 100 foods as one action with
+/// exact confirmation, and its session Undo. Fresh sealed workspace per
+/// repetition, as in food-products.
+Future<void> foodTags(Audit a) async {
+  final rep = sampleStart;
+  final tasksBefore = jsonEncode(a.tasks.rows);
+  final original = a.food.state.containers.map((c) => c.id).toSet();
+  // Untimed setup through the production Add and tag edit.
+  for (var i = 0; i < 200; i++) {
+    await a.food.add(
+      FoodDetails(
+        name: 'Benchmark tagged food $i',
+        brand: 'Benchmark brand ${i % 9}',
+        expiry: '2026-11-${10 + i % 20}',
+        location: 'Benchmark shelf ${i % 4}',
+      ),
+      1,
+    );
+  }
+  final foods = a.food.state.containers
+      .where((c) => !original.contains(c.id))
+      .toList();
+  require(foods.length == 200, 'Tag setup foods differ');
+  int number(FoodContainer c) => int.parse(c.details.name.split(' ').last);
+  Future<void> tag(String tag, bool Function(int i) where) async {
+    final chosen = foods.where((c) => where(number(c))).toList();
+    await a.food.changeDetails(
+      [for (final c in chosen) c.id],
+      chosen.first.details,
+      const [],
+      products: FoodProductChange(
+        roots: [for (final c in chosen) c.product],
+        changes: {
+          'addTags': [tag],
+        },
+      ),
+    );
+    require(
+      a.food.lastPreparedRecords.every(a.food.isAdmitted),
+      'Tag setup admission',
+    );
+  }
+
+  await tag('Benchmark snacks > Candy', (i) => i < 60);
+  await tag('Benchmark snacks > Chips', (i) => i >= 60 && i < 100);
+  await tag('Benchmark dairy-free', (i) => i.isEven);
+  Set<String> tagged(String tag) => {
+    for (final c in a.food.state.containers)
+      if (a.food.state.tagsOf(c).any((t) => foodTagWithin(t, tag))) c.id,
+  };
+  require(
+    tagged('Benchmark snacks').length == 100 &&
+        tagged('Benchmark snacks > Candy').length == 60 &&
+        tagged('Benchmark dairy-free').length == 100,
+    'Tag setup differs',
+  );
+
+  final both = await a.measure(
+    'food.filter.tag',
+    rep,
+    () async => a.food.state.view(
+      FoodView.inventory,
+      tags: const {'Benchmark snacks', 'Benchmark dairy-free'},
+    ),
+    readOnly: true,
+  );
+  requireFoodGroupIDs(both, {
+    for (final c in foods)
+      if (number(c) < 100 && number(c).isEven) c.id,
+  }, 'tag filter');
+
+  final before = productFoodState(a.food);
+  final undo = FoodUndoHistory()..setWorkspace(a.shared.path);
+  await a.measure('food.product.renameTag', rep, () async {
+    await a.food.renameTag('Benchmark snacks', 'Benchmark treats > Snacks');
+    final records = List<FoodRecord>.of(a.food.lastPreparedRecords);
+    require(
+      records.isNotEmpty && records.every(a.food.isAdmitted),
+      'Rename tag not exactly confirmed',
+    );
+    undo.record('retagging', records, confirmed: a.food.isAdmitted);
+  }, expectedDelta: 1);
+  require(
+    undo.length == 1 &&
+        tagged('Benchmark snacks').isEmpty &&
+        tagged('Benchmark treats > Snacks').length == 100 &&
+        tagged('Benchmark treats > Snacks > Candy').length == 60 &&
+        tagged('Benchmark dairy-free').length == 100,
+    'Rename tag did not follow on every food',
+  );
+  // Reopen while the rename is still active, as food-products does.
+  await a.replayCheck();
+  final entry = undo.latest!;
+  await a.measure('food.product.renameTag.undo', rep, () async {
+    await a.food.undoOperations(entry.records);
+    require(
+      a.food.lastPreparedRecords.every(a.food.isAdmitted),
+      'Rename tag inverse not exactly confirmed',
+    );
+    undo.complete(entry);
+  }, expectedDelta: 1);
+  require(
+    undo.length == 0 && productFoodState(a.food) == before,
+    'Rename tag Undo differs from the prior foods',
+  );
+  require(jsonEncode(a.tasks.rows) == tasksBefore, 'Food tags changed Tasks');
 }
 
 /// Synthetic Media library of design/media.md §7 (format r2): 600 games, a
