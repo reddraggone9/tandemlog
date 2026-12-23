@@ -194,13 +194,17 @@ abstract final class MediaPlatforms {
 
   /// The row whose name is [name] exactly (case-insensitive), if one.
   static MediaPlatform? byName(String name) {
-    final n = name.trim().toLowerCase();
-    final hits = [
-      for (final p in all)
-        if (p.name.toLowerCase() == n) p,
-    ];
-    return hits.length == 1 ? hits.single : null;
+    final hits = _byName[name.trim().toLowerCase()];
+    return hits != null && hits.length == 1 ? hits.single : null;
   }
+
+  static final Map<String, List<MediaPlatform>> _byName = () {
+    final out = <String, List<MediaPlatform>>{};
+    for (final p in all) {
+      (out[p.name.toLowerCase()] ??= []).add(p);
+    }
+    return out;
+  }();
 
   /// The names an IGDB name joined with "/" stands for, so either half
   /// resolves: "Sega Mega Drive/Genesis" is "Sega Mega Drive" and

@@ -188,24 +188,86 @@ void main() {
     expect(_only(ops, c), isNull);
   });
 
-  test('a choice, but every copy the person has is for one platform: Start '
-      'records that one, and nothing shows before', () {
+  test('an edition out on another platform makes it a choice, from the game '
+      'and from the edition', () {
+    final ops = MediaOps();
+    Map<String, Object?> edition(String id, List<String> platforms) => {
+      ..._version(id, 'main'),
+      'platforms': platforms,
+    };
+    // The catalogue stores a version's platforms by their short names.
+    final wide = _game(
+      ops,
+      'Fern Circuit',
+      [_ps3],
+      versions: [
+        edition('2', ['PS3', 'Switch']),
+      ],
+    );
+    final its = _game(ops, 'Fern Circuit: Gold', [_ps3], id: '2');
+    expect(_only(ops, wide), isNull);
+    expect(_only(ops, its), isNull);
+    final same = _game(
+      ops,
+      'Moss Keep',
+      [_ps3],
+      id: '3',
+      versions: [
+        edition('4', ['PS3']),
+      ],
+    );
+    final gold = _game(ops, 'Moss Keep: Gold', [_ps3], id: '4');
+    expect(_only(ops, same), _ps3);
+    expect(_only(ops, gold), _ps3);
+  });
+
+  test('a run going without one keeps it when it ends; an old finish added '
+      'later does not get one', () {
+    for (final drop in [false, true]) {
+      final ops = MediaOps();
+      final id = _game(ops, 'Tin Paladin', [_ps3]);
+      ops.apply(
+        (s) => [
+          playthroughChange(s, id, {
+            'id': newMediaId(),
+            'state': 'inProgress',
+            'who': [kim],
+            'watchers': <String>[],
+          }),
+        ],
+      );
+      ops.apply(
+        (s) => drop
+            ? dropChanges(s, id, person: kim, date: '2026-12-10')
+            : finishChanges(s, id, person: kim, date: '2026-12-10'),
+      );
+      final p = ops.state.entries[id]!.playthroughs.single;
+      expect((p.platform, p.platformIgdb), (_ps3, '9'));
+    }
+    final ops = MediaOps();
+    final id = _game(ops, 'Tin Paladin', [_ps3]);
+    ops.apply((s) => finishChanges(s, id, person: kim, date: '2015'));
+    expect(ops.state.entries[id]!.playthroughs.single.platform, isNull);
+  });
+
+  test('a choice, but every copy the person has is for one platform: '
+      'suggested, not recorded by Start', () {
     final ops = MediaOps();
     final id = _game(ops, 'Ash Line', [_ps3, _pc]);
-    MediaOnlyPlatform? start(String person) =>
-        ops.state.startPlatform(ops.state.entries[id]!, person);
-    expect(start(kim), isNull);
+    MediaOnlyPlatform? copy(String person) =>
+        ops.state.copyPlatform(ops.state.entries[id]!, person);
+    expect(copy(kim), isNull);
     _own(ops, id, _pc, person: kim);
-    expect(start(kim)?.name, _pc);
-    expect(start(dana), isNull, reason: 'the copy is not hers');
+    expect(copy(kim)?.name, _pc);
+    expect(copy(dana), isNull, reason: 'the copy is not hers');
     expect(_only(ops, id), isNull);
     ops.apply((s) => startChanges(s, id, person: kim));
-    expect(ops.state.entries[id]!.activeOf(kim)!.platformIgdb, '6');
+    expect(ops.state.entries[id]!.activeOf(kim)!.platform, isNull);
     _own(ops, id, _ps3, person: kim, n: 2);
-    expect(start(kim), isNull);
+    expect(copy(kim), isNull);
     // With another version, the copy may be of either.
     final port = _game(ops, 'Dusk Rider', [_wii, _pc], id: '2', type: 'port');
     _own(ops, port, _wii, person: kim, n: 3);
-    expect(ops.state.startPlatform(ops.state.entries[port]!, kim), isNull);
+    expect(ops.state.copyPlatform(ops.state.entries[port]!, kim), isNull);
   });
 }

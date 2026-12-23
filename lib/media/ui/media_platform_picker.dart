@@ -370,7 +370,16 @@ class MediaPlatformField extends StatelessWidget {
           labelText: 'Platform',
           helperText: helperText,
           helperMaxLines: 2,
-          suffixIcon: const Icon(Icons.arrow_drop_down),
+          // The suggestion's apply button stands where the arrow is, as it
+          // does in the other fields with a suggestion.
+          suffixIcon: value.isNone && suggested != null
+              ? IconButton(
+                  key: const ValueKey('media-platform-use'),
+                  tooltip: 'Use ${suggested!.name}',
+                  onPressed: () => onChanged(suggested!),
+                  icon: const Icon(Icons.check),
+                )
+              : const Icon(Icons.arrow_drop_down),
         ),
         // Always a line of text, empty when nothing is picked, so picking a
         // platform doesn't make the field (and its dialog) taller (rc.6 UX

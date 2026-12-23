@@ -378,7 +378,7 @@
     },
     {
       "interaction": "Media Solo backlog: Filter Slot… and its dialog, × in the Search field, Next in <slot> in an In progress row's menu; Start recording the only platform",
-      "productionAPI": "MediaPersonView.slotRows/nextInSlot; startChanges -> MediaState.startPlatform",
+      "productionAPI": "MediaPersonView.slotRows/nextInSlot; startChanges -> MediaState.onlyPlatform",
       "actualUIPath": "media_page.dart _chooseSlot/_showSlot/_inSlot",
       "boundary": "The filter writes nothing and reads the backlog rows and run counts the view already computed. Start stays one playthrough.edit with two more fields, timed by media.status.start and .undo; the open slots are media.view.slots. Correctness: media_slot_filter_test, media_only_platform_test. Native visible response pending."
     },

@@ -94,13 +94,14 @@ List<String> _facts(MediaEntry e) => [
   if (e.metacritic != null) 'MC ${e.metacritic}',
 ];
 
-/// Line 2 of an In progress or Ongoing row: played · hours · objectives · slot tags · HLTB · MC (only values that exist). A show starts
-/// with how many of its [episodes] are watched (`5 of 12`). The played
-/// date leads because In progress is ordered by it and the line is cut at
-/// the end on a phone; long slot names (`Series: …`) come after it.
-/// [since] puts the run's start first (set when the game has several runs
-/// going, so its rows differ). The played date is [person]'s Last played
-/// for this run (MediaEntry.lastPlayedOf), the date the row is ordered by.
+/// Line 2 of an In progress or Ongoing row: played · hours · objectives · slot
+/// tags · HLTB · MC (only values that exist). A show starts with how many of
+/// its [episodes] are watched (`5 of 12`). The played date leads because In
+/// progress is ordered by it and the line is cut at the end on a phone; long
+/// slot names (`Series: …`) come after it. [since] puts the run's start first
+/// (set when the game has several runs going, so its rows differ). The played
+/// date is [person]'s Last played for this run (MediaEntry.lastPlayedOf), the
+/// date the row is ordered by.
 String? mediaProgressLine(
   MediaEntry e,
   MediaPlaythrough p, {
@@ -252,7 +253,8 @@ class MediaCover extends StatelessWidget {
 }
 
 /// One Media row: cover, title, the facts, then a line each for a [goal] and
-/// notes ([line3]) when there are any; optional trailing control. Rows of every view look alike (ux-principles 13).
+/// notes ([line3]) when there are any; optional trailing control. Rows of every
+/// view look alike (ux-principles 13).
 class MediaRow extends StatelessWidget {
   const MediaRow({
     super.key,

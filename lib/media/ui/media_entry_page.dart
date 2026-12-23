@@ -1619,7 +1619,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         clash: (state, who, watchers, withText) =>
             _clash(e, p.id, state, who, watchers, withText),
         platforms: MediaPlatformOptions.of(s, e),
-        suggestedPlatform: switch (s.startPlatform(e, me)) {
+        suggestedPlatform: switch (s.onlyPlatform(e) ?? s.copyPlatform(e, me)) {
           final x? => (
             MediaPlatformChoice(x.name, x.igdb),
             s.onlyPlatform(e) == null

@@ -602,23 +602,38 @@ class MediaPageState extends State<MediaPage> {
       context: context,
       builder: (c) {
         _dialog = c;
-        Widget row(
-          String id,
-          String title,
-          String? subtitle,
-        ) => RadioListTile<String>(
-          key: ValueKey('media-slot-filter-${id.isEmpty ? 'any' : id}'),
-          value: id,
-          toggleable: true,
-          contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 24),
-          radioScaleFactor: MediaQuery.textScalerOf(
-            c,
-          ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(1),
-          title: Text(title),
-          subtitle: subtitle == null
-              ? null
-              : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        );
+        // Plain rows with a radio mark: a radio group picks as the arrow keys
+        // move through it, which would close the dialog at the first slot.
+        Widget row(String id, String title, String? subtitle) {
+          final chosen = id == (slot?.id ?? '');
+          return Semantics(
+            inMutuallyExclusiveGroup: true,
+            checked: chosen,
+            child: ListTile(
+              key: ValueKey('media-slot-filter-${id.isEmpty ? 'any' : id}'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: Icon(
+                chosen
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                size: MediaQuery.textScalerOf(
+                  c,
+                ).clamp(minScaleFactor: 1, maxScaleFactor: 1.6).scale(22),
+                color: chosen ? Theme.of(c).colorScheme.primary : null,
+              ),
+              title: Text(title),
+              subtitle: subtitle == null
+                  ? null
+                  : Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              onTap: () => Navigator.pop(c, id),
+            ),
+          );
+        }
+
         return AlertDialog(
           key: const ValueKey('media-slot-filter-dialog'),
           title: const MediaDialogTitle('Slot'),
@@ -626,21 +641,17 @@ class MediaPageState extends State<MediaPage> {
           contentPadding: const EdgeInsets.only(top: 12),
           content: SizedBox(
             width: 420,
-            child: RadioGroup<String>(
-              groupValue: slot?.id ?? '',
-              // Tapping the chosen one again (null) keeps it.
-              onChanged: (id) => Navigator.pop(c, id ?? slot?.id ?? ''),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  row('', 'Any', null),
-                  for (final s in _slotsOffered)
-                    row(s.id, v.slotLabel(s), switch (v.nextInSlot(s)) {
-                      final n? => 'Next: ${n.next.title}',
-                      null => 'Nothing planned',
-                    }),
-                ],
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                row('', 'Any', null),
+                for (final s in _slotsOffered)
+                  row(s.id, v.slotLabel(s), switch (v.nextInSlot(s)) {
+                    final n? => 'Next: ${n.next.title}',
+                    null when v.slotRows(s).isNotEmpty => 'Nothing released',
+                    null => 'Nothing planned',
+                  }),
+              ],
             ),
           ),
           actions: [
@@ -1927,7 +1938,7 @@ class MediaPageState extends State<MediaPage> {
               ? _empty(
                   'Nothing planned for ${_slotLabel(slot)}',
                   hint: slot.candidates == 'series'
-                      ? 'It follows its series in $queue.'
+                      ? 'Its series needs a $queue run with a game left.'
                       : 'Plan a game and choose this slot in the plan.',
                 )
               : _empty(

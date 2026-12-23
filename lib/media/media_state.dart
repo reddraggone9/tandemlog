@@ -1845,6 +1845,18 @@ class MediaState {
       if (e.remakeOf case {'provider': 'igdb', 'id': final String id}) id,
   };
 
+  /// The entries whose catalogue `versions` hold an IGDB id: the games that
+  /// entry is a version or edition of.
+  late final Map<String, List<MediaEntry>> _versionOf = () {
+    final out = <String, List<MediaEntry>>{};
+    for (final e in visible) {
+      for (final v in e.versions) {
+        (out[v.id] ??= []).add(e);
+      }
+    }
+    return out;
+  }();
+
   /// Whether game [e] is, or has, another version: a port, remaster, remake
   /// or expanded edition, also one the catalogue files as a game of its own.
   /// Editions of the same game are not versions.
@@ -1868,21 +1880,29 @@ class MediaState {
     final names = e.list('platforms');
     if (names.length != 1 || _hasVersions(e)) return null;
     final only = _platform(names.single, null);
-    bool elsewhere(String? name, String? igdb) =>
+    bool elsewhere(String? name, [String? igdb]) =>
         name != null && _platform(name, igdb) != only;
-    return e.ownedCopies.any((o) => elsewhere(o.platform, o.platformIgdb)) ||
+    // An edition can be out where the game's own entry isn't.
+    final editions = [
+      ...e.versions.expand((v) => v.platforms),
+      for (final o in _versionOf[e.ids['igdb']] ?? const <MediaEntry>[])
+        if (o.id != e.id) ...[
+          ...o.list('platforms'),
+          ...o.versions.expand((v) => v.platforms),
+        ],
+    ];
+    return editions.any(elsewhere) ||
+            e.ownedCopies.any((o) => elsewhere(o.platform, o.platformIgdb)) ||
             e.playthroughs.any((p) => elsewhere(p.platform, p.platformIgdb))
         ? null
         : only;
   }
 
-  /// What Start records when no platform was picked: the only one [e] came
-  /// out on, else the one all of [person]'s copies are for, when it has no
-  /// other version.
-  MediaOnlyPlatform? startPlatform(MediaEntry e, String person) {
-    if (e.type != 'Game') return null;
-    if (onlyPlatform(e) case final only?) return only;
-    if (_hasVersions(e)) return null;
+  /// The platform all of [person]'s copies of [e] are for, when it is a
+  /// choice and there is no other version: a suggestion, never recorded by
+  /// itself (people do plan games on another platform than their copy).
+  MediaOnlyPlatform? copyPlatform(MediaEntry e, String person) {
+    if (e.type != 'Game' || _hasVersions(e)) return null;
     final have = {
       for (final o in e.ownedCopies)
         if (o.person == null || o.person == person)

@@ -646,13 +646,15 @@ Question: *what comes after the game I'm playing in this slot?* Among the
 filters of the Solo backlog (Games, and only for a person with slots) stands
 `Slot…`, unchecked. It opens a dialog **Slot** with radio rows: `Any`, then the
 person's slots in their order, each with `Next: <title>` under it, so the
-dialog alone can answer; a slot with nothing says `Nothing planned`. A tap
+dialog alone can answer; a slot with nothing says `Nothing planned`,
+one whose games aren't out yet `Nothing released`. A tap
 picks and closes. The backlog then shows the slot's rows (§3 "Slots") and
 nothing else, in backlog order; the menu item is checked and reads `Slot:
 Modern`, the Filter icon is marked, and the Search field's name says `Modern
 · Solo backlog` (the slot first, as large text cuts the end), with an × that
 takes the slot off. It stacks with the other
-filters; leaving the Solo backlog takes it off, as Saved for watching. Empty:
+filters; leaving the Solo backlog takes it off, as Saved for watching (Shows & movies
+only sets it aside). Empty:
 `Nothing planned for Modern`, or `Nothing released for Modern` with how many Show
 unreleased has. From a game that fills a slot, its row menu in In progress has
 `Next in Modern`, with the next title under it: a tag slot opens this filtered
@@ -1777,19 +1779,22 @@ never stated.
   nothing says there is another version. IGDB files ports, remasters and
   remakes as games of their own (a game's Wii port lists only the Wii), so a
   game that is one, or has one (its versions, or another entry that remakes
-  it), is a choice. Editions of the same game are not. Nor is it the only one
-  when someone's copy or playthrough is on another platform: the catalogue
-  missed that release.
+  it), is a choice. Editions of the same game are not, unless one is out on
+  another platform. Nor is it the only one when someone's copy or playthrough
+  is on another platform: the catalogue missed that release.
 - **Worked out, never stored**, so a later port just makes it a choice. The
   Backlog row (`on PS3`), the entry page's planned and running playthroughs
   and the agent's `onlyPlatform` show it where no platform is recorded; past
   playthroughs show only what was recorded.
-- **Start records it** with the playthrough, as if picked. When the platform is
-  a choice but all copies the person has are for one platform, and there is no
-  other version, Start records that one (`MediaState.startPlatform`). A planned or
-  given platform always wins; the playthrough's editor changes it.
-- The editor's Platform field shows either one dimmed, with why under it
-  (`The only one it came out on`, `Where you own it`), until one is picked
+- **Start records it** with the playthrough, as if picked; Finish and Drop do
+  for a run that was going without one, so it doesn't vanish from the past. A
+  planned or given platform always wins; the playthrough's editor changes it.
+- **A suggestion, not a record:** when the platform is a choice, but all copies
+  the person has are for one platform and there is no other version
+  (`MediaState.copyPlatform`), only the editor offers that one. Start doesn't
+  record it: people plan games on another platform than their copy.
+- The editor's Platform field shows either one dimmed, with why under it (`The
+  only one it came out on`, `Where you own it`) and a button that picks it
   (ux-principles 37); saving something else doesn't record it.
 Left out: a mark on the row that the platform is worked out (it reads the same
 and means the same), a question at Start, filling in past playthroughs.

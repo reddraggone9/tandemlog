@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_page.dart';
@@ -306,6 +307,12 @@ void registerMediaSlotFilterTests() {
     await _pump(tester, shelf);
     await _choose(tester, 'media-view-backlog-solo');
     await _choose(tester, 'media-filter-slot');
+    expect(find.text('Nothing released'), findsOneWidget);
+    // The arrow keys move, and only Enter picks.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(_key('media-slot-filter-dialog'), findsOneWidget);
     await _tap(tester, _key('media-slot-filter-${shelf.attic}'));
     expect(find.text('Nothing released for Attic'), findsOneWidget);
     // The chosen one again keeps it; Any takes it off.
@@ -451,5 +458,26 @@ void registerMediaSlotFilterTests() {
     shelf.ops.apply((s) => [planChange(s, both, person: kim)]);
     await _pump(tester, shelf, entry: both);
     expect(_key('media-entry-platform-next'), findsNothing);
+    // A copy suggests one: a tap on its button picks it.
+    shelf.ops.apply(
+      (s) => [
+        ownedChange(s, both, {
+          'id': uid(0x990),
+          'platform': _pc,
+          'format': 'digital',
+          'person': kim,
+        }),
+      ],
+    );
+    await _pump(tester, shelf, entry: both);
+    expect(_key('media-entry-platform-next'), findsNothing);
+    MediaPlaythrough plan() => shelf.f.state.entries[both]!.plannedOf(kim)!;
+    await _tap(tester, _key('media-entry-edit-${plan().id}'));
+    expect(find.text('Where you own it'), findsOneWidget);
+    await captureUx(tester, 'platform-suggested');
+    await _tap(tester, _key('media-platform-use'));
+    expect(find.text('Where you own it'), findsNothing);
+    await _tap(tester, _key('media-pt-save'));
+    expect((plan().platform, plan().platformIgdb), (_pc, '6'));
   });
 }

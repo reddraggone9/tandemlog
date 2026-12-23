@@ -297,8 +297,8 @@ String _defaultLevel(MediaEntry e, String? goal) => switch (goal ?? e.target) {
 /// person's planned playthrough starts (whatever its company) unless a run
 /// with that company is already going; otherwise a solo run starts or is
 /// reused. With a company given, the planned one starts only when its company
-/// matches. With no [platform] given or planned, the one there is no choice
-/// about is recorded ([MediaState.startPlatform]).
+/// matches. With no [platform] given or planned, the only one the game came
+/// out on is recorded ([MediaState.onlyPlatform]).
 List<MediaChange> startChanges(
   MediaState state,
   String entry, {
@@ -345,7 +345,7 @@ List<MediaChange> startChanges(
   }
   final starts = planned != null && useKey == plannedKey ? planned : null;
   if (platform == null && starts?.platform == null) {
-    final only = state.startPlatform(e, person);
+    final only = state.onlyPlatform(e);
     platform = only?.name;
     platformIgdb = only?.igdb;
   }
@@ -431,10 +431,16 @@ List<MediaChange> finishChanges(
   String? playthroughId,
 }) {
   final e = requireEntry(state, entry);
-  final igdb = platform == null ? null : platformIgdb;
   final p = playthroughId == null
       ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
+  // What the run showed while it went stays with it when it ends.
+  if (platform == null && p != null && p.active && p.platform == null) {
+    final only = state.onlyPlatform(e);
+    platform = only?.name;
+    platformIgdb = only?.igdb;
+  }
+  final igdb = platform == null ? null : platformIgdb;
   if (p == null) {
     return [
       playthroughChange(state, entry, {
@@ -526,11 +532,14 @@ List<MediaChange> dropChanges(
       ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) throw const MediaInputFailure('Nothing to drop.');
+  final only = p.active && p.platform == null ? state.onlyPlatform(e) : null;
   final out = [
     playthroughChange(state, entry, {
       'id': p.id,
       'state': 'dropped',
       'finished': date,
+      'platform': ?only?.name,
+      'platformIgdb': ?only?.igdb,
     }),
     ..._twinsOf(state, e, p, person),
   ];
