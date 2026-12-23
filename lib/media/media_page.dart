@@ -138,16 +138,11 @@ class MediaPageState extends State<MediaPage> {
   @override
   void initState() {
     super.initState();
-    widget.catalog?.addListener(_coversChanged);
     widget.catalog?.mediaShown();
     _lifecycle = AppLifecycleListener(
       onResume: () => widget.catalog?.mediaShown(),
       onPause: () => widget.catalog?.mediaHidden(),
     );
-  }
-
-  void _coversChanged() {
-    if (mounted) setState(() {});
   }
 
   /// Opens [entry] (notification and link targets).
@@ -169,9 +164,7 @@ class MediaPageState extends State<MediaPage> {
   void didUpdateWidget(covariant MediaPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.catalog, widget.catalog)) {
-      oldWidget.catalog?.removeListener(_coversChanged);
       oldWidget.catalog?.mediaHidden();
-      widget.catalog?.addListener(_coversChanged);
       widget.catalog?.mediaShown();
     } else if (!identical(oldWidget.state, widget.state)) {
       widget.catalog?.changed();
@@ -189,7 +182,6 @@ class MediaPageState extends State<MediaPage> {
   @override
   void dispose() {
     _lifecycle?.dispose();
-    widget.catalog?.removeListener(_coversChanged);
     widget.catalog?.mediaHidden();
     _debounce?.cancel();
     _search.dispose();

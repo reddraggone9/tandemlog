@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../media_changes.dart';
 import '../media_state.dart';
+import 'media_cover_images.dart';
 
 /// Writes one action built from the freshly admitted state; [label] names it
 /// for Undo. Same shape as the Media section's `MediaApply`.
@@ -133,27 +134,30 @@ class MediaCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cover = this.cover;
-    final image = cover == null ? null : coverImage?.call(cover, large: large);
     final height = width * 4 / 3;
     return ClipRRect(
       borderRadius: BorderRadius.circular(width > 48 ? 6 : 3),
       child: SizedBox(
         width: width,
         height: height,
-        child: image != null
-            ? Image(image: image, fit: BoxFit.cover)
-            : ColoredBox(
-                color: scheme.surfaceContainerHighest,
-                child: Center(
-                  child: Text(
-                    mediaInitial(title),
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: width * 0.45,
+        child: MediaCoverImageBuilder(
+          lookup: () =>
+              cover == null ? null : coverImage?.call(cover, large: large),
+          builder: (context, image) => image != null
+              ? Image(image: image, fit: BoxFit.cover)
+              : ColoredBox(
+                  color: scheme.surfaceContainerHighest,
+                  child: Center(
+                    child: Text(
+                      mediaInitial(title),
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: width * 0.45,
+                      ),
                     ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }

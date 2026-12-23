@@ -4,6 +4,7 @@ import '../presentation/list_row_surface.dart';
 import '../presentation/row_menu_keys.dart';
 import 'media_catalog_access.dart';
 import 'media_state.dart';
+import 'ui/media_cover_images.dart';
 import 'ui/media_note_markdown.dart';
 import 'ui/media_menu.dart';
 
@@ -198,7 +199,6 @@ class MediaCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final image = catalog?.cover(cover);
     final initial = title.trim().isEmpty
         ? '?'
         : title.trim().characters.first.toUpperCase();
@@ -208,17 +208,21 @@ class MediaCover extends StatelessWidget {
         child: SizedBox(
           width: width,
           height: width * 1.4,
-          child: image != null
-              ? Image(image: image, fit: BoxFit.cover)
-              : ColoredBox(
-                  color: colors.surfaceContainerHighest,
-                  child: Center(
-                    child: Text(
-                      initial,
-                      style: TextStyle(color: colors.onSurfaceVariant),
+          child: MediaCoverImageBuilder(
+            arrivals: catalog,
+            lookup: () => catalog?.cover(cover),
+            builder: (context, image) => image != null
+                ? Image(image: image, fit: BoxFit.cover)
+                : ColoredBox(
+                    color: colors.surfaceContainerHighest,
+                    child: Center(
+                      child: Text(
+                        initial,
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
                     ),
                   ),
-                ),
+          ),
         ),
       ),
     );

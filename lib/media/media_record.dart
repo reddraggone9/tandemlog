@@ -1,3 +1,4 @@
+import 'package:uuid/data.dart' show V5Options;
 import 'package:uuid/uuid.dart';
 
 import '../domain/current_operation.dart';
@@ -219,8 +220,13 @@ const maximumMediaTitle = 500,
 /// `media-entry`, `media-list`, `media-run`, `media-queue`, `media-slot`,
 /// `media-source`, `media-setting`, `media-note`, `media-playthrough`,
 /// `media-owned`, `media-import`.
-String mediaDerivedId(String kind, String key) =>
-    const Uuid().v5(mediaNamespace, 'tandemlog:$kind:v1\n$key');
+String mediaDerivedId(String kind, String key) => const Uuid().v5(
+  mediaNamespace,
+  'tandemlog:$kind:v1\n$key',
+  // Without this the package also makes a random ID for a namespace it
+  // then doesn't use, which costs more than the hash.
+  config: const V5Options(false, null),
+);
 
 /// The queue subject of [person]'s Solo queue, or of the shared Together
 /// queue of [people] (sorted person IDs; design/media.md §3 "Queues").

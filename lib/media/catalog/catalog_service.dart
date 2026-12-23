@@ -6,7 +6,9 @@ library;
 import 'catalog_facts.dart';
 import 'catalog_game.dart';
 import 'catalog_http.dart';
+import 'catalog_http_aside.dart';
 import 'catalog_rules.dart';
+import 'catalog_slices.dart';
 import 'igdb_client.dart';
 
 /// One row of Add's catalogue results.
@@ -89,7 +91,7 @@ class CatalogService {
     CatalogHttp? http,
     DateTime Function()? now,
   }) {
-    final transport = http ?? IoCatalogHttp();
+    final transport = http ?? AsideCatalogHttp();
     return CatalogService(
       IgdbClient(
         transport,
@@ -320,8 +322,10 @@ class CatalogService {
     bool Function()? keepGoing,
   }) async {
     final games = <int, CatalogGame>{};
-    void keep(Iterable<Map<String, Object?>> rows) {
+    final slice = CatalogSlices();
+    Future<void> keep(Iterable<Map<String, Object?>> rows) async {
       for (final r in rows) {
+        if (slice.over) await slice.rest();
         final g = CatalogGame.parse(r);
         if (g != null) games[g.id] = g;
       }
@@ -337,7 +341,7 @@ class CatalogService {
       CatalogListSourceKind.company => const <String>[],
     };
     if (clauses.isNotEmpty) {
-      keep(
+      await keep(
         await igdb.all(
           'games',
           catalogGameFields,
@@ -357,7 +361,7 @@ class CatalogService {
         for (final c in credits)
           if (c['game'] is int) c['game'] as int,
       }..removeAll(games.keys);
-      keep(
+      await keep(
         await igdb.byIds('games', ids, catalogGameFields, keepGoing: keepGoing),
       );
     }

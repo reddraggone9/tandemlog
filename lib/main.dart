@@ -79,6 +79,7 @@ import 'media/media_changes.dart' show MediaChange;
 import 'media/media_state.dart' show MediaEntry, MediaState;
 import 'media/ui/media_entry_page.dart';
 import 'media/ui/media_key_settings.dart';
+import 'media/ui/media_cover_images.dart';
 import 'media/ui/media_list_page.dart';
 import 'media/ui/media_lists_chooser.dart';
 import 'media/ui/media_ui_common.dart';
@@ -1225,8 +1226,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   }
 
   // Media pages (design/media.md §11) open as routes over the Media section;
-  // each rebuilds with the store's published state and the catalogue's
-  // covers, and writes through the section's apply/Undo.
+  // each rebuilds with the store's published state (its covers hear of new
+  // ones themselves, [MediaCoverArrivals]) and writes through the section's apply/Undo.
   static const _mediaShowTypes = {'Show', 'Season', 'Movie', 'Episode'};
   final _mediaRoutes = <Route<dynamic>>[];
 
@@ -1251,7 +1252,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     return MediaStoreBuilder(
       store: origin,
       builder: (context, state) => ListenableBuilder(
-        listenable: Listenable.merge([catalog, mediaUndoHistory]),
+        listenable: mediaUndoHistory,
         builder: (context, _) => CallbackShortcuts(
           bindings: {
             for (final meta in [false, true])
@@ -1263,7 +1264,13 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                 if (!_textHasFocus) unawaited(_undoMediaLatest(origin));
               },
           },
-          child: Focus(autofocus: true, child: builder(context, state)),
+          child: Focus(
+            autofocus: true,
+            child: MediaCoverArrivals(
+              arrivals: catalog,
+              child: builder(context, state),
+            ),
+          ),
         ),
       ),
     );

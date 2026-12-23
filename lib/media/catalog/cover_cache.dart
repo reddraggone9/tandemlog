@@ -13,6 +13,7 @@ import 'package:crypto/crypto.dart';
 
 import '../media_record.dart' show isBulbagardenFileName;
 import 'catalog_http.dart';
+import 'catalog_http_aside.dart';
 
 enum CoverSize {
   /// List rows and Add results (IGDB 90×128, TMDB 185 wide).
@@ -84,7 +85,7 @@ class CoverCache {
   final DateTime Function() _now;
   CatalogHttp? _http;
   CatalogHttp get _client =>
-      _http ??= IoCatalogHttp(timeout: const Duration(seconds: 15));
+      _http ??= AsideCatalogHttp(timeout: const Duration(seconds: 15));
 
   final Map<String, Future<File?>> _inFlight = {};
   final Map<String, DateTime> _failed = {};

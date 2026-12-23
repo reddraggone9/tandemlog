@@ -7,11 +7,11 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import '../media_record.dart' show maximumMatchOverview, mediaTmdbKey;
 import 'catalog_facts.dart';
 import 'catalog_http.dart';
+import 'catalog_http_aside.dart';
 import 'catalog_refresh.dart';
 import 'catalog_rules.dart' show catalogSameTitle;
 
@@ -193,7 +193,7 @@ class TmdbClient {
       }
       if (r.status == 404) return const {};
       if (r.status != 200) throw CatalogRequestFailed(r.status, 'tmdb $path');
-      final j = jsonDecode(r.text);
+      final j = await r.json();
       if (j is! Map) throw CatalogRequestFailed(200, 'tmdb: not an object');
       return j.cast<String, Object?>();
     }
@@ -203,7 +203,7 @@ class TmdbClient {
 class TmdbService {
   TmdbService(this.client);
   factory TmdbService.connect(String token, {CatalogHttp? http}) =>
-      TmdbService(TmdbClient(http ?? IoCatalogHttp(), token));
+      TmdbService(TmdbClient(http ?? AsideCatalogHttp(), token));
   final TmdbClient client;
   int _generation = 0;
 

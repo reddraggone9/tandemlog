@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
@@ -163,6 +164,35 @@ void main() {
       expect(store.entries['e3']!.auto, isEmpty);
     },
   );
+
+  test('a pass over a large library lets the screen draw meanwhile', () async {
+    // Hashing thousands of IDs for each due list held the UI isolate for
+    // 100 ms at a time on a phone (request 2026-12-22, dropped frames).
+    store.add('mine', 'Starfall', manualLink: 101);
+    for (var i = 0; i < 20000; i++) {
+      store.add('e$i', 'Filler $i', manualLink: 100000 + i, year: 1990);
+      store.entries['e$i']!.auto.addAll({
+        'ids': {'igdb': '${100000 + i}'},
+        'gameType': 'main',
+        'released': '1990-01-01',
+      });
+    }
+    store.lists['l1'] = FakeList('Starfall', CatalogListKind.series, {'mine'});
+    var turns = 0, done = false;
+    void turn() {
+      turns++;
+      if (!done) Timer(Duration.zero, turn);
+    }
+
+    await refresh().run(store.snapshot());
+    // The same work with the list due again: count the event loop's turns.
+    ledger.times.removeWhere((k, _) => k.startsWith('list:'));
+    Timer(Duration.zero, turn);
+    final r = await refresh().run(store.snapshot());
+    done = true;
+    expect(r.listsChanged, 0);
+    expect(turns, greaterThan(5));
+  });
 
   test('a second pass writes nothing and makes no request', () async {
     store.add('e1', 'Starfall', manualLink: 101);

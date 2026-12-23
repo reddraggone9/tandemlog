@@ -1528,8 +1528,7 @@ class _MemberRow extends StatelessWidget {
     ),
   );
 
-  Widget? _mark(BuildContext context, MediaEntry e) {
-    final status = _status(context, e);
+  Widget? _mark(BuildContext context, MediaEntry e, Widget? status) {
     if (ctx.list.shared || !_canMark(e)) return status;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1751,7 +1750,8 @@ class _MemberRow extends StatelessWidget {
     // A show partly watched counts its episodes where a group counts its
     // rows.
     final part = excluded ? null : _partlyWatched(e);
-    final status = _mark(context, e);
+    final labelled = _status(context, e);
+    final status = _mark(context, e, labelled);
     final mark = part == null
         ? status
         : Row(
@@ -1776,7 +1776,85 @@ class _MemberRow extends StatelessWidget {
     final episode = e.type == 'Episode';
     final menu = excluded || episode ? () => ctx.onLongPress(e) : null;
     final markable = _canMark(e);
-    final labelled = _status(context, e) != null;
+    // The title, line 2 and the marks, in a column [width] wide (it only
+    // matters, and is only measured, where a shared list's marks may need a
+    // line of their own).
+    Widget texts(BuildContext context, double width) {
+      // A shared list's owner columns beside a large-text title
+      // leave it a few letters (rc.8 item 5, request 2026-12-14:
+      // "Neither seems great. Is there no better option?"): the
+      // title then takes the whole width and wraps, and year and
+      // progress share the line below it.
+      final scaler = MediaQuery.textScalerOf(context);
+      final markSpace = ctx.list.shared && mark != null
+          ? 12 + ctx.list.owners.length * ctx.markWidth + (markable ? 16 : 0)
+          : 0.0;
+      final stacked = markSpace > 0 && width - markSpace < scaler.scale(14) * 8;
+      final details = line2.isEmpty
+          ? null
+          : DefaultTextStyle.merge(
+              style: small,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              child: _InOrderLine(items: line2),
+            );
+      if (stacked) {
+        return Column(
+          key: ValueKey('media-member-stacked-${e.id}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              // The row's own end margin went to the circle.
+              padding: EdgeInsetsDirectional.only(end: markable ? 16 : 0),
+              child: Text(
+                shownTitle,
+                semanticsLabel: e.title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge,
+              ),
+            ),
+            // Type, year and progress get the full width (rc.8
+            // review: beside the marks the year was cut off),
+            // the people's marks under them, at the row's end
+            // so they line up row to row.
+            ?details,
+            Align(alignment: AlignmentDirectional.centerEnd, child: mark!),
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  shownTitle,
+                  semanticsLabel: e.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: fold?.open ?? false ? FontWeight.w600 : null,
+                  ),
+                ),
+                ?details,
+              ],
+            ),
+          ),
+          // The circle's target starts with room of its own.
+          if (mark != null) ...[
+            if (!markable || ctx.list.shared || labelled != null)
+              const SizedBox(width: 12),
+            mark,
+          ],
+        ],
+      );
+    }
+
     // A right click opens the menu on any row, anchored there (rc.8).
     final row0 = Material(
       color: fold?.open ?? false ? mediaFoldColor(context) : Colors.transparent,
@@ -1815,94 +1893,12 @@ class _MemberRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, box) {
-                        // A shared list's owner columns beside a large-text title
-                        // leave it a few letters (rc.8 item 5, request 2026-12-14:
-                        // "Neither seems great. Is there no better option?"): the
-                        // title then takes the whole width and wraps, and year and
-                        // progress share the line below it.
-                        final scaler = MediaQuery.textScalerOf(context);
-                        final markSpace = ctx.list.shared && mark != null
-                            ? 12 +
-                                  ctx.list.owners.length * ctx.markWidth +
-                                  (markable ? 16 : 0)
-                            : 0.0;
-                        final stacked =
-                            markSpace > 0 &&
-                            box.maxWidth - markSpace < scaler.scale(14) * 8;
-                        final details = line2.isEmpty
-                            ? null
-                            : DefaultTextStyle.merge(
-                                style: small,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                child: _InOrderLine(items: line2),
-                              );
-                        if (stacked) {
-                          return Column(
-                            key: ValueKey('media-member-stacked-${e.id}'),
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Padding(
-                                // The row's own end margin went to the circle.
-                                padding: EdgeInsetsDirectional.only(
-                                  end: markable ? 16 : 0,
-                                ),
-                                child: Text(
-                                  shownTitle,
-                                  semanticsLabel: e.title,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyLarge,
-                                ),
-                              ),
-                              // Type, year and progress get the full width (rc.8
-                              // review: beside the marks the year was cut off),
-                              // the people's marks under them, at the row's end
-                              // so they line up row to row.
-                              ?details,
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: mark!,
-                              ),
-                            ],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    shownTitle,
-                                    semanticsLabel: e.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      fontWeight: fold?.open ?? false
-                                          ? FontWeight.w600
-                                          : null,
-                                    ),
-                                  ),
-                                  ?details,
-                                ],
-                              ),
-                            ),
-                            // The circle's target starts with room of its own.
-                            if (mark != null) ...[
-                              if (!markable || ctx.list.shared || labelled)
-                                const SizedBox(width: 12),
-                              mark,
-                            ],
-                          ],
-                        );
-                      },
-                    ),
+                    child: ctx.list.shared && mark != null
+                        ? LayoutBuilder(
+                            builder: (context, box) =>
+                                texts(context, box.maxWidth),
+                          )
+                        : texts(context, double.infinity),
                   ),
                   if (fold != null)
                     MediaShowFold(
@@ -2057,8 +2053,10 @@ class _RenderInOrderLine extends RenderBox
       final fits =
           !full &&
           left > 0 &&
-          left >=
-              math.min(child.getMaxIntrinsicWidth(double.infinity), minItem);
+          // Its natural width takes a text layout of its own: only asked
+          // for when there is less room than [minItem].
+          (left >= minItem ||
+              left >= child.getMaxIntrinsicWidth(double.infinity));
       if (!fits) full = true;
       final size = place(
         child,

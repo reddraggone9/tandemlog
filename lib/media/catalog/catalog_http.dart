@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 /// The only hosts the catalogue may contact (design/media.md "In-app
@@ -25,6 +26,12 @@ class CatalogHttpResponse {
   /// Lower-case header names.
   final Map<String, String> headers;
   String get text => utf8.decode(body, allowMalformed: true);
+
+  /// The body as JSON ([FormatException] when it isn't). A large one (a
+  /// batch of 500 games) is read off the UI isolate: on a phone it took
+  /// several frames.
+  Future<Object?> json() async =>
+      body.length < 16 * 1024 ? jsonDecode(text) : await _jsonAside(body);
 }
 
 /// Transport seam: [IoCatalogHttp] in the app and CLI, a fake in tests (no
@@ -155,3 +162,7 @@ void checkCatalogUrl(Uri url) {
     throw ArgumentError.value(url.host, 'url', 'not a catalogue host');
   }
 }
+
+/// Alone, so the closure sent to the isolate holds only [body].
+Future<Object?> _jsonAside(List<int> body) =>
+    Isolate.run(() => jsonDecode(utf8.decode(body, allowMalformed: true)));

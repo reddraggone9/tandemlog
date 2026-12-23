@@ -378,8 +378,12 @@ five slots) and records every frame's UI-thread build time per interaction
 (open Media, Lists, the 2,000-member list with its Next scrolled into view,
 All, a Search keystroke, editor open, Start, Undo, a fling through the long
 list). Objectives declared before measuring: no frame's build over 16.7ms
-(the household's 60 fps rule) and each tap's input-to-post-frame under 100ms. Android
-frame timing is pending.
+(the household's 60 fps rule) and each tap's input-to-post-frame under 100ms.
+That library has no covers and no catalogue key, so it can't show what the
+network does to a scroll. Android, by hand on a Pixel 6a (60 Hz, 2026-12-23):
+scripted flings with a Perfetto trace, presented frames from
+`dumpsys SurfaceFlinger --latency`, once right after a fresh install (covers
+and the first catalogue pass arrive during the flings) and once warm.
 
 **Format r2 (2026-12-10).** The family now imports a format-r2 library (plan
 v2: two invented people, 600 games with playthroughs, a source with play time

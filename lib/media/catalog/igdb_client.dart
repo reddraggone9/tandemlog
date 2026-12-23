@@ -204,7 +204,7 @@ class IgdbClient {
         },
         body: utf8.encode(body),
       );
-      if (r.status == 200) return _decode(r);
+      if (r.status == 200) return await _decode(r);
       if (r.status == 401 && !renewed) {
         renewed = true;
         _tokens.invalidate();
@@ -239,10 +239,12 @@ class IgdbClient {
     return Duration(milliseconds: 500 * (1 << (attempt - 1)).clamp(1, 16));
   }
 
-  static List<Map<String, Object?>> _decode(CatalogHttpResponse r) {
+  static Future<List<Map<String, Object?>>> _decode(
+    CatalogHttpResponse r,
+  ) async {
     final Object? json;
     try {
-      json = jsonDecode(r.text);
+      json = await r.json();
     } on FormatException {
       throw const CatalogRequestFailed(200, 'not JSON');
     }

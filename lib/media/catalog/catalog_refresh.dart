@@ -15,6 +15,7 @@ import 'catalog_game.dart';
 import 'catalog_http.dart';
 import 'catalog_rules.dart';
 import 'catalog_service.dart';
+import 'catalog_slices.dart';
 
 /// Unreleased and recent games, and followed lists, are checked this often.
 const catalogRecheck = Duration(days: 7);
@@ -101,9 +102,21 @@ class CatalogSnapshot {
   CatalogSnapshot({required this.entries, this.lists = const []});
   final List<CatalogEntryView> entries;
   final List<CatalogListView> lists;
-  late final Map<String, CatalogEntryView> byId = {
-    for (final e in entries) e.id: e,
-  };
+  Map<String, CatalogEntryView>? _byId;
+  Map<String, CatalogEntryView> get byId =>
+      _byId ??= {for (final e in entries) e.id: e};
+
+  /// Makes [byId] in short pieces, for a pass that runs beside the UI.
+  Future<void> index() async {
+    if (_byId != null) return;
+    final slice = CatalogSlices();
+    final out = <String, CatalogEntryView>{};
+    for (final e in entries) {
+      out[e.id] = e;
+      if (slice.over) await slice.rest();
+    }
+    _byId ??= out;
+  }
 }
 
 /// One write the catalogue wants. All of a pass's changes go to
@@ -377,6 +390,7 @@ class CatalogRefresh implements CatalogPass {
     }
 
     try {
+      await snap.index();
       if (scope.match) await _matchPhase(snap, scope, result, go);
       if (scope.fill && go()) await _fillPhase(snap, scope, result, go);
       if (scope.lists && go()) await _listPhase(snap, scope, result, go);
@@ -486,7 +500,9 @@ class CatalogRefresh implements CatalogPass {
     bool Function() go,
   ) async {
     final due = <String, int>{};
+    final slice = CatalogSlices();
     for (final e in _games(snap, scope)) {
+      if (slice.over) await slice.rest();
       final link = _newLinks[e.id] ?? e.link;
       if (link == null) continue;
       final filledFor = e.auto['ids'] is Map
@@ -521,6 +537,30 @@ class CatalogRefresh implements CatalogPass {
     await _emit(changes, r);
   }
 
+  /// The games (and the originals of versions) the person has an entry of
+  /// their own for, or did something with: the same for every list, so once
+  /// a pass. Telling a filled-in entry takes a hash of its ID, for thousands
+  /// of entries: in short slices, because frames wait for this (request
+  /// 2026-12-22: a list dropped frames while its first pass ran).
+  Future<Set<int>> _ownLinks(
+    CatalogSnapshot snap,
+    Map<int, int> versionOf,
+  ) async {
+    final own = <int>{};
+    final slice = CatalogSlices();
+    for (final e in snap.entries) {
+      final link = _newLinks[e.id] ?? e.link;
+      if (link == null || e.deleted) continue;
+      if (e.personal || !e.fillCreated) {
+        own
+          ..add(versionOf[link] ?? link)
+          ..add(link);
+      }
+      if (slice.over) await slice.rest();
+    }
+    return own;
+  }
+
   // Series/Developer lists: resolve the source by name once, then the
   // membership weekly.
   Future<void> _listPhase(
@@ -534,7 +574,9 @@ class CatalogRefresh implements CatalogPass {
     // Games someone deleted an entry for: hand-added, imported or
     // catalogue-made alike, a deletion stays (media.md §10).
     final deletedLinks = <int>{};
+    final slice = CatalogSlices();
     for (final e in snap.entries) {
+      if (slice.over) await slice.rest();
       final link = _newLinks[e.id] ?? e.link;
       if (link == null) continue;
       if (e.deleted) {
@@ -558,6 +600,7 @@ class CatalogRefresh implements CatalogPass {
     // Versions an entry links to count as their original.
     final versionOf = <int, int>{};
     for (final e in snap.entries) {
+      if (slice.over) await slice.rest();
       final versions = e.auto['versions'];
       final link = e.link;
       if (versions is! List || link == null) continue;
@@ -567,6 +610,7 @@ class CatalogRefresh implements CatalogPass {
       }
     }
 
+    Set<int>? ownAnywhere;
     for (final list in snap.lists) {
       if (!go()) return;
       if (list.deleted || list.kind == null) continue;
@@ -601,14 +645,12 @@ class CatalogRefresh implements CatalogPass {
         continue;
       }
       // Never hidden: what the person added or did something with.
-      final own = <int>{};
-      for (final e in snap.entries) {
+      final own = {...ownAnywhere ??= await _ownLinks(snap, versionOf)};
+      for (final id in list.manualMembers) {
+        final e = snap.byId[id];
+        if (e == null || e.deleted) continue;
         final link = _newLinks[e.id] ?? e.link;
-        if (link == null || e.deleted) continue;
-        if (!e.fillCreated || e.personal || list.manualMembers.contains(e.id)) {
-          own.add(versionOf[link] ?? link);
-          own.add(link);
-        }
+        if (link != null) own.addAll([versionOf[link] ?? link, link]);
       }
       final members = await service.listMembers(
         source,
@@ -632,9 +674,10 @@ class CatalogRefresh implements CatalogPass {
         if (o != null && inSource.contains(o)) countsAs[g.id] = o;
       }
       final viaVersion = <int, CatalogEntryView>{};
-      for (final link in byLink.keys.toList()..sort()) {
-        final o = countsAs[link];
-        if (o != null && !byLink.containsKey(o)) {
+      for (final link
+          in countsAs.keys.where(byLink.containsKey).toList()..sort()) {
+        final o = countsAs[link]!;
+        if (!byLink.containsKey(o)) {
           viaVersion.putIfAbsent(o, () => byLink[link]!.first);
         }
       }
