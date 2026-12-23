@@ -131,12 +131,12 @@ Audited PR8/PR9 are merged: download-artifact8.0.2, upload-artifact7.0.2, url_la
 | Dependency | Declared | Resolved | Purpose |
 |---|---|---|---|
 | flutter | `sdk: flutter` | Flutter SDK 3.47.5 (lock placeholder 0.0.0) | UI, services and platform integration |
-| sqlite3 | `3.9.1` | 3.9.1 | Local profile database (history store, projections); native asset hook bundling SQLite 3.54.1 |
+| sqlite3 | `3.9.3` | 3.9.3 | Local profile database (history store, projections); native asset hook bundling SQLite 3.54.1 |
 | ffi | `^2.2.0` | 2.2.0 | Native POSIX/Windows durability calls |
 | path_provider | `^2.1.5` | 2.1.6 | Per-user settings/cache directories |
 | file_selector | `^1.0.4` | 1.1.0 | Desktop folder selection |
 | crypto | `^3.0.8` | 3.0.8 | Canonical SHA-256 event chains and cache/settings identifiers |
-| uuid | `^4.5.1` | 4.6.0 | Task/event/device identities |
+| uuid | `^4.7.0` | 4.7.0 | Task/event/device identities |
 | url_launcher | `^6.3.3` | 6.3.3 | Open task workspace in OS folder manager; Media link-outs and note links |
 | markdown | `7.4.0` | 7.4.0 | Parse Media notes (CommonMark + GitHub task lists/tables/autolinks); rendering is app code |
 | timezone | `0.11.2` | 0.11.2 | IANA zone interpretation for schedule/availability; bundled database 2026e |
@@ -154,7 +154,7 @@ SDK constraints differ: manifest Dart `>=3.9.0 <4.0.0`; resolved graph Dart `>=3
 
 ## Native dependencies and provenance
 
-- SQLite is **3.54.1**, from the default `sqlite3` 3.9.1 precompiled hook. Hook release tag `sqlite3-3.9.1`; exact five-target asset review and Linux identity/options check are recorded in the 2026-11-15 review below. The reference host registers the Linux library by hash (`tool/performance/reference-host-v1.json`).
+- SQLite is **3.54.1**, from the default `sqlite3` 3.9.3 precompiled hook. Hook release tag `sqlite3-3.9.3`; the five-target asset reviews are recorded below (2026-11-15 and 2026-12-22; the Linux x64 library is the same file in both). The reference host registers the Linux library by hash (`tool/performance/reference-host-v1.json`).
 - Default download: `https://github.com/simolus3/sqlite3.dart/releases/download/$RELEASE_TAG/$FILENAME`. Package `hook/build.dart` and `lib/src/hook/compile/description.dart` choose/download assets and validate hashes, including cached bytes. No app `hooks.user_defines` override exists. The source-compilation fallback's amalgamation is **not** evidence of the default bundled version.
 - SQLCipher/OpenSSL/SQLite3 Multiple Ciphers entries exist upstream but the app does not select them; do not inventory those as shipped app dependencies.
 - Native/platform transitive Dart packages are fully listed below. Of particular interest: `hooks` 2.2.0, `code_assets` 1.2.1, `native_toolchain_c` 0.19.3, `jni`/`jni_flutter` 1.0.3, `jni_util` 1.0.0, `objective_c` 9.5.0, and federated file/path/URL implementations. These can introduce executable build hooks or platform build behavior despite not being direct app entries.
@@ -356,7 +356,7 @@ All hosted entries below are `https://pub.dev` package archives with their commi
 | sky_engine | 0.0.0 | transitive | `Flutter SDK 3.47.5` |
 | source_span | 1.10.2 | transitive | `56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab` |
 | markdown | 7.4.0 | direct main | `da4d5fb01371422ff394014df98687f37f6c1378ee7bbee858050bd3edb222f5` |
-| sqlite3 | 3.9.1 | direct main | `8765980411f9b6733534efe9d014fad0750fa649590598772c04692deb34886b` |
+| sqlite3 | 3.9.3 | direct main | `8efa54b108f59226dbbadde218c7949e87ebccbe29eb9fa69d3dede486cb1e7d` |
 | stack_trace | 1.12.2 | transitive | `277654b3034d17ac6f9f1cb5595db011b1d5d41e8806866db28e0abaa101c490` |
 | stream_channel | 2.1.4 | transitive | `969e04c80b8bcdf826f8f16579c7b14d780458bd97f56d107d3950fdbeef059d` |
 | string_scanner | 1.4.1 | transitive | `921cd31725b72fe181906c6a94d987c78e3b98c2e205b397ea399d4054872b43` |
@@ -373,7 +373,7 @@ All hosted entries below are `https://pub.dev` package archives with their commi
 | url_launcher_platform_interface | 2.3.2 | transitive | `552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029` |
 | url_launcher_web | 2.4.3 | transitive | `85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34` |
 | url_launcher_windows | 3.1.6 | transitive | `6c5ad3f22cd4c38e089b81963b3cd7bb83b111b2df5dce008bb066162f42e429` |
-| uuid | 4.6.0 | direct main | `9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd` |
+| uuid | 4.7.0 | direct main | `83dbef912bd344d484f1fabbde8e38e83c81b1a78d77f15d22017325e12ba013` |
 | vector_math | 2.4.0 | transitive | `1d774bbdf6b72a0b12122fc1560c9c2d2a67db5a4a4cc2bd8a5c990ab20e3188` |
 | vm_service | 15.3.0 | transitive | `5f37239c4851efcef929cea7824e76df7f2f0970aef85d66bbc430afa40e72f0` |
 | web | 1.1.1 | transitive | `868d88a33d8a87b18ffc05f9f030ba328ffefba92d6c127917a2ba740f9cfe4a` |
@@ -477,3 +477,26 @@ Branch `vex/deps-20261207` from main `545c7b43`; into the next release, no separ
 - serde_json 1.0.154→1.0.157 (RUSTSEC-2026-0649/0650: RawValue-from-Map validation skip and stack-depth bypass via the `$serde_json::private::RawValue` key). Reach is low: the bridge parses only requests from the app's own Dart layer, uses no RawValue, and user text arrives as string values, not keys. `cargo update -p serde_json --precise 1.0.157` with Rust1.99.0 changes only that lock record and checksum (`debc07d7…`, matching the downloaded crates.io archive); the other 46 records are unchanged. VCS stamp `fb0e0849` is the official signed "Release 1.0.157" commit that tag v1.0.157 points to. Source diff: parser fixes in `de.rs`/`read.rs`/`raw.rs` (a raw-value skip path behind the disabled `raw_value` feature, nested-RawValue rejection), error codes, number/value adjustments. `build.rs` now also writes two version-suffixed private-module files into `OUT_DIR` (no network, no other file access). License texts are byte-identical; notices change only the id/version/checksum lines.
 - Android: KGP2.4.20→2.5.0, AGP9.2.1→9.4.1 (Dependabot #1), Gradle wrapper9.4.1→9.8.1 with the official checksum (#2 proposed 9.8.0). Kotlin2.5.0's documented matrix covers Gradle8.14–9.8.1 and AGP8.8.2–9.4.1, so the tuple is fully supported and the hold on #1/#2 is lifted. Gradle9.8.1 also fixes the three advisories noted in [ADR0020](decisions/0020-build-dependency-repository-routing.md). The repository policy now requires Gradle9.8.1; its reflection target (`PluginArtifactRepository.delegate`) is unchanged in 9.8.1. Flutter3.47.5's `gradle_utils` known maximums (AGP9.2, Gradle9.3.1, KGP2.4.0) are older; as before, this is not a build error. The Flutter included build keeps its own older Kotlin/AGP scopes.
 - Local checks (Bender, pinned Flutter3.47.5, JDK21): text_engine `cargo test --locked` 7/7, notice-graph checks 4/4, native gate and repository-policy tool tests; full `flutter test` against the rebuilt production Linux library (1953 passed); `flutter build apk --debug` with the policy installed in a fresh Gradle home succeeds and resolves AGP9.4.1/KGP2.5.0 on Gradle9.8.1; `native_build_gates.py verify_payload --platform android` passes on that APK. Hosted CI is the next gate; the signed release build and Android runtime checks run with the release that includes this branch.
+
+## sqlite3 3.9.3 and uuid 4.7.0 — 2026-12-22
+
+PR23 (sqlite3 3.9.1 → 3.9.3) and PR24 (uuid 4.6.0 → 4.7.0), resolved with the
+pinned Flutter so that only these two lock entries change (Dependabot's own
+lock also moved `test_api`, `vector_math` and added `listen` for a newer SDK).
+
+- sqlite3 3.9.2/3.9.3 for this app: native finalizers are detached before a
+  statement or database is closed (an isolate killed in between closed it
+  twice), and a NUL in SQL no longer hangs `prepare`. The rest is hook build
+  flags, SQLCipher, web and `jsonb`, none used here.
+- Assets, downloaded and hash-checked against the package pins and GitHub's
+  digests: Linux x64 is byte-identical to 3.9.1's
+  (`0a65852703763619a7a34633b4959b3b86c4103804a4dfe4e8b27b5de1c0647b`), so the
+  reference host's library pin stays. arm Android `f7dc0c16…`, arm64 Android
+  `e4355d77…`, x64 Android `e34495f9…` and x64 Windows `61c94505…` are new
+  builds of the same SQLite 3.54.1 (source id `555e07ef…`). On Android the
+  compile options are the same, 98
+  functions are exported instead of 333, a SONAME is set, and the 16 KiB
+  segment alignment stays. The app opens SQLite only through the package.
+- uuid: hex parsing and formatting without regular expressions, stricter
+  `parseHexToBytes`; the v7 generator is not used.
+- No schema or format change.

@@ -31,10 +31,10 @@
     "pids.max": "128"
   },
   "limitsSHA256": "db8b0911a77cb0572c554fbb387383dda0f116ae007d28d09ee50173fc8151d5",
-  "pubspecLockSHA256": "c3d65707911022bb9a1c6100b51fe373eeb14b99bec248448cb57a301bdbed5c",
+  "pubspecLockSHA256": "99f78b3b38ebe2e58b0f843b02654cfc001b0456378ef3fffc407ec0d04c3feb",
   "compiledDependencies": {
-    "count": 5383,
-    "sha256": "bc08539a99b268db3f295536b0ae2dccc1dee5aae154c7edcd8622dd138a2f8b"
+    "count": 5387,
+    "sha256": "fdeedd44fd64d1a9ad08db28970001b88e33d5de64d4417cffc5d0458d374707"
   },
   "packageContractSHA256": "31d7a3c788c8a543abc711fc312e594ebc778705a1fbac95aaf94f3822c3a26f",
   "packageNames": [
@@ -136,8 +136,8 @@
     "reason": "Reviewed serde_json 1.0.157 (RUSTSEC-2026-0649/0650) in the production text engine; SQLite library, lockfile and compiled Dart inventory unchanged",
     "collectedUTC": "2026-12-07T16:35:00Z",
     "libtandemlog_text.so": "Built by tool/build_text_engine.py --platform linux with Rust 1.99.0 and cargo --locked from native/ at 3249b042 (Cargo.lock sha256 5c98bc38...; only serde_json 1.0.154->1.0.157 changed); /home/nibbler/rc128-reference-libraries/libtandemlog_text.so",
-    "libsqlite3.so": "Unchanged since 2026-11-15: reviewed sqlite3 3.9.1 exact Linux release asset, SQLite 3.54.1",
-    "inventory": "Re-registered 2026-12-12 for the reviewed markdown 7.4.0 dependency (pubspec.lock, package contract/names, 5383 files); libraries unchanged",
+    "libsqlite3.so": "Unchanged since 2026-11-15: the sqlite3 3.9.1 and 3.9.3 Linux x64 release asset (one file), SQLite 3.54.1",
+    "inventory": "Re-registered 2026-12-22 for the reviewed sqlite3 3.9.3 and uuid 4.7.0 (pubspec.lock, 5387 files); package names, contract and libraries unchanged",
     "evidence": "design/performance-reference-qualification.md#text-engine-and-arc-accounting-refresh-2026-12-07"
   }
 }

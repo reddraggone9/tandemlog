@@ -826,6 +826,16 @@ qualified source reproduced the previous registration exactly. Dart,
 gen_snapshot, text engine, SQLite, controller, caps, limits and budgets are
 unchanged. Not a qualification; the release source is qualified afresh.
 
+### Dependency registration refresh (2026-12-22)
+
+The reviewed sqlite3 3.9.3 and uuid 4.7.0 ([dependencies.md](dependencies.md))
+change the lockfile (`99f78b3b…`) and the compiled dependency/SDK inventory
+(5,387 files, `fdeedd44…`), derived as on 2026-12-12; the same derivation on
+the 2026.12.1-rc.13 packages reproduced the previous registration exactly. The
+Linux SQLite library is the same file as before. Package names, contract,
+Dart, gen_snapshot, text engine, controller, caps, limits and budgets are
+unchanged. Not a qualification; the release source is qualified afresh.
+
 
 ### Prepared package cache metadata
 
