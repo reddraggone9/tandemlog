@@ -9,6 +9,7 @@ import '../media_episode_guide.dart';
 import '../media_notes.dart';
 import '../media_platforms.dart';
 import '../media_record.dart';
+import '../media_rows.dart' show mediaEntryNotesName, mediaRunNotesName;
 import '../media_state.dart';
 import 'media_edit_dialogs.dart';
 import 'media_menu.dart';
@@ -132,6 +133,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
 
   final _addonsKey = GlobalKey();
 
+  /// Playthroughs whose long notes are shown whole (for this visit).
+  final _openNotes = <String>{};
+
   /// Each running playthrough's section after the first, by ID.
   final _runKeys = <String, GlobalKey>{};
 
@@ -241,9 +245,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
                 e.activeWith(me, planned.companyKey(me)!) == null)
               ..._next(e, planned),
             if (offered.isNotEmpty) ..._addons(e, offered),
-            // Notes belong to the entry, not a run (rc.8, request 2026-12-14:
-            // a Notes button under the run "seems a little confusing").
-            _heading('Notes'),
+            // The entry's own notes, under a name that says so: a run's are
+            // in its section (requests 2026-12-14: one Notes button under the
+            // run "seems a little confusing"; 2026-12-23: both).
+            _heading(mediaEntryNotesName(e.type)),
             if (e.notesText.isNotEmpty)
               MediaNoteTile(
                 key: const ValueKey('media-entry-notes'),
@@ -255,7 +260,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               ListTile(
                 key: const ValueKey('media-entry-note'),
                 leading: const Icon(Icons.note_add_outlined),
-                title: const Text('Add notes'),
+                title: Text(_addNotes(mediaEntryNotesName(e.type))),
                 onTap: () => _note(e),
               ),
             if (lists.isNotEmpty) ...[
@@ -1042,6 +1047,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       ],
       if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
       if (slots.isNotEmpty) _Line(label: 'Slot', value: joinValues(slots)),
+      _runNotes(e, p, suffix: suffix),
       ...rows,
       _Actions([
         if (ongoing)
@@ -1096,6 +1102,47 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     ];
   }
 
+  /// A run's own notes, inside its section so they can only be about it
+  /// (design/media.md §11 "Playthrough notes"); long ones fold, so Finish
+  /// stays in reach. None yet: the row that adds them, if [offer].
+  Widget _runNotes(
+    MediaEntry e,
+    MediaPlaythrough p, {
+    required String suffix,
+    bool offer = true,
+  }) {
+    final name = mediaRunNotesName(e.type);
+    if (p.notes.isEmpty) {
+      return !offer
+          ? const SizedBox.shrink()
+          : ListTile(
+              key: ValueKey('media-entry-run-note$suffix'),
+              leading: const Icon(Icons.note_add_outlined),
+              title: Text(_addNotes(name)),
+              onTap: () => _note(e, run: p),
+            );
+    }
+    return MediaNoteTile(
+      key: ValueKey('media-entry-run-notes$suffix'),
+      label: name,
+      text: p.notes,
+      shortLines: 6,
+      shortBreaks: true,
+      open: _openNotes.contains(p.id),
+      onMore: () => setState(
+        () => _openNotes.contains(p.id)
+            ? _openNotes.remove(p.id)
+            : _openNotes.add(p.id),
+      ),
+      onTap: () => _note(e, run: p),
+      onOpenLink: widget.onOpenLink,
+    );
+  }
+
+  /// `Add game notes`.
+  static String _addNotes(String name) =>
+      'Add ${name[0].toLowerCase()}${name.substring(1)}';
+
   /// The platform a run is (or is meant to be) played on, with why under it
   /// ("the PC port is missing the DLC"); tap edits the playthrough.
   Widget _platformLine(
@@ -1125,6 +1172,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     if (p.platform != null || p.platformReason != null)
       _platformLine(e, p, suffix: '-next'),
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
+    _runNotes(e, p, suffix: '-next', offer: false),
     _Actions([
       if (mediaWatchType(e.type))
         ..._watchButtons(e, suffix: '-next')
@@ -1307,6 +1355,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       key: ValueKey('media-entry-earlier-${p.id}'),
       label: p.finished == null ? '' : mediaDate(p.finished!, today: today),
       value: parts.isEmpty ? 'Finished' : parts.join(' · '),
+      note: p.notes.isEmpty ? null : p.notes,
+      onOpenLink: widget.onOpenLink,
       onTap: () => _editPlaythrough(e, p),
     );
   }
@@ -1547,6 +1597,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   }
 
   Future<void> _editPlaythrough(MediaEntry e, MediaPlaythrough p) async {
+    final engine = widget.textEngine;
+    final base = MediaNotesBase.ofPlaythrough(s, e.id, p.id);
     final r = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (c) => MediaPlaythroughDialog(
@@ -1563,14 +1615,22 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         clash: (state, who, watchers, withText) =>
             _clash(e, p.id, state, who, watchers, withText),
         platforms: MediaPlatformOptions.of(s, e),
+        notesLabel: engine == null ? null : mediaRunNotesName(e.type),
       ),
     );
     if (r == null || r.length < 2) return;
+    final notes = r.remove('notes') as String?;
     await _apply(
       r['deleted'] == true
           ? 'Delete ${mediaWatchType(e.type) ? 'viewing' : 'playthrough'} of ${e.title}'
           : 'Edit ${mediaWatchType(e.type) ? 'viewing' : 'playthrough'} of ${e.title}',
-      (st) => [playthroughChange(st, e.id, r)],
+      (st) => [
+        if (r.length > 1) playthroughChange(st, e.id, r),
+        // Merges with edits received while the dialog was open, as the notes
+        // editor's save does.
+        if (notes != null)
+          ...mediaNotesChanges(engine!, base, notes, list: false),
+      ],
     );
   }
 
@@ -1943,22 +2003,34 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     );
   }
 
-  /// The entry's one notes field (request 2026-12-13: "a single, undated notes
-  /// field"), opened from the entry's Notes section (rc.8: not from a run,
-  /// and Played today moved to the run's actions). The save builds on the
-  /// notes as the dialog opened them, so edits arriving meanwhile are kept.
-  Future<void> _note(MediaEntry e) async {
-    final base = MediaNotesBase.entry(s, e.id);
+  /// Edits the entry's one notes field (request 2026-12-13: "a single, undated
+  /// notes field"), or [run]'s own. The dialog names the field, and the run by
+  /// its company. The save builds on the notes as the dialog opened them, so
+  /// edits arriving meanwhile are kept.
+  Future<void> _note(MediaEntry e, {MediaPlaythrough? run}) async {
+    final base = run == null
+        ? MediaNotesBase.entry(s, e.id)
+        : MediaNotesBase.ofPlaythrough(s, e.id, run.id);
+    final name = run == null
+        ? mediaEntryNotesName(e.type)
+        : mediaRunNotesName(e.type);
     final text = await showDialog<String>(
       context: context,
-      builder: (c) => _NoteDialog(title: e.title, text: base.text),
+      builder: (c) => _NoteDialog(
+        title: e.title,
+        subtitle: run == null
+            ? null
+            : _withText(run, watch: mediaWatchType(e.type)),
+        label: name,
+        text: base.text,
+      ),
     );
     if (text == null) return;
     if (text == base.text) return;
     final engine = widget.textEngine;
     if (engine == null) return;
     await _apply(
-      'Notes on ${e.title}',
+      '$name on ${e.title}',
       (st) => mediaNotesChanges(engine, base, text, list: false),
     );
   }
@@ -2068,6 +2140,8 @@ class _Line extends StatelessWidget {
     this.onTap,
     this.mutedValue = false,
     this.below,
+    this.note,
+    this.onOpenLink,
   });
   final String label, value;
   final String? source;
@@ -2076,6 +2150,10 @@ class _Line extends StatelessWidget {
   /// (a platform's reason): in the value column it ran 2-3 words a line at
   /// 200% (rc.5 UX review; ux-principles 40).
   final String? below;
+
+  /// A playthrough's notes, formatted, under the whole line like [below].
+  final String? note;
+  final void Function(Uri)? onOpenLink;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -2142,17 +2220,35 @@ class _Line extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: below == null
+        child: below == null && note == null
             ? row
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   row,
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4, right: 8),
-                    child: Text(below!, style: muted),
-                  ),
+                  if (below != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, right: 8),
+                      child: Text(below!, style: muted),
+                    ),
+                  if (note != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, right: 8),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: mediaNoteMaxWidth,
+                          ),
+                          child: MediaNoteText(
+                            note!,
+                            onOpenLink: onOpenLink,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
       ),
@@ -2340,8 +2436,16 @@ class _SourceCard extends StatelessWidget {
 }
 
 class _NoteDialog extends StatefulWidget {
-  const _NoteDialog({required this.title, required this.text});
-  final String title, text;
+  const _NoteDialog({
+    required this.title,
+    required this.label,
+    required this.text,
+    this.subtitle,
+  });
+  final String title, label, text;
+
+  /// Which run, for a playthrough's notes.
+  final String? subtitle;
   @override
   State<_NoteDialog> createState() => _NoteDialogState();
 }
@@ -2358,7 +2462,7 @@ class _NoteDialogState extends State<_NoteDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: MediaDialogTitle(widget.title),
+    title: MediaDialogTitle(widget.title, subtitle: widget.subtitle),
     content: TextField(
       key: const ValueKey('media-note-text'),
       controller: _text,
@@ -2368,7 +2472,7 @@ class _NoteDialogState extends State<_NoteDialog> {
       keyboardType: TextInputType.multiline,
       // Pasted links lose their tracking parameters (rc.8).
       inputFormatters: const [TrackingLinkFormatter()],
-      decoration: const InputDecoration(labelText: 'Notes'),
+      decoration: InputDecoration(labelText: widget.label),
       onChanged: (_) => setState(() {}),
     ),
     actions: [

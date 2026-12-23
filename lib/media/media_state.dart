@@ -50,8 +50,12 @@ class MediaPlaythrough {
     this.slots,
     this.order, {
     this.platformIgdb,
+    this.notes = '',
     this.derived = false,
   });
+
+  /// The playthrough's own notes field (design/media.md §2 "Notes").
+  final String notes;
 
   /// Not stored: [MediaEntry.watchingOf], a show watched partway with no
   /// run (rc.8). Never edited by id; Finish and Drop write a new one.
@@ -110,6 +114,7 @@ class MediaPlaythrough {
     // before.
     'platformIgdb': ?platformIgdb,
     'platformReason': ?platformReason,
+    if (notes.isNotEmpty) 'notes': notes,
     'slots': [...slots]..sort(),
   };
 }
@@ -1429,12 +1434,20 @@ String? _pairedIgdb(Map<String, Object?> f) {
 
 // --------------------------------------------------------------- state
 
-/// [folded] (a query through [searchText]) is in [e]'s title, part-of, notes
-/// or developers: what Media search and Add look through.
-bool mediaTextMatch(MediaEntry e, String folded) =>
+/// [folded] (a query through [searchText]) is in [e]'s title, part-of, notes,
+/// playthrough notes or developers: what Media search and Add look through.
+/// With a [person], only the notes of playthroughs they are in: a hit in
+/// another's would have nothing on their screen to show for it.
+bool mediaTextMatch(MediaEntry e, String folded, {String? person}) =>
     searchText(e.title).contains(folded) ||
     searchText(e.partOf ?? '').contains(folded) ||
     searchText(e.notesText).contains(folded) ||
+    e.playthroughs.any(
+      (p) =>
+          p.notes.isNotEmpty &&
+          (person == null || p.involves(person)) &&
+          searchText(p.notes).contains(folded),
+    ) ||
     e.list('developers').any((d) => searchText(d).contains(folded));
 
 class MediaState {
@@ -1455,9 +1468,10 @@ class MediaState {
 
   final Map<String, List<MediaRecord>> _notesOps;
 
-  /// The notes operations of an entry or list, canonical order (an editor's
-  /// base: design/media.md §2 "Notes").
-  List<MediaRecord> notesOps(String subject) => _notesOps[subject] ?? const [];
+  /// The notes operations of an entry, a list or ([mediaPlaythroughNotesField])
+  /// a playthrough, canonical order (an editor's base: design/media.md §2
+  /// "Notes").
+  List<MediaRecord> notesOps(String field) => _notesOps[field] ?? const [];
 
   factory MediaState.empty() => MediaState._(
     const {},
@@ -1553,12 +1567,12 @@ class MediaState {
   ];
 
   /// The entries [mediaTextMatch] finds, by title.
-  List<MediaEntry> search(String query, {String? type}) {
+  List<MediaEntry> search(String query, {String? type, String? person}) {
     final q = searchText(query.trim());
     return [
       for (final e in visible)
         if ((type == null || e.type == type) &&
-            (q.isEmpty || mediaTextMatch(e, q)))
+            (q.isEmpty || mediaTextMatch(e, q, person: person)))
           e,
     ]..sort(_byTitle);
   }
@@ -2391,7 +2405,8 @@ class MediaProjection {
   final MediaNotesMerge? mergeNotes;
   final _bySubject = <String, List<MediaRecord>>{};
 
-  /// Applied notes operations per subject (copy on write: states keep theirs).
+  /// Applied notes operations per field ([mediaNotesField]; copy on write:
+  /// states keep theirs).
   final _notesOps = <String, List<MediaRecord>>{};
   Map<String, List<MediaRecord>>? _notesSnapshot;
   final _notesMerged = <String, (List<MediaRecord>, String)>{};
@@ -2498,7 +2513,12 @@ class MediaProjection {
       _slots.remove(subject);
       _sources.remove(subject);
       _settings.remove(subject);
-      if (_notesOps.remove(subject) != null) _notesSnapshot = null;
+      for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
+        if (!mediaNotesFamilies.contains(op.family)) continue;
+        if (_notesOps.remove(mediaNotesField(op)) != null) {
+          _notesSnapshot = null;
+        }
+      }
       for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
         if (!_retracted.contains(op.id)) _apply(op, replaying: true);
       }
@@ -2702,19 +2722,19 @@ class MediaProjection {
 
   _EntryBuilder _entry(String id) => _entries[id] ??= _EntryBuilder(id);
 
-  /// The notes field of [subject]: the newest save's text while the saves
-  /// form one chain, else their native merge (cached per operation set).
-  String _notesField(String subject) {
-    final ops = _notesOps[subject];
+  /// The notes field [field]: the newest save's text while the saves form one
+  /// chain, else their native merge (cached per operation set).
+  String _notesField(String field) {
+    final ops = _notesOps[field];
     if (ops == null || ops.isEmpty) return '';
     final last = ops.last.value['text'] as String;
     final merge = mergeNotes;
     if (merge == null || mediaNotesChained(ops)) return last;
-    final cached = _notesMerged[subject];
+    final cached = _notesMerged[field];
     if (cached != null && identical(cached.$1, ops)) return cached.$2;
     final text = merge(ops);
     notesMerges++;
-    _notesMerged[subject] = (ops, text);
+    _notesMerged[field] = (ops, text);
     return text;
   }
 
@@ -2789,11 +2809,9 @@ class MediaProjection {
           _orderOf(op, replaying: replaying),
           op.id,
         );
-      case 'entry.notes' || 'list.notes':
-        _notesOps[op.subject] = List.unmodifiable([
-          ...?_notesOps[op.subject],
-          op,
-        ]);
+      case 'entry.notes' || 'list.notes' || 'playthrough.notes':
+        final field = mediaNotesField(op);
+        _notesOps[field] = List.unmodifiable([...?_notesOps[field], op]);
         _notesSnapshot = null;
       case 'owned.edit':
         _merge(_entry(op.subject).owned, v['owned'], op.id);
@@ -2941,6 +2959,7 @@ class MediaProjection {
           Set.unmodifiable(((f['slots'] as List?) ?? const []).cast<String>()),
           b.playOrder[p.key] ?? 0,
           platformIgdb: _pairedIgdb(f),
+          notes: _notesField(mediaPlaythroughNotesField(b.id, p.key)),
         ),
       );
     }

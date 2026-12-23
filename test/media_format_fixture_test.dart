@@ -11,6 +11,7 @@ import 'package:tandemlog/storage/unified_record.dart';
 import 'media_r2_fixture_freeze_test.dart'
     show
         notesProjectionOf,
+        playthroughNotesProjectionOf,
         projectionOf,
         rewatchProjectionOf,
         watchesProjectionOf;
@@ -49,6 +50,14 @@ const _rewatch = {
       'e910df2eceff402ea971809987412928cefdbd852aafc3e22b1d887adb9a9773',
 };
 
+/// A playthrough's own notes, frozen 2026-12-23 (README.md).
+const _runNotes = {
+  'playthrough-notes-r2.operations':
+      'b17c4d19bc438422002d87b2ad6dee4be1ff302a6812f70225337858a4ed2973',
+  'playthrough-notes-r2.projection.json':
+      '8750815dfce962886f0168d1a2075fe142ecd285101bebcb0315c9faf03ac2f2',
+};
+
 /// Recorded watches and counting from a date (rc.12), frozen 2026-12-21.
 const _watches = {
   'watches-r2.operations':
@@ -67,6 +76,7 @@ void main() {
       ..._notes,
       ..._rewatch,
       ..._watches,
+      ..._runNotes,
     }.entries) {
       expect(
         sha256.convert(File('$_dir/$name').readAsBytesSync()).toString(),
@@ -84,16 +94,17 @@ void main() {
       expect(records[i].operation.revision, 2);
       expect(records[i].operation.module, 'media');
     }
-    final notes = [
-      for (final line in _lines('notes-r2.operations'))
-        MediaRecord.decode(line),
+    final noteLines = [
+      ..._lines('notes-r2.operations'),
+      ..._lines('playthrough-notes-r2.operations'),
     ];
-    for (final (i, line) in _lines('notes-r2.operations').indexed) {
+    final notes = [for (final line in noteLines) MediaRecord.decode(line)];
+    for (final (i, line) in noteLines.indexed) {
       expect(notes[i].encode(), line);
       expect(notes[i].operation.revision, 2);
     }
-    // The r2 fixture covers the families of 2026-12-10; the notes fixture
-    // the notes fields added in rc.7.
+    // The r2 fixture covers the families of 2026-12-10; the notes fixtures
+    // the notes fields added in rc.7 and for playthroughs.
     expect({
       ...records.map((r) => r.family),
       ...notes.map((r) => r.family),
@@ -114,6 +125,23 @@ void main() {
     expect(notesProjectionOf(records.reversed), expected);
     for (var seed = 0; seed < 5; seed++) {
       expect(notesProjectionOf([...records]..shuffle(Random(seed))), expected);
+    }
+  });
+
+  test('frozen playthrough notes merge to the frozen fields in any order', () {
+    final records = [
+      for (final line in _lines('playthrough-notes-r2.operations'))
+        MediaRecord.decode(line),
+    ];
+    final expected = File(
+      '$_dir/playthrough-notes-r2.projection.json',
+    ).readAsStringSync();
+    expect(playthroughNotesProjectionOf(records), expected);
+    for (var seed = 0; seed < 5; seed++) {
+      expect(
+        playthroughNotesProjectionOf([...records]..shuffle(Random(seed))),
+        expected,
+      );
     }
   });
 

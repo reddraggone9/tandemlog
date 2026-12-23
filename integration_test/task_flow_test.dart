@@ -3,6 +3,8 @@ import 'food_products_workflow_test.dart'
 import 'food_shelf_life_workflow_test.dart'
     show registerFoodShelfLifeWorkflowTests;
 import 'food_tags_workflow_test.dart' show registerFoodTagsWorkflowTests;
+import 'media_playthrough_notes_workflow_test.dart'
+    show registerMediaPlaythroughNotesWorkflowTests;
 import 'profile_fixture.dart';
 import 'unified_history_workflow_test.dart'
     show registerUnifiedHistoryWorkflowTests;
@@ -341,6 +343,7 @@ void main() {
   registerFoodProductsWorkflowTests();
   registerFoodShelfLifeWorkflowTests();
   registerFoodTagsWorkflowTests();
+  registerMediaPlaythroughNotesWorkflowTests();
   // Integration bindings otherwise default to no timeout, overriding CLI bounds.
   binding.defaultTestTimeout = const Timeout(Duration(minutes: 3));
   registerStickyTaskGroupTests();

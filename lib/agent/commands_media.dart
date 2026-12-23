@@ -102,20 +102,43 @@ MediaEntry resolveEntry(AgentCall call, String input) => _pick(
   'entry',
 );
 
-/// The entry (positional) or `--list` whose notes a command reads or sets:
-/// subject, title and text.
-(String, String, String) _notesTarget(AgentCall call) {
-  final list = call.string('list');
+const _notesPlaythroughArg = AgentArg(
+  'playthrough',
+  'string',
+  "One playthrough of the entry instead: its ID or prefix (media show --json lists them).",
+);
+
+String _notesOwner(String title, String? playthrough) => playthrough == null
+    ? title
+    : 'playthrough ${shortId(playthrough)} of $title';
+
+/// The entry (positional), one `--playthrough` of it, or `--list` whose notes
+/// a command reads or sets: subject, title, text and playthrough.
+(String, String, String, String?) _notesTarget(AgentCall call) {
+  final list = call.string('list'), play = call.string('playthrough');
   final entry = call.string('entry');
   if ((list == null) == (entry == null)) {
     throw const AgentFailure('validation', 'Give an entry or --list.');
   }
   if (list != null) {
+    if (play != null) {
+      throw const AgentFailure(
+        'validation',
+        '--playthrough goes with an entry, not --list.',
+      );
+    }
     final l = resolveList(call, list);
-    return (l.id, l.name, l.notes);
+    return (l.id, l.name, l.notes, null);
   }
   final e = resolveEntry(call, entry!);
-  return (e.id, e.title, e.notesText);
+  if (play == null) return (e.id, e.title, e.notesText, null);
+  final id = resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
+  return (
+    e.id,
+    e.title,
+    e.playthroughs.firstWhere((p) => p.id == id).notes,
+    id,
+  );
 }
 
 MediaList resolveList(AgentCall call, String input) =>
@@ -1145,7 +1168,7 @@ List<AgentCommand> _readCommands() => [
         () => [
           entryLine(state, e, person: person),
           'id ${e.id} · rev ${entryRev(e)} · ${e.type}',
-          for (final p in e.playthroughs)
+          for (final p in e.playthroughs) ...[
             '  ${p.state} · ${[for (final w in p.who) _name(names, w)].join(' + ')}'
                 '${p.watchers.isEmpty ? '' : ' (watching: ${[for (final w in p.watchers) _name(names, w)].join(', ')})'}'
                 '${p.withText == null ? '' : ' with ${p.withText}'}'
@@ -1154,6 +1177,9 @@ List<AgentCommand> _readCommands() => [
                 '${p.platformLabel == null ? '' : ' · on ${p.platformLabel}'}'
                 '${p.minutes == null ? '' : ' · ${_hoursText(p.minutes)} h'}'
                 '${p.verdict == null ? '' : ' · ${p.verdict}'}',
+            if (p.notes.isNotEmpty)
+              '    notes: ${p.notes.replaceAll('\n', '\n    ')}',
+          ],
           for (final a in e.offeredAddons(state.today))
             '  add-on ${a.name}: ${e.addonDecisions[a.id] ?? 'not decided'}',
           if (e.notesText.isNotEmpty) 'Notes:\n${e.notesText}',
@@ -1163,7 +1189,7 @@ List<AgentCommand> _readCommands() => [
   ),
   AgentCommand(
     'media search',
-    'Entries matching title, part-of, notes or developer.',
+    'Entries matching title, part-of, notes (their playthroughs\' too) or developer.',
     CommandKind.read,
     [
       const AgentArg(
@@ -1623,7 +1649,7 @@ List<AgentCommand> _entryCommands() => [
   ),
   AgentCommand(
     'media notes get',
-    'The notes of an entry or a list: one undated Markdown field.',
+    'The notes of an entry, of one playthrough of it, or of a list: each one undated Markdown field.',
     CommandKind.read,
     [
       const AgentArg(
@@ -1633,19 +1659,27 @@ List<AgentCommand> _entryCommands() => [
         positional: true,
       ),
       const AgentArg('list', 'string', 'A list instead (ID, prefix or name).'),
+      _notesPlaythroughArg,
     ],
     (call) async {
-      final (subject, title, text) = _notesTarget(call);
-      return AgentResult({
-        'subject': subject,
-        'title': title,
-        'notes': text,
-      }, text.isEmpty ? '$title has no notes.' : text);
+      final (subject, title, text, playthrough) = _notesTarget(call);
+      return AgentResult(
+        {
+          'subject': subject,
+          'playthrough': ?playthrough,
+          'title': title,
+          'notes': text,
+        },
+        text.isEmpty
+            ? '${_notesOwner(title, playthrough)} has no notes.'
+            : text,
+      );
     },
   ),
   AgentCommand(
     'media notes set',
-    'Set the notes of an entry or a list (Markdown, up to 20,000 characters). '
+    'Set the notes of an entry (a checklist for the game), of one playthrough '
+        'of it (where that run stands) or of a list (Markdown, up to 20,000 characters). '
         'Edits made meanwhile elsewhere are merged, as with task notes.',
     CommandKind.write,
     [
@@ -1656,6 +1690,7 @@ List<AgentCommand> _entryCommands() => [
         positional: true,
       ),
       const AgentArg('list', 'string', 'A list instead (ID, prefix or name).'),
+      _notesPlaythroughArg,
       const AgentArg('text', 'string', 'The whole notes text (replaces).'),
       const AgentArg(
         'append',
@@ -1668,13 +1703,15 @@ List<AgentCommand> _entryCommands() => [
       if ((text == null) == (append == null)) {
         throw const AgentFailure('validation', 'Give --text or --append.');
       }
-      final (subject, title, _) = _notesTarget(call);
+      final (subject, title, _, playthrough) = _notesTarget(call);
       final list = call.string('list') != null;
       final engine = mediaStore(call).textEngine;
       final before = ownHead(call);
       await _apply(call, (state) {
         final base = list
             ? MediaNotesBase.list(state, subject)
+            : playthrough != null
+            ? MediaNotesBase.ofPlaythrough(state, subject, playthrough)
             : MediaNotesBase.entry(state, subject);
         final next =
             text ??
@@ -1684,7 +1721,13 @@ List<AgentCommand> _entryCommands() => [
             ].where((t) => t.isNotEmpty).join('\n\n');
         return mediaNotesChanges(engine, base, next, list: list);
       });
-      return mediaWriteResult(call, before, 'Notes set on $title.', [subject]);
+      return mediaWriteResult(
+        call,
+        before,
+        'Notes set on ${_notesOwner(title, playthrough)}.',
+        [subject],
+        extra: {'playthrough': ?playthrough},
+      );
     },
     destructive: true,
   ),

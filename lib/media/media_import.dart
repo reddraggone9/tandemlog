@@ -293,12 +293,24 @@ class MediaImportAction {
       // Shape is checked even for a present entry: a bad plan fails whole.
       final value = _entryValue(key, e, people);
       final notes = _notes(e['notes'], key);
+      final runNotes = [
+        for (final p in (e['playthroughs'] as List?) ?? const [])
+          (
+            childId('media-playthrough', key, _key(p['key'], 'playthrough')),
+            _notes((p as Map)['notes'], '$key ${p['key']}'),
+          ),
+      ];
       if (state.entries.containsKey(id)) {
         report.entriesPresent.add(key);
         continue;
       }
       out.add(_import(id, key, value));
       out.addAll(newMediaNotes(textEngine, id, notes, list: false));
+      for (final (run, text) in runNotes) {
+        out.addAll(
+          newMediaNotes(textEngine, id, text, list: false, playthrough: run),
+        );
+      }
       known.add(id);
       report.entriesNew.add(key);
     }
@@ -748,7 +760,8 @@ class MediaImportAction {
     return out;
   }
 
-  /// An item's `notes`: the Markdown of its one notes field.
+  /// An item's `notes`: the Markdown of its one notes field (an entry's, a
+  /// list's or a playthrough's).
   String _notes(Object? value, String key) => switch (value) {
     null => '',
     final String text => text,
@@ -843,6 +856,7 @@ class MediaImportAction {
         'platformIgdb',
         'platformReason',
         'slots',
+        'notes',
       }, 'playthrough');
       if ((p as Map)['platformReason'] != null && p['platform'] == null) {
         throw MediaInputFailure(

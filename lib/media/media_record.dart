@@ -32,12 +32,25 @@ const mediaFamilies = {
   'media.undo',
   'entry.notes',
   'list.notes',
+  'playthrough.notes',
 };
 
 /// The collaborative notes families (design/media.md §2 "Notes"): one
-/// undated Markdown field per entry and per list whose concurrent edits merge
-/// character by character in the shared text engine (ADR 0010).
-const mediaNotesFamilies = {'entry.notes', 'list.notes'};
+/// undated Markdown field per entry, per list and per playthrough whose
+/// concurrent edits merge character by character in the shared text engine
+/// (ADR 0010). A playthrough's saves are its entry's operations and name it
+/// in `playthrough`; an install without them stops with the update message.
+const mediaNotesFamilies = {'entry.notes', 'list.notes', 'playthrough.notes'};
+
+/// The notes field a save writes: its subject, or `entry/playthrough`.
+String mediaNotesField(MediaRecord save) => save.family == 'playthrough.notes'
+    ? mediaPlaythroughNotesField(
+        save.subject,
+        save.value['playthrough'] as String,
+      )
+    : save.subject;
+String mediaPlaythroughNotesField(String entry, String playthrough) =>
+    '$entry/$playthrough';
 
 const mediaTypes = [
   'Game',
@@ -1478,13 +1491,15 @@ void validateMediaValue(
     case 'media.undo':
       _keys(v, {'retracts'}, required: {'retracts'}, what: family);
       _operationRef(v['retracts'], 'retracts');
-    case 'entry.notes' || 'list.notes':
+    case 'entry.notes' || 'list.notes' || 'playthrough.notes':
+      final own = {if (family == 'playthrough.notes') 'playthrough'};
       _keys(
         v,
-        {'update', 'text', 'after', 'undoes'},
-        required: {'update', 'text'},
+        {...own, 'update', 'text', 'after', 'undoes'},
+        required: {...own, 'update', 'text'},
         what: family,
       );
+      if (own.isNotEmpty) _id(v['playthrough'], '$family.playthrough');
       final update = v['update'];
       if (update is! String ||
           update.isEmpty ||

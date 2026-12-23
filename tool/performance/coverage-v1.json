@@ -371,6 +371,12 @@
       "boundary": "A tag edit is one product.edit through the same changeDetails call as Keeps for, timed by food.product.keepsFor and .undo. Rename tag on 100 foods (one product.edit per food in one action) is timed by food.product.renameTag and .undo, the filter for what is in two top-level tags by food.filter.tag; see foodTagsContract. Correctness: food_tags_test, food_tags_ui_test, food_products_test. Native visible response pending."
     },
     {
+      "interaction": "Media playthrough notes: Add playthrough notes / the notes editor from a run's section, the field in the playthrough editor; session Undo",
+      "productionAPI": "mediaNotesChanges(MediaNotesBase.ofPlaythrough) -> MediaStore.apply; MediaStore.undo -> mediaNotesUndo",
+      "actualUIPath": "media_entry_page.dart _runNotes/_note(run)/_editPlaythrough; media_edit_dialogs.dart media-pt-notes",
+      "boundary": "One playthrough.notes effect on the entry through the same Yrs update, admission and single-entry incremental projection as the entry's notes, timed by media.notes.save and .undo; no label of its own. Correctness: media_playthrough_notes_test, media_playthrough_notes_ui_test, media_format_fixture_test, media_agent_cli_test. Native visible response pending."
+    },
+    {
       "interaction": "Food row ⋮ Move some…: how many + new Location, splitting them into their own row; session Undo",
       "productionAPI": "changeDetails(ids,details,['location']) via FoodInventoryPage.onDetails; undoOperations",
       "actualUIPath": "food_page.dart _moveSome/_MoveSomeDialog; main.dart onDetails",

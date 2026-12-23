@@ -7,11 +7,12 @@ import 'media_changes.dart';
 import 'media_record.dart';
 import 'media_state.dart';
 
-/// The one undated notes field of a Media entry or list (design/media.md §2
-/// "Notes"; request 2026-12-13: "a single, undated notes field"). It is the same
+/// The one undated notes field of a Media entry, list or playthrough
+/// (design/media.md §2 "Notes"; request 2026-12-13: "a single, undated notes
+/// field"; 2026-12-23: one per playthrough beside the entry's). It is the same
 /// collaborative text tasks use (ADR 0010): every save is a Yrs update in an
-/// `entry.notes` / `list.notes` operation, so two people editing the same
-/// notes at once both keep their words. Each operation also carries the text
+/// `entry.notes` / `list.notes` / `playthrough.notes` operation, so two people
+/// editing the same notes at once both keep their words. Each operation also carries the text
 /// its author saw after saving and the last notes operation it built on
 /// (`after`): while the operations form one chain, the field is simply the
 /// newest operation's text and no native call is needed; only concurrent
@@ -109,9 +110,12 @@ void _checkText(String text) {
 /// moment. A save is a change against exactly these, so edits received while
 /// the editor was open merge with it instead of being overwritten.
 class MediaNotesBase {
-  MediaNotesBase(this.subject, this.ops, this.text);
+  MediaNotesBase(this.subject, this.ops, this.text, {this.playthrough});
   final String subject;
   final List<MediaRecord> ops;
+
+  /// Whose notes, when they are a playthrough's of the entry [subject].
+  final String? playthrough;
 
   /// The field as opened (what [ops] merge to).
   final String text;
@@ -121,14 +125,34 @@ class MediaNotesBase {
     return MediaNotesBase(id, state.notesOps(id), e.notesText);
   }
 
+  static MediaNotesBase ofPlaythrough(
+    MediaState state,
+    String entry,
+    String id,
+  ) {
+    final p = requireEntry(
+      state,
+      entry,
+    ).playthroughs.where((p) => p.id == id).firstOrNull;
+    if (p == null) {
+      throw const MediaInputFailure('No such playthrough on this entry.');
+    }
+    return MediaNotesBase(
+      entry,
+      state.notesOps(mediaPlaythroughNotesField(entry, id)),
+      p.notes,
+      playthrough: id,
+    );
+  }
+
   static MediaNotesBase list(MediaState state, String id) {
     final l = requireList(state, id);
     return MediaNotesBase(id, state.notesOps(id), l.notes);
   }
 }
 
-/// Save [text] as the whole notes field of an entry ([list] false) or a list.
-/// Empty when nothing changes.
+/// Save [text] as the whole notes field [base] is of: a playthrough's, an
+/// entry's ([list] false) or a list's. Empty when nothing changes.
 List<MediaChange> mediaNotesChanges(
   NativeTextEngine engine,
   MediaNotesBase base,
@@ -137,8 +161,14 @@ List<MediaChange> mediaNotesChanges(
 }) {
   _checkText(text);
   if (text == base.text) return const [];
-  final family = list ? 'list.notes' : 'entry.notes';
+  final play = base.playthrough;
+  final family = play != null
+      ? 'playthrough.notes'
+      : list
+      ? 'list.notes'
+      : 'entry.notes';
   final value = <String, dynamic>{
+    'playthrough': ?play,
     'update': _updateFrom(
       engine,
       [for (final o in base.ops) o.value['update'] as String],
@@ -146,6 +176,7 @@ List<MediaChange> mediaNotesChanges(
       key: [
         family,
         base.subject,
+        ?play,
         for (final o in base.ops) o.id,
         text,
       ].join('\n'),
@@ -158,13 +189,14 @@ List<MediaChange> mediaNotesChanges(
   return [MediaChange(family, base.subject, value)];
 }
 
-/// The first save of the notes field of a [subject] written in the same
-/// action (a new list, an import); empty for no text.
+/// The first save of the notes field of a [subject] (or of its [playthrough])
+/// written in the same action (a new list, an import); empty for no text.
 List<MediaChange> newMediaNotes(
   NativeTextEngine? engine,
   String subject,
   String text, {
   required bool list,
+  String? playthrough,
 }) => text.isEmpty
     ? const []
     : mediaNotesChanges(
@@ -172,7 +204,7 @@ List<MediaChange> newMediaNotes(
             (throw const MediaInputFailure(
               'Notes need the native text engine.',
             )),
-        MediaNotesBase(subject, const [], ''),
+        MediaNotesBase(subject, const [], '', playthrough: playthrough),
         text,
         list: list,
       );
@@ -180,7 +212,7 @@ List<MediaChange> newMediaNotes(
 /// Undo of one notes save: a new save that takes back exactly what it did
 /// (its inserted characters deleted, its deletions restored), keeping every
 /// other edit, also later ones built on it (the engine's selective Undo of
-/// one operation, as task text Undo). [ops] are the subject's current notes
+/// one operation, as task text Undo). [ops] are the field's current notes
 /// operations.
 MediaChange mediaNotesUndo(
   NativeTextEngine engine,
@@ -206,6 +238,7 @@ MediaChange mediaNotesUndo(
     final text = prepared.commit(receiptUpdate: prepared.update).text;
     _checkText(text);
     final value = <String, dynamic>{
+      'playthrough': ?target.value['playthrough'],
       'update': prepared.update.encoded,
       'text': text,
       if (ops.isNotEmpty) 'after': ops.last.id,

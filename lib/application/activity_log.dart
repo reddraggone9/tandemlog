@@ -275,6 +275,7 @@ String activityLabel(String type) => switch (type) {
   'media.playthrough.edit' => 'Playthrough edited',
   'media.entry.notes' => 'Media notes edited',
   'media.list.notes' => 'Media list notes edited',
+  'media.playthrough.notes' => 'Media playthrough notes edited',
   'media.owned.edit' => 'Media copies changed',
   'media.list.edit' => 'Media list changed',
   'media.slot.edit' => 'Media slot changed',

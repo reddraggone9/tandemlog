@@ -370,7 +370,9 @@ MediaStore.apply of one save of that entry's notes field (a 13-line Markdown
 text; the Yrs update built against the notes as opened, admission, incremental
 projection) and MediaStore.undo of it (the engine's selective Undo of that one
 save), prospective 15ms median/20ms maximum like Start and Undo, ordinary paired
-growth. rc.13 (2026-12-22) adds `media.view.listGroups` (the 40 groups of
+growth. A playthrough's notes (2026-12-23) are saved
+and undone by the same calls on the same entry, so these two labels cover them
+(coverage-v1.json inventory). rc.13 (2026-12-22) adds `media.view.listGroups` (the 40 groups of
 the 2,000-row list, 8ms/12ms: it runs while the list page builds)
 and `media.list.moveGroup` with `.undo` (ten of its rows moved as one block,
 15ms/20ms), ordinary paired growth. Each repetition starts from a

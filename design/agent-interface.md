@@ -664,8 +664,8 @@ Reads (MCP `readOnlyHint`), all with `--format json`:
   `auto` (by source), `sources` (which source shows each field), `syncedFrom`
   (source records verbatim), playthroughs (with names and hours), add-ons with
   decisions, versions, matches, notes, owned copies and list positions.
-- `media search [query] [--type] [--max] [--for]`: title, part-of, notes and
-  developer.
+- `media search [query] [--type] [--max] [--for]`: title, part-of, notes (its
+  playthroughs' too, whoever plays) and developer.
 - `media lists [--for]`, `media list <list> [--for] [--limit] [--cursor]`:
   progress for the person (`done`, `total`, `nextEntry`; shared lists count a
   member done when finished together or by each owner, with per-owner
@@ -761,10 +761,13 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   stores a platform IGDB lacks, as typed, with no id (not with
   `--platform`). `--platform ""` clears.
 - Notes (rc.7; design/media.md §2 "Notes": one undated Markdown field per
-  entry and per list, merging concurrent edits like task notes): `media
-  notes get <entry> | --list <list>`, `media notes set <entry> | --list
-  <list> (--text <whole text> | --append <text>)` (`--append` adds after a
-  blank line). `media show` gives `notes` as the field's text. `media owned <entry> [--id]
+  entry, per list and per playthrough, merging concurrent edits like task
+  notes): `media notes get <entry> [--playthrough <id>] | --list <list>`,
+  `media notes set <entry> [--playthrough <id>] | --list <list> (--text
+  <whole text> | --append <text>)` (`--append` adds after a blank line).
+  What is about one run goes on that playthrough, what is about the game on
+  the entry. `media show` gives `notes` as the entry's text, and each
+  playthrough its own `notes` when it has any. `media owned <entry> [--id]
   [--platform] [--copy-format physical|digital] [--via] [--owner <person> |
   --shared] [--delete]`. `--owner` / `--shared` say whose copy it is
   (design/media.md §13 "Whose copy"); a new copy without either is the

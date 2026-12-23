@@ -413,7 +413,7 @@ void main() {
     );
     final row = find.byKey(const ValueKey('media-entry-notes'));
     expect(row, findsOneWidget);
-    expect(find.text('Notes'), findsWidgets);
+    expect(find.text('Game notes'), findsWidgets);
     // Undated (request 2026-12-13): no date line above the notes.
     expect(find.text('Jan 9'), findsNothing);
     // Full width: the note's text starts at the row inset.

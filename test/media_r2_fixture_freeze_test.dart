@@ -275,6 +275,64 @@ String notesProjectionOf(Iterable<MediaRecord> records) {
   })}\n';
 }
 
+/// A playthrough's own notes beside the entry's (2026-12-23): two runs, a
+/// chain, a concurrent pair, Undo of one save, the entry's field untouched.
+List<MediaRecord> playthroughNotesFixtureRecords() {
+  final ops = MediaOps(today: '2026-12-23');
+  final game = ops.add('Pebble Realm', id: uid(0x941), added: '2026-01-02');
+  for (final (id, who) in [
+    (uid(0x942), [kim, dana]),
+    (uid(0x943), [kim]),
+  ]) {
+    ops.apply(
+      (s) => [
+        playthroughChange(s, game, {
+          'id': id,
+          'state': 'inProgress',
+          'who': who,
+        }),
+      ],
+    );
+  }
+  ops.setNotes(game, '- [ ] Ring every bell');
+  List<MediaRecord> note(
+    String text, {
+    MediaNotesBase? from,
+    String writer = writerA,
+  }) => ops.apply(
+    (s) => mediaNotesChanges(
+      mediaTestEngine,
+      from ?? MediaNotesBase.ofPlaythrough(s, game, uid(0x942)),
+      text,
+      list: false,
+    ),
+    writer: writer,
+  );
+  note('Moss: at the mill.');
+  final kept = note('Moss: at the mill.\nTwo are grown.').single;
+  final opened = MediaNotesBase.ofPlaythrough(ops.state, game, uid(0x942));
+  note('Kim: near spawn.\n${opened.text}', from: opened);
+  note('${opened.text}\nDana: took one.', from: opened, writer: writerB);
+  ops.apply(
+    (s) => [
+      mediaNotesUndo(mediaTestEngine, s.notesOps(mediaNotesField(kept)), kept),
+    ],
+  );
+  return ops.all;
+}
+
+String playthroughNotesProjectionOf(Iterable<MediaRecord> records) {
+  final e = MediaState.fold(
+    records,
+    today: '2026-12-23',
+    mergeNotes: mediaNotesMerge(mediaTestEngine),
+  ).entries[uid(0x941)]!;
+  return '${const JsonEncoder.withIndent('  ').convert({
+    'notes': e.notesText,
+    'playthroughs': {for (final p in e.playthroughs) p.id: p.notes},
+  })}\n';
+}
+
 /// A rewatch's own episode count (rc.8, playthrough `episodes`): a show
 /// watched through, a rewatch planned, Watched up to 3 (starts it with its
 /// own count), an Episode entry synced after its start, then the last
@@ -534,6 +592,21 @@ void main() {
     skip: Platform.environment['TANDEMLOG_FREEZE_MEDIA_WATCHES'] == '1'
         ? false
         : 'Set TANDEMLOG_FREEZE_MEDIA_WATCHES=1 to write the watches fixtures.',
+  );
+  test(
+    'freeze the playthrough notes fixtures',
+    () {
+      final records = playthroughNotesFixtureRecords();
+      File(
+        '$_dir/playthrough-notes-r2.operations',
+      ).writeAsStringSync('${records.map((r) => r.encode()).join('\n')}\n');
+      File(
+        '$_dir/playthrough-notes-r2.projection.json',
+      ).writeAsStringSync(playthroughNotesProjectionOf(records));
+    },
+    skip: Platform.environment['TANDEMLOG_FREEZE_MEDIA_RUN_NOTES'] == '1'
+        ? false
+        : 'Set TANDEMLOG_FREEZE_MEDIA_RUN_NOTES=1 to write the playthrough notes fixtures.',
   );
   final freeze = Platform.environment['TANDEMLOG_FREEZE_MEDIA_R2'] == '1';
   test(

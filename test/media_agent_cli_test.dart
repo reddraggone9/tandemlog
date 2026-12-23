@@ -1527,6 +1527,91 @@ void main() {
     expect((await json(['media', 'notes', 'get']))['exit'], isNot(0));
   });
 
+  test('playthrough notes: set, get, shown and found beside the entry\'s, '
+      'Undo', () async {
+    await people();
+    await add('Lantern Road', ['--queue', 'none']);
+    for (final who in ['Kim', 'Dana']) {
+      final done = await json([
+        'media',
+        'playthrough',
+        'edit',
+        'Lantern Road',
+        'new',
+        '--state',
+        'inProgress',
+        '--who',
+        who,
+        '--for',
+        who,
+      ]);
+      expect(done['exit'], isNull, reason: '$done');
+    }
+    Future<List<Map>> runs() async =>
+        ((await json(['media', 'show', 'Lantern Road']))['playthroughs']
+                as List)
+            .cast<Map>();
+    final [first, second] = [for (final p in await runs()) p['id'] as String];
+    await json(['media', 'notes', 'set', 'Lantern Road', '--text', 'Bells.']);
+    final set = await json([
+      'media',
+      'notes',
+      'set',
+      'Lantern Road',
+      '--playthrough',
+      second,
+      '--text',
+      'Moss at the mill.',
+    ]);
+    expect(set['exit'], isNull, reason: '$set');
+    expect(set['playthrough'], second);
+    await json([
+      'media',
+      'notes',
+      'set',
+      'Lantern Road',
+      '--playthrough',
+      second,
+      '--append',
+      'Two are grown.',
+    ]);
+    Future<Object?> get([String? run]) async => (await json([
+      'media',
+      'notes',
+      'get',
+      'Lantern Road',
+      if (run != null) ...['--playthrough', run],
+    ]))['notes'];
+    expect(await get(second), 'Moss at the mill.\n\nTwo are grown.');
+    expect(await get(first), '');
+    expect(await get(), 'Bells.');
+    expect(
+      {for (final p in await runs()) p['id']: p['notes']},
+      {first: null, second: 'Moss at the mill.\n\nTwo are grown.'},
+    );
+    final found = await json(['media', 'search', 'moss at the']);
+    expect(found['total'], 1);
+    // Undo of the first save keeps what was appended to it.
+    final undo = await json([
+      'media',
+      'undo',
+      (set['actions'] as List).single as String,
+    ]);
+    expect(undo['exit'], isNull, reason: '$undo');
+    expect('${await get(second)}'.trim(), 'Two are grown.');
+    // A playthrough is an entry's, never a list's; an unknown one is refused.
+    for (final wrong in [
+      ['Lantern Road', '--playthrough', '00000000'],
+      ['--list', 'x', '--playthrough', second],
+    ]) {
+      expect(
+        (await json(['media', 'notes', 'get', ...wrong]))['exit'],
+        isNot(0),
+        reason: '$wrong',
+      );
+    }
+  });
+
   test('ids.tmdb: kind/ID is accepted and stored as kind:ID', () async {
     final film = await add('Paper Comet', [
       '--queue',

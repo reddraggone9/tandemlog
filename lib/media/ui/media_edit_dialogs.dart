@@ -151,8 +151,13 @@ class MediaPlaythroughDialog extends StatefulWidget {
     this.clash,
     this.platforms = const MediaPlatformOptions(),
     this.watch = false,
+    this.notesLabel,
   });
   final String title;
+
+  /// Names the playthrough's notes field (`Playthrough notes`), whose new text
+  /// is popped as `notes`; null leaves the field out.
+  final String? notesLabel;
 
   /// A film or show: watched, not played. What only games have (platform,
   /// goal, hours) shows just where the viewing already has a value.
@@ -198,10 +203,16 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
   late final _started = TextEditingController(text: p.started ?? '');
   late final _finished = TextEditingController(text: p.finished ?? '');
   late final _hours = TextEditingController(text: mediaHoursText(p.minutes));
+  late final _notes = TextEditingController(text: p.notes);
+
+  String? get _notesError => _notes.text.trimRight().length > maximumMediaNote
+      ? 'At most 20,000 characters'
+      : null;
 
   @override
   void dispose() {
     for (final c in [
+      _notes,
       _with,
       _goal,
       _platformReason,
@@ -232,6 +243,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       _clash == null &&
       _who.isNotEmpty &&
       _hoursError == null &&
+      _notesError == null &&
       MediaDateField.error(_started.text) == null &&
       (!_ended || MediaDateField.error(_finished.text) == null);
 
@@ -302,6 +314,8 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       out.remove('platformIgdb');
       if (_platform.igdb != null) out['platformIgdb'] = _platform.igdb;
     }
+    final notes = _notes.text.trimRight();
+    if (widget.notesLabel != null && notes != p.notes) out['notes'] = notes;
     return out;
   }
 
@@ -501,6 +515,20 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                 decoration: InputDecoration(
                   labelText: 'Hours',
                   errorText: _hoursError,
+                ),
+              ),
+            if (widget.notesLabel != null)
+              TextField(
+                key: const ValueKey('media-pt-notes'),
+                controller: _notes,
+                minLines: 1,
+                maxLines: 6,
+                keyboardType: TextInputType.multiline,
+                inputFormatters: const [TrackingLinkFormatter()],
+                onChanged: (_) => changed(),
+                decoration: InputDecoration(
+                  labelText: widget.notesLabel,
+                  errorText: _notesError,
                 ),
               ),
             if (widget.slots.isNotEmpty)

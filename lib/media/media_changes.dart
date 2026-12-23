@@ -704,9 +704,11 @@ Iterable<MediaChange> _unfinishedBy(
           'finished': null,
           'level': 'unknown',
         })
-      else if ({...p.who, ...p.watchers}.difference(out).isEmpty)
-        playthroughChange(state, e.id, {'id': p.id, 'deleted': true})
-      else
+      else if ({...p.who, ...p.watchers}.difference(out).isEmpty) ...[
+        // Its own notes make it a record of its own: it stays.
+        if (p.notes.isEmpty)
+          playthroughChange(state, e.id, {'id': p.id, 'deleted': true}),
+      ] else
         playthroughChange(state, e.id, {
           'id': p.id,
           'who': [

@@ -287,6 +287,27 @@ void main() {
     expect(e().watched, {kim: 3});
     expect(ops.state.doneFor(e(), kim), isFalse);
 
+    // One with notes of its own stays, and so do the notes.
+    final noted = ops.add('Reed Street', type: 'Show', auto: {'episodes': 1});
+    ops.apply(
+      (s) => watchChanges(
+        s,
+        noted,
+        person: kim,
+        episodes: ['s1e1'],
+        day: ops.today,
+      ),
+    );
+    final viewing = ops.state.entries[noted]!.playthroughs.single.id;
+    ops.apply((s) => MediaOps.runNotes(s, noted, viewing, 'With subtitles.'));
+    ops.apply(
+      (s) => unwatchChanges(s, noted, people: [kim], episodes: ['s1e1']),
+    );
+    expect(
+      ops.state.entries[noted]!.playthroughs.single.notes,
+      'With subtitles.',
+    );
+
     // A viewing with a start goes on.
     ops.apply((s) => startChanges(s, show, person: kim, started: '2026-11-01'));
     watch(['s1e4']);

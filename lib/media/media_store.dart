@@ -235,7 +235,7 @@ class MediaStore {
           mediaNotesUndo(
             unified.textEngine ??
                 (throw StateError('Notes need the native text engine.')),
-            state.notesOps(r.subject),
+            state.notesOps(mediaNotesField(r)),
             r,
           ),
     ];

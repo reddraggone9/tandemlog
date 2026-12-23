@@ -125,19 +125,33 @@ class MediaNoteTile extends StatelessWidget {
     this.onOpenLink,
     this.open = true,
     this.onMore,
+    this.label,
+    this.shortLines = 3,
+    this.shortBreaks = false,
   });
   final String text;
+
+  /// Which notes these are, small above the text where no heading says it.
+  final String? label;
   final VoidCallback? onTap;
   final void Function(Uri)? onOpenLink;
 
-  /// Shown whole; else its first [_shortLines] lines as plain text. [onMore]
+  /// Shown whole; else its first [shortLines] lines as plain text. [onMore]
   /// switches between the two; null: always whole, with no button.
   final bool open;
   final VoidCallback? onMore;
-  static const _shortLines = 3;
+  final int shortLines;
+
+  /// The short text keeps its line breaks (a run's notes are often one thing
+  /// a line) instead of running on to say more in fewer lines.
+  final bool shortBreaks;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final body = onMore == null
+        ? MediaNoteText(text, onOpenLink: onOpenLink)
+        : LayoutBuilder(builder: _short);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -148,9 +162,22 @@ class MediaNoteTile extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: mediaNoteMaxWidth),
-            child: onMore == null
-                ? MediaNoteText(text, onOpenLink: onOpenLink)
-                : LayoutBuilder(builder: _short),
+            child: label == null
+                ? body
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        label!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      body,
+                    ],
+                  ),
           ),
         ),
       ),
@@ -161,13 +188,13 @@ class MediaNoteTile extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodyLarge;
     final plain = [
       for (final line in text.split('\n')) ?mediaNotePlainLine(line),
-    ].join(' ');
+    ].join(shortBreaks ? '\n' : ' ');
     final painter = TextPainter(
       text: TextSpan(
         text: plain,
         style: DefaultTextStyle.of(context).style.merge(style),
       ),
-      maxLines: _shortLines,
+      maxLines: shortLines,
       textScaler: MediaQuery.textScalerOf(context),
       textDirection: Directionality.of(context),
     )..layout(maxWidth: box.maxWidth);
@@ -184,7 +211,7 @@ class MediaNoteTile extends StatelessWidget {
         else
           Text(
             plain,
-            maxLines: _shortLines,
+            maxLines: shortLines,
             overflow: TextOverflow.ellipsis,
             style: style,
           ),

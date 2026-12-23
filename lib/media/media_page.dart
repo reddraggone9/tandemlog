@@ -230,7 +230,9 @@ class MediaPageState extends State<MediaPage> {
   }
 
   bool _rowSearch(MediaBacklogRow r, String q) {
-    if (r.entry != null) return mediaTextMatch(r.entry!, q);
+    if (r.entry != null) {
+      return mediaTextMatch(r.entry!, q, person: widget.person);
+    }
     final run = r.run!;
     return searchText(run.list.name).contains(q) ||
         run.members.any((m) => searchText(m.entry.title).contains(q));
@@ -238,7 +240,7 @@ class MediaPageState extends State<MediaPage> {
 
   bool _passes(MediaEntry e, {bool saved = false}) =>
       _applied.every((f) => _entryFilter(e, f, saved: saved)) &&
-      (_query.isEmpty || mediaTextMatch(e, _query));
+      (_query.isEmpty || mediaTextMatch(e, _query, person: widget.person));
 
   /// Filters this view and kind offer: Owned, unplanned has no Not owned or
   /// Saved for watching; Not owned and Saved for watching are games' (owned
@@ -739,7 +741,7 @@ class MediaPageState extends State<MediaPage> {
     final own = q.isEmpty
         ? const <MediaEntry>[]
         : [
-            for (final e in widget.state.search(text))
+            for (final e in widget.state.search(text, person: person))
               if (_kind(e)) e,
           ];
     final ownTitles = {for (final e in own) searchText(e.title)};
@@ -1398,7 +1400,11 @@ class MediaPageState extends State<MediaPage> {
         _ => null,
       },
     ),
-    line3: mediaLatestNote(r.entry),
+    line3: mediaLatestNote(
+      r.entry,
+      run: r.playthrough,
+      several: r.entry.activesOf(person).length > 1,
+    ),
     // Opens the entry at this row's run (a game can have several going).
     onTap: widget.busy
         ? null
@@ -1727,7 +1733,7 @@ class MediaPageState extends State<MediaPage> {
       replay: r.row.since != null && widget.state.doneFor(e, person),
       dimmed: !mediaReleased(e.released, widget.state.today),
       line2: mediaBacklogLine(e, person: person),
-      line3: mediaLatestNote(e),
+      line3: mediaLatestNote(e, run: e.plannedOf(person)),
       trailing: trailing,
       selected: selected,
       onTap: tap,

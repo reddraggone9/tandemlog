@@ -110,6 +110,19 @@ class MediaOps {
         list: false,
       ).single;
 
+  /// The changes that save [text] as the notes of one playthrough.
+  static List<MediaChange> runNotes(
+    MediaState s,
+    String entry,
+    String playthrough,
+    String text,
+  ) => mediaNotesChanges(
+    mediaTestEngine,
+    MediaNotesBase.ofPlaythrough(s, entry, playthrough),
+    text,
+    list: false,
+  );
+
   /// Writes the changes [plan] builds against the current state.
   List<MediaRecord> apply(
     List<MediaChange> Function(MediaState state) plan, {

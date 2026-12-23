@@ -80,7 +80,7 @@ setting ID; the space for Undo):
 | `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
 | `owned.edit` | one item `{id, …fields, deleted?}` |
-| `entry.notes`, `list.notes` | one save of the entry's or list's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back) |
+| `entry.notes`, `list.notes`, `playthrough.notes` | one save of the entry's, list's or playthrough's notes field: `update` (Yrs update, Base64), `text` (the field as its author saw it after saving), `after` (the last notes save it built on), `undoes` (a save it takes back); `playthrough.notes` is its entry's operation and names the `playthrough` (branch `vex/playthrough-notes`, unreleased) |
 | `list.edit` | `values` (name, kind, owners, catalog, deleted) and `members[]` `{entry, auto?, in?, excluded?, manualPosition?, after?}` |
 | `run.edit` | `values` (list, queue, person for a Solo run / people for a Together run, goal, scope `all`/`chosen`, `since` a day or null, deleted) and `members[]` `{entry, in?, last?, since?}` (`since` a day, `ever` or null) |
 | `queue.edit` | `queue` Solo with `person`, or `queue` Together with `people` (sorted, unique, at least one); `rows[]` `{target, kind entry/run, position?, saved?, removed?, since?}` (`since` a day or null, entry rows only) |
@@ -126,6 +126,21 @@ last writer wins, because merging two renames of a short label gives
 garbage: an entry's title, list and slot names, run and playthrough goals
 and the platform reason.
 An import plan's `notes` are the first save of the field.
+
+**Playthrough notes** (requests 2026-12-22: "Slap that in the … playthrough's
+notes. Notes are per-playthrough, right?", and 2026-12-23 on keeping the
+entry's field and adding an optional one to each playthrough: "Both";
+branch `vex/playthrough-notes`, unreleased). What belongs to one run (where
+its base is, what to bring next time) sits on that run; what belongs to the
+game (a checklist, a watch order) stays on the entry. It is the same field
+as above in every way (Markdown, undated, merging, 20,000 characters, Undo of
+one save): family `playthrough.notes`, an operation of the entry that names
+its `playthrough`. The notes go where the playthrough goes: kept when a plan
+starts and when a run ends, not carried to the next run, gone with a deleted
+playthrough and back with its Undo. A playthrough shared by two people is one
+record, so whoever is in it sees and edits its notes, as its goal and dates.
+An install without the family stops with the update message; a playthrough
+without notes reads and hashes as before.
 
 **Platform and why** (request 2026-12-12: "do we have the ability to
 indicate the platform I intend to play a game on and what platform each
@@ -503,11 +518,12 @@ plan before anything is written).
   layer from `source` (default `import`); with `source: "*"` it is keyed by
   source. Playthroughs `{key, state, who[], watchers?, with?, goal?,
   started?, finished?, level?, verdict?, hours?|minutes?, platform?,
-  slots?}`. Owned copies `{platform, platformIgdb?, format?, via?,
+  slots?, notes?}`. Owned copies `{platform, platformIgdb?, format?, via?,
   person?}` (`person` a name, rc.6: whose copy it is; none = shared).
   Layer hours (`hltbMainHours`, `hltb100Hours`, `playHours`)
   become whole minutes, numeric catalogue ids become text, `watches` keys
-  start with a name. `notes` is the Markdown of the notes field.
+  start with a name. `notes` is the Markdown of the notes field (an
+  entry's, or a playthrough's own).
 - `lists[]`: `{key, name, kind, notes?, owners?, catalog?, members[{entry,
   auto?, excluded?, manualPosition?, after?}]}`.
 - `runs[]`: `{key, list, queue, person (Solo) | people[] (Together), goal?,
@@ -711,7 +727,8 @@ Solo` at phone width), tap and the long press labelled `Add to Together`
 dialog, a queue chip row, any footer hint.
 
 **Search** (the field when not adding). Filters the current view's rows by
-title, part of, note text and developer, keeping its grouping.
+title, part of, note text (with the notes of playthroughs the person is in)
+and developer, keeping its grouping.
 Every Media search ignores case and accents, in the text and in what is
 typed (`pokemon` finds Pokémon, `lodz` finds Łódź): this one, Add's own entries, a list page,
 the lists chooser, the pickers and the CLI's `media search`
@@ -1260,10 +1277,25 @@ where do its facts come from?*
   undecided; a decided one long-presses to a sheet titled with the add-on:
   Mark not decided (to a screen reader the switch's own long press, labelled
   `Mark not decided`). No caption.
-- **Notes** (rc.7: one undated field, §2 "Notes"): the text across the
+- **Playthrough notes** (§2; `Viewing notes` for films and shows). UX brief
+  (2026-12-23, before building). Question: *where was this run, and what did I
+  want to do next?* Seen without looking for it: line 3 of the run's In
+  progress row (and of a Backlog row whose plan has notes; a run without its
+  own shows the entry's, which says `Game notes:` when several runs are going), and in the run's own section after its facts, under
+  a small label. More than six lines fold to six with `More`, line breaks
+  kept, so Finish stays in reach. None yet: `Add playthrough notes` on a run
+  that is going. Next playthrough shows them when it has any; an earlier one
+  under its row. Tap opens the notes editor, titled with the game and the
+  run's company; the playthrough editor has the same field, which is how a
+  planned or earlier run gets notes. *Which field?* is answered by names, not
+  by a question: the two are never both called `Notes` (request 2026-12-14,
+  about a Notes button under a run that wrote the entry's: "that seems a
+  little confusing"). Left out: dates, several notes per run, moving a note
+  between the two, a row on a show being watched with no viewing of its own
+  (nothing to attach it to). Next action: Undo, or back to the game.
+- **Game notes** (`Show notes`, `Film notes`, …; rc.7: one undated field, §2 "Notes"): the text across the
   full width, formatted as Markdown ("Notes as Markdown" below); when
-  empty an "Add notes" row (rc.8: notes belong to the entry, so there is no
-  Notes button under a run; request 2026-12-14). Tapping a link opens it in
+  empty an "Add game notes" row. Tapping a link opens it in
   the browser; tapping anywhere else opens the notes editor: the raw
   Markdown, Cancel, Save (one Undo; clearing the text empties the field).
   A link pasted into entry or list notes loses its tracking parameters
@@ -1538,7 +1570,7 @@ app now; the "no" rows are by design.
 | Planned (next) playthrough: create | yes (rc.3; any game rc.4) | Plan / Plan a replay |
 | Run: start over from a day; member replay / count earlier play | yes (rc.12) | Edit run "Start over from"; member long-press |
 | Platform meant to be used, and why | yes (rc.4) | playthrough editor; Next playthrough's Platform line |
-| Notes | yes (12-12; one undated merging field rc.7) | Markdown |
+| Notes: the entry's, a list's, a playthrough's | yes (12-12; one undated merging field each, rc.7; playthroughs 12-23) | Markdown |
 | Entry title, type, released, part of, delete | yes (12-12) | |
 | Manual values over sources | yes (12-12) | empty values too (rc.3) |
 | Watched episodes per person | no, by design | decided 12-10 |

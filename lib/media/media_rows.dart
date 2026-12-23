@@ -47,10 +47,33 @@ String mediaHours(int minutes) {
   return '$whole${half ? '½' : ''} h';
 }
 
-/// First line of the entry's notes as plain text (Markdown link labels, no
-/// list markers).
-String? mediaLatestNote(MediaEntry e) =>
-    e.notesText.isEmpty ? null : mediaNotePlainLine(e.notesText);
+/// What a row shows of the notes: the first line of [run]'s own, else of the
+/// entry's, as plain text (Markdown link labels, no list markers). With
+/// [several] runs going, each a row, the entry's are named, or they would read
+/// as this run's (UX review 2026-12-23).
+String? mediaLatestNote(
+  MediaEntry e, {
+  MediaPlaythrough? run,
+  bool several = false,
+}) {
+  final own = run == null ? null : mediaNotePlainLine(run.notes);
+  if (own != null || e.notesText.isEmpty) return own;
+  final line = mediaNotePlainLine(e.notesText);
+  return several && line != null
+      ? '${mediaEntryNotesName(e.type)}: $line'
+      : line;
+}
+
+/// The two notes fields never share a name (request 2026-12-14, about a Notes
+/// button under a run that wrote the game's: "that seems a little
+/// confusing"): what belongs to a playthrough, and what to the entry.
+String mediaRunNotesName(String type) =>
+    mediaWatchType(type) ? 'Viewing notes' : 'Playthrough notes';
+String mediaEntryNotesName(String type) => switch (type) {
+  'Movie' => 'Film notes',
+  'Other' => 'Notes',
+  _ => '$type notes',
+};
 
 String? _goal(String? goal) =>
     goal == null || goal.trim().isEmpty || goal == 'Credits'

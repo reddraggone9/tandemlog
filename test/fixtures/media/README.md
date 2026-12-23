@@ -50,6 +50,12 @@ written Media.
 - `rewatch-r2.projection.json` — SHA-256
   `5edab75ee6126000cf999462abd5eb1b405d694c20be30ac3868a024c07d8af2`.
   Lifetime count unchanged (8), the finished rewatch with its own count.
+- `playthrough-notes-r2.operations` — SHA-256
+  `b17c4d19bc438422002d87b2ad6dee4be1ff302a6812f70225337858a4ed2973`.
+  Added 2026-12-23: a playthrough's own notes (`playthrough.notes`) beside the
+  entry's: a chain, a concurrent pair, an Undo; a second run without any.
+- `playthrough-notes-r2.projection.json` — SHA-256
+  `8750815dfce962886f0168d1a2075fe142ecd285101bebcb0315c9faf03ac2f2`.
 - `matches-r2.operations` — SHA-256
   `fa3edb42626380ab5ba54e0b39ae3be56ca7cbd043d6ed0a5fa7480a8723dd6b`.
   An Add and a TMDB `entry.auto` whose `matches` carry `overview` and
