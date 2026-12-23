@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/food_rows.dart';
@@ -62,6 +64,44 @@ List<FoodOperation> _tag(
 }
 
 void main() {
+  test('isFoodTag agrees with parseFoodTag on every spelling', () {
+    final random = Random(7);
+    const parts = [
+      ' ',
+      ' ',
+      '>',
+      ' > ',
+      '-',
+      '->',
+      'a',
+      'B',
+      'é',
+      '\u00a0',
+      '→',
+      '›',
+      '\t',
+      '\u0000',
+      '\ufeff',
+      '~',
+      'x > y',
+    ];
+    var valid = 0;
+    for (var i = 0; i < 60000; i++) {
+      final tag = [
+        for (var n = random.nextInt(12); n >= 0; n--)
+          parts[random.nextInt(parts.length)],
+      ].join();
+      expect(isFoodTag(tag), parseFoodTag(tag) == tag, reason: '"$tag"');
+      if (isFoodTag(tag)) valid++;
+    }
+    expect(valid, greaterThan(500));
+    for (final n in [199, 200, 201]) {
+      expect(isFoodTag('a' * n), n <= 200);
+    }
+    expect(isFoodTag(List.filled(6, 'a').join(' > ')), isTrue);
+    expect(isFoodTag(List.filled(7, 'a').join(' > ')), isFalse);
+  });
+
   test('a tag is read however its levels are separated', () {
     for (final text in [
       'Snacks > Candy > Hard candy',
