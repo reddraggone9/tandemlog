@@ -30,7 +30,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   V3 uses literal closure paths plus tooling/native/lockfile; older schemes retain
   their original exclusions. This changes neither identity meaning nor budgets.
 - **Limits:** `limits-v1.json` SHA-256
-  `db8b0911a77cb0572c554fbb387383dda0f116ae007d28d09ee50173fc8151d5`, also pinned in
+  `8dd9561ac2366ea7ccfc43cb5157d483c025dba8c65b1f8aa4bdbab26d6ec389`, also pinned in
   `validate.yml`. It retains the one-sample automatic-confirmation rule and every
   existing budget, adding four Keeps for labels at the existing Food edit/undo limits
   and six prospective `media.*` labels (2026.12.1-rc.1), plus `media.notes.save` and
@@ -152,7 +152,7 @@ retained as evidence, never retried on unchanged source.
    /usr/bin/python3 "$qualification_source/tool/performance/run_gate.py" \
      --repo "$qualification_source" --dart "$reviewed_dart" \
      --native-library "$reviewed_native" --sqlite-library "$reviewed_sqlite" \
-     --expected-limits-sha256 db8b0911a77cb0572c554fbb387383dda0f116ae007d28d09ee50173fc8151d5 \
+     --expected-limits-sha256 8dd9561ac2366ea7ccfc43cb5157d483c025dba8c65b1f8aa4bdbab26d6ec389 \
      --reference-request "$qualification_request" --output "$qualification_run"
    ```
 

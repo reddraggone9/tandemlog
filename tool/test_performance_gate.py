@@ -286,7 +286,7 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
         frozen=json.loads((PATH.parent/'original-action-ids-v1.json').read_text())['actions']
         self.assertEqual(len(frozen),146)
         self.assertTrue(set(frozen).issubset(coverage))
-        self.assertEqual(len(coverage),274)
+        self.assertEqual(len(coverage),277)
         self.assertIn('activity.read.derive', coverage)
         for values in limits['actionsBySize'].values():
             self.assertEqual(values['activity.read.derive'], {'medianMs':15,'maxMs':30})
@@ -294,12 +294,15 @@ class AdditiveFixtureConfigTests(unittest.TestCase):
             'edit','edit.undo','bulkEdit','bulkEdit.undo','merge','merge.undo',
             'addWithProduct','addWithProduct.undo','import.dryRun','import.commit',
             'import.retry','import.undo','keepsFor','keepsFor.undo',
-            'importEstimated.commit','importEstimated.undo')}
+            'importEstimated.commit','importEstimated.undo','renameTag','renameTag.undo')}
         self.assertEqual({a for a in coverage if a.startswith('food.product.')},products)
         for values in limits['actionsBySize'].values():
             for action in products:
                 self.assertEqual(values[action],{'medianMs':15,'maxMs':20})
         self.assertTrue(limits['prospectiveFoodProductBudgets']['declaredBeforeMeasurement'])
+        for values in limits['actionsBySize'].values():
+            self.assertEqual(values['food.filter.tag'],values['food.filter.search'])
+        self.assertTrue(limits['prospectiveFoodTagBudgets']['declaredBeforeMeasurement'])
         move = {'food.moveSome','food.moveSome.undo'}
         self.assertEqual({a for a in coverage if a.startswith('food.moveSome')},move)
         for values in limits['actionsBySize'].values():
@@ -517,6 +520,11 @@ class CalibratedInitialLimitTests(unittest.TestCase):
                 budgets['additionalPairedScaling']['food-own-history']['rules']]
         for table in tables:
             for label in added:self.assertEqual(table.pop(label),table['food.product.import.undo'])
+        # Tag labels added 2026-12-23 at the limits of the edits and filters beside them.
+        for table in tables:
+            for label in ('food.product.renameTag','food.product.renameTag.undo'):
+                self.assertEqual(table.pop(label),table['food.product.import.undo'])
+            self.assertEqual(table.pop('food.filter.tag'),table['food.filter.search'])
         # Media labels added 2026-12-09 with their own prospective budgets
         # (checked in test_original146_and_converted_metrics...); no earlier number changes.
         for table in tables:
@@ -540,7 +548,7 @@ class CalibratedInitialLimitTests(unittest.TestCase):
         opening=('startup.','agent.')
         for values in limits['actionsBySize'].values():
             ordinary={k:v for k,v in values.items() if not k.startswith(opening)}
-            self.assertEqual(len(ordinary),258)
+            self.assertEqual(len(ordinary),261)
             self.assertEqual(sum(k.startswith('startup.') for k in values),8)
             self.assertEqual(sum(k.startswith('agent.') for k in values),8)
             for bound in ordinary.values():

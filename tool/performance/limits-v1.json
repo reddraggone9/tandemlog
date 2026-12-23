@@ -312,6 +312,10 @@
         "medianMs": 10,
         "maxMs": 15
       },
+      "food.filter.tag": {
+        "medianMs": 10,
+        "maxMs": 15
+      },
       "refresh.tasks.unchanged": {
         "medianMs": 10,
         "maxMs": 15
@@ -1000,6 +1004,14 @@
         "medianMs": 15,
         "maxMs": 20
       },
+      "food.product.renameTag": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "food.product.renameTag.undo": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
       "food.product.importEstimated.commit": {
         "medianMs": 15,
         "maxMs": 20
@@ -1407,6 +1419,10 @@
         "maxMs": 15
       },
       "food.filter.retention": {
+        "medianMs": 10,
+        "maxMs": 15
+      },
+      "food.filter.tag": {
         "medianMs": 10,
         "maxMs": 15
       },
@@ -2098,6 +2114,14 @@
         "medianMs": 15,
         "maxMs": 20
       },
+      "food.product.renameTag": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "food.product.renameTag.undo": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
       "food.product.importEstimated.commit": {
         "medianMs": 15,
         "maxMs": 20
@@ -2505,6 +2529,10 @@
         "maxMs": 15
       },
       "food.filter.retention": {
+        "medianMs": 10,
+        "maxMs": 15
+      },
+      "food.filter.tag": {
         "medianMs": 10,
         "maxMs": 15
       },
@@ -3196,6 +3224,14 @@
         "medianMs": 15,
         "maxMs": 20
       },
+      "food.product.renameTag": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
+      "food.product.renameTag.undo": {
+        "medianMs": 15,
+        "maxMs": 20
+      },
       "food.product.importEstimated.commit": {
         "medianMs": 15,
         "maxMs": 20
@@ -3757,6 +3793,12 @@
         "maximumAdditiveMs": 5
       },
       "food.filter.retention": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "food.filter.tag": {
         "maxMedianRatio": 1.25,
         "medianAdditiveMs": 3,
         "maxMaximumRatio": 1.4,
@@ -4794,6 +4836,18 @@
         "maxMaximumRatio": 1.4,
         "maximumAdditiveMs": 5
       },
+      "food.product.renameTag": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
+      "food.product.renameTag.undo": {
+        "maxMedianRatio": 1.25,
+        "medianAdditiveMs": 3,
+        "maxMaximumRatio": 1.4,
+        "maximumAdditiveMs": 5
+      },
       "food.product.importEstimated.commit": {
         "maxMedianRatio": 1.25,
         "medianAdditiveMs": 3,
@@ -5409,6 +5463,12 @@
           "maximumAdditiveMs": 5
         },
         "food.filter.retention": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "food.filter.tag": {
           "maxMedianRatio": 1.25,
           "medianAdditiveMs": 3,
           "maxMaximumRatio": 1.4,
@@ -6446,6 +6506,18 @@
           "maxMaximumRatio": 1.4,
           "maximumAdditiveMs": 5
         },
+        "food.product.renameTag": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
+        "food.product.renameTag.undo": {
+          "maxMedianRatio": 1.25,
+          "medianAdditiveMs": 3,
+          "maxMaximumRatio": 1.4,
+          "maximumAdditiveMs": 5
+        },
         "food.product.importEstimated.commit": {
           "maxMedianRatio": 1.25,
           "medianAdditiveMs": 3,
@@ -6640,6 +6712,12 @@
     "declaredBeforeMeasurement": true,
     "actions": 2,
     "basis": "15ms median /20ms maximum per shape: Move some is one Location changeDetails over a row's containers, the same production path and bound as existing Food details/Undo and food.product.bulkEdit. Includes confirmation and session Undo. No new-action measurements used; previous calibrated bounds unchanged.",
+    "qualificationPending": true
+  },
+  "prospectiveFoodTagBudgets": {
+    "declaredBeforeMeasurement": true,
+    "actions": 3,
+    "basis": "Declared 2026-12-23 before any measurement, for the release that ships food tags (design/food-tags.md). food.product.renameTag and its Undo 15ms median /20ms maximum like food.product.keepsFor, although the one action edits 100 foods: the write runs beside the UI, where 16.7ms is a frame. food.filter.tag 10ms/15ms like the other food.filter labels, over 200 foods beside the fixture's. Ordinary paired growth. No existing bound changed.",
     "qualificationPending": true
   },
   "prospectiveAgentCliBudgets": {
