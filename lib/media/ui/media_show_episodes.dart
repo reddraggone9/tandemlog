@@ -776,6 +776,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         entry.playthroughs.any((p) => p.state == 'finished' && p.involves(me));
     // Something before it isn't watched yet.
     final seen = state.shownEpisodes(e, me, since: since);
+    final again = state.rewatchOf(e, me);
     final behind =
         !whole &&
         (_seasonsOf(state, e).any(
@@ -856,7 +857,19 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       case 'not':
         await episodeWrite(
           '$name not watched',
-          (s) => unwatchChanges(s, e.id, people: [me], episodes: [id]),
+          (s) => unwatchChanges(
+            s,
+            e.id,
+            people: [me],
+            episodes: [id],
+            // Seen this time: what was watched before stays.
+            since: id == null || !seen.contains(id)
+                ? null
+                : since ??
+                      (again?.active ?? false
+                          ? again!.started
+                          : s.passOf(e, me)?.dayOf(id)),
+          ),
         );
       default:
         final upTo = choice == 'up-to';

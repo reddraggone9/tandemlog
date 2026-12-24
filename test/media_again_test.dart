@@ -334,6 +334,183 @@ void registerMediaAgainTests() {
     expect(x.s.watchedNow(x.e, kim), (watched: 1, total: 12));
   });
 
+  group('what is no way through it again, or not only', () {
+    test('a season never watched before it: the list is done, the show is '
+        'not', () {
+      final x = _Show(
+        watches: _seen(kim, 2, 1, 4, '2020-02-01'),
+        seasonSince: {2: _day},
+      );
+      x.watch([
+        for (var s = 2; s <= 3; s++)
+          for (var n = 1; n <= 4; n++) 's${s}e$n',
+      ]);
+      expect(x.e.playthroughs, isEmpty);
+      expect(x.pass(), isNull, reason: 'over, though season 1 is left');
+      expect(x.inProgress(), [('solo Kelp Street', 8, 12)]);
+    });
+
+    test('a part of it finishes no rewatch planned for all of it', () {
+      final x = _Show(
+        watches: {
+          ..._twoSeasons(),
+          ..._seen(kim, 3, 1, 4, '2020-03-01'),
+          ..._seen(kim, 2, 1, 4, '2026-12-12'),
+          ..._seen(kim, 3, 1, 3, '2026-12-13'),
+        },
+        seasonSince: {2: _day, 3: _day},
+      );
+      x.ops.apply((s) => [planChange(s, x.show, person: kim)]);
+      x.watch(['s3e4']);
+      final p = x.e.playthroughs.single;
+      expect((p.state, p.started), ('inProgress', _today));
+      expect(x.s.watchedNow(x.e, kim), (watched: 1, total: 12));
+    });
+
+    test('a first viewing started by hand counts as before', () {
+      final x = _Show(since: _day);
+      x.ops.apply(
+        (s) => startChanges(s, x.show, person: kim, started: '2026-12-01'),
+      );
+      x.watch(['s1e1', 's1e2', 's1e3', 's1e4'], day: '2026-12-02');
+      x.watch(['s2e1'], day: '2026-12-15');
+      expect(x.pass(), isNull);
+      expect(x.inProgress(), [('solo Kelp Street', 5, 12)]);
+    });
+
+    test('a Together list leaves a first viewing alone until both watch', () {
+      final x = _Show(
+        watches: {
+          ..._seen(kim, 1, 1, 4, '2026-12-01'),
+          ..._seen(kim, 2, 1, 1, '2026-12-05'),
+        },
+        since: _day,
+        together: true,
+      );
+      expect(x.pass(), isNull);
+      expect(x.inProgress(), [('solo Kelp Street', 5, 12)]);
+      x.watch(['s2e2']);
+      expect(x.inProgress(), [('solo Kelp Street', 6, 12)]);
+      x.watch(['s1e1'], who: [kim, dana]);
+      expect(x.pass()!.watched, 2, reason: 'S1E1 and S2E2, since the day');
+      expect(x.inProgress().single.$1, 'together Kelp Street');
+    });
+
+    test('episodes before it that the list does not have keep their mark', () {
+      final x = _Show(watches: _twoSeasons(), since: _day);
+      x.ops.apply(
+        (s) => [
+          listChange(
+            x.list,
+            members: [
+              {'entry': x.season[0], 'in': false},
+            ],
+          ),
+        ],
+      );
+      expect(x.pass()!.from.season, 2);
+      expect(x.s.shownEpisodes(x.e, kim), {'s1e1', 's1e2', 's1e3', 's1e4'});
+    });
+
+    test('a dropped show whose next season is watched is in progress', () {
+      final x = _Show(watches: _seen(kim, 1, 1, 4, '2025-01-01'));
+      x.ops.apply(
+        (s) => dropChanges(
+          s,
+          x.show,
+          person: kim,
+          date: '2025-02-01',
+          household: [kim, dana],
+        ),
+      );
+      expect(x.inProgress(), isEmpty);
+      x.watch(['s2e1']);
+      expect(x.inProgress(), [('solo Kelp Street: Season 2', 1, 4)]);
+    });
+
+    test('the list one began comes before another that waits', () {
+      final x = _Show(watches: _twoSeasons(), since: _day, together: true);
+      x.watch(['s1e1', 's1e2'], who: [kim, dana], day: '2026-12-11');
+      final other = newMediaId();
+      x.ops.apply(
+        (s) => [
+          runChange(
+            other,
+            values: {
+              'list': x.list,
+              'person': kim,
+              'queue': 'Solo',
+              'scope': 'all',
+              'since': '2026-12-15',
+            },
+          ),
+          queueAddChange(s, kim, 'Solo', other, kind: 'run'),
+        ],
+      );
+      expect(x.inProgress(), [('together Kelp Street', 2, 12)]);
+    });
+  });
+
+  test('Not watched takes back this time only', () {
+    final all = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
+    final x = _Show(watches: all, since: _day);
+    x.ops.apply(
+      (s) => finishChanges(s, x.show, person: kim, date: '2020-03-01'),
+    );
+    x.watch(['s1e1']);
+    x.ops.apply(
+      (s) => unwatchChanges(
+        s,
+        x.show,
+        people: [kim],
+        episodes: ['s1e1'],
+        since: x.pass()!.dayOf('s1e1'),
+      ),
+    );
+    expect(x.pass()!.watched, 0);
+    expect(x.e.watched[kim], 12);
+    expect(x.e.playthroughs.single.finished, '2020-03-01');
+  });
+
+  testWidgets('together: all of it, also for the one who is behind; Not '
+      'watched in the menu', (tester) async {
+    final all = {
+      ..._twoSeasons(),
+      ..._seen(kim, 3, 1, 4, '2020-03-01'),
+      ..._seen(dana, 1, 1, 4, '2020-01-01'),
+    };
+    final x = _Show(watches: all, since: _day, together: true);
+    x.watch(['s1e1', 's1e2'], who: [kim, dana]);
+    x.watch(['s1e3']);
+    await _pump(
+      tester,
+      (apply) => MediaEntryPage(
+        state: x.s,
+        entryId: x.show,
+        person: kim,
+        people: const {kim: 'Kim', dana: 'Dana'},
+        onApply: apply,
+        onOpenList: (_, {runId}) {},
+        episodes: _Guide(),
+      ),
+      x.ops,
+    );
+    await tester.ensureVisible(find.text('E3'));
+    await tester.tap(find.text('E3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-episode-not')));
+    await tester.pumpAndSettle();
+    expect(x.pass()!.watched, 2);
+    expect(x.e.watched[kim], 12);
+    x.watch(['s1e3']);
+    await tester.ensureVisible(find.text('Watched all of it'));
+    await tester.tap(find.text('Watched all of it'));
+    await tester.pumpAndSettle();
+    expect(x.pass(), isNull);
+    expect(x.e.watched[dana], 12);
+    expect(x.inProgress(dana), isEmpty);
+  });
+
   testWidgets('its page goes on from there and counts it', (tester) async {
     final x = _Show(watches: _twoSeasons(), seasonSince: {2: _day});
     await _pump(

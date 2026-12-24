@@ -705,7 +705,8 @@ List<MediaChange> watchChanges(
   }
   final total = e.watchTotal;
   // Watched again as a list counts it: the whole is what that has left.
-  final again = rewatch?.active ?? false
+  // A rewatch of the show itself, going or planned, comes first.
+  final again = rewatch != null
       ? const <String, MediaPass?>{}
       : {for (final p in people) p: state.passOf(e, p)};
   bool all(String p) => switch (again[p]) {
@@ -728,6 +729,20 @@ List<MediaChange> watchChanges(
               total,
   };
   if (!people.every(all)) return out;
+  // The list's part is done, but the show was never watched whole: no viewing
+  // of it ends.
+  if (again.values.any((x) => x != null) &&
+      !people.every(
+        (p) =>
+            {
+              ...e.episodesWatched(p),
+              for (final x in episodes)
+                if (x != null && !x.startsWith('s0e')) x,
+            }.length >=
+            total!,
+      )) {
+    return out;
+  }
   final seen = [
     for (final p in people)
       for (final x in episodes) (person: p, day: day, episode: x),
@@ -895,7 +910,8 @@ List<MediaChange> watchedAllChanges(
 /// [people] did not watch [episodes] (null: the title itself) of [entry]:
 /// every watch of them recorded for them, by a person or a source, is taken
 /// back. A source that reports the same day again changes nothing; a watch
-/// on another day counts. A show or season that is no longer watched whole
+/// on another day counts. With [since] only what was watched from that day on
+/// is, as while it is watched again. A show or season that is no longer watched whole
 /// takes back the viewing that said so, as [watchChanges] wrote it with the
 /// last episode: a viewing with a start goes on, one that only recorded the
 /// finish goes (or stays the others').
@@ -904,9 +920,20 @@ List<MediaChange> unwatchChanges(
   String entry, {
   required List<String> people,
   required Iterable<String?> episodes,
+  String? since,
 }) {
   final gone = episodes.toSet();
   final e = requireEntry(state, entry);
+  bool taken(MediaWatch w) =>
+      people.contains(w.person) &&
+      gone.contains(w.episode) &&
+      (since == null || w.day != null && w.day!.compareTo(since) >= 0);
+  // Still watched another time: nothing it ended is undone.
+  final kept = {
+    for (final w in e.watches)
+      if (people.contains(w.person) && gone.contains(w.episode) && !taken(w))
+        w.episode,
+  };
   return [
     ?editEntryChange(
       state,
@@ -914,12 +941,11 @@ List<MediaChange> unwatchChanges(
       manual: {
         'watches': {
           for (final w in e.watches)
-            if (people.contains(w.person) && gone.contains(w.episode))
-              mediaWatchKey(w.person, w.day, w.episode): false,
+            if (taken(w)) mediaWatchKey(w.person, w.day, w.episode): false,
         },
       },
     ),
-    ..._unfinishedBy(state, e, people, gone),
+    ..._unfinishedBy(state, e, people, gone.difference(kept)),
   ];
 }
 

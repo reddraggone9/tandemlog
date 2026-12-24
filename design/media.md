@@ -347,15 +347,22 @@ regenerated once a stable release writes Media).
   count from a day (Counting from a date, below); so does a show's own backlog
   row with a day. `MediaState.passOf` reads it from there and stores nothing;
   no format change. The first row that counts part of the show from a day and
-  has some of the show left decides, Solo rows before Together ones.
+  has some of the show left decides, one already begun before others, Solo rows
+  before Together ones.
   - *Where it starts*: the first season or episode that counts from a day. The
     count covers what comes from there on (`1 of 8` from season 2 of three
     seasons of 4), each episode from its member's day; a later season without
     a day counts whenever it is watched, and one that was already seen before
     is left out of both numbers. When the workspace doesn't know how many
-    episodes the seasons before have, they are counted in.
+    episodes the seasons before have, they are counted in. Its count can be
+    full while the row has something else of the show left (specials, an older
+    season never seen): it is over then.
   - *Only again*: something it counts from a day, or the whole show, was
-    watched before that day. Else it is a first viewing like any other.
+    watched before that day. Else it is a first viewing like any other. So is
+    one the person started, and, for a Together row, one they are on alone: an
+    episode seen for the first time in the last three months without the
+    others, until they watch one together from the day on. Marking on the page
+    would otherwise record it for someone who hasn't seen it.
   - *What follows it*: the show's page (next episode, circles, `This rewatch
     N of M episodes`, with where it starts and since when), its In progress and
     backlog rows, and the season's own page. Episodes before the start keep
@@ -366,7 +373,8 @@ regenerated once a stable release writes Media).
     progress, also in a first viewing, and is gone from it with a dropped show.
   - *Its end*: nothing left of the show in that row. All of a show watched once
     more records a finished viewing when its last episode is marked in the app;
-    a part does not. Finish or Drop on or after the day ends it for the show's
+    a part does not, nor a show of which something was never watched. Not
+    watched on an episode seen this time takes back only this time. Finish or Drop on or after the day ends it for the show's
     page, until an episode is watched after that.
   - A rewatch planned on the show itself (`MediaState.rewatchOf`) counts from
     its own start and comes before this while it is going.

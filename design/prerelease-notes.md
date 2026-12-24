@@ -9,6 +9,7 @@
   ![A show's page before and after: This rewatch, from Season 2, and the button for its next episode](media/rc20-20261224/rewatch.png)
 
 - In the backlog, a list says how far you are in the show you're watching, such as "3 of 25 in Season 6 · 8 of 12 titles".
-- A show and its season no longer both show in In progress.
+- A show you're watching has one row in In progress, without another for its season.
 - A new search or filter in Tasks and Media starts at the top of the list.
+- While you watch a show again, Not watched on an episode only takes back this time, not when you first saw it.
 - Dropping a show that waits in one of your lists no longer adds a second row for it to the backlog.

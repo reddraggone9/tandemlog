@@ -740,7 +740,12 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           person: me,
           who: pass.people,
           day: today,
-          episodes: aired.where((x) => pass.counts(x, today)),
+          // Someone it waits for may be behind.
+          episodes: aired.where(
+            (x) => pass.people.any(
+              (p) => st.passOf(e, p)?.counts(x, today) ?? false,
+            ),
+          ),
         ),
         offer: true,
       );
