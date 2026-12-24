@@ -138,7 +138,10 @@ Future<void> _choose(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-void main() {
+void main() => registerMediaWatchingTests();
+
+/// Also run in the native window (integration_test/).
+void registerMediaWatchingTests() {
   setUpAll(() async {
     await loadSdkRoboto();
     await loadUxIcons();
