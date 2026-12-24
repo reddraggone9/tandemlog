@@ -350,6 +350,33 @@ void registerMediaAgainTests() {
       expect(x.inProgress(), [('solo Kelp Street', 8, 12)]);
     });
 
+    test('one season again, or two, finishes nothing', () {
+      final all = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
+      final x = _Show(watches: all, seasonSince: {1: _day});
+      expect((x.pass()!.total, x.pass()!.whole), (4, false));
+      x.watch(['s1e1', 's1e2', 's1e3', 's1e4']);
+      expect(x.pass(), isNull);
+      expect(x.e.playthroughs, isEmpty);
+      final y = _Show(watches: all, seasonSince: {1: _day, 3: _day});
+      y.watch([
+        for (final s in [1, 3])
+          for (var n = 1; n <= 4; n++) 's${s}e$n',
+      ]);
+      expect(y.pass(), isNull);
+      expect(y.e.playthroughs, isEmpty);
+    });
+
+    test('seen whole alone lately, then again together', () {
+      final x = _Show(
+        watches: {
+          for (var s = 1; s <= 3; s++) ..._seen(kim, s, 1, 4, '2026-11-20'),
+        },
+        since: _day,
+        together: true,
+      );
+      expect((x.pass()!.watched, x.pass()!.total), (0, 12));
+    });
+
     test('a part of it finishes no rewatch planned for all of it', () {
       final x = _Show(
         watches: {
@@ -470,6 +497,69 @@ void registerMediaAgainTests() {
     expect(x.pass()!.watched, 0);
     expect(x.e.watched[kim], 12);
     expect(x.e.playthroughs.single.finished, '2020-03-01');
+  });
+
+  test('Not watched on the last episode takes back that finish too', () {
+    final all = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
+    final x = _Show(watches: all, since: _day);
+    x.ops.apply(
+      (s) => finishChanges(s, x.show, person: kim, date: '2020-03-01'),
+    );
+    x.watch([
+      for (var s = 1; s <= 3; s++)
+        for (var n = 1; n <= 4; n++) 's${s}e$n',
+    ]);
+    expect(x.e.playthroughs, hasLength(2));
+    final since = x.s.countedFrom(x.e, kim, 's3e4');
+    expect(since, _day, reason: 'over, but still counted from the day');
+    x.ops.apply(
+      (s) => unwatchChanges(
+        s,
+        x.show,
+        people: [kim],
+        episodes: ['s3e4'],
+        since: since,
+      ),
+    );
+    expect(x.pass()!.watched, 11);
+    expect(x.e.watched[kim], 12);
+    expect(x.e.playthroughs.single.finished, '2020-03-01');
+  });
+
+  testWidgets('all of it for each what is left: one ahead, one for the first '
+      'time', (tester) async {
+    final x = _Show(
+      watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},
+      since: _day,
+      together: true,
+    );
+    x.watch(['s1e1', 's1e2'], who: [kim, dana], day: '2026-12-12');
+    x.watch(['s1e3'], day: '2026-12-13');
+    await _pump(
+      tester,
+      (apply) => MediaEntryPage(
+        state: x.s,
+        entryId: x.show,
+        person: kim,
+        people: const {kim: 'Kim', dana: 'Dana'},
+        onApply: apply,
+        onOpenList: (_, {runId}) {},
+        episodes: _Guide(),
+      ),
+      x.ops,
+    );
+    await tester.tap(find.text('Watched all of it'));
+    await tester.pumpAndSettle();
+    expect(x.e.watched[dana], 12);
+    expect(x.pass(), isNull);
+    expect(x.line(), '3 of 4 · next: Kelp Street: The Film');
+    expect(
+      [
+        for (final w in x.e.watches)
+          if (w.person == kim && w.episode == 's1e3') w.day,
+      ],
+      ['2026-12-13', '2020-01-01'],
+    );
   });
 
   testWidgets('together: all of it, also for the one who is behind; Not '

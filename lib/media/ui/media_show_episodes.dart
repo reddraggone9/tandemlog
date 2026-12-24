@@ -868,7 +868,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
                 : since ??
                       (again?.active ?? false
                           ? again!.started
-                          : s.passOf(e, me)?.dayOf(id)),
+                          : s.countedFrom(e, me, id)),
           ),
         );
       default:

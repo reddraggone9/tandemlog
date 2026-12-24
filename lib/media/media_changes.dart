@@ -642,7 +642,7 @@ List<MediaChange> watchedChanges(
 /// [episodes] (`s1e3`; null: the title itself, a film or an episode) watched
 /// by each of [who] on [day] (null: the day isn't known). Recorded beside
 /// what sources report; one a person already has on that day, or at all when
-/// the day isn't known, is left as it is. When that is the last of a show or
+/// the day isn't known, is left as it is, as is one [only] says no to. When that is the last of a show or
 /// season, [person]'s viewing of it is finished too (one is recorded when
 /// they have none, [_endedChanges]), and a rewatch they planned starts.
 List<MediaChange> watchChanges(
@@ -652,6 +652,7 @@ List<MediaChange> watchChanges(
   required Iterable<String?> episodes,
   List<String>? who,
   String? day,
+  bool Function(String person, String? episode)? only,
 }) {
   final e = requireEntry(state, entry);
   final people = sortedPeople(who ?? [person]);
@@ -659,10 +660,13 @@ List<MediaChange> watchChanges(
   final marks = <String, Object?>{
     for (final p in people)
       for (final x in episodes)
-        if (!e.watches.any(
-          (w) =>
-              w.person == p && w.episode == x && (day == null || w.day == day),
-        ))
+        if ((only?.call(p, x) ?? true) &&
+            !e.watches.any(
+              (w) =>
+                  w.person == p &&
+                  w.episode == x &&
+                  (day == null || w.day == day),
+            ))
           mediaWatchKey(p, day, x): true,
   };
   final out = <MediaChange>[
@@ -786,7 +790,11 @@ List<MediaChange> watchChanges(
       e,
       e.plannedOf(person),
       person: person,
-      who: people,
+      // Who watched only a part again beside someone's first time ends nothing.
+      who: [
+        for (final p in people)
+          if (again[p] == null || again[p]!.whole || !e.watchedAllBy(p)) p,
+      ],
       date: day,
       marks: seen,
     ),
@@ -946,6 +954,19 @@ List<MediaChange> unwatchChanges(
       },
     ),
     ..._unfinishedBy(state, e, people, gone.difference(kept)),
+    // Watched all of it once more, which this episode ended that day.
+    if (since != null && kept.isNotEmpty)
+      for (final p in e.playthroughs)
+        if (p.state == 'finished' &&
+            p.started == null &&
+            p.level == 'Watched' &&
+            !p.watchedOut &&
+            p.notes.isEmpty &&
+            p.verdict == null &&
+            p.minutes == null &&
+            {...p.who, ...p.watchers}.every(people.contains) &&
+            e.watches.any((w) => taken(w) && w.day == p.finished))
+          playthroughChange(state, e.id, {'id': p.id, 'deleted': true}),
   ];
 }
 

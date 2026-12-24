@@ -740,12 +740,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           person: me,
           who: pass.people,
           day: today,
-          // Someone it waits for may be behind.
-          episodes: aired.where(
-            (x) => pass.people.any(
-              (p) => st.passOf(e, p)?.counts(x, today) ?? false,
-            ),
-          ),
+          episodes: aired,
+          // Each what they have left: someone may be ahead, or see it for the
+          // first time.
+          only: (p, x) => switch (st.passOf(st.entries[e.id]!, p)) {
+            final own? => own.counts(x!, today),
+            null => !st.entries[e.id]!.episodesWatched(p).contains(x),
+          },
         ),
         offer: true,
       );

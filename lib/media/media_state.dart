@@ -1397,7 +1397,7 @@ class MediaPass {
   /// Where it starts: the first episode that counts from a day.
   final ({int season, int episode}) from;
 
-  /// It starts at the very first episode.
+  /// It is all of the show or season, not from somewhere on or a part.
   final bool whole;
 
   /// The episodes watched as the row counts them, specials too; those before
@@ -2242,16 +2242,49 @@ class MediaState {
     });
   }
 
+  /// The day from which a row of [person]'s counts [episode] of show or season
+  /// [e], when they watched it from then on; also once that is all watched.
+  String? countedFrom(MediaEntry e, String person, String episode) {
+    for (final a in _countedAgain[_showKey(e)] ?? const <_CountedAgain>[]) {
+      if (!a.queue.people.contains(person)) continue;
+      String? part, season, show;
+      for (final MapEntry(:key, :value) in a.parts.entries) {
+        final at = entries[key]!.place;
+        if (at?.episode == episode) {
+          part = value;
+        } else if (at?.episode == null &&
+            at?.season == MediaPass._at(episode).season) {
+          season = value;
+        } else if (at?.season == null) {
+          show = value;
+        }
+      }
+      final day = part ?? season ?? show;
+      if (day != null &&
+          e.watches.any(
+            (w) =>
+                w.person == person &&
+                w.episode == episode &&
+                w.day != null &&
+                w.day!.compareTo(day) >= 0,
+          )) {
+        return day;
+      }
+    }
+    return null;
+  }
+
   /// Whether [person] is on their own first way through [e]: an episode of it
   /// seen in the last three months, for the first time and without the others
   /// of [people], none of whom watched it with them since [day]. The row they
-  /// share is not what they are watching then.
+  /// share is not what they are watching then. Nor when they have seen it all.
   bool _firstAlone(
     MediaEntry e,
     String person,
     List<String> people,
     String day,
   ) {
+    if (e.watchedAllBy(person)) return false;
     final mine = <String, List<String?>>{};
     final others = <(String?, String)>{};
     for (final w in e.watches) {
@@ -2338,7 +2371,13 @@ class MediaState {
       return null;
     }
     final start = from, began = since;
-    if (people.length > 1 && _firstAlone(e, person, people, began)) return null;
+    // Of the whole show, so a season's page says the same.
+    final all = own == null
+        ? e
+        : showEntriesOf(e).where((x) => x.type == 'Show').firstOrNull ?? e;
+    if (people.length > 1 && _firstAlone(all, person, people, began)) {
+      return null;
+    }
     String? dayOf(String episode) => episodes.containsKey(episode)
         ? episodes[episode]
         : seasons.containsKey(MediaPass._at(episode).season)
@@ -2425,7 +2464,7 @@ class MediaState {
       dayOf,
       watched: counted.length,
       total: total,
-      whole: start.episode == 1 && start.season == (own ?? 1),
+      whole: total == e.watchTotal,
     );
   }
 
