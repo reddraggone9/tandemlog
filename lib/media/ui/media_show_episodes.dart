@@ -191,7 +191,10 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final seasons = _seasonsOf(state, e);
     if (seasons.isEmpty) return [failed(() => _seasons.remove(show))];
     final people = owners ?? [episodePerson];
-    final counted = episodeRunPeople ?? [episodePerson];
+    final counted =
+        episodeRunPeople ??
+        (since == null ? _passOf(state, e)?.people : null) ??
+        [episodePerson];
     final seen = {
       for (final p in {...people, ...counted})
         p: state.shownEpisodes(e, p, since: since),
@@ -334,8 +337,9 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         : null;
     if (openNext && _opened.add(e.id)) {
       final mine = seen[episodePerson] ?? const <String>{};
+      final from = _passOf(state, e)?.from.season ?? 0;
       final next = (regular.isEmpty ? seasons : regular)
-          .where((s) => _count(mine, s.number) < s.episodes)
+          .where((s) => s.number >= from && _count(mine, s.number) < s.episodes)
           .firstOrNull;
       if (next != null) unfolded.add('${e.id}/${next.number}');
     }
@@ -383,16 +387,28 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     return _episodes[(show, season)]?.done ?? true;
   }
 
+  /// How this person watches [e] again as a list counts it, unless a rewatch
+  /// of its own is going.
+  MediaPass? _passOf(MediaState state, MediaEntry e) =>
+      (state.rewatchOf(e, episodePerson)?.active ?? false)
+      ? null
+      : state.passOf(e, episodePerson);
+
   /// The next episode of [e] for this person, once its season is read: the
-  /// first aired one they haven't watched (specials aside). Before the last
-  /// one of a season the season after it is read too, so the next is known
+  /// first aired one they haven't watched (specials aside), from where they
+  /// started again. Before the last one of a season the season after it is read too, so the next is known
   /// when it is marked.
   String? nextEpisode(MediaState state, MediaEntry e) {
     if (e.type != 'Show' && e.type != 'Season') return null;
+    final from = _passOf(state, e)?.from;
+    bool skipped(int season, int episode) =>
+        from != null &&
+        (season < from.season ||
+            season == from.season && episode < from.episode);
     final seen = state.shownEpisodes(e, episodePerson);
     final seasons = [
       for (final s in _seasonsOf(state, e))
-        if (s.number != 0) s,
+        if (s.number != 0 && !skipped(s.number, s.episodes)) s,
     ];
     for (final (i, s) in seasons.indexed) {
       final left = s.episodes - _count(seen, s.number);
@@ -403,7 +419,9 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       }
       for (final x in _episodesOf(state, e, s.number)) {
         final id = 's${s.number}e${x.number}';
-        if (!seen.contains(id)) return _aired(state, x) ? id : null;
+        if (!seen.contains(id) && !skipped(s.number, x.number)) {
+          return _aired(state, x) ? id : null;
+        }
       }
       return null;
     }
@@ -460,14 +478,15 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       since == null || since.compareTo(state.today) <= 0;
 
   /// The people of the run shown, else of the viewing of [e] this
-  /// person has going, else them.
-  List<String> _watchingWith(MediaEntry e) =>
+  /// person has going, else of the list they watch it again in, else them.
+  List<String> _watchingWith(MediaState state, MediaEntry e) =>
       episodeRunPeople ??
       e
           .activesOf(episodePerson)
           .where((p) => !p.derived && p.who.contains(episodePerson))
           .firstOrNull
           ?.who ??
+      state.passOf(e, episodePerson)?.people ??
       [episodePerson];
 
   static String _label(String episode) => episode.toUpperCase();
@@ -535,12 +554,14 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     }
     final seen = _rewatches.putIfAbsent('${at!.show}/${at.season}', () {
       final parent = _parentOf(state, e);
-      return parent != null &&
-              state.rewatchOf(parent, episodePerson)?.active == true &&
-              // With no start day nothing says what belongs to it.
-              state.rewatchOf(parent, episodePerson)!.started != null
-          ? state.shownEpisodes(parent, episodePerson)
-          : null;
+      if (parent == null) return null;
+      final again = state.rewatchOf(parent, episodePerson);
+      // With no start day nothing says what belongs to it.
+      return again?.active == true
+          ? again!.started == null
+                ? null
+                : state.shownEpisodes(parent, episodePerson)
+          : state.passOf(parent, episodePerson)?.episodes;
     });
     return seen != null && !seen.contains(at.episode);
   }
@@ -636,7 +657,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     MediaEntry? own,
     List<String>? who,
   }) {
-    final by = who ?? _watchingWith(e);
+    final by = who ?? _watchingWith(state, e);
     episodeMarked(own?.id ?? e.id);
     return episodeWrite(
       'Watched ${_name(state, e, id, own)}${_with(by)}',
@@ -654,7 +675,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final who =
         episodeRunPeople ??
         e.plannedOf(episodePerson)?.who ??
-        _watchingWith(parent ?? e);
+        _watchingWith(state, parent ?? e);
     if (e.type == 'Episode') {
       return parent == null
           ? _markToday(state, e, null, own: e, who: who)
@@ -739,7 +760,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final entry = own ?? _ownEpisodes(state, e)[(season, x.number)];
     final name = _name(state, e, id, own);
     // Everyone a tap counts for has it today already.
-    final today = _watchingWith(e).every(
+    final today = _watchingWith(state, e).every(
       (p) => e.watches.any(
         (w) => w.person == p && w.episode == id && w.day == state.today,
       ),
@@ -839,7 +860,10 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         );
       default:
         final upTo = choice == 'up-to';
-        final running = state.rewatchOf(e, me) != null || since != null;
+        final running =
+            state.rewatchOf(e, me) != null ||
+            since != null ||
+            state.passOf(e, me) != null;
         final r = await showDialog<({String? day, List<String> who})>(
           context: context,
           builder: (_) => MediaWatchedDialog(
@@ -852,7 +876,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             today: state.today,
             person: me,
             people: episodePeople,
-            who: _watchingWith(e),
+            who: _watchingWith(state, e),
             // Catching up says nothing about days, unless the run counts
             // from one.
             when: !upTo

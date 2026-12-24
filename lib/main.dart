@@ -545,8 +545,28 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     });
   }
 
+  /// The search and filters the list showed last.
+  Object? _listed;
+
+  /// A new search or filter shows its first results, also from far down the
+  /// list (request 2026-12-24, as in Food).
+  void _showTopOfNewList() {
+    final now = (
+      searchQuery,
+      all,
+      showCompleted,
+      showUpcoming,
+      jsonEncode(selectedTags.toList()..sort()),
+    );
+    if (_listed != null && _listed != now && taskScroll.hasClients) {
+      taskScroll.jumpTo(0);
+    }
+    _listed = now;
+  }
+
   void _invalidateView() {
     if (!mounted || _exitQuiescing || !foreground) return;
+    _showTopOfNewList();
     if (!tasksVisible && taskView != null) {
       _taskProjectionDirty = true;
       viewClock.stop();

@@ -1567,14 +1567,7 @@ class MediaPageState extends State<MediaPage> {
       today: widget.state.today,
       slotNames: _slotNames(r.entry, r.playthrough, person),
       since: r.entry.activesOf(person).length > 1,
-      episodes: switch (r.entry.watchTotal) {
-        final total? when r.entry.type == 'Show' || r.entry.type == 'Season' =>
-          (
-            watched: widget.state.runWatched(r.entry, person) ?? 0,
-            total: total,
-          ),
-        _ => null,
-      },
+      episodes: widget.state.watchedNow(r.entry, person),
     ),
     goal: mediaGoalLine(r.playthrough.goal),
     line3: mediaLatestNote(
@@ -1893,7 +1886,11 @@ class MediaPageState extends State<MediaPage> {
         title: run.list.name,
         cover: p.next?.cover,
         catalog: widget.catalog,
-        line2: mediaRunLine(p),
+        line2: mediaRunLine(
+          p,
+          show: widget.state.runShow(run),
+          list: run.list.name,
+        ),
         goal: mediaGoalLine(run.goal),
         trailing: trailing,
         selected: selected,
@@ -1936,9 +1933,11 @@ class MediaPageState extends State<MediaPage> {
     MediaEntry e,
     String person,
   ) {
-    final total = e.type == 'Show' || e.type == 'Season' ? e.watchTotal : null;
-    final watched = e.watched[person] ?? 0;
-    if (total == null || watched == 0 || watched >= total) return null;
+    final now = widget.state.watchedNow(e, person);
+    if (now == null || now.watched == 0 || now.watched >= now.total) {
+      return null;
+    }
+    final (:watched, :total) = now;
     final at = e.place, source = widget.episodes;
     if (at != null &&
         at.season == null &&
@@ -1960,11 +1959,12 @@ class MediaPageState extends State<MediaPage> {
       watched: watched,
       total: total,
       next: mediaNextUp(
-        e.episodesWatched(person),
+        widget.state.shownEpisodes(e, person),
         at?.season != null
-            ? [MediaGuideSeason(at!.season!, total)]
+            ? [MediaGuideSeason(at!.season!, e.watchTotal!)]
             : _seasons[at?.show] ?? const [],
         widget.state.today,
+        from: widget.state.passOf(e, person)?.from,
       ),
     );
   }
@@ -2023,10 +2023,11 @@ class MediaPageState extends State<MediaPage> {
         );
       },
     );
-    if (!_selecting) return list;
+    // Always there: starting a selection would build a new list at the top.
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): _clearSelection,
+        if (_selecting)
+          const SingleActivator(LogicalKeyboardKey.escape): _clearSelection,
       },
       child: list,
     );
@@ -2118,7 +2119,22 @@ class MediaPageState extends State<MediaPage> {
     );
   }
 
-  Widget _rows(String person) {
+  /// The rows of the view. A new search, filter or view is a new list, which
+  /// starts at the top (request 2026-12-24, as in Food).
+  Widget _rows(String person) => KeyedSubtree(
+    key: ValueKey((
+      view,
+      queue,
+      games,
+      showUnreleased,
+      _slotId,
+      _query,
+      (filters.toList()..sort((a, b) => a.index - b.index)).join(),
+    )),
+    child: _viewRows(person),
+  );
+
+  Widget _viewRows(String person) {
     final v = widget.state.view(person);
     if (adding) {
       return ListView(

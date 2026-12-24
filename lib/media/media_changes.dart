@@ -461,15 +461,15 @@ List<MediaChange> finishChanges(
   }
   final igdb = platform == null ? null : platformIgdb;
   if (p == null) {
+    final own = state.watchingOf(e, person);
+    final watching = playthroughId == own?.id ? own : null;
     return [
       playthroughChange(state, entry, {
-        // A show watched partway with no run (MediaEntry.watchingOf) is
+        // A show watched partway with no run (MediaState.watchingOf) is
         // never stored: finishing it writes a new playthrough.
-        'id': playthroughId == e.watchingOf(person)?.id
-            ? newMediaId()
-            : playthroughId ?? newMediaId(),
+        'id': watching != null ? newMediaId() : playthroughId ?? newMediaId(),
         'state': 'finished',
-        'who': [person],
+        'who': watching?.who ?? [person],
         'watchers': <String>[],
         'with': null,
         'goal': null,
@@ -511,7 +511,7 @@ List<MediaChange> dropChanges(
   Iterable<String> household = const [],
 }) {
   final e = requireEntry(state, entry);
-  final watching = e.watchingOf(person);
+  final watching = state.watchingOf(e, person);
   if (watching != null &&
       (playthroughId == null || playthroughId == watching.id) &&
       e.activesOf(person).isEmpty) {
@@ -524,7 +524,7 @@ List<MediaChange> dropChanges(
       playthroughChange(state, entry, {
         'id': newMediaId(),
         'state': 'dropped',
-        'who': [person],
+        'who': watching.who,
         'watchers': <String>[],
         'with': null,
         'goal': null,
@@ -540,7 +540,10 @@ List<MediaChange> dropChanges(
         queueRemoveChange(state, person, 'Solo', entry),
       if (going &&
           !mediaQueues.any(
-            (q) => state.queue(person, q)?.positionOf(entry) != null,
+            (q) =>
+                state.queue(person, q)?.positionOf(entry) != null ||
+                // A list there has it left to watch: that is its place.
+                state.waitsIn(e, person, q),
           ))
         queueAddChange(
           state,
@@ -701,16 +704,29 @@ List<MediaChange> watchChanges(
     );
   }
   final total = e.watchTotal;
-  bool all(String p) =>
+  // Watched again as a list counts it: the whole is what that has left.
+  final again = rewatch?.active ?? false
+      ? const <String, MediaPass?>{}
+      : {for (final p in people) p: state.passOf(e, p)};
+  bool all(String p) => switch (again[p]) {
+    final pass? =>
+      pass.watched +
+              {
+                for (final x in episodes)
+                  if (x != null && pass.counts(x, day)) x,
+              }.length >=
+          pass.total,
+    null =>
       total != null &&
-      {
-            ...rewatch != null && p == person
-                ? state.runEpisodes(e, p) ?? const <String>{}
-                : e.episodesWatched(p),
-            for (final x in episodes)
-              if (x != null && !x.startsWith('s0e')) x,
-          }.length >=
-          total;
+          {
+                ...rewatch != null && p == person
+                    ? state.runEpisodes(e, p) ?? const <String>{}
+                    : e.episodesWatched(p),
+                for (final x in episodes)
+                  if (x != null && !x.startsWith('s0e')) x,
+              }.length >=
+              total,
+  };
   if (!people.every(all)) return out;
   final seen = [
     for (final p in people)
@@ -733,6 +749,15 @@ List<MediaChange> watchChanges(
       ...out,
       ..._endedChanges(state, e, p, person: person, date: day, marks: seen),
       ..._twinsOf(state, e, p, person),
+    ];
+  }
+  if (again.values.any((x) => x != null) && people.every(e.watchedAllBy)) {
+    // All of it once more is a viewing of its own; part of it is only the
+    // list's.
+    return [
+      ...out,
+      if (again.values.every((x) => x?.whole ?? false))
+        ...watchedChanges(state, entry, person: person, who: people, date: day),
     ];
   }
   final finished = people.every(

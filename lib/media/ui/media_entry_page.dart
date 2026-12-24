@@ -620,6 +620,19 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           key: const ValueKey('media-entry-rewatch-count'),
           label: 'This rewatch',
           value: '${s.runWatched(e, me) ?? 0} of ${e.episodes} episodes',
+        )
+      else if (s.passOf(e, me) case final pass?)
+        _Line(
+          key: const ValueKey('media-entry-rewatch-count'),
+          label: 'This rewatch',
+          value: '${pass.watched} of ${pass.total} episodes',
+          source: [
+            if (!pass.whole)
+              pass.from.episode == 1
+                  ? 'from Season ${pass.from.season}'
+                  : 'from S${pass.from.season}E${pass.from.episode}',
+            'since ${mediaDate(pass.since, today: today)}',
+          ].join(', '),
         ),
       if (shows)
         for (final p in [me, ...widget.people.keys.where((k) => k != me)])
@@ -702,8 +715,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   /// episode it can read, their days not known.
   Future<void> _watchedAll(MediaEntry e) async {
     final running = e.plannedOf(me) ?? e.activeOf(me);
-    final c = running != null
-        ? _Company('', running.who, const [])
+    // Watched again as a list counts it: what is left of that, today.
+    final pass = running != null ? null : s.passOf(e, me);
+    final c = running != null || pass != null
+        ? _Company('', running?.who ?? pass!.people, const [])
         : await _chooseWatchCompany('Watched all of it', e.title);
     if (c == null || !mounted) return;
     // Episodes are what is recorded: none can be marked when they can't be
@@ -713,6 +728,21 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     if (aired == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Couldn't load the episodes")),
+      );
+      return;
+    }
+    if (pass != null) {
+      await _apply(
+        'Watched all of ${e.title}',
+        (st) => watchChanges(
+          st,
+          e.id,
+          person: me,
+          who: pass.people,
+          day: today,
+          episodes: aired.where((x) => pass.counts(x, today)),
+        ),
+        offer: true,
       );
       return;
     }
@@ -876,10 +906,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     final rows = _sourceRows(e);
     if (runs.isEmpty && mediaWatchType(e.type)) {
       // No Start for films and shows (rc.8): record what was watched; a
-      // show watched partway is going by itself (MediaEntry.watchingOf)
+      // show watched partway is going by itself (MediaState.watchingOf)
       // until they stop (MediaState.watchingNow).
       final planned = e.plannedOf(me);
-      final watching = e.watchingOf(me);
+      final watching = s.watchingOf(e, me);
       return [
         if (watching != null || rows.isNotEmpty) ...[
           _heading(s.watchingNow(e, me) != null ? 'Watching now' : 'Watched'),
@@ -902,7 +932,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               ),
               child: const Text('Drop'),
             ),
-          if (planned == null && watching == null)
+          // A list has them watching it again already.
+          if (planned == null && watching == null && s.passOf(e, me) == null)
             OutlinedButton(
               key: const ValueKey('media-entry-plan-replay'),
               onPressed: () => _planReplay(e),

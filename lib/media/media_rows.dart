@@ -6,6 +6,7 @@ import 'media_catalog_access.dart';
 import 'media_episode_guide.dart';
 import 'media_platforms.dart';
 import 'media_state.dart';
+import 'member_titles.dart';
 import 'ui/media_cover_images.dart';
 import 'ui/media_note_markdown.dart';
 import 'ui/media_menu.dart';
@@ -131,20 +132,24 @@ String? mediaProgressLine(
 /// What comes next of a show with [seasons] whose episodes [seen] (`s1e3`) were
 /// watched: `Season 3` before its first episode (with the date while it isn't
 /// out), else `S3E5`. The first one not watched, as on the show's page. Null:
-/// nothing left, or the seasons aren't known.
+/// nothing left, or the seasons aren't known. [from]: where they started
+/// watching it again.
 String? mediaNextUp(
   Set<String> seen,
   List<MediaGuideSeason> seasons,
-  String today,
-) {
+  String today, {
+  ({int season, int episode})? from,
+}) {
   final regular = [
     for (final s in seasons)
-      if (s.number > 0) s,
+      if (s.number > 0 && s.number >= (from?.season ?? 0)) s,
   ]..sort((a, b) => a.number.compareTo(b.number));
   for (final s in regular) {
     final n = [
       for (var i = 1; i <= s.episodes; i++)
-        if (!seen.contains('s${s.number}e$i')) i,
+        if (!seen.contains('s${s.number}e$i') &&
+            (s.number != from?.season || i >= from!.episode))
+          i,
     ].firstOrNull;
     if (n == null) continue;
     if (seen.any((x) => x.startsWith('s${s.number}e'))) {
@@ -198,11 +203,23 @@ String? mediaOwnedLine(
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
-/// Line 2 of a run row: `2 of 17 · next: Title`.
-String mediaRunLine(({int done, int total, MediaEntry? next}) p) => [
-  '${p.done} of ${p.total}',
-  if (p.next != null) 'next: ${p.next!.title}',
-].join(' · ');
+/// Line 2 of a run row: `2 of 17 · next: Title`. Inside a show or season
+/// ([show], [MediaState.runShow]) how far they are in it comes first, and the
+/// list's own count says what it counts (request 2026-12-24): `24 of 59 in
+/// Kelp Street · 0 of 2 titles`. Its title leaves out the [list]'s name as the
+/// list's rows do.
+String mediaRunLine(
+  ({int done, int total, MediaEntry? next}) p, {
+  ({MediaEntry entry, int watched, int total})? show,
+  String list = '',
+}) => show != null
+    ? '${show.watched} of ${show.total} in '
+          '${memberRowTitles(list, [show.entry.title]).single}'
+          ' · ${p.done} of ${p.total} titles'
+    : [
+        '${p.done} of ${p.total}',
+        if (p.next != null) 'next: ${p.next!.title}',
+      ].join(' · ');
 
 /// Line 2 of a Finished row: `Oct 13 · 100% · Loved it`. Under a year
 /// heading ([underYear]) the date leaves the year out (`Nov 8` under 2025).
