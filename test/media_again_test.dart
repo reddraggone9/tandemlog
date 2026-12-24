@@ -543,7 +543,7 @@ void registerMediaAgainTests() {
     );
     x.watch(['s3e1']);
     expect(x.s.countedFrom(x.e, kim, 's3e1'), _day);
-    expect(x.s.countedFrom(x.e, kim, 's3e2'), isNull);
+    expect(x.s.countedFrom(x.e, kim, 's3e2'), '2020-03-01');
     // An older run of the same list keeps what was watched in it.
     final y = _Show(watches: all, since: '2026-02-01');
     y.watch(['s1e1'], day: '2026-03-01');
@@ -617,6 +617,97 @@ void registerMediaAgainTests() {
     await tester.pumpAndSettle();
     expect(x.e.watched[dana], 8, reason: 'not season 1');
     expect(x.e.playthroughs, isEmpty);
+  });
+
+  test('a season again beside the list, taken back: the last time', () {
+    final x = _Show(
+      watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},
+      seasonSince: {2: _day},
+    );
+    x.ops.apply(
+      (s) => finishChanges(s, x.show, person: kim, date: '2020-03-01'),
+    );
+    x.watch(['s3e1']);
+    x.ops.apply(
+      (s) => unwatchChanges(
+        s,
+        x.show,
+        people: [kim],
+        episodes: ['s3e1'],
+        since: x.s.countedFrom(x.e, kim, 's3e1'),
+      ),
+    );
+    expect(x.e.watched[kim], 12);
+    expect(x.e.playthroughs, hasLength(1));
+  });
+
+  test('a finish from before, with no episodes, stays and stays the only '
+      'one', () {
+    final x = _Show(since: _day, together: true);
+    x.ops.apply(
+      (s) => finishChanges(s, x.show, person: kim, date: '2020-03-01'),
+    );
+    final all = [
+      for (var s = 1; s <= 3; s++)
+        for (var n = 1; n <= 4; n++) 's${s}e$n',
+    ];
+    x.watch(all, who: [kim, dana]);
+    expect([
+      for (final p in x.e.playthroughs) (p.who.single, p.finished),
+    ], unorderedEquals([(kim, '2020-03-01'), (dana, _today)]));
+    x.ops.apply(
+      (s) => unwatchChanges(
+        s,
+        x.show,
+        people: [kim],
+        episodes: ['s3e4'],
+        since: x.s.countedFrom(x.e, kim, 's3e4'),
+      ),
+    );
+    expect(x.e.watched[kim], 11);
+    expect(x.e.playthroughs, hasLength(2));
+  });
+
+  testWidgets('Watched up to here goes from where it starts, for each what is '
+      'left', (tester) async {
+    final x = _Show(
+      watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},
+      seasonSince: {2: _day},
+      together: true,
+    );
+    x.watch(['s2e1'], day: '2026-12-12');
+    await _pump(
+      tester,
+      (apply) => MediaEntryPage(
+        state: x.s,
+        entryId: x.show,
+        person: kim,
+        people: const {kim: 'Kim', dana: 'Dana'},
+        onApply: apply,
+        onOpenList: (_, {runId}) {},
+        episodes: _Guide(),
+      ),
+      x.ops,
+    );
+    await tester.ensureVisible(find.text('E4').first);
+    await tester.tap(find.text('E4').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-episode-up-to')));
+    await tester.pumpAndSettle();
+    expect(find.text('With Dana'), findsOneWidget);
+    await captureUx(tester, 'again-up-to');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    List<String> seen(String person) => [
+      for (final w in x.e.watches)
+        if (w.person == person && w.day!.compareTo('2026-12-01') > 0)
+          '${w.day} ${w.episode}',
+    ]..sort();
+    expect(seen(kim), [
+      '2026-12-12 s2e1',
+      for (var n = 2; n <= 4; n++) '$_today s2e$n',
+    ]);
+    expect(seen(dana), [for (var n = 1; n <= 4; n++) '$_today s2e$n']);
   });
 
   test('beside a first time only that one is a finish', () {

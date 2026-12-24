@@ -750,7 +750,7 @@ List<MediaChange> watchChanges(
   final first = state.countedAgainFor(e, people)
       ? [
           for (final p in people)
-            if (!e.watchedAllBy(p)) p,
+            if (!e.finishedBy(p)) p,
         ]
       : people;
   if (first.isEmpty) return out;
@@ -924,7 +924,7 @@ List<MediaChange> unwatchChanges(
         },
       },
     ),
-    ..._unfinishedBy(state, e, people, gone.difference(kept)),
+    ..._unfinishedBy(state, e, people, gone.difference(kept), since: since),
   ];
 }
 
@@ -935,8 +935,9 @@ Iterable<MediaChange> _unfinishedBy(
   MediaState state,
   MediaEntry e,
   List<String> people,
-  Set<String?> gone,
-) {
+  Set<String?> gone, {
+  String? since,
+}) {
   final total = e.type == 'Show' || e.type == 'Season' ? e.watchTotal : null;
   if (total == null) return const [];
   final undone = <MediaPlaythrough, Set<String>>{};
@@ -953,6 +954,11 @@ Iterable<MediaChange> _unfinishedBy(
               : a,
         );
     if (p == null) continue;
+    // Finished before what is taken back now.
+    if (since != null &&
+        (p.finished == null || p.finished!.compareTo(since) < 0)) {
+      continue;
+    }
     if (p.verdict != null || p.minutes != null) continue;
     // One the last episode finished by itself goes on without a write, unless
     // nobody started it ([_endedChanges]): it stays the others' who have seen

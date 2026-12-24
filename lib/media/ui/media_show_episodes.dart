@@ -575,8 +575,9 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     String entry,
     List<String?> episodes,
     List<String> who,
-    String? day,
-  ) {
+    String? day, {
+    bool Function(String person, String? episode)? only,
+  }) {
     final e = s.entries[entry]!;
     final marks = watchChanges(
       s,
@@ -585,6 +586,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       who: who,
       episodes: episodes,
       day: day,
+      only: only,
     );
     final going =
         e.activesOf(episodePerson).where((p) => !p.derived).firstOrNull ??
@@ -901,6 +903,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         );
         if (r == null || !mounted) return;
         List<String?> episodes = [id];
+        bool Function(String person, String? episode)? only;
         if (upTo) {
           final read = await airedEpisodes(
             state,
@@ -915,17 +918,27 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             );
             return;
           }
+          // While it is watched again, from where that starts, and for each
+          // what they haven't seen this time.
+          final pass = since == null ? state.passOf(e, me) : null;
+          final part = pass != null && (id == null || pass.holds(id));
           episodes = [
             for (final x in read)
-              if (!seen.contains(x) || r.who.length > 1) x,
+              if (part ? pass.holds(x) : !seen.contains(x) || r.who.length > 1)
+                x,
           ];
+          if (part) {
+            only = (p, x) =>
+                !(state.passOf(e, p)?.episodes ?? e.episodesWatched(p))
+                    .contains(x);
+          }
         }
         episodeMarked(own?.id ?? e.id);
         await episodeWrite(
           upTo
               ? 'Watched ${_showName(e)} up to ${_label(id!)}${_with(r.who)}'
               : 'Watched $name${_with(r.who)}',
-          (s) => _watchedBy(s, e.id, episodes, r.who, r.day),
+          (s) => _watchedBy(s, e.id, episodes, r.who, r.day, only: only),
         );
     }
   }

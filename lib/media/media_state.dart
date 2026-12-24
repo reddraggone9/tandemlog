@@ -2251,9 +2251,10 @@ class MediaState {
       ) ??
       false;
 
-  /// The day from which [person] watched [episode] of show or season [e] again:
-  /// of their way through it now, else the latest a row of theirs counts it
-  /// from. Null: they didn't watch it from such a day on.
+  /// What taking back [person]'s watch of [episode] of show or season [e] goes
+  /// back to, so that earlier times stay: the latest day a row of theirs counts
+  /// it from, else the last day they watched it. Null: no row counts any of the
+  /// show from a day, or it has no day.
   String? countedFrom(MediaEntry e, String person, String episode) {
     bool since(String day) => e.watches.any(
       (w) =>
@@ -2262,8 +2263,6 @@ class MediaState {
           w.day != null &&
           w.day!.compareTo(day) >= 0,
     );
-    final now = passOf(e, person)?.dayOf(episode);
-    if (now != null) return since(now) ? now : null;
     final season = MediaPass._at(episode).season;
     String? latest;
     for (final a in _countedAgain[_showKey(e)] ?? const <_CountedAgain>[]) {
@@ -2297,7 +2296,14 @@ class MediaState {
         latest = day;
       }
     }
-    return latest;
+    // Watched again beside what a row counts from a day: the last time.
+    return latest ??
+        (!countedAgainFor(e, [person])
+            ? null
+            : e.watches
+                  .where((w) => w.person == person && w.episode == episode)
+                  .firstOrNull
+                  ?.day);
   }
 
   /// Whether [person] is on their own first way through [e]: an episode of it
