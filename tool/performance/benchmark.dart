@@ -156,6 +156,8 @@ class Audit {
     final watch = Stopwatch()..start();
     profile = await LocalProfileDatabase.open(
       profileOverride ?? '${root.path}/profile',
+      // As the app opens it (lib/main.dart, ADR 0038).
+      idleCheckpoint: const Duration(seconds: 2),
     );
     if (costTrace case final trace?) {
       profile.diagnosticObserver = ProbeProfileDiagnostics(trace);
@@ -1791,6 +1793,8 @@ Future<void> sessionEquivalence(Audit a) async {
   await a.closeHandles();
   final profile = await LocalProfileDatabase.open(
     a.profileOverride ?? '${a.root.path}/profile',
+    // As the app opens it (lib/main.dart, ADR 0038).
+    idleCheckpoint: const Duration(seconds: 2),
   );
   WorkspaceSession? session;
   try {
