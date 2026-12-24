@@ -745,7 +745,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           // first time.
           only: (p, x) => switch (st.passOf(st.entries[e.id]!, p)) {
             final own? => own.counts(x!, today),
-            null => !st.entries[e.id]!.episodesWatched(p).contains(x),
+            null =>
+              pass.holds(x!) &&
+                  !st.entries[e.id]!.episodesWatched(p).contains(x),
           },
         ),
         offer: true,

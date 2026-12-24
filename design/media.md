@@ -371,10 +371,12 @@ regenerated once a stable release writes Media).
     everyone in the queue, and marking an episode on the page counts for them.
   - *One row*: a season nobody started stands under its show's row in In
     progress, also in a first viewing, and is gone from it with a dropped show.
-  - *Its end*: nothing left of the show in that row. All of a show watched once
-    more records a finished viewing when its last episode is marked in the app;
-    a part does not, nor a show of which something was never watched. Not
-    watched on an episode seen this time takes back only this time. Finish or Drop on or after the day ends it for the show's
+  - *Its end*: nothing left of the show in that row. Its episodes' days and
+    the list's tick are the record, however they were marked; only a person who
+    had never watched all of the show gets a finished viewing with its last
+    episode (tried first: a finish for all of a show watched once more; what
+    is a part, whose finish it is and what takes it back had no clear answer).
+    Not watched on an episode seen this time takes back only this time. Finish or Drop on or after the day ends it for the show's
     page, until an episode is watched after that.
   - A rewatch planned on the show itself (`MediaState.rewatchOf`) counts from
     its own start and comes before this while it is going.

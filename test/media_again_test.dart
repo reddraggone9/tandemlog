@@ -38,6 +38,7 @@ class _Show {
     Map<int, String> seasonSince = const {},
     bool together = false,
     bool seasons = true,
+    int first = 1,
     String today = _today,
   }) : ops = MediaOps(today: today) {
     show = ops.add(
@@ -51,7 +52,7 @@ class _Show {
     );
     season = [
       if (seasons)
-        for (var n = 1; n <= 3; n++)
+        for (var n = first; n <= 3; n++)
           ops.add(
             'Kelp Street: Season $n',
             type: 'Season',
@@ -89,7 +90,7 @@ class _Show {
           },
           members: [
             for (final MapEntry(:key, :value) in seasonSince.entries)
-              {'entry': season[key - 1], 'since': value},
+              {'entry': season[key - first], 'since': value},
           ],
         ),
         queueAddChange(
@@ -241,8 +242,8 @@ void registerMediaAgainTests() {
     ]);
     expect(x.pass(), isNull);
     expect(x.inProgress(), isEmpty);
-    // All of it once more is a viewing of its own.
-    expect(x.e.playthroughs.single.finished, _today);
+    // The days say so, as for what a source records.
+    expect(x.e.playthroughs, isEmpty);
   });
 
   test('from an episode, and as a member of its own', () {
@@ -499,7 +500,7 @@ void registerMediaAgainTests() {
     expect(x.e.playthroughs.single.finished, '2020-03-01');
   });
 
-  test('Not watched on the last episode takes back that finish too', () {
+  test('Not watched on the last episode opens it again', () {
     final all = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
     final x = _Show(watches: all, since: _day);
     x.ops.apply(
@@ -509,7 +510,7 @@ void registerMediaAgainTests() {
       for (var s = 1; s <= 3; s++)
         for (var n = 1; n <= 4; n++) 's${s}e$n',
     ]);
-    expect(x.e.playthroughs, hasLength(2));
+    expect(x.e.playthroughs, hasLength(1));
     final since = x.s.countedFrom(x.e, kim, 's3e4');
     expect(since, _day, reason: 'over, but still counted from the day');
     x.ops.apply(
@@ -524,6 +525,113 @@ void registerMediaAgainTests() {
     expect(x.pass()!.watched, 11);
     expect(x.e.watched[kim], 12);
     expect(x.e.playthroughs.single.finished, '2020-03-01');
+  });
+
+  test('what is taken back is from the way through it now', () {
+    // Season 3 isn't in the list, which counts from a day as a whole.
+    final all = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
+    final x = _Show(watches: all, since: _day);
+    x.ops.apply(
+      (s) => [
+        listChange(
+          x.list,
+          members: [
+            {'entry': x.season[2], 'in': false},
+          ],
+        ),
+      ],
+    );
+    x.watch(['s3e1']);
+    expect(x.s.countedFrom(x.e, kim, 's3e1'), _day);
+    expect(x.s.countedFrom(x.e, kim, 's3e2'), isNull);
+    // An older run of the same list keeps what was watched in it.
+    final y = _Show(watches: all, since: '2026-02-01');
+    y.watch(['s1e1'], day: '2026-03-01');
+    final both = newMediaId();
+    y.ops.apply(
+      (s) => [
+        runChange(
+          both,
+          values: {
+            'list': y.list,
+            'people': [kim, dana],
+            'queue': 'Together',
+            'scope': 'all',
+            'since': _day,
+          },
+        ),
+        queueAddChange(
+          s,
+          kim,
+          'Together',
+          both,
+          kind: 'run',
+          household: [kim, dana],
+        ),
+      ],
+    );
+    y.watch([
+      for (var s = 1; s <= 3; s++)
+        for (var n = 1; n <= 4; n++) 's${s}e$n',
+    ]);
+    expect(y.s.countedFrom(y.e, kim, 's1e1'), _day);
+  });
+
+  test('its size is not known without the seasons before: still a part', () {
+    final x = _Show(
+      watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},
+      seasonSince: {2: _day, 3: _day},
+      first: 2,
+    );
+    expect(x.pass()!.whole, isFalse);
+    x.watch([
+      for (var s = 2; s <= 3; s++)
+        for (var n = 1; n <= 4; n++) 's${s}e$n',
+    ]);
+    expect(x.pass(), isNull);
+    expect(x.e.playthroughs, isEmpty);
+  });
+
+  testWidgets('all of it leaves out what comes before it, for a first time '
+      'too', (tester) async {
+    final x = _Show(
+      watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},
+      seasonSince: {2: _day, 3: _day},
+      together: true,
+    );
+    x.watch(['s2e1'], who: [kim, dana]);
+    await _pump(
+      tester,
+      (apply) => MediaEntryPage(
+        state: x.s,
+        entryId: x.show,
+        person: kim,
+        people: const {kim: 'Kim', dana: 'Dana'},
+        onApply: apply,
+        onOpenList: (_, {runId}) {},
+        episodes: _Guide(),
+      ),
+      x.ops,
+    );
+    await tester.tap(find.text('Watched all of it'));
+    await tester.pumpAndSettle();
+    expect(x.e.watched[dana], 8, reason: 'not season 1');
+    expect(x.e.playthroughs, isEmpty);
+  });
+
+  test('beside a first time only that one is a finish', () {
+    final x = _Show(
+      watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},
+      since: _day,
+      together: true,
+    );
+    final all = [
+      for (var s = 1; s <= 3; s++)
+        for (var n = 1; n <= 4; n++) 's${s}e$n',
+    ];
+    x.watch(all, day: '2026-12-13');
+    x.watch(all, who: [kim, dana]);
+    expect(x.e.playthroughs.single.who, [dana]);
   });
 
   testWidgets('all of it for each what is left: one ahead, one for the first '

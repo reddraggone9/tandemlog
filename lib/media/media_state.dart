@@ -1415,14 +1415,15 @@ class MediaPass {
   /// The day [episode] counts from; null: whenever it was watched.
   String? dayOf(String episode) => _day(episode);
 
+  /// Whether [episode] is part of it: from where it starts, and not left out.
+  bool holds(String episode) =>
+      !episode.startsWith('s0e') &&
+      !_before(episode, from) &&
+      !_left.contains(episode);
+
   /// Whether watching [episode] on [day] (null: unknown) brings it on.
   bool counts(String episode, String? day) {
-    if (episode.startsWith('s0e') ||
-        _before(episode, from) ||
-        _left.contains(episode) ||
-        episodes.contains(episode)) {
-      return false;
-    }
+    if (!holds(episode) || episodes.contains(episode)) return false;
     final since = _day(episode);
     return since == null || (day != null && day.compareTo(since) >= 0);
   }
@@ -2242,36 +2243,61 @@ class MediaState {
     });
   }
 
-  /// The day from which a row of [person]'s counts [episode] of show or season
-  /// [e], when they watched it from then on; also once that is all watched.
+  /// Whether a row of one of [people]'s counts part of show or season [e] from
+  /// a day, also when all of that is watched.
+  bool countedAgainFor(MediaEntry e, Iterable<String> people) =>
+      _countedAgain[_showKey(e)]?.any(
+        (a) => people.any(a.queue.people.contains),
+      ) ??
+      false;
+
+  /// The day from which [person] watched [episode] of show or season [e] again:
+  /// of their way through it now, else the latest a row of theirs counts it
+  /// from. Null: they didn't watch it from such a day on.
   String? countedFrom(MediaEntry e, String person, String episode) {
+    bool since(String day) => e.watches.any(
+      (w) =>
+          w.person == person &&
+          w.episode == episode &&
+          w.day != null &&
+          w.day!.compareTo(day) >= 0,
+    );
+    final now = passOf(e, person)?.dayOf(episode);
+    if (now != null) return since(now) ? now : null;
+    final season = MediaPass._at(episode).season;
+    String? latest;
     for (final a in _countedAgain[_showKey(e)] ?? const <_CountedAgain>[]) {
       if (!a.queue.people.contains(person)) continue;
-      String? part, season, show;
-      for (final MapEntry(:key, :value) in a.parts.entries) {
-        final at = entries[key]!.place;
-        if (at?.episode == episode) {
-          part = value;
-        } else if (at?.episode == null &&
-            at?.season == MediaPass._at(episode).season) {
-          season = value;
-        } else if (at?.season == null) {
-          show = value;
+      // The part that names it closest, as its way through it does.
+      MapEntry<String, String?>? part;
+      var close = 0, after = false;
+      for (final p in a.parts.entries) {
+        final at = entries[p.key]!.place;
+        final near = at?.episode != null
+            ? (at!.episode == episode ? 3 : 0)
+            : at?.season != null
+            ? (at!.season == season ? 2 : 0)
+            : 1;
+        if (near > close) (part, close) = (p, near);
+        if (p.value != null &&
+            (at?.season == null || at!.season! > 0) &&
+            !MediaPass._before(
+              episode,
+              at?.episode != null
+                  ? MediaPass._at(at!.episode!)
+                  : (season: at?.season ?? 1, episode: 1),
+            )) {
+          after = true;
         }
       }
-      final day = part ?? season ?? show;
+      final day = part != null ? part.value : (after ? a.since : null);
       if (day != null &&
-          e.watches.any(
-            (w) =>
-                w.person == person &&
-                w.episode == episode &&
-                w.day != null &&
-                w.day!.compareTo(day) >= 0,
-          )) {
-        return day;
+          since(day) &&
+          (latest == null || day.compareTo(latest) > 0)) {
+        latest = day;
       }
     }
-    return null;
+    return latest;
   }
 
   /// Whether [person] is on their own first way through [e]: an episode of it
@@ -2464,7 +2490,7 @@ class MediaState {
       dayOf,
       watched: counted.length,
       total: total,
-      whole: total == e.watchTotal,
+      whole: skipped == 0 && old.isEmpty,
     );
   }
 
