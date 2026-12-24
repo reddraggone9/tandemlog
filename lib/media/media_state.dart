@@ -2243,6 +2243,13 @@ class MediaState {
     });
   }
 
+  /// [person]'s side of [pass], a way through [e] again of a row they share.
+  /// Null: they aren't on it, also when a list of their own has them on another.
+  MediaPass? passIn(MediaPass pass, MediaEntry e, String person) {
+    final own = passOf(e, person);
+    return own != null && own.people.length == pass.people.length ? own : null;
+  }
+
   /// Whether a row of one of [people]'s counts part of show or season [e] from
   /// a day, also when all of that is watched.
   bool countedAgainFor(MediaEntry e, Iterable<String> people) =>

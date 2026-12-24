@@ -755,7 +755,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           episodes: aired,
           // Each what they have left: someone may be ahead, or see it for the
           // first time.
-          only: (p, x) => switch (st.passOf(st.entries[e.id]!, p)) {
+          only: (p, x) => switch (st.passIn(pass, st.entries[e.id]!, p)) {
             final own? => own.counts(x!, today),
             null =>
               pass.holds(x!) &&
@@ -1084,7 +1084,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             value: switch (p.recorded ? s.passOf(e, me) : null) {
               final pass? when pass.people.length > 1 =>
                 'With ${_othersOf(pass.people)}',
-              _ => withText,
+              _? => 'Just me',
+              null => withText,
             },
           )
         else if (withText != 'Solo')

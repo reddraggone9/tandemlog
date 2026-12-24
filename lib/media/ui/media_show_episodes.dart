@@ -937,7 +937,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
           ];
           if (part) {
             only = (p, x) =>
-                !(state.passOf(e, p)?.episodes ??
+                !(state.passIn(pass, e, p)?.episodes ??
                         e.episodesWatched(p, since: pass.dayOf(x!)))
                     .contains(x);
           } else if (since != null) {
