@@ -555,7 +555,7 @@ void main() {
       type: 'Show',
       auto: {
         'episodes': 8,
-        'watches': watchesOf({kim: 3}),
+        'watches': watchesOf({kim: 3}, day: '2026-12-01'),
       },
       source: 'jelly',
     );

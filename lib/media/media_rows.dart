@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../presentation/list_row_surface.dart';
 import '../presentation/row_menu_keys.dart';
 import 'media_catalog_access.dart';
+import 'media_episode_guide.dart';
 import 'media_platforms.dart';
 import 'media_state.dart';
 import 'ui/media_cover_images.dart';
@@ -127,16 +128,49 @@ String? mediaProgressLine(
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
+/// What comes next of a show with [seasons] whose episodes [seen] (`s1e3`) were
+/// watched: `Season 3` before its first episode (with the date while it isn't
+/// out), else `S3E5`. The first one not watched, as on the show's page. Null:
+/// nothing left, or the seasons aren't known.
+String? mediaNextUp(
+  Set<String> seen,
+  List<MediaGuideSeason> seasons,
+  String today,
+) {
+  final regular = [
+    for (final s in seasons)
+      if (s.number > 0) s,
+  ]..sort((a, b) => a.number.compareTo(b.number));
+  for (final s in regular) {
+    final n = [
+      for (var i = 1; i <= s.episodes; i++)
+        if (!seen.contains('s${s.number}e$i')) i,
+    ].firstOrNull;
+    if (n == null) continue;
+    if (seen.any((x) => x.startsWith('s${s.number}e'))) {
+      return 'S${s.number}E$n';
+    }
+    final out = s.released;
+    return 'Season ${s.number}'
+        '${mediaReleased(out, today) ? '' : ' (${mediaShortDate(out!, today)})'}';
+  }
+  return null;
+}
+
 /// Line 2 of a Backlog entry row: year · `on PS3` (the platform it's meant to
-/// be played on, else the [only] one it came out on) · HLTB · MC.
+/// be played on, else the [only] one it came out on) · HLTB · MC. A show watched
+/// partway starts with how far it got ([seen]): `24 of 36 · next: Season 3`.
 String? mediaBacklogLine(
   MediaEntry e, {
   required String person,
   MediaOnlyPlatform? only,
+  ({int watched, int total, String? next})? seen,
 }) {
   final released = e.released;
   final platform = e.plannedOf(person)?.platformLabel?.trim() ?? only?.label;
   final parts = [
+    if (seen != null) '${seen.watched} of ${seen.total}',
+    if (seen?.next case final next?) 'next: $next',
     if (released != null) released.substring(0, 4),
     if (platform != null && platform.isNotEmpty) 'on $platform',
     ..._facts(e),

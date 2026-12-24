@@ -717,29 +717,21 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       return;
     }
     final seen = e.watches.map((w) => (w.person, w.episode)).toSet();
-    await _apply('Watched all of ${e.title}', (st) {
-      final missing = [
-        for (final x in aired)
-          if (c.who.any((p) => !seen.contains((p, x)))) x,
-      ];
-      final marks = missing.isEmpty
-          ? const <MediaChange>[]
-          : watchChanges(st, e.id, person: me, who: c.who, episodes: missing);
-      return [
-        for (final m in marks)
-          if (m.family == 'entry.edit') m,
-        ...running != null && running.active
-            ? finishChanges(
-                st,
-                e.id,
-                person: me,
-                date: today,
-                level: 'Watched',
-                playthroughId: running.id,
-              )
-            : watchedChanges(st, e.id, person: me, who: c.who, date: today),
-      ];
-    }, offer: true);
+    await _apply(
+      'Watched all of ${e.title}',
+      (st) => watchedAllChanges(
+        st,
+        e.id,
+        person: me,
+        who: c.who,
+        date: today,
+        episodes: [
+          for (final x in aired)
+            if (c.who.any((p) => !seen.contains((p, x)))) x,
+        ],
+      ),
+      offer: true,
+    );
   }
 
   /// The one action that records watching, by type: a film or an episode
@@ -884,12 +876,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     final rows = _sourceRows(e);
     if (runs.isEmpty && mediaWatchType(e.type)) {
       // No Start for films and shows (rc.8): record what was watched; a
-      // show watched partway is going by itself (MediaEntry.watchingOf).
+      // show watched partway is going by itself (MediaEntry.watchingOf)
+      // until they stop (MediaState.watchingNow).
       final planned = e.plannedOf(me);
       final watching = e.watchingOf(me);
       return [
         if (watching != null || rows.isNotEmpty) ...[
-          _heading(watching != null ? 'Watching now' : 'Watched'),
+          _heading(s.watchingNow(e, me) != null ? 'Watching now' : 'Watched'),
           ...rows,
         ],
         _Actions([
@@ -1496,8 +1489,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
 
   Iterable<String> get _household => widget.people.keys;
 
-  bool _inQueue(MediaEntry e, String queue) =>
-      s.queue(me, queue)?.positionOf(e.id) != null;
+  bool _inQueue(MediaEntry e, String queue) => s.inQueue(me, queue, e.id);
 
   /// The ⋮ menu: Edit, the queues, Add to list…, Add owned copy, Wrong game?
   List<(String, String)> _menuItems(MediaEntry e) => [

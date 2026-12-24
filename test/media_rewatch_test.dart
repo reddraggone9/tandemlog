@@ -420,7 +420,8 @@ void main() {
       }
     });
 
-    test('marking an episode of a planned rewatch keeps it too', () {
+    test('marking an episode of a planned rewatch keeps it too; the rewatch '
+        'goes on with new episodes', () {
       final (ops, id) = show(1);
       final first = start(ops, id, '2026-12-01');
       sync(ops, id, days({1: '2026-12-05'}));
@@ -442,14 +443,16 @@ void main() {
       final e = ops.state.entries[id]!;
       expect(
         [for (final p in e.playthroughs) (p.state, p.finished)],
-        [('finished', '2026-12-05'), ('finished', '2026-12-10')],
+        [('finished', '2026-12-05'), ('inProgress', null)],
       );
       expect(e.playthroughs.first.id, first);
     });
 
-    test('a rating, a date or a drop is stored whole', () {
+    test('a date or a drop is stored whole, a finish said by hand too; a '
+        'rating is kept and ends nothing', () {
       for (final (fields, state, day) in [
-        ({'verdict': 'Loved it'}, 'finished', '2026-12-05'),
+        ({'verdict': 'Loved it'}, 'inProgress', null),
+        ({'state': 'finished'}, 'finished', '2026-12-05'),
         ({'finished': '2026-12-06'}, 'finished', '2026-12-06'),
         ({'state': 'dropped'}, 'dropped', '2026-12-05'),
       ]) {
@@ -468,6 +471,7 @@ void main() {
         );
         final p = ops.state.entries[id]!.playthroughs.single;
         expect((p.state, p.finished), (state, day), reason: '$fields');
+        expect(p.verdict, fields['verdict']);
       }
     });
 
@@ -512,23 +516,31 @@ void main() {
           .entries[id]!
           .playthroughs
           .firstWhere((p) => p.who.contains(person));
-      // Kim rates hers, then starts again.
-      for (final edit in <List<MediaChange> Function(MediaState, String)>[
-        (s, id) => [
-          playthroughChange(s, id, {
-            'id': s.entries[id]!.playthroughs
-                .firstWhere((p) => p.who.contains(kim))
-                .id,
-            'verdict': 'Loved it',
-          }),
-        ],
-        (s, id) => startChanges(s, id, person: kim, started: '2026-12-01'),
-      ]) {
+      // Kim rates hers, or starts again.
+      for (final (edit, hers)
+          in <(List<MediaChange> Function(MediaState, String), String)>[
+            (
+              (s, id) => [
+                playthroughChange(s, id, {
+                  'id': s.entries[id]!.playthroughs
+                      .firstWhere((p) => p.who.contains(kim))
+                      .id,
+                  'verdict': 'Loved it',
+                }),
+              ],
+              'inProgress',
+            ),
+            (
+              (s, id) =>
+                  startChanges(s, id, person: kim, started: '2026-12-01'),
+              'finished',
+            ),
+          ]) {
         final (ops, id) = both();
         ops.apply((s) => edit(s, id));
         grows(ops, id);
         expect(viewing(ops, id, dana).state, 'inProgress');
-        expect(viewing(ops, id, kim).state, 'finished');
+        expect(viewing(ops, id, kim).state, hers);
       }
       // One they are both in is stored, or it would reopen beside Kim's.
       final (ops, id) = both();
@@ -857,7 +869,15 @@ void main() {
     final ops = MediaOps(today: '2026-12-16');
     final show = ops.add('Tin Lantern', type: 'Show', auto: {'episodes': 8});
     final game = ops.add('Lantern Road');
-    ops.apply((s) => watchChanges(s, show, person: kim, episodes: _e(1, 2)));
+    ops.apply(
+      (s) => watchChanges(
+        s,
+        show,
+        person: kim,
+        episodes: _e(1, 2),
+        day: '2026-12-01',
+      ),
+    );
     String name(String id) => id == kim ? 'Kim' : 'Dana';
     var groups = ops.state.view(kim).inProgress;
     expect(groups.single.title(kim, name), 'Just me');

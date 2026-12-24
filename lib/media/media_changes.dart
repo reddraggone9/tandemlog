@@ -221,8 +221,10 @@ MediaChange playthroughChange(
 
 /// What an edit of a viewing that only its last episode finished
 /// ([MediaPlaythrough.watchedOut]) has to store with [fields]: once a person
-/// changes how or when it ended, or rates it, it is a finish of its own and
-/// new episodes don't reopen it. Null when [fields] says nothing of that.
+/// changes how or when it ended, it is a finish of its own and new episodes
+/// don't reopen it. A rating says nothing of that (request 2026-12-23): the
+/// viewing keeps it and still goes on with new episodes. Null when [fields]
+/// says nothing of the end.
 Map<String, Object?>? _settledFields(
   MediaPlaythrough? p,
   Map<String, Object?> fields,
@@ -231,14 +233,7 @@ Map<String, Object?>? _settledFields(
   final to = fields['state'];
   if (to == 'dropped') return {'finished': p.finished};
   if (to != null && to != 'finished') return null;
-  if (!const {
-    'state',
-    'finished',
-    'level',
-    'verdict',
-  }.any(fields.containsKey)) {
-    return null;
-  }
+  if (to == null && !fields.containsKey('finished')) return null;
   return {'state': 'finished', 'finished': p.finished, 'level': p.level};
 }
 
@@ -257,6 +252,18 @@ List<MediaChange> settleWatchedOut(
   for (final c in changes) {
     if (c.family != 'playthrough.edit') continue;
     final fields = c.value['playthrough'] as Map;
+    // A rating, a goal or a platform starts and ends nothing.
+    if (!const {
+      'state',
+      'started',
+      'finished',
+      'who',
+      'watchers',
+      'with',
+      'deleted',
+    }.any(fields.containsKey)) {
+      continue;
+    }
     (edited[c.subject] ??= {}).add(fields['id']);
     final before = state.entries[c.subject]?.playthroughs
         .where((p) => p.id == fields['id'])
@@ -498,7 +505,9 @@ List<MediaChange> dropChanges(
       e.activesOf(person).isEmpty) {
     // Stop watching a show watched partway with no run: a dropped
     // playthrough of theirs (it was never stored), so it leaves In progress
-    // and its row comes back.
+    // and its row comes back. One they stopped before is in the backlog
+    // already: Drop takes it out of there (request 2026-12-23).
+    final going = state.watchingNow(e, person) != null;
     return [
       playthroughChange(state, entry, {
         'id': newMediaId(),
@@ -515,9 +524,12 @@ List<MediaChange> dropChanges(
         'platform': null,
         'slots': <String>[],
       }),
-      if (!mediaQueues.any(
-        (q) => state.queue(person, q)?.positionOf(entry) != null,
-      ))
+      if (!going && state.queue(person, 'Solo')?.positionOf(entry) != null)
+        queueRemoveChange(state, person, 'Solo', entry),
+      if (going &&
+          !mediaQueues.any(
+            (q) => state.queue(person, q)?.positionOf(entry) != null,
+          ))
         queueAddChange(
           state,
           person,
@@ -610,7 +622,7 @@ List<MediaChange> watchedChanges(
 /// what sources report; one a person already has on that day, or at all when
 /// the day isn't known, is left as it is. When that is the last of a show or
 /// season, [person]'s viewing of it is finished too (one is recorded when
-/// they have none), and a rewatch they planned starts.
+/// they have none, [_endedChanges]), and a rewatch they planned starts.
 List<MediaChange> watchChanges(
   MediaState state,
   String entry, {
@@ -681,6 +693,10 @@ List<MediaChange> watchChanges(
           }.length >=
           total;
   if (!people.every(all)) return out;
+  final seen = [
+    for (final p in people)
+      for (final x in episodes) (person: p, day: day, episode: x),
+  ];
   final active = e.activesOf(person).where((p) => !p.derived).firstOrNull;
   if (active != null || rewatch != null) {
     final p = active ?? rewatch!;
@@ -688,13 +704,7 @@ List<MediaChange> watchChanges(
     out.removeWhere((c) => c.family == 'playthrough.edit');
     return [
       ...out,
-      playthroughChange(state, entry, {
-        'id': p.id,
-        'state': 'finished',
-        if (p.state == 'planned') 'started': day,
-        'finished': day,
-        'level': 'Watched',
-      }),
+      ..._endedChanges(state, e, p, person: person, date: day, marks: seen),
       ..._twinsOf(state, e, p, person),
     ];
   }
@@ -704,7 +714,129 @@ List<MediaChange> watchChanges(
   if (finished) return out;
   return [
     ...out,
-    ...watchedChanges(state, entry, person: person, who: people, date: day),
+    ..._endedChanges(
+      state,
+      e,
+      e.plannedOf(person),
+      person: person,
+      who: people,
+      date: day,
+      marks: seen,
+    ),
+  ];
+}
+
+/// What finishes viewing [p] of show or season [e] (null: one of [who], not
+/// recorded yet) now that [marks] make it complete. Watching all of it is not
+/// a finish somebody decided (request 2026-12-23): the viewing is written as
+/// going, its last episode finishes it ([MediaPlaythrough.watchedOut]), and
+/// new episodes bring it back. Where the episodes can't tell (a rewatch
+/// since an unknown day, episodes still to come that count in the total) the
+/// finish on [date] is stored.
+List<MediaChange> _endedChanges(
+  MediaState state,
+  MediaEntry e,
+  MediaPlaythrough? p, {
+  required String person,
+  required String? date,
+  List<String>? who,
+  List<MediaWatch> marks = const [],
+}) {
+  final planned = p?.state == 'planned';
+  final again = p != null && planned && state.rewatchOf(e, person) == p;
+  final started = again ? date : p?.started;
+  if (!e.endsByItself(
+    who: p?.who ?? who!,
+    watchers: p?.watchers ?? const [],
+    started: started,
+    id: p?.id,
+    marks: marks,
+  )) {
+    return p == null
+        ? watchedChanges(state, e.id, person: person, who: who, date: date)
+        : [
+            playthroughChange(state, e.id, {
+              'id': p.id,
+              'state': 'finished',
+              if (again) 'started': date,
+              'finished': date,
+              'level': 'Watched',
+            }),
+          ];
+  }
+  if (p == null) {
+    return [
+      playthroughChange(state, e.id, {
+        'id': newMediaId(),
+        'state': 'inProgress',
+        'who': sortedPeople(who!),
+        'watchers': <String>[],
+        'with': null,
+        'goal': null,
+        'started': null,
+        // The day it was said, for episodes of an unknown day.
+        'finished': date,
+        // Not `unknown`: recorded whole, never started ([_unfinishedBy]).
+        'level': 'Watched',
+        'verdict': null,
+        'minutes': null,
+        'platform': null,
+        'slots': <String>[],
+      }),
+    ];
+  }
+  // The day it was said, for episodes of an unknown day.
+  final said = date != null && marks.every((w) => w.day == null);
+  return [
+    if (p.state != 'inProgress' || said)
+      playthroughChange(state, e.id, {
+        'id': p.id,
+        if (p.state != 'inProgress') 'state': 'inProgress',
+        if (again) 'started': date,
+        if (said) 'finished': date,
+        if (p.started == null && !again) 'level': 'Watched',
+      }),
+  ];
+}
+
+/// Everything of show or season [entry] that is out was watched by [who] by
+/// [date] ("Watched all of it"): [episodes] are those nobody marked yet, their
+/// days not known. Ends the viewing [person] has going or planned, or records
+/// one.
+List<MediaChange> watchedAllChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  required List<String> who,
+  required String date,
+  required Iterable<String> episodes,
+}) {
+  final e = requireEntry(state, entry);
+  final p = e.plannedOf(person) ?? e.activeOf(person);
+  final people = sortedPeople(who);
+  return [
+    if (episodes.isNotEmpty)
+      for (final c in watchChanges(
+        state,
+        entry,
+        person: person,
+        who: people,
+        episodes: episodes,
+      ))
+        if (c.family == 'entry.edit') c,
+    ..._endedChanges(
+      state,
+      e,
+      p,
+      person: person,
+      who: people,
+      date: date,
+      marks: [
+        for (final x in people)
+          for (final id in episodes) (person: x, day: null, episode: id),
+      ],
+    ),
+    if (p != null) ..._twinsOf(state, e, p, person),
   ];
 }
 
@@ -763,9 +895,18 @@ Iterable<MediaChange> _unfinishedBy(
               ? b
               : a,
         );
-    // One the last episode finished by itself goes on without a write.
-    if (p == null || p.watchedOut) continue;
-    if (p.verdict != null || p.minutes != null) continue;
+    if (p == null) continue;
+    if (p.verdict != null || p.minutes != null) {
+      if (p.watchedOut) (undone[p] ??= {});
+      continue;
+    }
+    // One the last episode finished by itself goes on without a write, unless
+    // it was only ever recorded whole ([_endedChanges]).
+    if (p.watchedOut &&
+        (p.started != null ||
+            e.written.firstWhere((x) => x.id == p.id).level == 'unknown')) {
+      continue;
+    }
     // A viewing that ended another day wasn't ended by this episode.
     if (p.started != null &&
         !e.watches.any(
@@ -780,7 +921,10 @@ Iterable<MediaChange> _unfinishedBy(
   }
   return [
     for (final MapEntry(key: p, value: out) in undone.entries)
-      if (p.started != null)
+      if (out.isEmpty)
+        // Rated: it stays finished.
+        playthroughChange(state, e.id, {'id': p.id, 'state': 'finished'})
+      else if (p.started != null)
         playthroughChange(state, e.id, {
           'id': p.id,
           'state': 'inProgress',
@@ -1226,8 +1370,6 @@ MediaChange queueChange(
         'rows': rows,
       });
 
-const _gap = 1024;
-
 /// A row at the top (default) or bottom of [person]'s [queue] (Together:
 /// the shared queue, see [queuePeople]). New rows go to the top
 /// (design/media.md §3 "Queues").
@@ -1247,8 +1389,10 @@ MediaChange queueAddChange(
   final position = others.isEmpty
       ? 0
       : bottom
-      ? others.map((r) => r.position).reduce((a, b) => a > b ? a : b) + _gap
-      : others.map((r) => r.position).reduce((a, b) => a < b ? a : b) - _gap;
+      ? others.map((r) => r.position).reduce((a, b) => a > b ? a : b) +
+            mediaQueueGap
+      : others.map((r) => r.position).reduce((a, b) => a < b ? a : b) -
+            mediaQueueGap;
   return queueChange(
     queuePeople(state, person, queue, household: household),
     queue,
@@ -1281,8 +1425,7 @@ List<MediaChange> moveToQueueChanges(
 }) {
   final remove = queueRemoveChange(state, person, from, target);
   final kind = state
-      .queue(person, from)!
-      .rows
+      .queueRows(person, from)
       .firstWhere((r) => r.target == target)
       .kind;
   return [
@@ -1332,9 +1475,10 @@ List<MediaChange> moveQueueRowChanges(
   MediaQueuePlace place,
 ) {
   final q = state.queue(person, queue);
-  final rows = q?.rows ?? const <MediaQueueRow>[];
+  final rows = state.queueRows(person, queue);
   final row = rows.where((r) => r.target == target).firstOrNull;
   if (row == null) throw const MediaInputFailure('Not in that queue.');
+  final people = q?.people ?? [person];
   final order = [for (final r in rows) r.target]..remove(target);
   final int at;
   switch (place) {
@@ -1353,33 +1497,37 @@ List<MediaChange> moveQueueRowChanges(
   }
   order.insert(at, target);
   final positions = {for (final r in rows) r.target: r.position};
-  final kinds = {for (final r in rows) r.target: r.kind};
   final before = at == 0 ? null : positions[order[at - 1]];
   final after = at == order.length - 1 ? null : positions[order[at + 1]];
   int? single;
   if (before == null && after == null) {
     single = positions[target];
   } else if (before == null) {
-    single = after! - _gap;
+    single = after! - mediaQueueGap;
   } else if (after == null) {
-    single = before + _gap;
+    single = before + mediaQueueGap;
   } else if (after - before > 1) {
     single = before + (after - before) ~/ 2;
   }
   if (single != null) {
     if (single == positions[target]) return const [];
     return [
-      queueChange(q!.people, queue, [
-        {'target': target, 'kind': row.kind, 'position': single},
-      ]),
+      queueChange(
+        people,
+        queue,
+        _placed(state, person, queue, {target: single}),
+      ),
     ];
   }
   return [
-    queueChange(q!.people, queue, [
-      for (var i = 0; i < order.length; i++)
-        if (positions[order[i]] != i * _gap)
-          {'target': order[i], 'kind': kinds[order[i]], 'position': i * _gap},
-    ]),
+    queueChange(
+      people,
+      queue,
+      _placed(state, person, queue, {
+        for (final (i, t) in order.indexed)
+          if (positions[t] != i * mediaQueueGap) t: i * mediaQueueGap,
+      }),
+    ),
   ];
 }
 
@@ -1398,7 +1546,8 @@ List<MediaChange> moveQueueBlockChanges(
     return moveQueueRowChanges(state, person, queue, block.single, place);
   }
   final q = state.queue(person, queue);
-  final rows = q?.rows ?? const <MediaQueueRow>[];
+  final rows = state.queueRows(person, queue);
+  final people = q?.people ?? [person];
   final present = {for (final r in rows) r.target};
   if (block.isEmpty ||
       block.toSet().length != block.length ||
@@ -1427,37 +1576,55 @@ List<MediaChange> moveQueueBlockChanges(
   }
   order.insertAll(at, block);
   final positions = {for (final r in rows) r.target: r.position};
-  final kinds = {for (final r in rows) r.target: r.kind};
   final n = block.length;
   final before = at == 0 ? null : positions[order[at - 1]];
   final after = at + n == order.length ? null : positions[order[at + n]];
   List<int>? slots;
   if (before == null && after != null) {
-    slots = [for (var i = 0; i < n; i++) after - (n - i) * _gap];
+    slots = [for (var i = 0; i < n; i++) after - (n - i) * mediaQueueGap];
   } else if (after == null && before != null) {
-    slots = [for (var i = 0; i < n; i++) before + (i + 1) * _gap];
+    slots = [for (var i = 0; i < n; i++) before + (i + 1) * mediaQueueGap];
   } else if (before != null && after != null && after - before > n) {
     final step = (after - before) ~/ (n + 1);
     slots = [for (var i = 0; i < n; i++) before + step * (i + 1)];
   }
-  if (slots != null) {
-    final changed = [
-      for (var i = 0; i < n; i++)
-        if (positions[block[i]] != slots[i])
-          {'target': block[i], 'kind': kinds[block[i]], 'position': slots[i]},
-    ];
-    return changed.isEmpty
-        ? const []
-        : [queueChange(q!.people, queue, changed)];
-  }
-  final renumbered = [
-    for (var i = 0; i < order.length; i++)
-      if (positions[order[i]] != i * _gap)
-        {'target': order[i], 'kind': kinds[order[i]], 'position': i * _gap},
-  ];
-  return renumbered.isEmpty
+  final to = slots != null
+      ? {
+          for (final (i, t) in block.indexed)
+            if (positions[t] != slots[i]) t: slots[i],
+        }
+      : {
+          for (final (i, t) in order.indexed)
+            if (positions[t] != i * mediaQueueGap) t: i * mediaQueueGap,
+        };
+  return to.isEmpty
       ? const []
-      : [queueChange(q!.people, queue, renumbered)];
+      : [queueChange(people, queue, _placed(state, person, queue, to))];
+}
+
+/// The writes that put rows of [person]'s [queue] at the positions [to]. The
+/// shows they stopped ([MediaPersonView.stopped]) follow every written row, so
+/// those that end up before a row placed among them are written with it.
+List<Map<String, Object?>> _placed(
+  MediaState state,
+  String person,
+  String queue,
+  Map<String, int> to,
+) {
+  final last = to.values.reduce((a, b) => a > b ? a : b);
+  final written = state.queue(person, queue);
+  return [
+    for (final r in state.queueRows(person, queue))
+      if (written?.positionOf(r.target) == null
+          ? to.containsKey(r.target) || r.position < last
+          : to.containsKey(r.target))
+        {
+          'target': r.target,
+          'kind': r.kind,
+          'position': to[r.target] ?? r.position,
+          if (written?.positionOf(r.target) == null) 'removed': false,
+        },
+  ];
 }
 
 /// The day a backlog row that waits for [e] again counts from
@@ -1566,10 +1733,19 @@ MediaChange queueRemoveChange(
   String target,
 ) {
   final q = state.queue(person, queue);
-  final row = q?.rows.where((r) => r.target == target).firstOrNull;
+  final row = state
+      .queueRows(person, queue)
+      .where((r) => r.target == target)
+      .firstOrNull;
   if (row == null) throw const MediaInputFailure('Not in that queue.');
-  return queueChange(q!.people, queue, [
-    {'target': target, 'kind': row.kind, 'removed': true},
+  return queueChange(q?.people ?? [person], queue, [
+    {
+      'target': target,
+      'kind': row.kind,
+      'removed': true,
+      // A show they stopped has no written row yet: this writes that it goes.
+      if (q?.positionOf(target) == null) 'position': row.position,
+    },
   ]);
 }
 
@@ -1581,8 +1757,7 @@ MediaChange? queueSavedChange(
   bool saved,
 ) {
   final row = state
-      .queue(person, 'Solo')
-      ?.rows
+      .queueRows(person, 'Solo')
       .where((r) => r.target == target)
       .firstOrNull;
   if (row == null) throw const MediaInputFailure('Not in the Solo queue.');
@@ -1591,7 +1766,15 @@ MediaChange? queueSavedChange(
     [person],
     'Solo',
     [
-      {'target': target, 'kind': row.kind, 'saved': saved},
+      {
+        'target': target,
+        'kind': row.kind,
+        'saved': saved,
+        if (state.queue(person, 'Solo')?.positionOf(target) == null) ...{
+          'position': row.position,
+          'removed': false,
+        },
+      },
     ],
   );
 }

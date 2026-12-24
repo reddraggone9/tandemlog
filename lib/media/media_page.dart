@@ -16,6 +16,7 @@ import '../presentation/task_toolbar.dart';
 import '../presentation/toolbar_action.dart';
 import '../presentation/section_chrome.dart';
 import 'media_catalog_access.dart';
+import 'media_episode_guide.dart';
 import 'media_changes.dart';
 import 'media_record.dart' show mediaQueues;
 import 'media_rows.dart';
@@ -68,6 +69,7 @@ class MediaPage extends StatefulWidget {
     this.onOpenEntry,
     this.onOpenList,
     this.onOpenLists,
+    this.episodes,
   });
   final MediaState state;
   final String Function() today;
@@ -102,6 +104,10 @@ class MediaPage extends StatefulWidget {
 
   /// Opens the lists chooser (Filter → All lists…). Hidden while null.
   final VoidCallback? onOpenLists;
+
+  /// Where the seasons of a show watched partway come from, to say which is
+  /// next in its backlog row (null: the row leaves that out).
+  final MediaEpisodeSource? episodes;
 
   @override
   State<MediaPage> createState() => MediaPageState();
@@ -971,9 +977,8 @@ class MediaPageState extends State<MediaPage> {
   }
 
   /// [e] has a row (shown or hidden) in one of [person]'s queues.
-  bool _queuedFor(MediaEntry e, String person) => mediaQueues.any(
-    (q) => widget.state.queue(person, q)?.positionOf(e.id) != null,
-  );
+  bool _queuedFor(MediaEntry e, String person) =>
+      mediaQueues.any((q) => widget.state.inQueue(person, q, e.id));
 
   Future<void> _addOwn(MediaEntry e) async {
     final q = _targetQueue;
@@ -1909,6 +1914,8 @@ class MediaPageState extends State<MediaPage> {
         e,
         person: person,
         only: widget.state.onlyPlatform(e),
+        // Shared rows are the household's, not one person's count.
+        seen: queue == 'Solo' ? _seenOf(e, person) : null,
       ),
       goal: mediaGoalLine(e.plannedOf(person)?.goal),
       line3: mediaLatestNote(e, run: e.plannedOf(person)),
@@ -1916,6 +1923,49 @@ class MediaPageState extends State<MediaPage> {
       selected: selected,
       onTap: tap,
       onLongPress: menu,
+    );
+  }
+
+  /// The seasons of the shows whose backlog rows were drawn, by TMDB show
+  /// (null: being read, or not known).
+  final _seasons = <String, List<MediaGuideSeason>?>{};
+
+  /// How far [person] got in a show or season watched partway, and what comes
+  /// next once its seasons are read.
+  ({int watched, int total, String? next})? _seenOf(
+    MediaEntry e,
+    String person,
+  ) {
+    final total = e.type == 'Show' || e.type == 'Season' ? e.watchTotal : null;
+    final watched = e.watched[person] ?? 0;
+    if (total == null || watched == 0 || watched >= total) return null;
+    final at = e.place, source = widget.episodes;
+    if (at != null &&
+        at.season == null &&
+        source != null &&
+        !_seasons.containsKey(at.show)) {
+      _seasons[at.show] = null;
+      unawaited(() async {
+        try {
+          final read = await source.seasons(int.parse(at.show));
+          if (read != null && mounted) {
+            setState(() => _seasons[at.show] = read);
+          }
+        } on Object {
+          // The row goes without it.
+        }
+      }());
+    }
+    return (
+      watched: watched,
+      total: total,
+      next: mediaNextUp(
+        e.episodesWatched(person),
+        at?.season != null
+            ? [MediaGuideSeason(at!.season!, total)]
+            : _seasons[at?.show] ?? const [],
+        widget.state.today,
+      ),
     );
   }
 

@@ -1458,7 +1458,7 @@ void main() {
         type: 'Show',
         auto: {
           'episodes': 4,
-          'watches': watchesOf({kim: 2}),
+          'watches': watchesOf({kim: 2}, day: '2026-12-01'),
         },
         source: 'shelf',
       );
