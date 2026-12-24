@@ -330,7 +330,10 @@ void registerHeaderSelectionTests() {
           // side editor and the top toolbar remains the same height.
           tester.view.physicalSize = const Size(1200, 820);
           await tester.pumpAndSettle();
-          position.jumpTo(0);
+          // The search made a new list with its own position, at its top.
+          final searched = tester.state<ScrollableState>(scrollable).position;
+          expect(searched, isNot(same(position)));
+          expect(searched.pixels, 0);
           await tester.pumpAndSettle();
           final wideHeader = tester.getRect(
             find.byKey(const ValueKey('task-header')),
