@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_episode_guide.dart';
 import 'package:tandemlog/media/media_page.dart';
+import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/ui/media_entry_page.dart';
@@ -358,6 +359,57 @@ void registerMediaWatchingTests() {
       expect(b, isNotEmpty);
     });
 
+    test('a season whose show is nowhere stands for itself', () {
+      // The show has no episode total.
+      final ops = MediaOps(today: _today);
+      ops.add(
+        'Glass Harbor',
+        type: 'Show',
+        auto: {
+          'ids': {'tmdb': 'tv:7'},
+        },
+        source: 'jelly',
+      );
+      _show(
+        ops,
+        'Glass Harbor S2',
+        {
+          for (var n = 1; n <= 3; n++)
+            mediaWatchKey(kim, '2025-01-01', 's2e$n'): true,
+        },
+        tmdb: 7,
+        season: 2,
+      );
+      expect(_backlog(ops), ['Glass Harbor S2']);
+      // The show was finished by hand before the season came.
+      final (:done, :show) = () {
+        final ops = MediaOps(today: _today);
+        final show = _show(
+          ops,
+          'Salt Radio',
+          _seen(kim, 8, '2024-01-01'),
+          tmdb: 9,
+        );
+        ops.apply(
+          (s) => finishChanges(s, show, person: kim, date: '2024-01-01'),
+        );
+        _grow(ops, show, 16);
+        _show(
+          ops,
+          'Salt Radio S2',
+          {
+            for (var n = 1; n <= 3; n++)
+              mediaWatchKey(kim, '2025-01-01', 's2e$n'): true,
+          },
+          tmdb: 9,
+          season: 2,
+        );
+        return (done: ops, show: show);
+      }();
+      expect(_backlog(done), ['Salt Radio S2']);
+      expect(show, isNotEmpty);
+    });
+
     test('Drop of one they stopped takes it out of the backlog', () {
       final ops = MediaOps(today: _today);
       final id = _show(ops, 'Tin Lantern', _seen(kim, 3, '2025-01-01'));
@@ -481,6 +533,90 @@ void registerMediaWatchingTests() {
         ),
       );
       expect((one(ops, id).state, one(ops, id).finished), ('finished', _today));
+    });
+
+    test('long after, one nobody started comes back to the backlog, and '
+        'waits in Together as any other', () {
+      final ops = MediaOps(today: _today);
+      final id = _show(ops, 'Tin Lantern', _seen(kim, 7, '2021-01-01'));
+      ops.apply(
+        (s) => watchChanges(
+          s,
+          id,
+          person: kim,
+          episodes: ['s1e8'],
+          day: '2021-01-02',
+        ),
+      );
+      expect(_backlog(ops), isEmpty);
+      _grow(ops, id, 16);
+      expect(_solo(ops), isEmpty);
+      expect(_backlog(ops), ['Tin Lantern']);
+      ops.apply(
+        (s) =>
+            queueEntryChanges(s, kim, 'Together', id, household: [kim, dana]),
+      );
+      expect(_backlog(ops), isEmpty);
+      expect(_backlog(ops, 'Together'), ['Tin Lantern']);
+      ops.apply((s) => dropChanges(s, id, person: kim, date: _today));
+      expect(ops.state.view(kim).dropped, hasLength(1));
+      expect(_backlog(ops), isEmpty);
+    });
+
+    test('a wrong last episode taken back leaves the viewing as it was', () {
+      final ops = MediaOps(today: _today);
+      final id = _show(ops, 'Tin Lantern', const {}, episodes: 1);
+      void mark(String x, String day) => ops.apply(
+        (s) => watchChanges(
+          s,
+          id,
+          person: kim,
+          who: [kim, dana],
+          episodes: [x],
+          day: day,
+        ),
+      );
+      mark('s1e1', '2026-12-01');
+      _grow(ops, id, 2);
+      mark('s1e2', _today);
+      expect(one(ops, id).state, 'finished');
+      ops.apply(
+        (s) => unwatchChanges(s, id, people: [kim, dana], episodes: ['s1e2']),
+      );
+      expect((one(ops, id).state, one(ops, id).who.length), ('inProgress', 2));
+      // Rated, it goes on too, and new episodes still count.
+      final (rated, b) = shelf();
+      rated.apply(
+        (s) => startChanges(s, b, person: kim, started: '2026-12-01'),
+      );
+      rated.apply(
+        (s) => [
+          playthroughChange(s, b, {
+            'id': s.entries[b]!.playthroughs.single.id,
+            'verdict': 'Loved it',
+          }),
+        ],
+      );
+      last(rated, b);
+      rated.apply(
+        (s) => unwatchChanges(s, b, people: [kim], episodes: ['s1e3']),
+      );
+      expect(
+        (one(rated, b).state, one(rated, b).verdict),
+        ('inProgress', 'Loved it'),
+      );
+    });
+
+    test('the last episode marked for one leaves a viewing going for the '
+        'other who is behind', () {
+      final ops = MediaOps(today: _today);
+      final id = _show(ops, 'Tin Lantern', const {}, episodes: 1);
+      ops.apply((s) => startChanges(s, id, person: kim, who: [kim, dana]));
+      ops.apply(
+        (s) =>
+            watchChanges(s, id, person: kim, episodes: ['s1e1'], day: _today),
+      );
+      expect(one(ops, id).state, 'inProgress');
     });
 
     test('a finish said by hand stays', () {

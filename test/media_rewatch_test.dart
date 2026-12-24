@@ -706,7 +706,7 @@ void main() {
     );
     expect(ops.state.entries[film]!.playthroughs.single.who, [dana]);
 
-    // A finish with a verdict is a record of its own.
+    // A rating keeps the viewing, which goes on like any other.
     final other = ops.add('Slack Water', type: 'Show', auto: {'episodes': 1});
     ops.apply(
       (s) => watchChanges(
@@ -726,7 +726,8 @@ void main() {
     ops.apply(
       (s) => unwatchChanges(s, other, people: [kim], episodes: ['s1e1']),
     );
-    expect(ops.state.entries[other]!.playthroughs.single.state, 'finished');
+    final rated = ops.state.entries[other]!.playthroughs.single;
+    expect((rated.state, rated.verdict), ('inProgress', 'Loved it'));
   });
 
   test('the entries of one show share what was watched, whichever it was '

@@ -555,6 +555,13 @@ List<MediaChange> dropChanges(
     }),
     ..._twinsOf(state, e, p, person),
   ];
+  if (state.stoppedWatching(e, person)) {
+    // In the backlog already, as above: Drop takes it out.
+    if (state.queue(person, 'Solo')?.positionOf(entry) != null) {
+      out.add(queueRemoveChange(state, person, 'Solo', entry));
+    }
+    return out;
+  }
   final hasRow = mediaQueues.any(
     (q) => state.queue(person, q)?.positionOf(entry) != null,
   );
@@ -700,6 +707,14 @@ List<MediaChange> watchChanges(
   final active = e.activesOf(person).where((p) => !p.derived).firstOrNull;
   if (active != null || rewatch != null) {
     final p = active ?? rewatch!;
+    // Somebody else in it hasn't seen it all: it goes on.
+    if (p.who.any(
+      (x) =>
+          !people.contains(x) &&
+          (state.runEpisodes(e, x) ?? e.episodesWatched(x)).length < total!,
+    )) {
+      return out;
+    }
     // A planned rewatch started above is finished by the same action.
     out.removeWhere((c) => c.family == 'playthrough.edit');
     return [
@@ -896,16 +911,20 @@ Iterable<MediaChange> _unfinishedBy(
               : a,
         );
     if (p == null) continue;
-    if (p.verdict != null || p.minutes != null) {
-      if (p.watchedOut) (undone[p] ??= {});
-      continue;
-    }
+    if (p.verdict != null || p.minutes != null) continue;
     // One the last episode finished by itself goes on without a write, unless
-    // it was only ever recorded whole ([_endedChanges]).
-    if (p.watchedOut &&
-        (p.started != null ||
-            e.written.firstWhere((x) => x.id == p.id).level == 'unknown')) {
-      continue;
+    // this episode is all that recorded it ([_endedChanges]).
+    if (p.watchedOut) {
+      final w = e.written.firstWhere((x) => x.id == p.id);
+      if (!w.recorded ||
+          !e.watches.any(
+            (x) =>
+                x.person == person &&
+                gone.contains(x.episode) &&
+                x.day == w.finished,
+          )) {
+        continue;
+      }
     }
     // A viewing that ended another day wasn't ended by this episode.
     if (p.started != null &&
@@ -921,10 +940,7 @@ Iterable<MediaChange> _unfinishedBy(
   }
   return [
     for (final MapEntry(key: p, value: out) in undone.entries)
-      if (out.isEmpty)
-        // Rated: it stays finished.
-        playthroughChange(state, e.id, {'id': p.id, 'state': 'finished'})
-      else if (p.started != null)
+      if (p.started != null)
         playthroughChange(state, e.id, {
           'id': p.id,
           'state': 'inProgress',

@@ -348,7 +348,10 @@ regenerated once a stable release writes Media).
   is In progress again. **Marking the last episode in the app, or "Watched all
   of it", is no finish somebody decided**: it leaves the viewing In progress,
   or records one so (level Watched, no start), and the episodes finish it, as
-  with a source's (`_endedChanges`). A rating keeps it that way too. Only
+  with a source's (`_endedChanges`). Such a viewing nobody started
+  (`MediaPlaythrough.recorded`) comes back by the rule for watching without a
+  run: In progress when an episode was watched in the last three months, else
+  in the backlog with its next season. A rating keeps it that way too. Only
   where the episodes can't tell is a finish stored: a rewatch since an unknown
   day, and Watched all of it while announced episodes are still to come. A
   rewatch counts from its start. Ongoing is a person's choice and stays
