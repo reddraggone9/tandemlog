@@ -1006,9 +1006,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         _heading(
           ongoing
               ? 'Ongoing'
-              : mediaWatchType(e.type)
+              : !mediaWatchType(e.type)
+              ? 'Playing now'
+              : s.goingOf(e, me).any((x) => x.id == p.id)
               ? 'Watching now'
-              : 'Playing now',
+              : 'Watched',
           trailing: _editButton(e, p),
         ),
         // Films and shows always say who with (Just me / With Dana).

@@ -345,6 +345,18 @@ List<MediaChange> startChanges(
       : key;
   final active = e.activeWith(person, useKey);
   if (active != null) {
+    if (active.recorded) {
+      // One nobody started yet: now somebody does.
+      return [
+        playthroughChange(state, entry, {
+          'id': active.id,
+          'state': target,
+          'started': ?started,
+          'finished': null,
+          'level': 'unknown',
+        }),
+      ];
+    }
     if (active.state == target) return const [];
     return [
       playthroughChange(state, entry, {'id': active.id, 'state': target}),
@@ -708,7 +720,7 @@ List<MediaChange> watchChanges(
   if (active != null || rewatch != null) {
     final p = active ?? rewatch!;
     // Somebody else in it hasn't seen it all: it goes on.
-    if (p.who.any(
+    if ([...p.who, ...p.watchers].any(
       (x) =>
           !people.contains(x) &&
           (state.runEpisodes(e, x) ?? e.episodesWatched(x)).length < total!,
@@ -913,16 +925,19 @@ Iterable<MediaChange> _unfinishedBy(
     if (p == null) continue;
     if (p.verdict != null || p.minutes != null) continue;
     // One the last episode finished by itself goes on without a write, unless
-    // this episode is all that recorded it ([_endedChanges]).
+    // nobody started it ([_endedChanges]): it stays the others' who have seen
+    // it all, and goes when this episode is all that recorded it.
     if (p.watchedOut) {
       final w = e.written.firstWhere((x) => x.id == p.id);
+      final others = {...p.who, ...p.watchers}.any((x) => !people.contains(x));
       if (!w.recorded ||
-          !e.watches.any(
-            (x) =>
-                x.person == person &&
-                gone.contains(x.episode) &&
-                x.day == w.finished,
-          )) {
+          !others &&
+              !e.watches.any(
+                (x) =>
+                    x.person == person &&
+                    gone.contains(x.episode) &&
+                    x.day == w.finished,
+              )) {
         continue;
       }
     }

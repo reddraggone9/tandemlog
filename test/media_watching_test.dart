@@ -607,11 +607,68 @@ void registerMediaWatchingTests() {
       );
     });
 
+    test('one taking an episode back leaves the finish to the other, whatever '
+        'its day', () {
+      for (final (day, back) in [(null, 's1e2'), ('2026-12-10', 's1e1')]) {
+        final ops = MediaOps(today: _today);
+        final id = _show(ops, 'Tin Lantern', {
+          if (day != null)
+            for (final p in [kim, dana]) mediaWatchKey(p, day, 's1e1'): true,
+        }, episodes: 2);
+        ops.apply(
+          (s) => day == null
+              ? watchedAllChanges(
+                  s,
+                  id,
+                  person: kim,
+                  who: [kim, dana],
+                  date: _today,
+                  episodes: ['s1e1', 's1e2'],
+                )
+              : watchChanges(
+                  s,
+                  id,
+                  person: kim,
+                  who: [kim, dana],
+                  episodes: ['s1e2'],
+                  day: _today,
+                ),
+        );
+        expect(ops.state.view(dana).finished, hasLength(1));
+        ops.apply(
+          (s) => unwatchChanges(s, id, people: [kim], episodes: [back]),
+        );
+        expect(one(ops, id).who, [dana], reason: back);
+        expect(ops.state.view(dana).finished, hasLength(1));
+        expect(ops.state.view(kim).finished, isEmpty);
+      }
+    });
+
+    test('Start of one nobody started puts it In progress', () {
+      final ops = MediaOps(today: _today);
+      final id = _show(ops, 'Tin Lantern', _seen(kim, 7, '2021-01-01'));
+      ops.apply(
+        (s) => watchChanges(
+          s,
+          id,
+          person: kim,
+          episodes: ['s1e8'],
+          day: '2021-01-02',
+        ),
+      );
+      _grow(ops, id, 16);
+      expect(_backlog(ops), ['Tin Lantern']);
+      ops.apply((s) => startChanges(s, id, person: kim, started: _today));
+      expect(_solo(ops), ['Tin Lantern']);
+      expect(_backlog(ops), isEmpty);
+      expect(one(ops, id).started, _today);
+    });
+
     test('the last episode marked for one leaves a viewing going for the '
         'other who is behind', () {
       final ops = MediaOps(today: _today);
       final id = _show(ops, 'Tin Lantern', const {}, episodes: 1);
-      ops.apply((s) => startChanges(s, id, person: kim, who: [kim, dana]));
+      ops.apply((s) => startChanges(s, id, person: kim, watchers: [dana]));
       ops.apply(
         (s) =>
             watchChanges(s, id, person: kim, episodes: ['s1e1'], day: _today),
