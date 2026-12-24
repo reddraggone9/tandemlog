@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "ac9b0d1f462c0a14b520e857fa5c9269",
-  "issuedAtUTC": "2026-12-23T21:08:18.982345+00:00",
-  "sourceRevision": "5c7b005c50524bcf4d2ebbd8fea2f516a6cec9d2",
+  "requestId": "cad01e38c03d627a76d055c40bd3667d",
+  "issuedAtUTC": "2026-12-24T06:22:19.054553+00:00",
+  "sourceRevision": "28980880e9bbab79b06cfaaa356aee47c78bebc0",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "54da8bd3089ea7e03084e4cff85538fdb51afcca5a54a3b30cb80bb38ac6aeab",
+    "sha256": "b4df4547546c56106cd3b8d142c95c87746d4890f9fd7dee8495bf5583c6fbdc",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -25,7 +25,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "8b32585918de3766fc6ec9fe55bc7ad872315a8607fd175236ea47c7e7254e61",
+        "sha256": "5c796a92fa96610ea9adabf619c989e3dfcbf8ea2ce63710c9b7992c931eb9c6",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -289,7 +289,7 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "d4d6be708e796230b1254cfaabb1fa6d142389bb997e31fe0d61045a192b2cd6",
+        "sha256": "4e454e6b112e2723ab626f5d4e972dbadf2662881973a5fb65c8757c7d528efc",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
@@ -305,7 +305,7 @@
         "mode": "100644"
       },
       "lib/media/media_platforms.dart": {
-        "sha256": "fafae0f82820b9079d78bda6daf76fe8dec820946d8d19112eb4dcaa4f1c47d5",
+        "sha256": "476b79acf240d8e1b284e7ebcb6a5df98a6c9e64643230606fc5528f161702d4",
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
@@ -313,7 +313,7 @@
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "53492214fcdc270df91436256b8943fca08829e089bd1883b7ed6315894f12c3",
+        "sha256": "874cc623c475189515b0e1b607b2a03d17dc572ca1368f77cb446db06b79ddc6",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
@@ -725,7 +725,7 @@
         "mode": "100644"
       },
       "tool/performance/benchmark.dart": {
-        "sha256": "de97208cf45970f66157340daa9001fd52205fda0ab52553f40ca2f5344d6f87",
+        "sha256": "f1b2e435637c6239e612d7958c7875b507c2805b7e233dddc692ff5b5b0db380",
         "mode": "100644"
       },
       "tool/performance/cost_trace.dart": {
@@ -733,7 +733,7 @@
         "mode": "100644"
       },
       "tool/performance/coverage-v1.json": {
-        "sha256": "797a9e861c99c70c6415d9c45b5c2a83332a788eea2c6fedc09febf9c76cd913",
+        "sha256": "78da84ee8b7a4f05c6338cecd4eccaa323844b4fa646f4f37b352f38f8539ab1",
         "mode": "100644"
       },
       "tool/performance/food_tail_diagnostic.dart": {
