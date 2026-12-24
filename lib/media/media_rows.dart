@@ -6,10 +6,11 @@ import 'media_catalog_access.dart';
 import 'media_episode_guide.dart';
 import 'media_platforms.dart';
 import 'media_state.dart';
-import 'member_titles.dart';
 import 'ui/media_cover_images.dart';
 import 'ui/media_note_markdown.dart';
 import 'ui/media_menu.dart';
+
+export 'member_titles.dart' show mediaRunLine;
 
 // Row text of the Media views (design/media.md §8 "Entry row"). Pure
 // functions so tests check the exact wording.
@@ -202,24 +203,6 @@ String? mediaOwnedLine(
   ];
   return parts.isEmpty ? null : parts.join(' · ');
 }
-
-/// Line 2 of a run row: `2 of 17 · next: Title`. Inside a show or season
-/// ([show], [MediaState.runShow]) how far they are in it comes first, and the
-/// list's own count says what it counts (request 2026-12-24): `24 of 59 in
-/// Kelp Street · 0 of 2 titles`. Its title leaves out the [list]'s name as the
-/// list's rows do.
-String mediaRunLine(
-  ({int done, int total, MediaEntry? next}) p, {
-  ({MediaEntry entry, int watched, int total})? show,
-  String list = '',
-}) => show != null
-    ? '${show.watched} of ${show.total} in '
-          '${memberRowTitles(list, [show.entry.title]).single}'
-          ' · ${p.done} of ${p.total} titles'
-    : [
-        '${p.done} of ${p.total}',
-        if (p.next != null) 'next: ${p.next!.title}',
-      ].join(' · ');
 
 /// Line 2 of a Finished row: `Oct 13 · 100% · Loved it`. Under a year
 /// heading ([underYear]) the date leaves the year out (`Nov 8` under 2025).

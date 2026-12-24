@@ -243,6 +243,11 @@ filter for the Solo backlog; goals on their own line; the only platform of a
 game needs no choice. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.19/README.md).
 
+2026.12.1-rc.20 (build 149, in preparation): what doesn't count in a list folds
+into one line at its end; a show watched again in a list goes on from there on
+its own page and rows; a list says how far one is in its show; a new search or
+filter starts at the top in Tasks and Media too. No format change.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that

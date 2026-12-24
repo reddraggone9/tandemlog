@@ -339,6 +339,37 @@ regenerated once a stable release writes Media).
     person of the queue is watching it so.
   - *Drop* of a show that is going brings its row back, as for a game; of one
     P stopped, which is in the backlog already, it takes the Solo row away.
+- **Watching again in a list** (request 2026-12-24: seasons joined into
+  shows, one of them again "from season 6", another "from the beginning").
+  Goal: a person who watches a show again finds the episode they are on where
+  they open the show, not only in the list that has them watch it. The list's
+  run already says it: the show, its seasons or its episodes are members that
+  count from a day (Counting from a date, below); so does a show's own backlog
+  row with a day. `MediaState.passOf` reads it from there and stores nothing;
+  no format change. The first row that counts part of the show from a day and
+  has some of the show left decides, Solo rows before Together ones.
+  - *Where it starts*: the first season or episode that counts from a day. The
+    count covers what comes from there on (`1 of 8` from season 2 of three
+    seasons of 4), each episode from its member's day; a later season without
+    a day counts whenever it is watched, and one that was already seen before
+    is left out of both numbers. When the workspace doesn't know how many
+    episodes the seasons before have, they are counted in.
+  - *Only again*: something it counts from a day, or the whole show, was
+    watched before that day. Else it is a first viewing like any other.
+  - *What follows it*: the show's page (next episode, circles, `This rewatch
+    N of M episodes`, with where it starts and since when), its In progress and
+    backlog rows, and the season's own page. Episodes before the start keep
+    their ✓. With an episode of it watched, it is in progress and stops by the
+    three-month rule above, in the company of its row: of a Together row with
+    everyone in the queue, and marking an episode on the page counts for them.
+  - *One row*: a season nobody started stands under its show's row in In
+    progress, also in a first viewing, and is gone from it with a dropped show.
+  - *Its end*: nothing left of the show in that row. All of a show watched once
+    more records a finished viewing when its last episode is marked in the app;
+    a part does not. Finish or Drop on or after the day ends it for the show's
+    page, until an episode is watched after that.
+  - A rewatch planned on the show itself (`MediaState.rewatchOf`) counts from
+    its own start and comes before this while it is going.
 - **Watched out** (request 2026-12-23: "Does it make sense for [a show] to
   be in progress with 12 of 12?"): an In progress viewing of a show or season
   is shown as finished, on the day of its last episode, once everyone in it
@@ -791,6 +822,17 @@ the rows drawn; without them the count stands alone. Left out: when it was last
 watched (its page has it), and all of it in Together, where a count would be
 one person's. Reuses the In progress count and a run's `next:`. Next action:
 open it and mark the episode, or move or drop it.
+*A list with shows* (UX brief, request 2026-12-24: a list said "0 of 2" with 24
+of a show's 59 episodes watched). Question: *where are we in it?* Inside a show
+or season the list's row says that first: `24 of 59 in Kelp Street · 0 of 2
+titles`, the title without the list's name as on the list's page
+(ux-principles 52), `24 of 59 episodes` when they are the same. The count leads,
+so a phone never cuts it; the list's own count says what it counts, since two
+bare "N of M" would read as one. That show is the one being watched, else Next
+once it was begun; the run's day counts, and in Together only episodes everyone
+in the run has seen (`MediaState.runShow`). Not begun yet: `2 of 17 · next: …`
+as before. Left out: the next episode, which the show's page offers. Next
+action: open the list, or the show from it.
 *The goal* (UX brief, request 2026-12-23: a long goal pushed the count and the
 next game out of the row; "a line of its own" "makes more sense"). Question:
 *where am I, and what am I after?* The facts are short and compared from row to
@@ -820,6 +862,11 @@ Every Media search ignores case and accents, in the text and in what is
 typed (`pokemon` finds Pokémon, `lodz` finds Łódź): this one, Add's own entries, a list page,
 the lists chooser, the pickers and the CLI's `media search`
 (`lib/media/search_text.dart`).
+
+**A new search, filter or view starts at the top** (request 2026-12-24: the
+rows kept the place of the list before, so its first results were out of
+sight), as in Food and Tasks. Selecting, marking and what sync brings keep the
+place.
 
 **Pages opened from here** (entry page, list page, lists chooser, Settings)
 are briefed with those pages.

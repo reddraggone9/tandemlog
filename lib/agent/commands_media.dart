@@ -11,6 +11,7 @@ import '../media/media_platforms.dart';
 import '../media/media_record.dart';
 import '../media/media_state.dart';
 import '../media/media_store.dart';
+import '../media/member_titles.dart';
 import '../media/search_text.dart';
 import 'agent_profile.dart';
 import 'command.dart';
@@ -278,6 +279,14 @@ Map<String, Object?> entryJson(
     'watched': {
       for (final w in e.watched.entries) _name(names, w.key): w.value,
     },
+    // Watched again as a list counts it (design/media.md §3).
+    if (person == null ? null : state.passOf(e, person) case final pass?)
+      'watchingAgain': {
+        'watched': pass.watched,
+        'episodes': pass.total,
+        'from': 's${pass.from.season}e${pass.from.episode}',
+        'since': pass.since,
+      },
     // The last day each person watched it, where a source records watches.
     if (e.watches.isNotEmpty)
       'lastWatched': {
@@ -433,6 +442,14 @@ Map<String, Object?> runJson(MediaState state, MediaRun r) {
     'nextEntry': p.next == null
         ? null
         : {'id': p.next!.id, 'title': p.next!.title},
+    // The show or season its people are inside of, as its row says.
+    if (state.runShow(r) case final show?)
+      'inShow': {
+        'id': show.entry.id,
+        'title': show.entry.title,
+        'watched': show.watched,
+        'episodes': show.total,
+      },
     // Saved for last (rc.11), in run order.
     if (r.last.isNotEmpty)
       'last': [
@@ -963,8 +980,7 @@ String _backlogLine(MediaState state, MediaBacklogRow r, String person) {
     final p = state.runProgress(r.run!);
     return '${shortId(r.run!.id)} ≡ ${r.run!.list.name}'
         '${r.run!.goal == null ? '' : ' · ${r.run!.goal}'}'
-        ' · ${p.done} of ${p.total}'
-        '${p.next == null ? '' : ' · next: ${p.next!.title}'}';
+        ' · ${mediaRunLine(p, show: state.runShow(r.run!), list: r.run!.list.name)}';
   }
   final e = r.entry;
   if (e == null) return '${shortId(r.row.target)} (missing)';

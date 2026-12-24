@@ -297,7 +297,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   final taskScroll = ScrollController();
   final actionErrorScroll = ScrollController();
   final foodRecoveryScroll = ScrollController();
-  final taskViewport = GlobalKey();
+
+  /// A new one makes a new list, which starts at the top ([_showTopOfNewList]).
+  var taskViewport = GlobalKey();
   Timer? dragScrollTimer;
   Offset? dragPointer;
   bool dragReleased = false;
@@ -558,8 +560,9 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       showUpcoming,
       jsonEncode(selectedTags.toList()..sort()),
     );
-    if (_listed != null && _listed != now && taskScroll.hasClients) {
-      taskScroll.jumpTo(0);
+    // Not a jump: the rows laid out below would push the new list down again.
+    if (_listed != null && _listed != now) {
+      setState(() => taskViewport = GlobalKey());
     }
     _listed = now;
   }

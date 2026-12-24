@@ -1,0 +1,484 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_episode_guide.dart';
+import 'package:tandemlog/media/media_page.dart';
+import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_rows.dart';
+import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
+import 'package:tandemlog/presentation/tandemlog_theme.dart';
+
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
+import 'support/media_ops.dart';
+import 'support/ux_capture.dart';
+
+// A show watched again as a list's run counts it, from a season or from the
+// start, says so on its own page and rows (request 2026-12-24, design/media.md
+// §3 "Watching again in a list"). Invented household (Kim, Dana) and titles.
+
+const _day = '2026-12-10', _today = '2026-12-16';
+
+Map<String, Object?> _seen(
+  String person,
+  int season,
+  int from,
+  int to,
+  String? day,
+) => {
+  for (var n = from; n <= to; n++)
+    mediaWatchKey(person, day, 's${season}e$n'): true,
+};
+
+/// Kelp Street: three seasons of 4, a list of them with a film, and its run.
+class _Show {
+  _Show({
+    Map<String, Object?> watches = const {},
+    String? since,
+    Map<int, String> seasonSince = const {},
+    bool together = false,
+    bool seasons = true,
+    String today = _today,
+  }) : ops = MediaOps(today: today) {
+    show = ops.add(
+      'Kelp Street',
+      type: 'Show',
+      auto: {
+        'episodes': 12,
+        'ids': {'tmdb': 'tv:41'},
+        if (watches.isNotEmpty) 'watches': watches,
+      },
+    );
+    season = [
+      if (seasons)
+        for (var n = 1; n <= 3; n++)
+          ops.add(
+            'Kelp Street: Season $n',
+            type: 'Season',
+            auto: {
+              'episodes': 4,
+              'ids': {'tmdb': 'tv/41/season/$n'},
+            },
+          ),
+    ];
+    final film = ops.add('Kelp Street: The Film', type: 'Movie');
+    list = newMediaId();
+    run = newMediaId();
+    ops.apply(
+      (s) => [
+        listChange(list, values: {'name': 'Kelp Street', 'kind': 'Other'}),
+        listChange(
+          list,
+          members: [
+            for (final id in [if (seasons) ...season else show, film])
+              {'entry': id, 'in': true},
+          ],
+        ),
+      ],
+    );
+    ops.apply(
+      (s) => [
+        runChange(
+          run,
+          values: {
+            'list': list,
+            if (together) 'people': [kim, dana] else 'person': kim,
+            'queue': together ? 'Together' : 'Solo',
+            'scope': 'all',
+            'since': ?since,
+          },
+          members: [
+            for (final MapEntry(:key, :value) in seasonSince.entries)
+              {'entry': season[key - 1], 'since': value},
+          ],
+        ),
+        queueAddChange(
+          s,
+          kim,
+          together ? 'Together' : 'Solo',
+          run,
+          kind: 'run',
+          household: [kim, dana],
+        ),
+      ],
+    );
+  }
+  final MediaOps ops;
+  late final String show, list, run;
+  late final List<String> season;
+
+  MediaState get s => ops.state;
+  MediaEntry get e => s.entries[show]!;
+  MediaPass? pass([String person = kim]) => s.passOf(e, person);
+
+  void watch(
+    List<String> episodes, {
+    String? day = _today,
+    List<String> who = const [kim],
+  }) => ops.apply(
+    (s) => watchChanges(
+      s,
+      show,
+      person: kim,
+      who: who,
+      episodes: episodes,
+      day: day,
+    ),
+  );
+
+  List<(String, int, int)> inProgress([String person = kim]) => [
+    for (final g in s.view(person).inProgress)
+      for (final r in g.rows)
+        if (s.watchedNow(r.entry, person) case final n?)
+          ('${g.company.name} ${r.entry.title}', n.watched, n.total),
+  ];
+
+  String line() {
+    final r = s.runs.single;
+    return mediaRunLine(
+      s.runProgress(r),
+      show: s.runShow(r),
+      list: r.list.name,
+    );
+  }
+}
+
+Map<String, Object?> _twoSeasons() => {
+  ..._seen(kim, 1, 1, 4, '2020-01-01'),
+  ..._seen(kim, 2, 1, 4, '2020-02-01'),
+};
+
+class _Guide implements MediaEpisodeSource {
+  @override
+  bool get canLoad => true;
+  @override
+  Future<List<MediaGuideSeason>?> seasons(int show) async => const [
+    MediaGuideSeason(1, 4),
+    MediaGuideSeason(2, 4),
+    MediaGuideSeason(3, 4),
+  ];
+  @override
+  Future<List<MediaGuideEpisode>?> episodes(int show, int season) async => [
+    for (var n = 1; n <= 4; n++) MediaGuideEpisode(n),
+  ];
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  Widget Function(MediaApply) page,
+  MediaOps ops,
+) async {
+  tester.view.physicalSize = const Size(390, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: const ValueKey('ux-root'),
+      child: MaterialApp(
+        theme: tandemlogTheme(uxBrightness),
+        debugShowCheckedModeBanner: false,
+        builder: uxBuilder,
+        home: StatefulBuilder(
+          builder: (context, setState) =>
+              page((label, plan) async => setState(() => ops.apply(plan))),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() => registerMediaAgainTests();
+
+/// Also run in the native window (integration_test/).
+void registerMediaAgainTests() {
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
+
+  test('from a season: only what comes from there on counts', () {
+    final x = _Show(watches: _twoSeasons(), seasonSince: {2: _day});
+    var p = x.pass()!;
+    expect((p.watched, p.total, p.whole), (0, 8, false));
+    expect(p.from, (season: 2, episode: 1));
+    // Season 1 stays ticked, season 2 waits again.
+    expect(x.s.shownEpisodes(x.e, kim), {'s1e1', 's1e2', 's1e3', 's1e4'});
+    expect(x.e.watched[kim], 8);
+    expect(x.inProgress(), isEmpty, reason: 'nothing watched again yet');
+    expect(x.s.view(kim).backlog('Solo'), hasLength(1), reason: 'its list');
+    expect(x.line(), '1 of 4 · next: Kelp Street: Season 2');
+    x.watch(['s2e1']);
+    p = x.pass()!;
+    expect((p.watched, p.total), (1, 8));
+    // One row, for the show: not one for its season too.
+    expect(x.inProgress(), [('solo Kelp Street', 1, 8)]);
+    expect(x.line(), '1 of 4 in Season 2 · 1 of 4 titles');
+    x.watch(['s2e2', 's2e3', 's2e4', 's3e1']);
+    expect(x.inProgress(), [('solo Kelp Street', 5, 8)]);
+    expect(x.line(), '1 of 4 in Season 3 · 2 of 4 titles');
+    // The last episode ends it, and the show.
+    x.watch(['s3e2', 's3e3', 's3e4']);
+    expect(x.pass(), isNull);
+    expect(x.inProgress(), isEmpty);
+    expect(x.e.playthroughs.single.state, 'finished');
+    expect(x.line(), '3 of 4 · next: Kelp Street: The Film');
+  });
+
+  test('from the start, a show watched through before', () {
+    final all = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
+    final x = _Show(watches: all, since: _day);
+    var p = x.pass()!;
+    expect((p.watched, p.total, p.whole), (0, 12, true));
+    expect(x.s.shownEpisodes(x.e, kim), isEmpty);
+    // One episode again is no finish of all of it.
+    x.watch(['s1e1']);
+    expect(x.e.playthroughs, isEmpty);
+    expect(x.inProgress(), [('solo Kelp Street', 1, 12)]);
+    x.watch([
+      for (var s = 1; s <= 3; s++)
+        for (var n = 1; n <= 4; n++) 's${s}e$n',
+    ]);
+    expect(x.pass(), isNull);
+    expect(x.inProgress(), isEmpty);
+    // All of it once more is a viewing of its own.
+    expect(x.e.playthroughs.single.finished, _today);
+  });
+
+  test('from an episode, and as a member of its own', () {
+    final x = _Show(watches: _twoSeasons(), since: _day, seasons: false);
+    expect((x.pass()!.watched, x.pass()!.total), (0, 12));
+    x.watch(['s1e1', 's1e2']);
+    expect(x.line(), '2 of 12 episodes · 0 of 2 titles');
+  });
+
+  test('nobody watched it before: a first time, counted as one', () {
+    final x = _Show(since: _day);
+    expect(x.pass(), isNull);
+    x.watch(['s1e1']);
+    expect(x.pass(), isNull);
+    expect(x.inProgress(), [('solo Kelp Street', 1, 12)]);
+    // Seen in part, the list counting every watch.
+    final y = _Show(watches: _seen(kim, 1, 1, 4, '2020-01-01'));
+    expect(y.pass(), isNull);
+  });
+
+  test('a season ahead of where it starts that was seen before is left out; '
+      'one watched for the first time counts', () {
+    final x = _Show(
+      watches: {
+        ..._seen(kim, 1, 1, 4, '2020-01-01'),
+        ..._seen(kim, 2, 1, 4, null),
+      },
+      seasonSince: {1: _day},
+    );
+    expect((x.pass()!.watched, x.pass()!.total), (0, 8));
+    expect(x.pass()!.counts('s2e1', _today), isFalse);
+    expect(
+      x.pass()!.counts('s1e1', '2026-12-09'),
+      isFalse,
+      reason: 'too early',
+    );
+    x.watch(['s3e1']);
+    expect((x.pass()!.watched, x.pass()!.total), (1, 8));
+  });
+
+  test('a day still to come: it has not begun', () {
+    final x = _Show(watches: _twoSeasons(), seasonSince: {2: '2026-12-17'});
+    expect(x.pass(), isNull);
+    expect(x.s.shownEpisodes(x.e, kim), hasLength(8));
+  });
+
+  test('together: each counts their own, the list what both have seen', () {
+    final x = _Show(
+      watches: {..._twoSeasons(), ..._seen(dana, 1, 1, 4, '2020-01-01')},
+      since: _day,
+      together: true,
+    );
+    expect(x.pass()!.people, [kim, dana]);
+    x.watch(['s1e1', 's1e2'], who: [kim, dana]);
+    x.watch(['s1e3']);
+    expect(x.inProgress(), [('together Kelp Street', 3, 12)]);
+    expect(x.inProgress(dana), [('together Kelp Street', 2, 12)]);
+    expect(x.line(), '2 of 4 in Season 1 · 0 of 4 titles');
+  });
+
+  test('Drop ends it without a second row; watching on brings it back', () {
+    final x = _Show(watches: _twoSeasons(), seasonSince: {2: _day});
+    x.watch(['s2e1'], day: '2026-12-12');
+    x.ops.apply(
+      (s) => dropChanges(
+        s,
+        x.show,
+        person: kim,
+        date: '2026-12-13',
+        household: [kim, dana],
+      ),
+    );
+    expect(x.e.playthroughs.single.state, 'dropped');
+    expect(x.pass(), isNull);
+    expect(x.inProgress(), isEmpty);
+    expect(x.s.view(kim).backlog('Solo'), hasLength(1), reason: 'its list');
+    x.watch(['s2e2']);
+    expect(x.pass()!.watched, 2);
+    expect(x.inProgress(), [('solo Kelp Street', 2, 8)]);
+  });
+
+  test('a rewatch planned on the show itself keeps its own count', () {
+    final all = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
+    final x = _Show(watches: all, since: _day);
+    x.watch(['s1e1'], day: '2026-12-11');
+    x.ops.apply((s) => [planChange(s, x.show, person: kim)]);
+    x.watch(['s1e2']);
+    expect(x.e.activeOf(kim)!.started, _today);
+    expect(x.s.watchedNow(x.e, kim), (watched: 1, total: 12));
+  });
+
+  testWidgets('its page goes on from there and counts it', (tester) async {
+    final x = _Show(watches: _twoSeasons(), seasonSince: {2: _day});
+    await _pump(
+      tester,
+      (apply) => MediaEntryPage(
+        state: x.s,
+        entryId: x.show,
+        person: kim,
+        people: const {kim: 'Kim', dana: 'Dana'},
+        onApply: apply,
+        onOpenList: (_, {runId}) {},
+        episodes: _Guide(),
+      ),
+      x.ops,
+    );
+    expect(find.text('Watched S2E1'), findsOneWidget);
+    expect(find.text('0 of 8 episodes'), findsOneWidget);
+    expect(find.text('from Season 2, since Dec 10'), findsOneWidget);
+    expect(find.text('8 of 12'), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-entry-plan-replay')), findsNothing);
+    await captureUx(tester, 'again-page-start');
+    await tester.tap(find.text('Watched S2E1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Watching now'), findsOneWidget);
+    expect(find.text('1 of 8 episodes'), findsOneWidget);
+    expect(find.text('Watched S2E2'), findsOneWidget);
+    await captureUx(tester, 'again-page');
+    // All of it: what is left of this time, today.
+    await tester.tap(find.text('Watched all of it'));
+    await tester.pumpAndSettle();
+    expect(x.pass(), isNull);
+    expect(x.e.watchedAllBy(kim), isTrue);
+    expect(x.s.runDone(x.s.runs.single, x.s.entries[x.season[1]]!), isTrue);
+  });
+
+  testWidgets('In progress and its list in the backlog', (tester) async {
+    final x = _Show(watches: _twoSeasons(), seasonSince: {2: _day});
+    x.watch(['s2e1']);
+    final state = GlobalKey<MediaPageState>();
+    await _pump(
+      tester,
+      (apply) => Scaffold(
+        body: MediaPage(
+          key: state,
+          state: x.s,
+          today: () => _today,
+          person: kim,
+          people: const {kim: 'Kim', dana: 'Dana'},
+          userName: 'Kim',
+          onApply: apply,
+          episodes: _Guide(),
+        ),
+      ),
+      x.ops,
+    );
+    Future<void> choose(String key) async {
+      await tester.tap(find.byKey(const ValueKey('media-filter')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('media-kind-shows');
+    expect(find.text('1 of 8 · watched Dec 16'), findsOneWidget);
+    await captureUx(tester, 'again-in-progress');
+    await choose('media-view-backlog-solo');
+    expect(find.text('1 of 4 in Season 2 · 1 of 4 titles'), findsOneWidget);
+    await captureUx(tester, 'again-backlog');
+  });
+
+  testWidgets('a new search, filter or view starts at the top; selecting does '
+      'not', (tester) async {
+    final ops = MediaOps(today: _today);
+    for (var n = 1; n <= 40; n++) {
+      final id = ops.add('Lantern Road $n', auto: {'metacritic': 50 + n});
+      ops.apply((s) => queueEntryChanges(s, kim, 'Solo', id));
+    }
+    final state = GlobalKey<MediaPageState>();
+    await _pump(
+      tester,
+      (apply) => Scaffold(
+        body: MediaPage(
+          key: state,
+          state: ops.state,
+          today: () => _today,
+          person: kim,
+          people: const {kim: 'Kim', dana: 'Dana'},
+          userName: 'Kim',
+          onApply: apply,
+        ),
+      ),
+      ops,
+    );
+    double offset() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('media-rows')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    Future<void> down() async {
+      await tester.drag(
+        find.byKey(const ValueKey('media-rows')),
+        const Offset(0, -900),
+      );
+      await tester.pumpAndSettle();
+      expect(offset(), greaterThan(500));
+    }
+
+    Future<void> choose(String key) async {
+      await tester.tap(find.byKey(const ValueKey('media-filter')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('media-view-backlog-solo');
+    await down();
+    await tester.enterText(find.byKey(const ValueKey('media-search')), 'road');
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    await down();
+    await tester.tap(find.byKey(const ValueKey('media-search-close')));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    await down();
+    await choose('media-filter-notOwned');
+    expect(offset(), 0);
+    await down();
+    final at = offset();
+    await tester.longPress(
+      find.textContaining('Lantern Road').hitTestable().at(2),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(offset(), at);
+  });
+}

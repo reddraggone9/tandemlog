@@ -1,3 +1,5 @@
+import 'media_state.dart';
+
 /// Member rows of a list without the list's own name in front, where what
 /// follows is a real subtitle (requests 2026-12-19: "That sounds like a good
 /// change", then "I don't think I like that" about rows cut to "2", "the
@@ -64,3 +66,21 @@ int? _prefixEnd(String title, String lower) {
 /// with spaces on both sides. "Spider-Man" style joins and "Re:Mind" don't
 /// count.
 final _subtitle = RegExp(r'^(?:\s*:\s+|\s+[-–—]\s+)(.*)$', dotAll: true);
+
+/// Line 2 of a run row: `2 of 17 · next: Title`. Inside a show or season
+/// ([show], [MediaState.runShow]) how far they are in it comes first, and the
+/// list's own count says what it counts (request 2026-12-24): `24 of 59 in
+/// Kelp Street · 0 of 2 titles`. Its title leaves out the [list]'s name as the
+/// list's rows do; one that is that name is just `24 of 59 episodes`.
+String mediaRunLine(
+  ({int done, int total, MediaEntry? next}) p, {
+  ({MediaEntry entry, int watched, int total})? show,
+  String list = '',
+}) => show != null
+    ? '${show.watched} of ${show.total} '
+          '${show.entry.title.trim().toLowerCase() == list.trim().toLowerCase() ? 'episodes' : 'in ${memberRowTitles(list, [show.entry.title]).single}'}'
+          ' · ${p.done} of ${p.total} titles'
+    : [
+        '${p.done} of ${p.total}',
+        if (p.next != null) 'next: ${p.next!.title}',
+      ].join(' · ');

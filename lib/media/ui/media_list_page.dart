@@ -1027,8 +1027,9 @@ class _MediaListPageState extends State<MediaListPage>
     int to,
     int first,
   ) async {
-    if (from == to) return;
     final moved = items[from];
+    // A screen reader offers the moves on every line; the others stay.
+    if (from == to || !moved.drags) return;
     final above = to == 0 ? null : items[to > from ? to : to - 1];
     final down = to > from;
     final g = moved.group;
@@ -1786,11 +1787,13 @@ class _MemberRow extends StatelessWidget {
       return Row(mainAxisSize: MainAxisSize.min, children: marks);
     }
     final p = ctx.person;
-    if (e.activeOf(p) != null) {
+    // A show being watched without a run has it too, unless it is Next.
+    final watching = !identical(e, ctx.next) && s.watchingNow(e, p) != null;
+    if (e.activeOf(p) != null || watching) {
       return Icon(
         Icons.play_circle_outline,
         color: scheme.primary,
-        semanticLabel: 'Playing',
+        semanticLabel: watching ? 'Watching' : 'Playing',
       );
     }
     final done = s.doneFor(e, p);

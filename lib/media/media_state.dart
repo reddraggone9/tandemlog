@@ -2320,8 +2320,14 @@ class MediaState {
         )) {
       return null;
     }
-    // Finished or dropped by hand since, and nothing watched after that.
-    if (e.playthroughs.any(
+    // Finished or dropped by hand since, itself or the show it is a season of,
+    // and nothing watched after that.
+    if ([
+      ...e.playthroughs,
+      if (own != null)
+        for (final x in showEntriesOf(e))
+          if (x.type == 'Show') ...x.playthroughs,
+    ].any(
       (p) =>
           (p.state == 'finished' || p.state == 'dropped') &&
           p.involves(person) &&
@@ -2829,14 +2835,17 @@ class MediaPersonView {
     for (final e in state.visible) {
       for (final p in state.goingOf(e, person)) {
         if (p.state == 'ongoing' && (e.objectives?.open ?? 0) <= 0) continue;
-        // A season nobody started stands under its show's row.
+        // A season nobody started stands under its show's row, and goes
+        // with it.
         if (p.derived &&
             e.type == 'Season' &&
             state
                 .showEntriesOf(e)
                 .any(
                   (x) =>
-                      x.type == 'Show' && state.goingOf(x, person).isNotEmpty,
+                      x.type == 'Show' &&
+                      (state.goingOf(x, person).isNotEmpty ||
+                          _dropped(x, person)),
                 )) {
           continue;
         }
@@ -2863,6 +2872,14 @@ class MediaPersonView {
         ),
     ];
   }();
+
+  static bool _dropped(MediaEntry e, String person) =>
+      e
+          .playthroughsOf(person)
+          .where((p) => p.state != 'planned')
+          .lastOrNull
+          ?.state ==
+      'dropped';
 
   /// [inProgress] in household order (design/media.md §8 In progress): the
   /// groups of games the household's first person plays (on their own
@@ -3063,12 +3080,7 @@ class MediaPersonView {
         state.watchingOf(show, person) != null ||
         state.passOf(show, person) != null ||
         show.activesOf(person).isNotEmpty ||
-        show
-                .playthroughsOf(person)
-                .where((p) => p.state != 'planned')
-                .lastOrNull
-                ?.state ==
-            'dropped';
+        _dropped(show, person);
     final found =
         <(MediaEntry, String)>[
           for (final e in state.visible)
