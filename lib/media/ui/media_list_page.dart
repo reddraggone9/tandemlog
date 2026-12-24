@@ -28,7 +28,7 @@ import 'media_ui_common.dart';
 
 /// A list's own page (design/media.md §11 "List page"): members in order
 /// with year, version chip and status mark, the add-ons link, included
-/// add-ons indented, Excluded at the end. Shared lists show each owner's
+/// add-ons indented, what doesn't count folded at the end. Shared lists show each owner's
 /// progress per row. With two runs of the list for [person], a Solo |
 /// Together switch picks the run.
 ///
@@ -135,6 +135,10 @@ const _shortList = 20;
 
 /// An open group with this many rows also folds from under them.
 const _groupEndAtLeast = 10;
+
+/// Rows that don't count fold into one line at the list's end from this many
+/// on (design/media.md §11 "Folded at the list's end").
+const _footFoldsAtLeast = 3;
 
 class _MediaListPageState extends State<MediaListPage>
     with MediaShowEpisodes<MediaListPage> {
@@ -244,9 +248,12 @@ class _MediaListPageState extends State<MediaListPage>
       setState(() => _groupOpen[g.key] = !_isOpen(g));
 
   /// Folds [g] from the row under it and brings its header into view.
-  void _foldGroupFromBelow(MediaListGroup g, int rows) {
+  void _foldGroupFromBelow(MediaListGroup g, int rows) =>
+      _foldUnder(g.key, rows, () => _groupOpen[g.key] = false);
+
+  void _foldUnder(String key, int rows, VoidCallback fold) {
     final position = _scroll.position;
-    setState(() => _groupOpen[g.key] = false);
+    setState(fold);
     position.jumpTo(
       math.max(
         position.minScrollExtent,
@@ -254,9 +261,44 @@ class _MediaListPageState extends State<MediaListPage>
       ),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final header = _headerKeys[g.key]?.currentContext;
+      final header = _headerKeys[key]?.currentContext;
       if (header != null && header.mounted) {
         unawaited(Scrollable.ensureVisible(header, alignment: 0.1));
+      }
+    });
+  }
+
+  /// Which groups at the list's end are open, for this visit. Set when the
+  /// page first shows them: one that was short or empty then doesn't fold
+  /// under the finger when a row joins it.
+  final _footOpen = <String, bool>{};
+
+  /// Opens or folds one of them. Opened from low on the screen its rows would
+  /// be below the edge, so the list moves up until the line is in the upper
+  /// half.
+  void _toggleFoot(String key) {
+    final open = !_footOpen[key]!;
+    setState(() => _footOpen[key] = open);
+    if (!open) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final line = _headerKeys[key]?.currentContext?.findRenderObject();
+      if (!mounted || line == null || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final to = math.min(
+        RenderAbstractViewport.of(line).getOffsetToReveal(line, 0.4).offset,
+        position.maxScrollExtent,
+      );
+      if (to <= position.pixels) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        position.jumpTo(to);
+      } else {
+        unawaited(
+          position.animateTo(
+            to,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+          ),
+        );
       }
     });
   }
@@ -530,8 +572,9 @@ class _MediaListPageState extends State<MediaListPage>
     void addHide() => items.add(
       _Item.line(
         -1,
-        () => _FinishedRow(
-          count: foldedRows,
+        () => _FoldRow(
+          icon: Icons.check_circle,
+          title: 'Hide $foldedRows finished',
           open: true,
           end: true,
           onTap: _foldFromBelow,
@@ -606,7 +649,7 @@ class _MediaListPageState extends State<MediaListPage>
               g.end - 1,
               () => MediaGroupRail(
                 child: MediaGroupEnd(
-                  title: g.title,
+                  label: 'Fold ${g.title}',
                   onTap: () => _foldGroupFromBelow(g, g.end - from),
                 ),
               ),
@@ -625,16 +668,69 @@ class _MediaListPageState extends State<MediaListPage>
     if (hideAt == shown.length) addHide();
     _items = items;
 
-    final footer = <Widget>[
-      if (shownLeftOut.isNotEmpty) ...[
-        _Heading('Left out of ${run!.queue} run'),
-        for (final m in shownLeftOut) _MemberRow(ctx, m, excluded: true),
-      ],
-      if (shownNotCounted.isNotEmpty) ...[
-        _Heading('Not counted in ${list.name}'),
-        for (final m in shownNotCounted) _MemberRow(ctx, m, excluded: true),
-      ],
-    ];
+    final footer = <Widget Function()>[];
+    void addFoot(
+      String key,
+      List<MediaMember> rows, {
+      required String title,
+      required String short,
+      required IconData icon,
+    }) {
+      Widget row(MediaMember m) => _MemberRow(ctx, m, excluded: true);
+      final folds = q.isEmpty && rows.length >= _footFoldsAtLeast;
+      if (q.isEmpty) {
+        _footOpen.putIfAbsent(key, () => !folds || blocks.isEmpty);
+      }
+      if (rows.isEmpty) return;
+      if (!folds) {
+        footer.add(() => _Heading(title));
+        footer.addAll([for (final m in rows) () => row(m)]);
+        return;
+      }
+      final open = _footOpen[key]!;
+      footer.add(
+        () => _FoldRow(
+          key: _headerKeys[key] ??= GlobalKey(),
+          tapKey: ValueKey('media-list-$key'),
+          icon: icon,
+          muted: true,
+          title: title,
+          count: rows.length,
+          open: open,
+          onTap: () => _toggleFoot(key),
+        ),
+      );
+      if (!open) return;
+      footer.addAll([
+        for (final m in rows) () => MediaGroupRail(child: row(m)),
+        if (rows.length >= _groupEndAtLeast)
+          () => MediaGroupRail(
+            child: MediaGroupEnd(
+              label: 'Hide ${rows.length} $short',
+              onTap: () =>
+                  _foldUnder(key, rows.length, () => _footOpen[key] = false),
+            ),
+          ),
+      ]);
+    }
+
+    // The icons are those of the menu actions that put a row there.
+    if (run != null) {
+      addFoot(
+        'left-out-${run.id}',
+        shownLeftOut,
+        title: 'Left out of ${run.queue} run',
+        short: 'left out',
+        icon: Icons.remove_circle_outline,
+      );
+    }
+    addFoot(
+      'not-counted',
+      shownNotCounted,
+      title: 'Not counted in ${list.name}',
+      short: 'not counted',
+      icon: Icons.playlist_remove,
+    );
     // The whole name when the app bar cuts it (rc.9), then the list's notes
     // (Markdown, as an entry's), above the games; tap edits the notes.
     final fullName = _titleCut && !_searching
@@ -686,8 +782,10 @@ class _MediaListPageState extends State<MediaListPage>
 
     final finishedRow = folded == 0
         ? null
-        : _FinishedRow(
-            count: foldedRows,
+        : _FoldRow(
+            tapKey: const ValueKey('media-list-finished'),
+            icon: Icons.check_circle,
+            title: '$foldedRows finished',
             open: _showFinished,
             onTap: () => setState(() => _showFinished = !_showFinished),
           );
@@ -711,7 +809,7 @@ class _MediaListPageState extends State<MediaListPage>
               for (final (_, line) in lines(b.member.entry))
                 MediaGroupRail(child: line()),
           ],
-          ...footer,
+          for (final row in footer) row(),
         ],
       );
     } else {
@@ -720,38 +818,47 @@ class _MediaListPageState extends State<MediaListPage>
         onPointerMove: _pointerMove,
         onPointerUp: (_) => _pointerEnd(),
         onPointerCancel: (_) => _pointerEnd(),
-        child: ReorderableListView.builder(
+        // Slivers instead of a ReorderableListView: its footer builds every
+        // row at once, and these can be many.
+        child: CustomScrollView(
           key: const ValueKey('media-list-rows'),
-          header: header,
-          scrollController: _scroll,
-          buildDefaultDragHandles: false,
-          itemCount: items.length,
-          footer: footer.isEmpty
-              ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: footer,
-                ),
-          itemBuilder: (context, i) {
-            final item = items[i];
-            final child = Material(
-              type: MaterialType.transparency,
-              child: item.child(),
-            );
-            final key = ValueKey(item.key);
-            return item.drags
-                ? ReorderableDelayedDragStartListener(
-                    key: key,
-                    index: i,
-                    child: child,
-                  )
-                : KeyedSubtree(key: key, child: child);
-          },
-          onReorderStart: (i) => _dragFrom = i,
-          onReorderEnd: (i) => _dragEnded(list, i),
-          onReorderItem: (from, to) =>
-              _drop(list, shown, items, from, to, first),
+          controller: _scroll,
+          slivers: [
+            if (header != null) SliverToBoxAdapter(child: header),
+            SliverReorderableList(
+              itemCount: items.length,
+              itemBuilder: (context, i) {
+                final item = items[i];
+                final child = Material(
+                  type: MaterialType.transparency,
+                  child: item.child(),
+                );
+                final key = ValueKey(item.key);
+                return item.drags
+                    ? ReorderableDelayedDragStartListener(
+                        key: key,
+                        index: i,
+                        child: child,
+                      )
+                    : KeyedSubtree(key: key, child: child);
+              },
+              proxyDecorator: _lifted,
+              onReorderStart: (i) => _dragFrom = i,
+              onReorderEnd: (i) => _dragEnded(list, i),
+              onReorderItem: (from, to) =>
+                  _drop(list, shown, items, from, to, first),
+            ),
+            SliverPadding(
+              // The last line stays clear of the system's gesture bar.
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom,
+              ),
+              sliver: SliverList.builder(
+                itemCount: footer.length,
+                itemBuilder: (_, i) => footer[i](),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -1387,16 +1494,41 @@ extension on String {
 /// Folding starts at this many leading finished rows (request 2026-12-20).
 const _foldAtLeast = 5;
 
-/// `N finished`: the list's leading finished rows, folded (rc.12). Tap
-/// opens them in place, as ordinary rows below it; tap again folds them.
-class _FinishedRow extends StatelessWidget {
-  const _FinishedRow({
-    required this.count,
+/// A row being dragged, raised as in a [ReorderableListView].
+Widget _lifted(Widget child, int index, Animation<double> animation) =>
+    AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Material(
+        elevation: 6 * Curves.easeInOut.transform(animation.value),
+        child: child,
+      ),
+      child: child,
+    );
+
+/// One line for rows of the list folded away: the leading finished ones
+/// (`N finished`, rc.12) and those at the end that don't count. Tap opens
+/// them in place below it; tap again folds them.
+class _FoldRow extends StatelessWidget {
+  const _FoldRow({
+    super.key,
+    this.tapKey,
+    required this.icon,
+    this.muted = false,
+    required this.title,
+    this.count,
     required this.open,
     required this.onTap,
     this.end = false,
   });
-  final int count;
+  final Key? tapKey;
+  final IconData icon;
+
+  /// The icon is no mark: in the text's quiet colour.
+  final bool muted;
+  final String title;
+
+  /// How many rows, where [title] doesn't say it.
+  final int? count;
   final bool open;
   final VoidCallback onTap;
 
@@ -1405,14 +1537,15 @@ class _FinishedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final row = Semantics(
       button: true,
       expanded: open,
       child: Material(
         color: end ? Colors.transparent : mediaFoldColor(context),
         child: InkWell(
-          key: end ? null : const ValueKey('media-list-finished'),
+          key: tapKey,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -1421,20 +1554,35 @@ class _FinishedRow extends StatelessWidget {
                 SizedBox(
                   width: 36,
                   child: Icon(
-                    Icons.check_circle,
-                    color: scheme.primary,
+                    icon,
+                    color: muted ? scheme.onSurfaceVariant : scheme.primary,
                     semanticLabel: null,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    end ? 'Hide $count finished' : '$count finished',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    title,
+                    // As a group's header: folded, two lines at most.
+                    maxLines: count == null || open ? null : 2,
+                    overflow: count == null || open
+                        ? null
+                        : TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
                       fontWeight: end ? null : FontWeight.w600,
                     ),
                   ),
                 ),
+                if (count != null) ...[
+                  const SizedBox(width: 12),
+                  Text(
+                    '$count',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Icon(
                   open ? Icons.expand_less : Icons.expand_more,
                   color: scheme.onSurfaceVariant,

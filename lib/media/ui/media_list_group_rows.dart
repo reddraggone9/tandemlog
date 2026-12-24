@@ -153,8 +153,8 @@ class MediaGroupHeader extends StatelessWidget {
 
 /// The row under a long open group: folds it from there.
 class MediaGroupEnd extends StatelessWidget {
-  const MediaGroupEnd({super.key, required this.title, required this.onTap});
-  final String title;
+  const MediaGroupEnd({super.key, required this.label, required this.onTap});
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -170,7 +170,7 @@ class MediaGroupEnd extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Fold $title',
+                  label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(

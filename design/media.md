@@ -1235,6 +1235,28 @@ Question: *what's in this list, in order, where am I and what's next?*
   again, and Remove from <list> (rows above it long-press to drag, so
   leaving a game out of a run is on its entry page's Lists row). The
   sheet's first line names the game.
+  - **Folded at the list's end** (request 2026-12-24, of a list that counts
+    games up to 2027 with 73 uncounted ones under them: "looks like it ends
+    in 2022"). UX brief, written before building. Question at the bottom of a
+    list: *what are its newest entries?* So the last row a person flings to
+    is the last one that counts, then one line for each of the two groups:
+    `Not counted in <list>` and its number, in the one folding style, with
+    the icon its menu action has. One tap opens it, one tap folds it; ten
+    or more end with `Hide 73 not counted` (`Hide 12 left out`), as `N
+    finished` does.
+  - Opened from low on the screen, the list moves up until the line is in
+    its upper half: its rows would open below the edge and the tap seem to
+    do nothing.
+  - One or two stay plain rows under a small heading: folding them would
+    hide a row behind a row (as with groups, three or more fold). What was
+    open or short when the page opened stays open for the visit, so a row
+    taken out here is seen arriving. A list in which nothing counts shows
+    its rows.
+  - A search shows its matches there under the plain heading, never folded.
+  - The opened rows are built as they scroll in, like the list's own; before,
+    all of them were built each time the page opened.
+  - Left out: a remembered fold, a place in ⋮ (Fold all groups is about the
+    list's own rows), a menu on the line, dropping a row into it.
 - **Shared list** (two or more owners): instead of one mark, each owner's
   progress on the right: initial badge with ✓, or `24/33` episodes for a
   show, each owner in a column as wide as its widest mark at the current
