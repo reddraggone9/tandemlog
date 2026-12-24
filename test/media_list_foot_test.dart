@@ -320,6 +320,73 @@ void main() {
     expect(_row(f.outs[0]), findsOneWidget);
   });
 
+  testWidgets('three folded, one counted again and taken out: stays open', (
+    tester,
+  ) async {
+    final f = _Fixture(counted: 6, out: 3);
+    await _pump(tester, f);
+    final page = tester.state<_PageState>(find.byType(_Page));
+    Future<void> count(bool counts) async {
+      await page.write(
+        '',
+        (s) => [
+          listChange(
+            f.list,
+            members: [
+              {'entry': f.outs[0], 'excluded': !counts},
+            ],
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+    }
+
+    expect(_row(f.outs[1]), findsNothing);
+    await count(true);
+    await _toEnd(tester);
+    expect(_row(f.outs[1]), findsOneWidget);
+    await count(false);
+    await _toEnd(tester);
+    expect(_line, findsOneWidget);
+    expect(_row(f.outs[1]), findsOneWidget);
+  });
+
+  testWidgets('a run with nothing chosen shows what it leaves out', (
+    tester,
+  ) async {
+    final f = _Fixture(counted: 4, out: 3)..run(0);
+    await _pump(tester, f);
+    expect(_row(f.ids[0]), findsOneWidget);
+    await _toEnd(tester);
+    expect(_line, findsOneWidget);
+    expect(_row(f.outs[0]), findsNothing);
+  });
+
+  testWidgets('a row keeps the focus when its place in the list changes', (
+    tester,
+  ) async {
+    final f = _Fixture(counted: 8, out: 3);
+    await _pump(tester, f);
+    FocusNode node() => Focus.of(
+      tester.element(
+        find.descendant(
+          of: _row(f.ids[4]),
+          matching: find.text('Lantern Saga 5'),
+        ),
+      ),
+    );
+    final focused = node()..requestFocus();
+    await tester.pump();
+    expect(focused.hasPrimaryFocus, isTrue);
+    await tester.tap(_row(f.ids[1]), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Don't count in $_name"));
+    await tester.pumpAndSettle();
+    expect(_row(f.ids[1]), findsNothing);
+    expect(node(), same(focused));
+    expect(focused.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('what a run leaves out has a line of its own', (tester) async {
     final f = _Fixture(out: 12)..run(6);
     await _pump(tester, f);

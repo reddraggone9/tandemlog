@@ -214,6 +214,11 @@ class _MediaListPageState extends State<MediaListPage>
   int? _dragFrom;
   final _headerKeys = <String, GlobalKey>{};
 
+  /// One per item of the list: a row whose place changes keeps its focus,
+  /// its screen-reader node and its cover ([SliverReorderableList] leaves
+  /// that to its user).
+  final _itemKeys = <String, GlobalKey>{};
+
   void _groupRows(MediaState state, MediaList list, List<_Block> rows) {
     final ids = [for (final b in rows) b.id];
     if (identical(state, _groupsState) && listEquals(ids, _groupsRows)) return;
@@ -268,9 +273,9 @@ class _MediaListPageState extends State<MediaListPage>
     });
   }
 
-  /// Which groups at the list's end are open, for this visit. Set when the
-  /// page first shows them: one that was short or empty then doesn't fold
-  /// under the finger when a row joins it.
+  /// Which groups at the list's end are open, for this visit. One shown as
+  /// plain rows (or empty) counts as open, so it doesn't fold under the
+  /// finger when a row joins it.
   final _footOpen = <String, bool>{};
 
   /// Opens or folds one of them. Opened from low on the screen its rows would
@@ -675,11 +680,13 @@ class _MediaListPageState extends State<MediaListPage>
       required String title,
       required String short,
       required IconData icon,
+      required bool alone,
     }) {
       Widget row(MediaMember m) => _MemberRow(ctx, m, excluded: true);
       final folds = q.isEmpty && rows.length >= _footFoldsAtLeast;
       if (q.isEmpty) {
-        _footOpen.putIfAbsent(key, () => !folds || blocks.isEmpty);
+        if (!folds) _footOpen[key] = true;
+        _footOpen.putIfAbsent(key, () => alone);
       }
       if (rows.isEmpty) return;
       if (!folds) {
@@ -722,6 +729,7 @@ class _MediaListPageState extends State<MediaListPage>
         title: 'Left out of ${run.queue} run',
         short: 'left out',
         icon: Icons.remove_circle_outline,
+        alone: blocks.isEmpty,
       );
     }
     addFoot(
@@ -730,6 +738,7 @@ class _MediaListPageState extends State<MediaListPage>
       title: 'Not counted in ${list.name}',
       short: 'not counted',
       icon: Icons.playlist_remove,
+      alone: list.members.isEmpty,
     );
     // The whole name when the app bar cuts it (rc.9), then the list's notes
     // (Markdown, as an entry's), above the games; tap edits the notes.
@@ -833,7 +842,7 @@ class _MediaListPageState extends State<MediaListPage>
                   type: MaterialType.transparency,
                   child: item.child(),
                 );
-                final key = ValueKey(item.key);
+                final key = _itemKeys[item.key] ??= GlobalKey();
                 return item.drags
                     ? ReorderableDelayedDragStartListener(
                         key: key,

@@ -1248,9 +1248,9 @@ Question: *what's in this list, in order, where am I and what's next?*
     its upper half: its rows would open below the edge and the tap seem to
     do nothing.
   - One or two stay plain rows under a small heading: folding them would
-    hide a row behind a row (as with groups, three or more fold). What was
-    open or short when the page opened stays open for the visit, so a row
-    taken out here is seen arriving. A list in which nothing counts shows
+    hide a row behind a row (as with groups, three or more fold). A group
+    seen as plain rows, or still empty, doesn't fold when it grows during
+    the visit, so a row taken out here is seen arriving. A list in which nothing counts shows
     its rows.
   - A search shows its matches there under the plain heading, never folded.
   - The opened rows are built as they scroll in, like the list's own; before,
