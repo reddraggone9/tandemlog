@@ -1,0 +1,158 @@
+{
+ "candidateRun": "51530103662",
+ "candidateAttempt": 3,
+ "source": "6ecdbbf29378dd2271d04b184a34a328e60eb10d",
+ "apkSha256": "e68e935b2345ff2a2aaefa25a2d425e6adbe7a9bada02a8fb3ff0588bc8c45bb",
+ "flatpakSha256": "7ee4a6c431c484f461cf43548101cd1fc95004e80b43e2463e644ec04bb48356",
+ "androidUpgradeFromStable129": {
+  "stable": [
+   "129",
+   "2026.12.0"
+  ],
+  "installed": [
+   "148",
+   "2026.12.1-rc.19"
+  ],
+  "conversion": {
+   "sourceEpoch": "c896cee2-7f5e-41e7-ac9b-b50bc4e9787e",
+   "epoch": "57978c54-3301-480d-8892-358f1ae53bfe",
+   "writers": {
+    "d0720a2d-1170-4000-8000-000000000117": {
+     "records": 6,
+     "ops": 18,
+     "v5Bytes": 23739,
+     "v6Bytes": 6746,
+     "v5Sha256": "adc7d58438362545561e9443cca1206de76b66e1280eb5b77522fff94e8a66c9",
+     "v6Sha256": "f27ce3d6b8d72fe150a0b3729baefbbdd8464f27afdcce9779b2c408ef867e7b"
+    },
+    "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f": {
+     "records": 53,
+     "ops": 65,
+     "v5Bytes": 95341,
+     "v6Bytes": 24515,
+     "v5Sha256": "69180e4c8715196a36978ba6089cc239a89615eb90b26ffd3439f55463f19a85",
+     "v6Sha256": "5d6eb14096867d83fe1bfb4643e1539cfdc6bc2d1157c50c6346de0108d0fe97"
+    }
+   },
+   "anchors": {
+    "predecessor": 58
+   },
+   "totalV5Bytes": 119080,
+   "totalV6Bytes": 31261
+  },
+  "replayEqual": {
+   "records": true,
+   "effects": true,
+   "effectsDigest": true,
+   "published": true,
+   "pendingEffects": true,
+   "incomplete": true,
+   "readyTasks": true,
+   "readyTaskCount": true,
+   "readyFood": true,
+   "readyFoodCount": true,
+   "taskRows": true,
+   "taskRowsDigest": true,
+   "mediaRecords": true
+  },
+  "stableOnV6WroteNothing": true,
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "identitySame": true,
+  "grantSurvives": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "stableOnV6Shows": [
+   "Can\u2019t open your data folder",
+   "Settings",
+   "Tasks",
+   "Try again"
+  ],
+  "adoption": {
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    24,
+    24
+   ]
+  },
+  "appendedLines": {
+   "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f.applog": 1
+  },
+  "afterWriteReplay": {
+   "records": 60,
+   "recordsBefore": 59,
+   "taskRows": 13,
+   "taskRowsBefore": 12
+  }
+ },
+ "androidBigFolderV6": {
+  "largestFileMiB": 34.01,
+  "format": 6,
+  "allTasksPresent": true,
+  "writeSurvivesReopen": true,
+  "result": "PASS",
+  "onboardingReadyMs": 29702,
+  "openCount": "3453",
+  "warmSecondsToFirstList": [
+   36.7,
+   37.0
+  ],
+  "warmStallMs": [
+   22935,
+   25824
+  ],
+  "reopenAfterWriteSeconds": 36.5,
+  "appendedLines": {
+   "2789bd90-ff2c-4c47-b207-3689c626964b.applog": 1
+  }
+ },
+ "gtkUpgradeFromStable129": {
+  "baseline": "exact public 129 Flatpak + RC130 from-stable129/before/gtk",
+  "installed": "2026.12.1-rc.19",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097157",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "openUnchangedCanonical": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "conversionWriters": 2,
+  "adoption": {
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    40,
+    40
+   ]
+  },
+  "firstList": [
+   [
+    "TANDEMLOG_FIRST_LIST at=2026-12-24T02:21:58.675701 ms=327 process_ms=850 phases={\"settings\":75,\"folderList\":85,\"history\":224,\"tasks\":236,\"food\":246,\"media\":248,\"migration\":249,\"bound\":249} stall_ms=70 stalls=[[0,57],[159,56],[257,70]]"
+   ],
+   [
+    "TANDEMLOG_FIRST_LIST at=2026-12-24T02:22:10.046339 ms=213 process_ms=360 phases={\"settings\":41,\"folderList\":47,\"history\":116,\"tasks\":128,\"food\":139,\"media\":140,\"migration\":141,\"bound\":142} stall_ms=66 stalls=[[147,66]]"
+   ]
+  ]
+ },
+ "mediaCliOnHandoffCopy": {
+  "viewsCompared": 13,
+  "viewsDiffering": [],
+  "handoffUnchanged": true,
+  "copyDeleted": true,
+  "result": "PASS",
+  "verifyPassed": true
+ },
+ "notCovered": [
+  "Windows GUI (owner trial; hosted install/portable gates passed)",
+  "GTK on an unconverted v5 folder (not rerun; last observed with rc.11)",
+  "Install over published rc.18 (not run; an older RC meeting newer records stops with the update message by code reading, rc.13 observed)",
+  "Frame rate on a 120 Hz phone (measured on a 60 Hz Pixel 6a only)"
+ ]
+}

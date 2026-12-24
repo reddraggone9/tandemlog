@@ -235,6 +235,14 @@ an empty filtered list says so, results start at the top, and More filters…
 always shows Tags. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.18/README.md).
 
+[2026.12.1-rc.19](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.19)
+(build 148, prerelease 2026-12-24, in the owner's trial): a show watched partway
+is in progress for three months after its last episode, then in the backlog with
+what comes next; a show the app finished comes back with new episodes; a Slot
+filter for the Solo backlog; goals on their own line; the only platform of a
+game needs no choice. No format change.
+[Evidence](../evidence/prerelease-2026.12.1-rc.19/README.md).
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
