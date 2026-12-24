@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "cad01e38c03d627a76d055c40bd3667d",
-  "issuedAtUTC": "2026-12-24T06:22:19.054553+00:00",
-  "sourceRevision": "28980880e9bbab79b06cfaaa356aee47c78bebc0",
+  "requestId": "21b40aac8af31bc7371fedc14dc81f0e",
+  "issuedAtUTC": "2026-12-24T22:52:51.885745+00:00",
+  "sourceRevision": "66a3d92992cda28d6024d8d2ccc30c9b6c9309f7",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "b4df4547546c56106cd3b8d142c95c87746d4890f9fd7dee8495bf5583c6fbdc",
+    "sha256": "e9f50927e6a7693bbd8262745fa6bf84b1b5162c98145c2bc6f4847f8e09f876",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -25,7 +25,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "5c796a92fa96610ea9adabf619c989e3dfcbf8ea2ce63710c9b7992c931eb9c6",
+        "sha256": "92963951ee37d13b20dd42e0c1d3008f2cd830a049d20509a275dc235b566e49",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -289,7 +289,7 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "4e454e6b112e2723ab626f5d4e972dbadf2662881973a5fb65c8757c7d528efc",
+        "sha256": "2f9c7eceafc9f56801be97cb0308234a7d3a3a53c360be250954d17ccf5b1a69",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
@@ -313,11 +313,15 @@
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "874cc623c475189515b0e1b607b2a03d17dc572ca1368f77cb446db06b79ddc6",
+        "sha256": "ccd45e1b4d5696039f5dd6732ebb6e27c09c5cf4b52f44dcab9e9864f6a6839e",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
         "sha256": "271a989e2cb85c9a4fef9f5a832639991d0afc3611d9d2751105c1761c5a71bb",
+        "mode": "100644"
+      },
+      "lib/media/member_titles.dart": {
+        "sha256": "c5b3dfcd96997e0439e66db1f3e68980323625a1fd175e21c190ad8d4ea88402",
         "mode": "100644"
       },
       "lib/media/search_text.dart": {
