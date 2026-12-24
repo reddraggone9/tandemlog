@@ -696,6 +696,12 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       if (id != me) _Company('With ${_name(id)}', [me, id], const []),
   ];
 
+  /// The others of [who], as a sentence names them; empty: nobody else.
+  String _othersOf(List<String> who) => [
+    for (final p in who)
+      if (p != me) _name(p),
+  ].join(' and ');
+
   /// Watched (a film or an episode): one step, asking who with.
   Future<void> _watched(MediaEntry e) async {
     final planned = e.plannedOf(me);
@@ -717,9 +723,14 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     final running = e.plannedOf(me) ?? e.activeOf(me);
     // Watched again as a list counts it: what is left of that, today.
     final pass = running != null ? null : s.passOf(e, me);
-    final c = running != null || pass != null
+    // Of a Together list's show it is asked: the other person may be behind.
+    final c = running != null || pass?.people.length == 1
         ? _Company('', running?.who ?? pass!.people, const [])
-        : await _chooseWatchCompany('Watched all of it', e.title);
+        : await _chooseWatchCompany(
+            'Watched all of it',
+            e.title,
+            who: pass?.people,
+          );
     if (c == null || !mounted) return;
     // Episodes are what is recorded: none can be marked when they can't be
     // read, so nothing is (as "Watched up to here…").
@@ -733,12 +744,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     }
     if (pass != null) {
       await _apply(
-        'Watched all of ${e.title}',
+        'Watched all of ${e.title}'
+        '${c.who.length > 1 ? ' with ${_othersOf(c.who)}' : ''}',
         (st) => watchChanges(
           st,
           e.id,
           person: me,
-          who: pass.people,
+          who: c.who,
           day: today,
           episodes: aired,
           // Each what they have left: someone may be ahead, or see it for the
@@ -747,7 +759,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             final own? => own.counts(x!, today),
             null =>
               pass.holds(x!) &&
-                  !st.entries[e.id]!.episodesWatched(p).contains(x),
+                  !st.entries[e.id]!
+                      .episodesWatched(p, since: pass.dayOf(x))
+                      .contains(x),
           },
         ),
         offer: true,
@@ -816,10 +830,12 @@ class _MediaEntryPageState extends State<MediaEntryPage>
 
   /// Who a film or show is watched with: the same dialog as Watched up
   /// to… without the counter (rc.8 review: one look for one choice).
+  /// [who]: whose viewing it is, chosen to begin with.
   Future<_Company?> _chooseWatchCompany(
     String verb,
     String title, {
     String save = 'Save',
+    List<String>? who,
   }) async {
     final choices = _watchCompanies();
     if (choices.length == 1) return choices.single;
@@ -829,6 +845,12 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         verb: verb,
         title: title,
         companies: choices,
+        initial: choices
+            .where(
+              (c) =>
+                  who != null && c.who.any((p) => p != me && who.contains(p)),
+            )
+            .firstOrNull,
         save: save,
       ),
     );
@@ -1057,7 +1079,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           _Line(
             key: ValueKey('media-entry-who-with$suffix'),
             label: 'Who with',
-            value: withText,
+            // One that new episodes reopened, watched again in a list: as a
+            // mark on the page counts.
+            value: switch (p.recorded ? s.passOf(e, me) : null) {
+              final pass? when pass.people.length > 1 =>
+                'With ${_othersOf(pass.people)}',
+              _ => withText,
+            },
           )
         else if (withText != 'Solo')
           _Line(label: 'Company', value: withText),
@@ -2711,11 +2739,15 @@ class _WatchDialog extends StatefulWidget {
     required this.verb,
     required this.title,
     required this.companies,
+    this.initial,
     this.save = 'Save',
   });
   final String verb;
   final String title;
   final List<_Company> companies;
+
+  /// Chosen to begin with; null: the first.
+  final _Company? initial;
   final String save;
 
   @override
@@ -2723,7 +2755,7 @@ class _WatchDialog extends StatefulWidget {
 }
 
 class _WatchDialogState extends State<_WatchDialog> {
-  late _Company company = widget.companies.first;
+  late _Company company = widget.initial ?? widget.companies.first;
 
   @override
   Widget build(BuildContext context) {

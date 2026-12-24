@@ -7,6 +7,7 @@ import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_rows.dart';
 import 'package:tandemlog/media/media_state.dart';
 import 'package:tandemlog/media/ui/media_entry_page.dart';
+import 'package:tandemlog/media/ui/media_list_page.dart';
 import 'package:tandemlog/presentation/tandemlog_theme.dart';
 
 import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
@@ -615,6 +616,8 @@ void registerMediaAgainTests() {
     );
     await tester.tap(find.text('Watched all of it'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
     expect(x.e.watched[dana], 8, reason: 'not season 1');
     expect(x.e.playthroughs, isEmpty);
   });
@@ -749,6 +752,8 @@ void registerMediaAgainTests() {
     );
     await tester.tap(find.text('Watched all of it'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
     expect(x.e.watched[dana], 12);
     expect(x.pass(), isNull);
     expect(x.line(), '3 of 4 · next: Kelp Street: The Film');
@@ -795,9 +800,317 @@ void registerMediaAgainTests() {
     await tester.ensureVisible(find.text('Watched all of it'));
     await tester.tap(find.text('Watched all of it'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
     expect(x.pass(), isNull);
     expect(x.e.watched[dana], 12);
     expect(x.inProgress(dana), isEmpty);
+  });
+
+  // What one person's tap stores, and for whom (review of rc.20).
+  group('a tap leaves alone', () {
+    final whole = {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')};
+    Future<List<String>> open(
+      WidgetTester tester,
+      _Show x, {
+      bool list = false,
+    }) async {
+      final labels = <String>[];
+      await _pump(tester, (apply) {
+        Future<void> onApply(
+          String label,
+          List<MediaChange> Function(MediaState) plan,
+        ) {
+          labels.add(label);
+          return apply(label, plan);
+        }
+
+        return list
+            ? MediaListPage(
+                state: x.s,
+                listId: x.list,
+                person: kim,
+                people: const {kim: 'Kim', dana: 'Dana'},
+                onApply: onApply,
+                onOpenEntry: (_, {section}) {},
+                episodes: _Guide(),
+              )
+            : MediaEntryPage(
+                state: x.s,
+                entryId: x.show,
+                person: kim,
+                people: const {kim: 'Kim', dana: 'Dana'},
+                onApply: onApply,
+                onOpenList: (_, {runId}) {},
+                episodes: _Guide(),
+              );
+      }, x.ops);
+      return labels;
+    }
+
+    Future<void> tap(WidgetTester tester, Finder what) async {
+      await tester.ensureVisible(what);
+      await tester.pumpAndSettle();
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    List<String> lately(_Show x, String person) => [
+      for (final w in x.e.watches)
+        if (w.person == person && (w.day ?? '').compareTo('2026-12-01') >= 0)
+          '${w.day!.substring(5)} ${w.episode}',
+    ]..sort();
+
+    testWidgets('the earlier viewing, once the list is gone', (tester) async {
+      final x = _Show(watches: whole, since: _day);
+      x.ops.apply(
+        (s) => finishChanges(s, x.show, person: kim, date: '2020-03-01'),
+      );
+      x.watch(['s1e1', 's1e2']);
+      x.ops.apply((s) => runDeleteChanges(s, s.runs.single));
+      await open(tester, x);
+      await tap(tester, find.textContaining('Season 1').last);
+      await tap(tester, find.text('E2').first);
+      await tap(tester, find.byKey(const ValueKey('media-episode-not')));
+      expect(lately(x, kim), ['12-16 s1e1']);
+      expect(x.e.watched[kim], 12);
+      expect(x.e.playthroughs.single.finished, '2020-03-01');
+    });
+
+    testWidgets('the earlier times of an episode that stands alone', (
+      tester,
+    ) async {
+      final ops = MediaOps(today: _today);
+      final id = ops.add(
+        'Tidewater S1E1',
+        type: 'Episode',
+        auto: {
+          'ids': {'tmdb': 'tv/77/season/1/episode/1'},
+          'watches': {
+            mediaWatchKey(kim, '2015-01-01', null): true,
+            mediaWatchKey(kim, '2020-01-01', null): true,
+          },
+        },
+      );
+      final list = newMediaId(), run = newMediaId();
+      ops.apply(
+        (s) => [
+          listChange(
+            list,
+            values: {'name': 'Picks', 'kind': 'Other'},
+            members: [
+              {'entry': id, 'in': true},
+            ],
+          ),
+        ],
+      );
+      ops.apply(
+        (s) => [
+          runChange(
+            run,
+            values: {
+              'list': list,
+              'person': kim,
+              'queue': 'Solo',
+              'scope': 'all',
+              'since': _day,
+            },
+          ),
+          queueAddChange(s, kim, 'Solo', run, kind: 'run'),
+        ],
+      );
+      await _pump(
+        tester,
+        (apply) => MediaListPage(
+          state: ops.state,
+          listId: list,
+          person: kim,
+          people: const {kim: 'Kim', dana: 'Dana'},
+          onApply: apply,
+          onOpenEntry: (_, {section}) {},
+          episodes: _Guide(),
+        ),
+        ops,
+      );
+      List<String?> days() => [
+        for (final w in ops.state.entries[id]!.watches) w.day,
+      ];
+      Future<void> choose(String key) async {
+        await tap(tester, find.text('Tidewater S1E1'));
+        await tap(tester, find.byKey(ValueKey(key)));
+      }
+
+      await choose('media-episode-today');
+      expect(days(), [_today, '2020-01-01', '2015-01-01']);
+      await choose('media-episode-not');
+      expect(days(), ['2020-01-01', '2015-01-01']);
+      // Not seen this time: the menu says 2020, so that one goes.
+      await choose('media-episode-not');
+      expect(days(), ['2015-01-01']);
+    });
+
+    for (final drop in [true, false]) {
+      test('the other one on their own way through: '
+          '${drop ? 'Drop' : 'Finish'}', () {
+        final x = _Show(
+          watches: {
+            ...whole,
+            ..._seen(dana, 1, 1, 4, '2026-12-01'),
+            ..._seen(dana, 2, 1, 1, '2026-12-05'),
+          },
+          since: _day,
+          together: true,
+        );
+        x.watch(['s1e1']);
+        final own = x.inProgress(dana);
+        expect(own, [('solo Kelp Street', 5, 12)]);
+        x.ops.apply(
+          (s) => drop
+              ? dropChanges(
+                  s,
+                  x.show,
+                  person: kim,
+                  date: _today,
+                  household: [kim, dana],
+                )
+              : finishChanges(
+                  s,
+                  x.show,
+                  person: kim,
+                  date: _today,
+                  playthroughId: s.watchingOf(s.entries[x.show]!, kim)!.id,
+                ),
+        );
+        expect(x.e.playthroughs.single.who, [kim]);
+        expect(x.inProgress(dana), own);
+        expect(x.inProgress(), isEmpty);
+      });
+    }
+
+    test('nobody who is in it: Drop is for both', () {
+      final x = _Show(
+        watches: {
+          ...whole,
+          for (final s in [1, 2, 3]) ..._seen(dana, s, 1, 4, '2020-03-01'),
+        },
+        since: _day,
+        together: true,
+      );
+      x.watch(['s1e1'], who: [kim, dana]);
+      x.ops.apply(
+        (s) => dropChanges(
+          s,
+          x.show,
+          person: kim,
+          date: _today,
+          household: [kim, dana],
+        ),
+      );
+      expect(x.e.playthroughs.single.who, [kim, dana]);
+      expect(x.inProgress(dana), isEmpty);
+    });
+
+    testWidgets('the other person, unless Watched all of it is with them', (
+      tester,
+    ) async {
+      final x = _Show(
+        watches: {...whole, ..._seen(dana, 1, 1, 4, '2020-01-01')},
+        since: _day,
+        together: true,
+      );
+      final labels = await open(tester, x);
+      final all = find.text('Watched all of it');
+      await tap(tester, all);
+      await tap(tester, find.text('Cancel'));
+      expect(lately(x, kim) + lately(x, dana), isEmpty);
+      await tap(tester, all);
+      await tap(tester, find.text('Just me'));
+      await tap(tester, find.text('Save'));
+      expect(labels, ['Watched all of Kelp Street']);
+      expect(lately(x, kim), hasLength(12));
+      expect(lately(x, dana), isEmpty);
+    });
+
+    // Saved as it opens: With Dana is chosen.
+    testWidgets('nobody unnamed: Watched all of it with Dana', (tester) async {
+      final x = _Show(watches: whole, since: _day, together: true);
+      final labels = await open(tester, x);
+      await tap(tester, find.text('Watched all of it'));
+      await tap(tester, find.text('Save'));
+      expect(labels, ['Watched all of Kelp Street with Dana']);
+      expect(lately(x, dana), hasLength(12));
+    });
+
+    for (final all in [false, true]) {
+      testWidgets('nobody it is said for, who saw it alone lately: '
+          '${all ? 'all of it' : 'up to here'}', (tester) async {
+        final x = _Show(
+          watches: {...whole, ..._seen(dana, 1, 1, 4, '2026-12-01')},
+          since: _day,
+          together: true,
+        );
+        await open(tester, x);
+        if (all) {
+          await tap(tester, find.text('Watched all of it'));
+        } else {
+          await tap(tester, find.text('E4').first);
+          await tap(tester, find.byKey(const ValueKey('media-episode-up-to')));
+        }
+        await tap(tester, find.text('Save'));
+        expect(
+          lately(x, dana),
+          containsAll([for (var n = 1; n <= 4; n++) '12-16 s1e$n']),
+        );
+        expect(x.line(), startsWith(all ? '3 of 4' : '1 of 4'));
+      });
+    }
+
+    testWidgets('what the one ahead has seen: up to here on the list', (
+      tester,
+    ) async {
+      final x = _Show(watches: whole, since: _day, together: true);
+      x.watch(['s2e1'], day: '2026-12-12');
+      await open(tester, x, list: true);
+      await tap(tester, find.byIcon(Icons.expand_more).at(1));
+      await tap(tester, find.text('E3').first);
+      await tap(tester, find.byKey(const ValueKey('media-episode-up-to')));
+      await tap(tester, find.text('Save'));
+      expect(lately(x, kim), ['12-12 s2e1', '12-16 s2e2', '12-16 s2e3']);
+      expect(lately(x, dana), ['12-16 s2e1', '12-16 s2e2', '12-16 s2e3']);
+    });
+
+    testWidgets('nobody: a finished show with a new season, again together', (
+      tester,
+    ) async {
+      final x = _Show(
+        watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 3, '2020-03-01')},
+        together: true,
+      );
+      x.watch(['s3e4'], day: '2026-06-01');
+      expect(x.e.playthroughs.single.who, [kim]);
+      x.ops.apply(
+        (s) => [
+          runChange(x.run, values: {'since': _day}),
+        ],
+      );
+      x.ops.apply(
+        (s) => [
+          ?autoEntryChange(
+            s,
+            x.show,
+            source: 'example',
+            auto: {'episodes': 16},
+          ),
+        ],
+      );
+      final labels = await open(tester, x);
+      expect(find.text('With Dana'), findsOneWidget);
+      await tap(tester, find.text('Watched S1E1'));
+      expect(labels.last, 'Watched Kelp Street S1E1 with Dana');
+      expect(lately(x, kim), ['12-16 s1e1']);
+      expect(lately(x, dana), ['12-16 s1e1']);
+      expect(x.e.playthroughs.first.finished, '2026-06-01');
+    });
   });
 
   testWidgets('its page goes on from there and counts it', (tester) async {

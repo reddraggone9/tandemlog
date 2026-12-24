@@ -376,8 +376,17 @@ regenerated once a stable release writes Media).
     had never watched all of the show gets a finished viewing with its last
     episode (tried first: a finish for all of a show watched once more; what
     is a part, whose finish it is and what takes it back had no clear answer).
-    Not watched on an episode seen this time takes back only this time. Finish or Drop on or after the day ends it for the show's
-    page, until an episode is watched after that.
+    Not watched on an episode seen this time takes back only this time.
+    Finish or Drop on or after the day ends it for the show's page, until an
+    episode is watched after that; of a Together row's people it ends for
+    those who are watching it that way, not for someone on their own way
+    through the show or who hasn't begun again.
+  - *Who a tap counts for*: marking an episode counts for everyone in the row,
+    and the notice names them. `Watched all of it` asks (With Dana chosen): it
+    writes much more, and the other person may be behind. It and `Watched up
+    to here…` give each what they haven't seen since the day it counts from,
+    also what they saw alone shortly before. A viewing nobody started that new
+    episodes reopened doesn't change who it counts for.
   - A rewatch planned on the show itself (`MediaState.rewatchOf`) counts from
     its own start and comes before this while it is going.
 - **Watched out** (request 2026-12-23: "Does it make sense for [a show] to

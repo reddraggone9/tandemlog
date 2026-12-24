@@ -483,7 +483,14 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       episodeRunPeople ??
       e
           .activesOf(episodePerson)
-          .where((p) => !p.derived && p.who.contains(episodePerson))
+          .where(
+            (p) =>
+                !p.derived &&
+                p.who.contains(episodePerson) &&
+                // One nobody started, reopened by new episodes, is not what a
+                // list has them watch again.
+                !(p.recorded && state.passOf(e, episodePerson) != null),
+          )
           .firstOrNull
           ?.who ??
       state.passOf(e, episodePerson)?.people ??
@@ -865,12 +872,13 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             people: [me],
             episodes: [id],
             // Seen this time: what was watched before stays.
-            since: id == null || !seen.contains(id)
-                ? null
-                : since ??
-                      (again?.active ?? false
-                          ? again!.started
-                          : s.countedFrom(e, me, id)),
+            since: since != null && last != null && last.compareTo(since) >= 0
+                ? since
+                : since == null && id != null && seen.contains(id)
+                ? (again?.active ?? false
+                      ? again!.started
+                      : s.countedFrom(e, me, id))
+                : last,
           ),
         );
       default:
@@ -929,8 +937,12 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
           ];
           if (part) {
             only = (p, x) =>
-                !(state.passOf(e, p)?.episodes ?? e.episodesWatched(p))
+                !(state.passOf(e, p)?.episodes ??
+                        e.episodesWatched(p, since: pass.dayOf(x!)))
                     .contains(x);
+          } else if (since != null) {
+            only = (p, x) =>
+                !e.episodesWatched(p, since: since, specials: true).contains(x);
           }
         }
         episodeMarked(own?.id ?? e.id);

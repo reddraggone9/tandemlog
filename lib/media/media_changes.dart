@@ -435,6 +435,18 @@ List<MediaChange> _twinsOf(
   ];
 }
 
+/// Whose viewing [watching] ([MediaState.watchingOf]) ends with a tap: of a
+/// Together row's people those who are watching it that way. Someone on their
+/// own way through the show, or who hasn't begun again, keeps theirs.
+List<String> _watchingAs(
+  MediaState state,
+  MediaEntry e,
+  MediaPlaythrough watching,
+) => [
+  for (final p in watching.who)
+    if (state.watchingOf(e, p)?.id == watching.id) p,
+];
+
 /// Finish [person]'s active playthrough (or [playthroughId]); with none
 /// active a dated finished playthrough is recorded ("beat it in 2015").
 List<MediaChange> finishChanges(
@@ -469,7 +481,7 @@ List<MediaChange> finishChanges(
         // never stored: finishing it writes a new playthrough.
         'id': watching != null ? newMediaId() : playthroughId ?? newMediaId(),
         'state': 'finished',
-        'who': watching?.who ?? [person],
+        'who': watching == null ? [person] : _watchingAs(state, e, watching),
         'watchers': <String>[],
         'with': null,
         'goal': null,
@@ -524,7 +536,7 @@ List<MediaChange> dropChanges(
       playthroughChange(state, entry, {
         'id': newMediaId(),
         'state': 'dropped',
-        'who': watching.who,
+        'who': _watchingAs(state, e, watching),
         'watchers': <String>[],
         'with': null,
         'goal': null,
