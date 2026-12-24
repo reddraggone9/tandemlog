@@ -316,27 +316,49 @@ regenerated once a stable release writes Media).
   could start something that's already had a few episodes synced in"): a
   show or season P has watched partway (some, not all episodes; synced or
   entered), with no run going and no finished or dropped playthrough of
-  P's, is In progress for P by itself, in the Solo group. It is derived,
-  never stored (`MediaEntry.watchingOf`), so there is nothing to start; it
-  hides P's Solo row, and a Together row only when every person of the
-  queue watches partway. Drop writes a dropped playthrough of P's (it
-  leaves In progress, the row comes back); Finish writes a finished one.
+  P's, needs no Start. It is derived, never stored
+  (`MediaEntry.watchingOf`). Finish writes a finished playthrough, Drop a
+  dropped one.
+  - *Going, or stopped* (request 2026-12-23: "A lot of that should probably
+    move into my backlog or be dropped"; until then every show ever begun was
+    In progress for good). It is **In progress** for P, in the Solo group,
+    while P watched an episode of it in the last three months
+    (`MediaState.watchingNow`; an episode of an unknown day doesn't count). A
+    viewing somebody started is In progress however long ago. Else P stopped,
+    and it stands where it waits: its Solo row shows again, a list's run can
+    have it as Next. With no place anywhere (no row, shown or taken out; no
+    run of P's or of the Together backlog with it left to watch) it is a row
+    at the **end of the Solo backlog**, the last watched first
+    (`MediaPersonView.stopped`), so a show never disappears. That row is
+    worked out until someone moves it or marks it saved; Remove is stored and
+    keeps it out. An episode watched puts the show back in progress.
+  - *In the Together backlog*, itself or through a list's run (a season or an
+    episode there counts for its show), a show is Solo In progress only by an
+    episode P watched without the others (none of them has that episode on
+    that day) in the three months. Its Together row hides only when every
+    person of the queue is watching it so.
+  - *Drop* of a show that is going brings its row back, as for a game; of one
+    P stopped, which is in the backlog already, it takes the Solo row away.
 - **Watched out** (request 2026-12-23: "Does it make sense for [a show] to
   be in progress with 12 of 12?"): an In progress viewing of a show or season
   is shown as finished, on the day of its last episode, once everyone in it
-  (players and watchers) has watched every episode in it. Marking the last
-  episode in the app writes that finish; a source only records episodes, so
-  the viewing stayed. It is worked out (`MediaEntry._watchedOut`), never
-  stored: when the catalogue's total grows (a new season, announced episodes
-  with numbers) or a watch is taken back, it is In progress again. A rewatch
-  counts from its start; one since an unknown day is never finished this way.
-  Ongoing is a person's choice and stays Ongoing. It becomes a stored finish
-  when a person changes its end or rates it, and with any action that writes
-  another viewing of the title by one of its people (`settleWatchedOut`), so
-  the first one never reopens beside a rewatch. A viewing of other people is
-  left as it is: new episodes still bring it back for them. Not covered: a next season
-  that is announced without episodes isn't in the total, so the show is
-  Finished until it has some.
+  (players and watchers) has watched every episode in it. It is worked out
+  (`MediaEntry._watchedOut`), never stored: when the catalogue's total grows
+  (a new season, announced episodes with numbers) or a watch is taken back, it
+  is In progress again. **Marking the last episode in the app, or "Watched all
+  of it", is no finish somebody decided**: it leaves the viewing In progress,
+  or records one so (level Watched, no start), and the episodes finish it, as
+  with a source's (`_endedChanges`). A rating keeps it that way too. Only
+  where the episodes can't tell is a finish stored: a rewatch since an unknown
+  day, and Watched all of it while announced episodes are still to come. A
+  rewatch counts from its start. Ongoing is a person's choice and stays
+  Ongoing until the last episode is marked in the app. **A finish by hand
+  stays finished**: the Finish button, State or the end date in the editor. So
+  does one that another viewing of the title by one of its people follows
+  (`settleWatchedOut`), so the first never reopens beside a rewatch. A viewing
+  of other people is left as it is: new episodes still bring it back for them.
+  Not covered: a next season that is announced without episodes isn't in the
+  total, so the show is Finished until it has some.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
   additions (`in: true`) − removals (`in: false`); excluded members form a
   group at the end. Series and Developer lists sort by displayed release
@@ -756,6 +778,16 @@ heading markers; §11 "Notes as Markdown"). A Backlog entry row's line 2 is
 `1993 · on PS3 · HLTB · MC`: release year and the platform it is meant to be
 played on (§2 "Platform and why"; the reason only on the entry page), or the
 only one it came out on (§13 "The only platform").
+*A show watched partway* (UX brief, request 2026-12-23: a stopped show "shows
+where it belongs, with its next season or episode"). Question: *where was I?*
+In the Solo backlog its line 2 starts `24 of 36 · next: Season 3` (`next: S3E5`
+inside a season; `next: Season 3 (Mar 2027)` before it is out), then the year
+and scores: the first episode not watched, as the show's page offers it. The
+seasons come from the device's episode guide (§11 "Unfolding a show"), read for
+the rows drawn; without them the count stands alone. Left out: when it was last
+watched (its page has it), and all of it in Together, where a count would be
+one person's. Reuses the In progress count and a run's `next:`. Next action:
+open it and mark the episode, or move or drop it.
 *The goal* (UX brief, request 2026-12-23: a long goal pushed the count and the
 next game out of the row; "a line of its own" "makes more sense"). Question:
 *where am I, and what am I after?* The facts are short and compared from row to
