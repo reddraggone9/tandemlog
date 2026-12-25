@@ -1,0 +1,578 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_episode_guide.dart';
+import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
+import 'package:tandemlog/media/ui/media_list_page.dart';
+import 'package:tandemlog/presentation/tandemlog_theme.dart';
+
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
+import 'support/media_ops.dart';
+import 'support/ux_capture.dart';
+
+// A viewing planned with someone begins for both with the first episode marked
+// for both, and a season's own page follows its show's viewing (design/media.md
+// §3 "A viewing planned with someone", "What a viewing counts"). Invented
+// household (Kim, Dana) and titles.
+
+const _today = '2026-12-16';
+
+List<String> _eps(int season, [int from = 1, int to = 4]) => [
+  for (var n = from; n <= to; n++) 's${season}e$n',
+];
+final _all = [..._eps(1), ..._eps(2), ..._eps(3)];
+
+Map<String, Object?> _seen(String person, Iterable<String> x, String? day) => {
+  for (final e in x) mediaWatchKey(person, day, e): true,
+};
+
+/// Harbor Lights, three seasons of 4, each an entry too.
+class _Show {
+  _Show({Map<String, Object?> before = const {}}) {
+    show = ops.add(
+      'Harbor Lights',
+      type: 'Show',
+      auto: {
+        'episodes': 12,
+        'released': '2015-10-04',
+        'ids': {'tmdb': 'tv:52'},
+        if (before.isNotEmpty) 'watches': before,
+      },
+    );
+    season = [
+      for (var n = 1; n <= 3; n++)
+        ops.add(
+          'Harbor Lights: Season $n',
+          type: 'Season',
+          auto: {
+            'episodes': 4,
+            'ids': {'tmdb': 'tv/52/season/$n'},
+          },
+        ),
+    ];
+  }
+
+  /// Both finished it together in November.
+  factory _Show.finished() {
+    final x = _Show();
+    x.ops.apply(
+      (s) => startChanges(
+        s,
+        x.show,
+        person: kim,
+        who: [kim, dana],
+        started: '2026-11-01',
+      ),
+    );
+    x
+      ..watch(_eps(1), '2026-11-01')
+      ..watch(_eps(2), '2026-11-03')
+      ..watch(_eps(3), '2026-11-05');
+    return x;
+  }
+  final ops = MediaOps(today: _today);
+  late final String show;
+  late final List<String> season;
+
+  MediaState get s => ops.state;
+  MediaEntry get e => s.entries[show]!;
+  MediaEntry part(int n) => s.entries[season[n - 1]]!;
+
+  void plan(List<String> who, [String person = kim, String? entry]) => ops
+      .apply((s) => [planChange(s, entry ?? show, person: person, who: who)]);
+
+  void start(String day, [List<String> who = const [kim, dana]]) => ops.apply(
+    (s) => startChanges(s, show, person: who.first, who: who, started: day),
+  );
+
+  void watch(
+    List<String> episodes,
+    String? day, [
+    List<String> who = const [kim, dana],
+    String? entry,
+  ]) => ops.apply(
+    (s) => watchChanges(
+      s,
+      entry ?? show,
+      person: who.first,
+      who: who,
+      episodes: episodes,
+      day: day,
+    ),
+  );
+
+  int? count([String person = kim, MediaEntry? of]) =>
+      s.watchedNow(of ?? e, person)?.watched;
+  List<(String, String?, String?, int)> plays([MediaEntry? of]) => [
+    for (final p in (of ?? e).playthroughs)
+      (p.state, p.started, p.finished, p.everyone.length),
+  ];
+
+  /// The days [person] watched [episode].
+  List<String?> days(String episode, [String person = kim]) => [
+    for (final w in e.watches)
+      if (w.person == person && w.episode == episode) w.day,
+  ];
+}
+
+class _Guide implements MediaEpisodeSource {
+  @override
+  bool get canLoad => true;
+  @override
+  Future<List<MediaGuideSeason>?> seasons(int show) async => const [
+    MediaGuideSeason(1, 4),
+    MediaGuideSeason(2, 4),
+    MediaGuideSeason(3, 4),
+  ];
+  @override
+  Future<List<MediaGuideEpisode>?> episodes(int show, int season) async => [
+    for (final (i, name) in const [
+      'The Tide Table',
+      'Salt and Signal',
+      'A Boat for Two',
+      'Low Water',
+    ].indexed)
+      MediaGuideEpisode(i + 1, name: name),
+  ];
+}
+
+/// The page of the show, or of season [season]; gives what its notices said.
+Future<List<String>> _page(
+  WidgetTester tester,
+  _Show x, {
+  int? season,
+  String person = kim,
+}) async {
+  tester.view.physicalSize = Size(390, uxVariant.contains('200') ? 2800 : 1300);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final notices = <String>[];
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: const ValueKey('ux-root'),
+      child: MaterialApp(
+        theme: tandemlogTheme(uxBrightness),
+        debugShowCheckedModeBanner: false,
+        builder: uxBuilder,
+        home: StatefulBuilder(
+          builder: (context, setState) => MediaEntryPage(
+            state: x.s,
+            entryId: season == null ? x.show : x.season[season - 1],
+            person: person,
+            people: const {kim: 'Kim', dana: 'Dana'},
+            onApply: (label, plan) async => setState(() => x.ops.apply(plan)),
+            onOpenList: (_, {runId}) {},
+            offerUndo: notices.add,
+            episodes: _Guide(),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return notices;
+}
+
+Future<void> _tap(WidgetTester tester, Finder f) async {
+  await tester.ensureVisible(f.first);
+  await tester.pumpAndSettle();
+  await tester.tap(f.first);
+  await tester.pumpAndSettle();
+}
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+Finder _text(String t) => find.textContaining(t, findRichText: true);
+
+/// A choice of the menu of episode [name] ([of]: its season, opened first).
+Future<void> _menu(
+  WidgetTester tester,
+  String name,
+  String choice, {
+  int? of,
+}) async {
+  if (of != null) {
+    await _tap(
+      tester,
+      find.textContaining(RegExp('^Season $of'), findRichText: true),
+    );
+  }
+  await _tap(tester, _text(name));
+  await _tap(tester, _key('media-episode-$choice'));
+}
+
+void main() => registerMediaRewatchWithTests();
+
+/// Also run in the native window (integration_test/).
+void registerMediaRewatchWithTests() {
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
+
+  testWidgets('a rewatch planned with someone: the first episode marked is '
+      'recorded for both and starts it for both', (tester) async {
+    final x = _Show.finished()..plan([kim, dana]);
+    final notices = await _page(tester, x);
+    await captureUx(tester, 'rewatch-with-planned');
+    await _menu(tester, 'E1 The Tide', 'today', of: 1);
+    await captureUx(tester, 'rewatch-with-started');
+    expect(notices, ['Watched Harbor Lights S1E1 with Dana']);
+    for (final p in [kim, dana]) {
+      expect(x.days('s1e1', p), [_today, '2026-11-01']);
+      expect(x.count(p), 1);
+    }
+    expect(x.plays(), [
+      ('finished', '2026-11-01', '2026-11-05', 2),
+      ('inProgress', _today, null, 2),
+    ]);
+    expect(find.text('1 of 12 episodes'), findsOneWidget);
+    expect(find.text('Watched S1E2'), findsOneWidget);
+    await _page(tester, x, person: dana);
+    expect(find.text('1 of 12 episodes'), findsOneWidget);
+    expect(find.text('Watched S1E2'), findsOneWidget);
+  });
+
+  testWidgets('the season page starts it too, and follows it', (tester) async {
+    final x = _Show.finished()..plan([kim, dana]);
+    final notices = await _page(tester, x, season: 1);
+    await _menu(tester, 'E1 The Tide', 'today', of: 1);
+    await captureUx(tester, 'rewatch-with-season');
+    expect(notices, ['Watched Harbor Lights S1E1 with Dana']);
+    expect(x.plays().last, ('inProgress', _today, null, 2));
+    expect((x.count(), x.count(dana)), (1, 1));
+    expect(find.text('1 of 4 episodes'), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsNWidgets(3));
+    await _tap(tester, find.text('Watched S1E2'));
+    expect(notices.last, 'Watched Harbor Lights S1E2 with Dana');
+    expect((x.count(), x.count(dana)), (2, 2));
+    expect(find.text('2 of 4 episodes'), findsOneWidget);
+    await _page(tester, x, season: 2);
+    await captureUx(tester, 'rewatch-with-season-2');
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+    expect(find.text('Watched S2E1'), findsOneWidget);
+  });
+
+  testWidgets('Just me: recorded for her alone, the plan waits', (
+    tester,
+  ) async {
+    final x = _Show.finished()..plan([kim, dana]);
+    await _page(tester, x);
+    await _menu(tester, 'E1 The Tide', 'day', of: 1);
+    await _tap(tester, find.text('Today'));
+    await _tap(tester, find.text('Just me'));
+    await _tap(tester, find.text('Save'));
+    expect(x.days('s1e1'), [_today, '2026-11-01']);
+    expect(x.days('s1e1', dana), ['2026-11-01']);
+    expect(x.plays().last.$1, 'planned');
+  });
+
+  for (final season in [null, 1]) {
+    testWidgets('planned alone: hers only, from ${season ?? 'the show'}', (
+      tester,
+    ) async {
+      final x = _Show.finished()..plan([kim]);
+      final notices = await _page(tester, x, season: season);
+      await _menu(tester, 'E1 The Tide', 'today', of: 1);
+      expect(notices, ['Watched Harbor Lights S1E1']);
+      expect(x.days('s1e1', dana), ['2026-11-01']);
+      expect(x.plays().last, ('inProgress', _today, null, 1));
+      expect((x.count(), x.count(dana)), (1, 12));
+      expect(find.text('Watched S1E2'), findsOneWidget);
+    });
+  }
+
+  testWidgets('it starts whoever of them marks it, also who has not seen it', (
+    tester,
+  ) async {
+    final x = _Show(before: _seen(kim, _all, '2020-01-01'))..plan([kim, dana]);
+    await _page(tester, x, person: dana);
+    await _tap(tester, find.text('Watched S1E1'));
+    expect(x.plays().single, ('inProgress', _today, null, 2));
+    expect((x.count(), x.count(dana)), (1, 1));
+    expect(x.days('s1e1'), [_today, '2020-01-01']);
+  });
+
+  testWidgets('a first viewing planned with someone begins the same', (
+    tester,
+  ) async {
+    final x = _Show()..plan([kim, dana]);
+    await _page(tester, x);
+    await _tap(tester, find.text('Watched S1E1'));
+    expect(x.plays().single, ('inProgress', _today, null, 2));
+    expect((x.count(), x.count(dana)), (1, 1));
+    expect(find.text('Next viewing'), findsNothing);
+  });
+
+  testWidgets('planned with someone and gone on alone: hers', (tester) async {
+    final x = _Show()
+      ..plan([kim, dana])
+      ..watch(_eps(1, 1, 2), '2026-12-10', [kim]);
+    final notices = await _page(tester, x);
+    await _tap(tester, find.text('Watched S1E3'));
+    expect(notices, ['Watched Harbor Lights S1E3']);
+    expect(x.days('s1e3', dana), isEmpty);
+    expect(x.plays().single.$1, 'planned');
+    // Recorded for both by a source: they are watching it together.
+    final y = _Show()
+      ..plan([kim, dana])
+      ..ops.apply(
+        (s) => [
+          ?autoEntryChange(
+            s,
+            s.visible.firstWhere((e) => e.type == 'Show').id,
+            source: 'jelly',
+            auto: {
+              'watches': {
+                for (final p in [kim, dana])
+                  ..._seen(p, ['s1e1'], '2026-12-15'),
+              },
+            },
+          ),
+        ],
+      );
+    expect(await _page(tester, y), isEmpty);
+    await _tap(tester, find.text('Watched S1E2'));
+    expect(y.days('s1e2', dana), [_today]);
+    expect((y.count(), y.count(dana)), (2, 2));
+  });
+
+  test('a watch of years ago is not its beginning', () {
+    final x = _Show.finished()..plan([kim, dana]);
+    final before = x.plays();
+    x.watch(['s1e2'], '2016-06-12');
+    expect(x.plays(), before);
+    x.watch(['s1e2'], '2026-11-04');
+    expect(x.plays(), before);
+    // On the day they finished it: again the same evening.
+    x.watch(['s1e1'], '2026-11-05');
+    expect(x.plays().last, ('inProgress', '2026-11-05', null, 2));
+    expect(x.plays().first, before.first);
+    expect((x.count(), x.count(dana)), (1, 1));
+    expect(x.days('s1e2'), ['2026-11-04', '2026-11-01', '2016-06-12']);
+  });
+
+  test('marked for her alone it does not begin, by a command either', () {
+    final x = _Show.finished()..plan([kim, dana]);
+    x.watch(['s1e1'], _today, [kim]);
+    expect(x.plays().last.$1, 'planned');
+  });
+
+  test('to its end over evenings, or in one go: finished for both, the first '
+      'finish stays', () {
+    for (final parts in [
+      [_eps(1), _eps(2), _eps(3)],
+      [_all],
+    ]) {
+      final x = _Show.finished()..plan([kim, dana]);
+      for (final (i, part) in parts.indexed) {
+        x.watch(part, '2026-12-1${i + 1}');
+      }
+      expect(
+        [for (final p in x.plays()) (p.$1, p.$3, p.$4)],
+        [
+          ('finished', '2026-11-05', 2),
+          ('finished', '2026-12-1${parts.length}', 2),
+        ],
+      );
+      expect((x.count(), x.count(dana)), (12, 12));
+    }
+  });
+
+  testWidgets('Undo, and Not watched: as before, the older watches stay', (
+    tester,
+  ) async {
+    final x = _Show.finished()..plan([kim, dana]);
+    final before = x.plays();
+    final done = x.ops.apply(
+      (s) => watchChanges(
+        s,
+        x.season[0],
+        person: kim,
+        who: [kim, dana],
+        episodes: ['s1e1'],
+        day: _today,
+      ),
+    );
+    expect(x.plays().last.$1, 'inProgress');
+    x.ops.apply((s) => undoChanges(mediaSpace, done));
+    expect(x.plays(), before);
+    expect(x.days('s1e1'), ['2026-11-01']);
+    expect(x.days('s1e1', dana), ['2026-11-01']);
+    x.watch(['s1e1', 's1e2'], _today);
+    await _page(tester, x, season: 1);
+    await _menu(tester, 'E2 Salt', 'not');
+    expect(x.days('s1e2'), ['2026-11-01']);
+    expect(x.days('s1e2', dana), [_today, '2026-11-01']);
+    expect(x.plays().first, before.first);
+    expect(find.text('Watched S1E2'), findsOneWidget);
+  });
+
+  testWidgets('a season page: going on after years, one ahead, Watched all of '
+      'it', (tester) async {
+    final x = _Show(before: _seen(kim, [..._eps(1), ..._eps(2)], '2016-06-12'))
+      ..start('2026-12-01')
+      ..watch(['s3e1'], '2026-12-02')
+      ..watch(['s3e2'], '2026-12-03', [kim]);
+    // Seen before going on: it lies behind them.
+    await _page(tester, x, season: 1);
+    expect(find.text('4 of 4'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('media-entry-watched-next')),
+      findsNothing,
+    );
+    expect(find.text('Plan a rewatch'), findsNothing);
+    await _page(tester, x, season: 3);
+    await captureUx(tester, 'rewatch-with-season-ahead');
+    expect(find.text('Together'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    await _tap(tester, find.text('Watched all of it'));
+    expect(x.days('s3e2'), ['2026-12-03']);
+    expect(x.days('s3e2', dana), [_today]);
+    expect(x.plays().single, ('finished', '2026-12-01', _today, 2));
+  });
+
+  test('a season started as a viewing of its own, or planned, is its own', () {
+    final x = _Show.finished()
+      ..start('2026-12-10')
+      ..watch(['s1e1', 's1e2'], '2026-12-10');
+    expect(x.count(kim, x.part(1)), 2);
+    x.plan([kim], kim, x.season[0]);
+    expect(x.s.showViewingOf(x.part(1), kim), isNull);
+    expect(x.s.showViewingOf(x.part(1), dana), isNotNull);
+    x.ops.apply(
+      (s) => startChanges(s, x.season[0], person: kim, started: '2026-12-12'),
+    );
+    expect(x.count(kim, x.part(1)), 0);
+    expect(x.count(dana, x.part(1)), 2);
+  });
+
+  testWidgets('a list of the seasons says the same', (tester) async {
+    final x = _Show.finished()
+      ..start('2026-12-10')
+      ..watch(_eps(1), '2026-12-10')
+      ..watch(['s2e1'], '2026-12-11');
+    final list = newMediaId();
+    x.ops.apply(
+      (s) => [
+        listChange(list, values: {'name': 'Evenings', 'kind': 'Other'}),
+        listChange(
+          list,
+          members: [
+            for (final id in x.season) {'entry': id, 'in': true},
+          ],
+        ),
+      ],
+    );
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('ux-root'),
+        child: MaterialApp(
+          theme: tandemlogTheme(uxBrightness),
+          debugShowCheckedModeBanner: false,
+          builder: uxBuilder,
+          home: StatefulBuilder(
+            builder: (context, setState) => MediaListPage(
+              state: x.s,
+              listId: list,
+              person: kim,
+              people: const {kim: 'Kim', dana: 'Dana'},
+              onApply: (label, plan) async => setState(() => x.ops.apply(plan)),
+              onOpenEntry: (_, {section}) {},
+              episodes: _Guide(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await captureUx(tester, 'rewatch-with-list');
+    // Season 1 done this time too; 2 and 3 to be seen again.
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(find.byIcon(Icons.replay), findsNWidgets(2));
+  });
+
+  test('random households: a season says what its show says; no mark takes '
+      'away a watch or a finish', () {
+    final random = Random(1225);
+    for (var n = 0; n < 150; n++) {
+      final x = random.nextBool()
+          ? _Show.finished()
+          : _Show(
+              before: {
+                for (final p in [kim, dana])
+                  if (random.nextBool())
+                    ..._seen(p, _all.take(random.nextInt(13)), '2020-01-01'),
+              },
+            );
+      switch (random.nextInt(4)) {
+        case 0:
+          x.plan([kim]);
+        case 1:
+          x.start('2026-12-01');
+        default:
+          x.plan([kim, dana]);
+      }
+      for (var m = 0; m < 5; m++) {
+        final watches = x.e.watches.toSet();
+        final finishes = {
+          for (final p in x.e.playthroughs)
+            if (p.state == 'finished') p.id,
+        };
+        final from = random.nextInt(12), of = from ~/ 4;
+        final who = [
+          if (random.nextInt(3) > 0) ...[
+            kim,
+            dana,
+          ] else
+            random.nextBool() ? kim : dana,
+        ];
+        final day = random.nextInt(6) == 0 ? '2018-05-05' : '2026-12-1$m';
+        x.watch(
+          [_all[from]],
+          day,
+          who,
+          random.nextBool() ? x.season[of] : null,
+        );
+        final why = 'household $n mark $m';
+        expect(x.e.watches.toSet().containsAll(watches), isTrue, reason: why);
+        expect(
+          {
+            for (final w in x.e.watches.toSet().difference(watches))
+              if (!who.contains(w.person)) w,
+          },
+          isEmpty,
+          reason: why,
+        );
+        expect(
+          {
+            for (final p in x.e.playthroughs)
+              if (p.state == 'finished') p.id,
+          }.containsAll(finishes),
+          isTrue,
+          reason: why,
+        );
+        for (final p in [kim, dana]) {
+          if (x.e.activesOf(p).every((r) => r.recorded)) continue;
+          for (var i = 1; i <= 3; i++) {
+            bool mine(String y) => y.startsWith('s${i}e');
+            if (x.part(i).activesOf(p).any((r) => !r.recorded)) continue;
+            expect(
+              x.s.shownEpisodes(x.part(i), p),
+              x.s.shownEpisodes(x.e, p).where(mine).toSet(),
+              reason: '$why season $i',
+            );
+          }
+        }
+      }
+    }
+  });
+}

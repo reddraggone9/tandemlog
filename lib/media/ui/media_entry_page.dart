@@ -558,10 +558,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     final o = e.objectives;
     final shows = e.type != 'Game' && e.episodes != null;
     // A first viewing going counts what they have watched in it; a rewatch,
-    // or one a list has them on, has its own line.
-    final viewing = shows && s.rewatchOf(e, me)?.active != true
-        ? s.viewingOf(e, me)
-        : null;
+    // or one a list has them on, has its own line. A season's page says it of
+    // its show's.
+    final going = shows ? s.viewingOf(e, me) : null;
+    final rewatch = going != null && going.rewatch.contains(me);
+    final viewing = rewatch ? null : going;
     final counts = viewing == null ? null : s.watchedNow(e, me);
     // Someone in it who has watched more than all of them have; everyone else,
     // whatever they watched.
@@ -572,9 +573,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     }
 
     final again =
-        shows &&
-        viewing == null &&
-        (s.rewatchOf(e, me)?.active == true || s.passOf(e, me) != null);
+        shows && viewing == null && (rewatch || s.passOf(e, me) != null);
     return [
       if (o != null)
         _Line(
@@ -633,7 +632,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         ),
       // A rewatch counts its own episodes (rc.8): the lifetime counts stay
       // below it.
-      if ((shows ? s.rewatchOf(e, me) : null) case final run? when run.active)
+      if (rewatch)
         _Line(
           key: const ValueKey('media-entry-rewatch-count'),
           label: 'This rewatch',
@@ -759,9 +758,34 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     );
   }
 
+  void _noEpisodes() => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(const SnackBar(content: Text("Couldn't load the episodes")));
+
   /// All of a show or season: a finished viewing today, and every aired
   /// episode it can read, their days not known.
   Future<void> _watchedAll(MediaEntry e) async {
+    // A season watched as part of its show: what is left of it in that, today.
+    if (s.showViewingOf(e, me) case final part?) {
+      final who = part.run.everyone.toList();
+      final aired = await airedEpisodes(s, e);
+      if (!mounted) return;
+      if (aired == null) return _noEpisodes();
+      return _apply(
+        'Watched all of ${e.title}'
+        '${who.length > 1 ? ' with ${_othersOf(who)}' : ''}',
+        (st) => watchChanges(
+          st,
+          e.id,
+          person: me,
+          who: who,
+          day: today,
+          episodes: aired,
+          only: (p, x) => !st.ownEpisodes(st.entries[e.id]!, p).contains(x),
+        ),
+        offer: true,
+      );
+    }
     // Watched again as a list counts it: what is left of that, today, also
     // beside an earlier viewing that new episodes brought back.
     final going = e.activeOf(me), again = s.passOf(e, me);
@@ -782,12 +806,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     // read, so nothing is (as "Watched up to here…").
     final aired = await airedEpisodes(s, e);
     if (!mounted) return;
-    if (aired == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Couldn't load the episodes")),
-      );
-      return;
-    }
+    if (aired == null) return _noEpisodes();
     if (pass != null) {
       await _apply(
         'Watched all of ${e.title}'
@@ -1011,22 +1030,39 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       // show watched partway is going by itself (MediaState.watchingOf)
       // until they stop (MediaState.watchingNow).
       final planned = e.plannedOf(me);
-      final watching = s.watchingOf(e, me);
+      // A season they are in the middle of, as part of its show.
+      final part = s.showViewingOf(e, me);
+      final now = part == null ? null : s.watchedNow(e, me);
+      final inside = now != null && now.watched > 0 && now.watched < now.total;
+      final watching = part == null ? s.watchingOf(e, me) != null : inside;
       return [
-        if (watching != null || rows.isNotEmpty) ...[
-          _heading(s.watchingNow(e, me) != null ? 'Watching now' : 'Watched'),
+        if (watching || rows.isNotEmpty) ...[
+          _heading(
+            inside || part == null && s.watchingNow(e, me) != null
+                ? 'Watching now'
+                : 'Watched',
+          ),
+          if (part != null)
+            _Line(
+              key: const ValueKey('media-entry-who-with'),
+              label: 'Who with',
+              value: _withText(part.run, watch: true),
+            ),
           ...rows,
         ],
         _Actions([
           if (planned == null) ..._watchButtons(e),
-          if (watching != null)
+          if (watching)
             OutlinedButton(
               key: const ValueKey('media-entry-drop'),
               onPressed: () => _drop(e),
               child: Text(_dropLabel(e)),
             ),
-          // A list has them watching it again already.
-          if (planned == null && watching == null && s.passOf(e, me) == null)
+          // Their show's viewing, or a list, has them watching it already.
+          if (planned == null &&
+              !watching &&
+              part == null &&
+              s.passOf(e, me) == null)
             OutlinedButton(
               key: const ValueKey('media-entry-plan-replay'),
               onPressed: () => _planReplay(e),
@@ -1144,9 +1180,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             label: 'Who with',
             // One that new episodes reopened, watched again in a list: as a
             // mark on the page counts.
-            value: switch (p.recorded ? s.passOf(e, me) : null) {
-              final pass? when pass.people.length > 1 =>
-                'With ${_othersOf(pass.people)}',
+            value: switch (p.recorded
+                ? s.showViewingOf(e, me)?.run.everyone.toList() ??
+                      s.passOf(e, me)?.people
+                : null) {
+              final who? when who.length > 1 => 'With ${_othersOf(who)}',
               _? => 'Just me',
               null => withText,
             },

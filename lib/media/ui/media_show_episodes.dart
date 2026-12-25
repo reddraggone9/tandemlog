@@ -537,10 +537,12 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
   static bool canMarkFrom(MediaState state, String? since) =>
       since == null || since.compareTo(state.today) <= 0;
 
-  /// The people of the run shown, else of the viewing of [e] this
-  /// person has going, else of the list they watch it again in, else them.
+  /// The people of the run shown, else of the viewing of [e] this person has
+  /// going (a season's page: its show's), else of the one they planned with
+  /// someone, else of the list they watch it again in, else them.
   List<String> _watchingWith(MediaState state, MediaEntry e) =>
       episodeRunPeople ??
+      state.showViewingOf(e, episodePerson)?.run.everyone.toList() ??
       e
           .activesOf(episodePerson)
           .where(
@@ -553,6 +555,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
           .firstOrNull
           ?.everyone
           .toList() ??
+      state.plannedWith(e, episodePerson) ??
       state.passOf(e, episodePerson)?.people ??
       [episodePerson];
 
@@ -611,9 +614,20 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
 
   /// Episode entry [e] belongs to a show this person is watching again, and
   /// they haven't seen it this time: its show's rows have its circle empty,
-  /// so its own row does too.
+  /// so its own row does too. So does a season's of a show whose viewing
+  /// hasn't all of it.
   bool rewatchWaits(MediaState state, MediaEntry e) {
     final at = e.place;
+    if (e.type == 'Season') {
+      final total = e.watchTotal;
+      return total != null &&
+          state.showViewingOf(e, episodePerson) != null &&
+          _count(switch (episodeRunPeople) {
+                final people? => state.episodesOf(e, people),
+                null => state.shownEpisodes(e, episodePerson),
+              }, at!.season!) <
+              total;
+    }
     if (e.type != 'Episode' || at?.episode == null) return false;
     if (!identical(state, _rewatchState)) {
       _rewatchState = state;
@@ -665,7 +679,8 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         going?.who.any(
           (p) =>
               !who.contains(p) &&
-              (s.runEpisodes(e, p) ?? e.episodesWatched(p)).length <
+              (s.runEpisodes(e, p, itself: true) ?? e.episodesWatched(p))
+                      .length <
                   (e.watchTotal ?? 1),
         ) ??
         false;

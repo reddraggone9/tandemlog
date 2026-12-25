@@ -773,9 +773,9 @@ List<MediaChange> dropChanges(
   ];
 }
 
-/// [person] drops [show] on the page of its [season]. As a mark there counts
-/// for them alone while a viewing of the show is stored, so does this: someone
-/// else in it goes on with it, or has finished it.
+/// [person] drops [show] on the page of its [season]. While a viewing of the
+/// show is stored this is theirs alone, though a mark there counts for all of
+/// its people: someone else in it goes on with it, or has finished it.
 List<MediaChange> _dropShowOf(
   MediaState state,
   MediaEntry season,
@@ -1089,7 +1089,8 @@ List<MediaChange> watchedChanges(
 /// the day isn't known, is left as it is, as is one that [only] says no to for
 /// them. When that is the last of a show or season, [person]'s viewing of it is
 /// finished too (one is recorded when they have none, [_endedChanges]), and a
-/// rewatch they planned starts.
+/// viewing they planned starts ([MediaState.plannedViewingOf]): one with
+/// someone else only when it is marked for everyone in it.
 List<MediaChange> watchChanges(
   MediaState state,
   String entry, {
@@ -1144,10 +1145,13 @@ List<MediaChange> watchChanges(
     ],
   ];
   if (e.type != 'Show' && e.type != 'Season') return out;
-  if (rewatch != null && rewatch.state == 'planned' && day != null) {
+  if (state.plannedViewingOf(e, person) case (
+    entry: final x,
+    :final plan,
+  ) when day != null && _begins(x, plan, people, day)) {
     out.add(
-      playthroughChange(state, entry, {
-        'id': rewatch.id,
+      playthroughChange(state, x.id, {
+        'id': plan.id,
         'state': 'inProgress',
         'started': day,
       }),
@@ -1163,10 +1167,12 @@ List<MediaChange> watchChanges(
   // Who has now watched all of it, this time: in a viewing somebody started, as
   // that counts it.
   Set<String> watched(String p) {
-    final run = state.viewingOf(e, p)?.run;
+    final run = state.viewingOf(e, p, itself: true)?.run;
     if (run?.started != null && day != null) return e.seenWith(run!, p, seen);
     return {
-      ...(p == person || run != null ? state.runEpisodes(e, p) : null) ??
+      ...(p == person || run != null
+              ? state.runEpisodes(e, p, itself: true)
+              : null) ??
           e.episodesWatched(p),
       for (final w in seen)
         if (w.person == p && w.episode != null && !w.episode!.startsWith('s0e'))
@@ -1192,7 +1198,8 @@ List<MediaChange> watchChanges(
         (x) =>
             whole.contains(x) ||
             !people.contains(x) &&
-                (state.runEpisodes(e, x) ?? e.episodesWatched(x)).length >=
+                (state.runEpisodes(e, x, itself: true) ?? e.episodesWatched(x))
+                        .length >=
                     total,
       );
   if (ends) {
@@ -1262,6 +1269,25 @@ List<MediaChange> watchChanges(
   ];
 }
 
+/// Whether an episode of [e] marked for [people] on [day] begins [plan]. One
+/// with someone else, only when it is marked for everyone in it, and not on a
+/// day before one of them had seen it all: that is an earlier watch.
+bool _begins(
+  MediaEntry e,
+  MediaPlaythrough plan,
+  List<String> people,
+  String day,
+) =>
+    plan.everyone.length == 1 ||
+    plan.everyone.every(people.contains) &&
+        ![
+          for (final p in e.playthroughs)
+            if (p.state == 'finished' && p.everyone.any(plan.involves))
+              ?p.finished,
+          for (final p in plan.everyone)
+            ?e.endsByItself(who: [p], recorded: true)?.day,
+        ].any((end) => compareMediaDates(day, end) < 0);
+
 bool _notAfter(String? day, String? other) =>
     day == null || other != null && compareMediaDates(day, other) <= 0;
 
@@ -1282,7 +1308,11 @@ List<MediaChange> _endedChanges(
   List<MediaWatch> marks = const [],
 }) {
   final planned = p?.state == 'planned';
-  final again = p != null && planned && state.rewatchOf(e, person) == p;
+  // Whoever of them marks it.
+  final again =
+      p != null &&
+      planned &&
+      p.everyone.any((x) => state.rewatchOf(e, x)?.id == p.id);
   final started = again ? date : p?.started;
   final ends = e.endsByItself(
     who: p?.who ?? who!,

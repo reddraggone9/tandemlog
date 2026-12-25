@@ -1757,9 +1757,26 @@ class _InViewing {
 /// viewing counts"): the episodes watched in it, for each person and for all of
 /// them.
 class MediaViewing {
-  MediaViewing._(this.run, this._people);
+  MediaViewing._(this.run, this._people, {this.season});
+
+  /// Season [season] of viewing [show] of its show: whose it is and where they
+  /// are is the show's, only the episodes are the season's.
+  MediaViewing._part(MediaViewing show, int season)
+    : this._(show.run, show._people, season: season);
+
   final MediaPlaythrough run;
   final Map<String, _InViewing> _people;
+
+  /// The one season of the show [run] is of that this tells of; null: all that
+  /// [run] is of.
+  final int? season;
+
+  Set<String> _inSeason(Set<String> episodes) => season == null
+      ? episodes
+      : {
+          for (final x in episodes)
+            if (x.startsWith('s${season}e')) x,
+        };
 
   /// The furthest of [episodes], specials aside.
   static MediaEpisodeAt? _last(Iterable<String> episodes) {
@@ -1782,7 +1799,7 @@ class MediaViewing {
   late final bool begun = _people.values.any((x) => x.begun);
 
   /// The episodes [person] has watched in it, specials too.
-  Set<String> of(String person) => _people[person]?.own ?? const {};
+  Set<String> of(String person) => _inSeason(_people[person]?.own ?? const {});
 
   /// Who takes part as far as watches tell: once another has begun, not someone
   /// nothing at all is recorded for, or who had seen all of it and hasn't.
@@ -1813,7 +1830,7 @@ class MediaViewing {
 
   /// [together], as [person] sees it: someone left out of it, only their own.
   Set<String> seenBy(String person) =>
-      _counted.containsKey(person) ? together : of(person);
+      _counted.containsKey(person) ? _inSeason(together) : of(person);
 
   /// Everyone has watched all [total] episodes.
   bool _whole(int total) {
@@ -2608,19 +2625,93 @@ class MediaState {
   /// The viewing of show or season [e] that [person] has going, with what it
   /// counts: the one last started, unless [run] says which. Null: none, or one
   /// that new episodes brought back while a list has them watch it again
-  /// ([passOf]).
+  /// ([passOf]). A season watched as part of its show has the show's
+  /// ([showViewingOf]), unless [itself].
   MediaViewing? viewingOf(
     MediaEntry e,
     String person, {
     MediaPlaythrough? run,
+    bool itself = false,
   }) {
     if (e.type != 'Show' && e.type != 'Season') return null;
+    if (!itself) {
+      if (showViewingOf(e, person) case final part?) return part;
+    }
     final p = run != null && !run.derived && run.active
         ? run
         : e.activesOf(person).where((p) => !p.derived).firstOrNull;
     return p == null || p.recorded && passOf(e, person) != null
         ? null
         : _viewing(e, p);
+  }
+
+  /// The part that season [e] is of the viewing of its show that [person] has
+  /// going, when somebody started that: its page says the same as the show's
+  /// (design/media.md §3 "What a viewing counts"). Null: none, or the season
+  /// has one of its own, started or planned.
+  MediaViewing? showViewingOf(MediaEntry e, String person) {
+    if (e.type != 'Season' ||
+        e.activesOf(person).any((p) => !p.recorded) ||
+        e.plannedOf(person) != null) {
+      return null;
+    }
+    final show = _showOf(e);
+    final v = show == null ? null : viewingOf(show, person);
+    return v == null || v.run.recorded
+        ? null
+        : _viewings.putIfAbsent((
+            e.id,
+            v.run.id,
+          ), () => MediaViewing._part(v, e.place!.season!));
+  }
+
+  /// The planned viewing that the first episode [person] marks of show or
+  /// season [e] begins, with the entry it is of (a season's page begins its
+  /// show's): a rewatch for someone in it, or any of theirs with someone else.
+  /// Null: none, or they have one going.
+  ({MediaEntry entry, MediaPlaythrough plan})? plannedViewingOf(
+    MediaEntry e,
+    String person,
+  ) {
+    if (e.type != 'Show' && e.type != 'Season') return null;
+    for (final x in [e, if (e.type == 'Season') ?_showOf(e)]) {
+      final going = x.activesOf(person).where((p) => !p.derived);
+      if (going.any((p) => !p.recorded || x.type == 'Show')) return null;
+      final plan = going.isEmpty ? x.plannedOf(person) : null;
+      if (plan == null) continue;
+      return plan.everyone.length > 1 ||
+              x._watchedBefore(plan, person, x.playthroughs)
+          ? (entry: x, plan: plan)
+          : null;
+    }
+    return null;
+  }
+
+  /// Who a mark of show or season [e] by [person] counts for by what they
+  /// planned: the people of a viewing with someone else that it begins
+  /// ([plannedViewingOf]). Null: no such plan, or they are watching it another
+  /// way already: as a list has them, or on their own.
+  List<String>? plannedWith(MediaEntry e, String person) {
+    final next = plannedViewingOf(e, person);
+    if (next == null) return null;
+    final (:entry, :plan) = next;
+    final others = plan.everyone.where((p) => p != person);
+    if (others.isEmpty) return null;
+    if (watchingOf(entry, person) != null) {
+      if (passOf(entry, person) != null) return null;
+      // What they saw of it they saw with them, as a source records it.
+      final seen = {
+        for (final w in entry.watches) (w.person, w.day, w.episode),
+      };
+      if (entry.watches.any(
+        (w) =>
+            w.person == person &&
+            others.any((p) => !seen.contains((p, w.day, w.episode))),
+      )) {
+        return null;
+      }
+    }
+    return plan.everyone.toList();
   }
 
   /// The episodes (`s1e3`) of show or season [e] that [person] watched on or
@@ -3084,8 +3175,17 @@ class MediaState {
         : null;
   }
 
-  MediaEntry? _showOf(MediaEntry season) =>
-      showEntriesOf(season).where((x) => x.type == 'Show').firstOrNull;
+  MediaEntry? _showOf(MediaEntry season) => _shows[season.place?.show];
+
+  /// By TMDB show, its Show entry.
+  late final Map<String, MediaEntry> _shows = () {
+    final out = <String, MediaEntry>{};
+    for (final e in visible) {
+      if (e.type != 'Show') continue;
+      if (e.place case final at?) out.putIfAbsent(at.show, () => e);
+    }
+    return out;
+  }();
 
   /// [person] dropped the show of [season], and watched nothing of the season
   /// after that.
@@ -3269,9 +3369,10 @@ class MediaState {
   ];
 
   /// The regular episodes [person] themselves has watched in the viewing of [e]
-  /// they have going, none of a rewatch still planned; null: neither.
-  Set<String>? runEpisodes(MediaEntry e, String person) {
-    final own = viewingOf(e, person)?.of(person);
+  /// they have going, none of a rewatch still planned; null: neither. [itself]:
+  /// a season's own, not its show's.
+  Set<String>? runEpisodes(MediaEntry e, String person, {bool itself = false}) {
+    final own = viewingOf(e, person, itself: itself)?.of(person);
     if (own != null) {
       return {
         for (final x in own)

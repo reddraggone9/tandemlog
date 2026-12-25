@@ -345,9 +345,11 @@ regenerated once a stable release writes Media).
     drops the show, exactly as on the show's page, and the button says `Drop
     show` (`MediaState.watchedAsPartOf`). A season somebody started is a viewing
     of its own and is dropped alone; so is one watched after its show was
-    dropped. It counts for whom a mark on that page does: for everyone in the
-    list that has them watch it again, else for P alone, and someone else in a
-    viewing of the show goes on with it. Where the show's Together row is hidden
+    dropped. It counts for everyone in the list that has them watch it again,
+    else for P alone, and someone else in a viewing of the show goes on with
+    it. (A mark there counts for everyone in that viewing since 2026-12-25;
+    Drop stays P's own, because it would end the other person's viewing from
+    a page that is about one season.) Where the show's Together row is hidden
     while they do, P gets a Solo row; once they are done too the shared row is
     back beside it, for the two of them. Dropped with its show, a season has
     nothing going until it is watched again.
@@ -413,12 +415,37 @@ regenerated once a stable release writes Media).
     where it would add nothing. `Watched up to here…` on a day, before anything
     of it was watched, is its beginning for each of them, also for who had seen
     those before.
+  - *A season's own page* says what its show's page says of it (2026-12-25;
+    before, it counted everything ever watched there, so a season seen before
+    had no circles and no next episode while the show was watched again).
+    `MediaState.showViewingOf` is the season's part of the viewing of its show
+    that somebody started: count, ticks, next episode, `Who with`, and whom a
+    mark or `Watched all of it` counts for. It has its own when it was started
+    or planned as a viewing of its own. The season's row and unfolded episodes
+    in a list follow too; one seen before and not yet whole this time has ↻
+    there, as its Episode rows do. A season's own finish is still by
+    everything watched of it.
   - With two viewings going, each In progress row counts its own; the page
     follows the one started last, as its buttons do.
   - A viewing with no start day counts everything watched, of two what both
     have; so does a show nobody is watching, each person's own. A list's run
     counts by its own day; with none it shows what its people have watched in
     the viewing going, as its circles mark for them.
+- **A viewing planned with someone** (2026-12-25; until then the first episode
+  marked was recorded for the one who tapped, the plan stayed a plan and the
+  page went on saying 12 of 12). Goal: two people begin as one does, by
+  marking the first episode. `MediaState.plannedViewingOf`, `plannedWith`:
+  - A mark on the show's or a season's page, or in a list with no run shown,
+    counts for the people of the plan, and its notice says `with Dana`. Not
+    when P is watching it some other way already: a viewing going, a list that
+    has them watch it again and is begun, or episodes they watched without the
+    others.
+  - Marked on a day for everyone in it, whoever taps, the plan starts that day.
+    So does a first viewing planned with someone. Marked for P alone (`Just me`
+    in the dialog) it stays a plan. Nor does a watch from before one of them had
+    last seen all of it start it: that is an older one, and would make the
+    viewing begin before the finish it follows.
+  - A plan of P alone starts as before, from a season's page too.
 - **Watching again in a list** (request 2026-12-24: seasons joined into
   shows, one of them again "from season 6", another "from the beginning").
   Goal: a person who watches a show again finds the episode they are on where
@@ -1550,8 +1577,9 @@ episodes**: once a person has watched a show through, their planned or
 running viewing of it is a rewatch (watched through *before* that viewing
 started: one that has just reached the end is still the first), `This rewatch: N of M episodes` is the
 distinct episodes watched on or after its start, and while it is going the
-ticks are those (any other viewing: §3 "What a viewing counts"); marking an episode of a planned one with a day starts it
-that day. Everything watched before stays. In progress groups made up only
+ticks are those (any other viewing: §3 "What a viewing counts"); marking an
+episode of a planned one with a day starts it that day (with someone: §3 "A
+viewing planned with someone"). Everything watched before stays. In progress groups made up only
 of films and shows read in watch words: `Just me`, `With Dana`.
 
 **Entry page.** Question: *where am I with this, what do I do next, and

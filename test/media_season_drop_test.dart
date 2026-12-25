@@ -284,10 +284,13 @@ void main() {
         );
     watch(['s1e1', 's1e2'], [kim, dana], '2026-12-01');
     final notices = await _open(tester, x, 1);
-    // A mark here counts for Kim alone, and so does Drop.
+    // A mark here counts for both, as on the show's page; Drop for Kim alone.
     await _tap(tester, 'Watched S1E3');
     await _tap(tester, 'Drop show');
-    expect(notices, ['Watched Kelp Street S1E3', 'Dropped Kelp Street']);
+    expect(notices, [
+      'Watched Kelp Street S1E3 with Dana',
+      'Dropped Kelp Street',
+    ]);
     expect(x.inProgress(), isEmpty);
     expect(x.s.view(kim).dropped, hasLength(1));
     expect(x.s.view(dana).dropped, isEmpty);
