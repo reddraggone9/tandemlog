@@ -452,7 +452,9 @@ regenerated once a stable release writes Media).
     the watch of its day.
   - *The backlog after Drop*: a Together row of a show stays, or shows again,
     while one of its people dropped it last and hasn't seen all of it
-    (`MediaState.rowDone`), whatever they had finished before. A list that waits for it is its place; one that counts the earlier
+    (`MediaState.rowDone`), whatever they had finished before; a rewatch of one
+    alone leaves it hidden. A row that counts from a day loses the day when the
+    finish Drop keeps is of that day or later (`_rowAfterDrop`). A list that waits for it is its place; one that counts the earlier
     finish isn't.
   - *Watching an episode of an unknown day again* doesn't move the finish.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual

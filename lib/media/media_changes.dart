@@ -771,12 +771,12 @@ List<MediaChange> _dropped(
   MediaState state,
   MediaEntry e,
   MediaPlaythrough p, {
-  required String person,
+  required String? person,
   required String? date,
   Map<String, Object?> fields = const {},
 }) {
-  // Someone else in it who has seen all of it finished it: only the others drop
-  // it.
+  // Someone else in it than [person] who has seen all of it finished it: only
+  // the others drop it. (Null: said of the viewing, not by one of them.)
   final done = !_isShow(e)
       ? const <String, String?>{}
       : {
@@ -798,7 +798,8 @@ List<MediaChange> _dropped(
           ..._ended(
             'inProgress',
             who: [x],
-            started: p.started,
+            // Going on from the finish it had, not a rewatch.
+            started: p.cameBack ? null : p.started,
             finished: day,
             level: 'Watched',
           ),
@@ -835,7 +836,7 @@ List<MediaChange> _dropped(
       ...fields,
     }),
     ...theirs,
-    ..._twinsOf(state, e, p, person),
+    ..._twinsOf(state, e, p, person ?? p.everyone.first),
   ];
 }
 
@@ -852,9 +853,6 @@ List<MediaChange> _rowAfterDrop(
   Iterable<String> household = const [],
 }) {
   bool row(String q) => state.queue(person, q)?.positionOf(e.id) != null;
-  if (state.stoppedWatching(e, person)) {
-    return [if (row('Solo')) queueRemoveChange(state, person, 'Solo', e.id)];
-  }
   // What [_keptFinishes] stores for them.
   final kept = [
     for (final p in e.playthroughs)
@@ -862,6 +860,36 @@ List<MediaChange> _rowAfterDrop(
         for (final x in ending)
           if (p.involves(x)) (x, p.finished),
   ];
+  final stopped = state.stoppedWatching(e, person);
+  // A row that counts from a day no longer waits once such a finish is of that
+  // day or later: what was dropped does, so the row goes on without the day.
+  final undated = [
+    for (final q in mediaQueues)
+      if (state.queue(person, q) case final queue?)
+        for (final r in queue.rows)
+          if (r.target == e.id && r.since != null)
+            if (!(stopped && q == 'Solo') &&
+                queue.people.every(
+                  (p) =>
+                      state.doneSince(e, p, r.since!, company: q == 'Solo') ||
+                      kept.any(
+                        (k) =>
+                            k.$1 == p &&
+                            k.$2?.length == 10 &&
+                            k.$2!.compareTo(r.since!) >= 0,
+                      ),
+                ))
+              queueChange(queue.people, q, [
+                {'target': e.id, 'kind': 'entry', 'since': null},
+              ]),
+  ];
+  if (stopped) {
+    return [
+      if (row('Solo')) queueRemoveChange(state, person, 'Solo', e.id),
+      ...undated,
+    ];
+  }
+  if (undated.isNotEmpty) return undated;
   if (mediaQueues.any(
     (q) => row(q) || _isShow(e) && state.waitsIn(e, person, q, kept: kept),
   )) {
@@ -914,7 +942,7 @@ List<MediaChange> editPlaythroughChanges(
     state,
     e,
     p,
-    person: p.who.first,
+    person: null,
     date: state.today,
     fields: {...fields}..remove('id'),
   );
@@ -1037,7 +1065,10 @@ List<MediaChange> watchChanges(
   final whole = {
     for (final p in people)
       if ({
-            ...state.runEpisodes(e, p) ?? e.episodesWatched(p),
+            ...(p == person || (state.rewatchOf(e, p)?.active ?? false)
+                    ? state.runEpisodes(e, p)
+                    : null) ??
+                e.episodesWatched(p),
             for (final x in episodes)
               if (x != null && !x.startsWith('s0e') && marked(p, x)) x,
           }.length >=

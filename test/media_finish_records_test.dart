@@ -61,15 +61,18 @@ class _House {
     if (r.nextInt(3) > 0) _list(together: r.nextBool());
     if (r.nextInt(4) == 0) _list(together: r.nextBool());
     if (s.runs.isEmpty && r.nextBool()) {
-      trail.add('a Together row');
+      final since = r.nextInt(3) == 0 ? '2026-12-05' : null;
+      final queue = r.nextInt(3) == 0 ? 'Solo' : 'Together';
+      trail.add('a $queue row since $since');
       ops.apply(
         (s) => [
           queueAddChange(
             s,
             kim,
-            'Together',
+            queue,
             show,
             kind: 'entry',
+            since: since,
             household: [kim, dana],
           ),
         ],
@@ -481,7 +484,12 @@ class _House {
     day += 5;
     final was = e, who = r.nextInt(3) == 0 ? [kim, dana] : [me];
     trail.add('${_names[me]} plans it for ${who.map((p) => _names[p])}');
-    ops.apply((s) => [planChange(s, show, person: me, who: who)]);
+    ops.apply(
+      (s) => [
+        planChange(s, show, person: me, who: who),
+        ...replayRowChanges(s, show, person: me, who: who, today: now),
+      ],
+    );
     for (final p in _names.keys) {
       check(_same(_finishes(was, p), _finishes(e, p)), 'a plan ends nothing');
     }
@@ -1115,6 +1123,144 @@ void main() {
       for (final p in [kim, dana]) {
         expect(ops.state.view(p).backlog('Together'), isEmpty);
       }
+    });
+
+    test('of a rewatch a row waited for leaves the row when what came after '
+        'is dropped', () {
+      for (final who in [
+        [kim],
+        [kim, dana],
+      ]) {
+        final queue = who.length > 1 ? 'Together' : 'Solo';
+        final (ops, show) = shelf(1);
+        mark(ops, show, 's1e1', '2026-06-01', who);
+        ops.apply(
+          (s) => [
+            planChange(s, show, person: kim, who: who),
+            queueAddChange(
+              s,
+              kim,
+              queue,
+              show,
+              kind: 'entry',
+              since: '2026-12-01',
+              household: [kim, dana],
+            ),
+          ],
+        );
+        mark(ops, show, 's1e1', '2026-12-05', who);
+        for (final p in who) {
+          expect(ops.state.view(p).backlog(queue), isEmpty);
+        }
+        grow(ops, show, 2);
+        ops.apply((s) => dropChanges(s, show, person: kim, date: _today));
+        for (final p in who) {
+          expect(ops.state.view(p).backlog(queue), hasLength(1));
+          expect(
+            [
+              for (final r in ops.state.view(p).finished)
+                r.playthrough.finished,
+            ],
+            ['2026-12-05', '2026-06-01'],
+          );
+        }
+        mark(ops, show, 's1e2', '2026-12-17', who);
+        for (final p in who) {
+          expect(ops.state.view(p).backlog(queue), isEmpty);
+          expect(ops.state.view(p).finished, hasLength(3));
+        }
+      }
+    });
+
+    test('of a viewing begun partway, for the one who is ahead', () {
+      final (ops, show) = shelf(2, {
+        for (final p in [kim, dana])
+          mediaWatchKey(p, '2026-05-01', 's1e1'): true,
+      });
+      ops.apply(
+        (s) => startChanges(
+          s,
+          show,
+          person: kim,
+          who: [kim, dana],
+          started: '2026-05-20',
+        ),
+      );
+      mark(ops, show, 's1e2', '2026-06-01', [kim, dana]);
+      grow(ops, show, 3);
+      mark(ops, show, 's1e3', '2026-12-10', [dana]);
+      final id = ops.state.entries[show]!.playthroughs.single.id;
+      final before = ops.state;
+      for (final edit in [false, true]) {
+        final after = MediaOps(today: _today)..all.addAll(ops.all);
+        for (final (i, c) in settleWatchedOut(
+          before,
+          edit
+              ? editPlaythroughChanges(before, show, {
+                  'id': id,
+                  'state': 'dropped',
+                })
+              : dropChanges(
+                  before,
+                  show,
+                  person: kim,
+                  date: _today,
+                  household: [kim, dana],
+                ),
+        ).indexed) {
+          after.op(writerB, 9000 + i, c.family, c.subject, c.value);
+        }
+        final v = after.state.view(dana);
+        expect(
+          [for (final r in v.finished) r.playthrough.finished],
+          ['2026-12-10', '2026-06-01'],
+        );
+        expect([...v.inProgress, ...v.dropped], isEmpty);
+        expect(after.state.view(kim).dropped, hasLength(1));
+        if (!edit) {
+          expect(after.state.view(kim).backlog('Together'), hasLength(1));
+        }
+      }
+    });
+
+    test('is for someone who dropped it and planned it anew, when the other '
+        'marks the rest for both', () {
+      final (ops, show) = shelf(1);
+      mark(ops, show, 's1e1', '2026-06-01', [kim, dana]);
+      grow(ops, show, 2);
+      ops.apply((s) => dropChanges(s, show, person: kim, date: '2026-12-08'));
+      ops.apply((s) => [planChange(s, show, person: dana)]);
+      mark(ops, show, 's1e2', '2026-12-10', [kim, dana]);
+      for (final p in [kim, dana]) {
+        expect(
+          [for (final r in ops.state.view(p).finished) r.playthrough.finished],
+          ['2026-12-10', '2026-06-01'],
+        );
+      }
+    });
+
+    test('of both from long ago keeps the shared row away when one drops a '
+        'rewatch alone', () {
+      final (ops, show) = shelf(3);
+      ops.apply(
+        (s) => [
+          queueAddChange(
+            s,
+            kim,
+            'Together',
+            show,
+            kind: 'entry',
+            household: [kim, dana],
+          ),
+        ],
+      );
+      for (final p in [kim, dana]) {
+        ops.apply((s) => finishChanges(s, show, person: p, date: '2020-01-01'));
+      }
+      ops.apply((s) => [planChange(s, show, person: kim)]);
+      mark(ops, show, 's1e1', '2026-12-10');
+      ops.apply((s) => dropChanges(s, show, person: kim, date: _today));
+      expect(ops.state.view(dana).backlog('Together'), isEmpty);
     });
 
     test('is of the day it was said when the rest has none, not of the one '

@@ -2159,12 +2159,16 @@ class MediaState {
           people.any(
             (x) =>
                 !e.watchedAllBy(x) &&
-                e
-                        .playthroughsOf(x)
-                        .where((p) => p.state != 'planned')
-                        .lastOrNull
-                        ?.state ==
-                    'dropped',
+                switch (e
+                    .playthroughsOf(x)
+                    .where((p) => p.state != 'planned')
+                    .lastOrNull) {
+                  // A rewatch of one alone says nothing of the shared row.
+                  final last? =>
+                    last.state == 'dropped' &&
+                        (last.started == null || people.every(last.involves)),
+                  null => false,
+                },
           ));
 
   /// Whether [run] counts member [e] done: by the run's people, from the
