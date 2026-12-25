@@ -840,8 +840,13 @@ List<MediaChange> _dropShowOf(
           show,
           person,
           'Solo',
-          // The shared row is hidden while the other one goes on.
-          places: const ['Solo'],
+          // The show's shared row is hidden while the other one goes on in a
+          // viewing somebody started; a list there isn't.
+          places:
+              !p.recorded &&
+                  state.queue(person, 'Together')?.positionOf(show.id) != null
+              ? const ['Solo']
+              : mediaQueues,
           ending: p.cameBack ? [person] : const [],
           household: household,
         ),

@@ -308,6 +308,74 @@ void main() {
     expect(x.backlog(), ['Solo Kelp Street', 'Together Kelp Street']);
   });
 
+  test('shared where the Together backlog still shows it: no second row', () {
+    // A list there, and a viewing the two of them started.
+    final listed = _Show(place: _Place.list, together: true);
+    listed.ops.apply(
+      (s) => startChanges(
+        s,
+        listed.show,
+        person: kim,
+        who: [kim, dana],
+        started: '2026-11-01',
+      ),
+    );
+    // A row there, and one that new episodes brought back.
+    final back = _Show(place: _Place.row, together: true);
+    void watch(_Show x, List<String> episodes, String day) => x.ops.apply(
+      (s) => watchChanges(
+        s,
+        x.show,
+        person: kim,
+        who: [kim, dana],
+        episodes: episodes,
+        day: day,
+      ),
+    );
+    watch(listed, ['s1e1'], '2026-12-10');
+    watch(back, [
+      for (var s = 1; s <= 3; s++)
+        for (var n = 1; n <= 4; n++)
+          if (s < 3 || n < 4) 's${s}e$n',
+    ], '2026-06-01');
+    watch(back, ['s3e4'], '2026-06-02');
+    back.ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          back.show,
+          source: 'example',
+          auto: {'episodes': 16},
+        ),
+      ],
+    );
+    back.ops.apply(
+      (s) => watchChanges(
+        s,
+        back.season.first,
+        person: kim,
+        episodes: ['s4e1'],
+        day: '2026-12-10',
+        who: [kim, dana],
+      ),
+    );
+    for (final x in [listed, back]) {
+      x.ops.apply(
+        (s) => dropChanges(
+          s,
+          x.season.first,
+          person: kim,
+          date: _today,
+          household: [kim, dana],
+        ),
+      );
+      expect(x.inProgress(), isEmpty);
+      expect(x.backlog(), ['Together Kelp Street']);
+      expect(x.s.view(dana).dropped, isEmpty);
+    }
+    expect(back.s.view(kim).finished.single.playthrough.finished, '2026-06-02');
+  });
+
   test('started with someone who has seen it all: she finished it, and the '
       'shared row is the place', () {
     final x = _Show(place: _Place.row, together: true);
