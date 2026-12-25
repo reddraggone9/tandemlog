@@ -405,6 +405,70 @@ void registerMediaRewatchWithTests() {
     expect(find.text('12 of 12 episodes'), findsOneWidget);
   });
 
+  for (final who in [
+    [kim, dana],
+    [kim],
+  ]) {
+    testWidgets('a planned rewatch offers its first episode, '
+        '${who.length > 1 ? 'with someone' : 'alone'}', (tester) async {
+      for (final season in [null, 1]) {
+        final x = _Show.finished()..plan(who);
+        final notices = await _page(tester, x, season: season);
+        if (season != null && who.length > 1) {
+          await captureUx(tester, 'rewatch-with-season-planned');
+        }
+        expect(
+          find.text(who.length > 1 ? 'With Dana' : 'Just me'),
+          findsWidgets,
+        );
+        await _tap(tester, find.text('Watched S1E1'));
+        expect(
+          notices.single,
+          'Watched Harbor Lights S1E1${who.length > 1 ? ' with Dana' : ''}',
+        );
+        expect(x.plays().last, ('inProgress', _today, null, who.length));
+        expect(x.count(), 1);
+        expect(find.text('Next viewing'), findsNothing);
+        await _tap(tester, find.text('Watched S1E2'));
+        expect(x.count(), 2);
+      }
+      // It doesn't begin there.
+      final x = _Show.finished()..plan(who);
+      await _page(tester, x, season: 2);
+      expect(find.textContaining('Watched S'), findsNothing);
+      expect(find.text('Next viewing'), findsNothing);
+    });
+  }
+
+  testWidgets('planned together, it offers where both are; who goes on alone '
+      'has the button there', (tester) async {
+    for (final person in [kim, dana]) {
+      final x = _Show(before: _seen(kim, _eps(1), '2020-01-01'))
+        ..plan([kim, dana]);
+      await _page(tester, x, person: person);
+      await _tap(tester, find.text('Watched S1E1'));
+      expect((x.count(), x.count(dana)), (1, 1));
+      expect(find.text('Watched S1E2'), findsOneWidget);
+    }
+    final both = _Show(
+      before: {
+        for (final p in [kim, dana]) ..._seen(p, _eps(1), '2020-01-01'),
+      },
+    )..plan([kim, dana]);
+    await _page(tester, both);
+    expect(find.text('Watched S2E1'), findsOneWidget);
+    final alone = _Show()
+      ..plan([kim, dana])
+      ..watch(_eps(1, 1, 2), '2026-12-10', [kim]);
+    await _page(tester, alone);
+    await captureUx(tester, 'rewatch-with-alone');
+    expect(find.text('Watched S1E3'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Watched S1E3')).dy,
+      lessThan(tester.getTopLeft(find.text('Next viewing')).dy),
+    );
+  });
+
   testWidgets('Watched all of a season asks with whom, as planned', (
     tester,
   ) async {

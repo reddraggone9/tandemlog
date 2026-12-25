@@ -450,6 +450,14 @@ regenerated once a stable release writes Media).
     last seen all of it start it: that is an older one, and would make the
     viewing begin before the finish it follows, or use the plan up.
   - A plan of P alone starts the same way, from a season's page too.
+  - *The button* (2026-12-25; until then a planned rewatch had only the
+    episode's menu): Next viewing offers `Watched S1E1`, the first episode that
+    will count as not watched once it begins (`MediaState.nextViewingOf`): of a
+    rewatch its first, of a first viewing with someone the first that not both
+    have seen. The page of the season it is in says `Next viewing`, who with, and
+    has the button too; the other seasons' pages don't. Who goes on alone while
+    the plan waits has the button of their own next episode under Watching now,
+    and none under Next viewing.
 - **Watching again in a list** (request 2026-12-24: seasons joined into
   shows, one of them again "from season 6", another "from the beginning").
   Goal: a person who watches a show again finds the episode they are on where

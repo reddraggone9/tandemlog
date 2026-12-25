@@ -110,6 +110,25 @@ class MediaPlaythrough {
   /// Everyone in it: players, then watchers.
   Set<String> get everyone => {...who, ...watchers};
 
+  /// This planned viewing as begun on [day] ([MediaState.nextViewingOf]).
+  MediaPlaythrough _startedOn(String day) => MediaPlaythrough._(
+    id,
+    'inProgress',
+    who,
+    watchers,
+    withText,
+    goal,
+    day,
+    null,
+    'unknown',
+    null,
+    null,
+    platform,
+    platformReason,
+    slots,
+    order,
+  );
+
   /// This viewing as finished on [day] ([MediaEntry._watchedOut]).
   MediaPlaythrough _finishedOn(String? day) => MediaPlaythrough._(
     id,
@@ -2716,6 +2735,34 @@ class MediaState {
     }
     return plan.everyone.toList();
   }
+
+  /// What the viewing that a mark of show or season [e] by [person] begins
+  /// ([plannedViewingOf]) counts before it, as if it began today: its first
+  /// episode is the one to offer. Null: none, a mark goes on with what they are
+  /// watching ([plannedWith]), or a list says where they watch it again from.
+  ({MediaEntry entry, MediaViewing viewing})? nextViewingOf(
+    MediaEntry e,
+    String person,
+  ) {
+    final next = plannedViewingOf(e, person);
+    if (next == null) return null;
+    final (:entry, :plan) = next;
+    if (passOf(entry, person) != null ||
+        plan.everyone.length > 1 && plannedWith(e, person) == null) {
+      return null;
+    }
+    return (entry: entry, viewing: entry.viewing(plan._startedOn(today)));
+  }
+
+  /// Whether the planned viewing [plan] of [e] waits while [person] goes on
+  /// with it without the others in the plan: a mark is not of the plan.
+  bool goesOnWithout(MediaEntry e, String person, MediaPlaythrough plan) =>
+      plannedViewingOf(e, person)?.plan.id == plan.id &&
+      plan.everyone.length > 1 &&
+      plannedWith(e, person) == null &&
+      !plan.everyone.every(
+        (passOf(e, person)?.people ?? const <String>[]).contains,
+      );
 
   /// The episodes (`s1e3`) of show or season [e] that [person] watched on or
   /// after [since].

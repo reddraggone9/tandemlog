@@ -893,14 +893,20 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               FilledButton(key: all, onPressed: watchedAll, child: label),
           ]
         : [
-            FilledButton(
-              key: ValueKey('media-entry-watched-next$suffix'),
-              onPressed: () => watchedNext(s, e, next),
-              child: Text('Watched ${next.toUpperCase()}'),
-            ),
+            _watchedNextButton(e, next, suffix: suffix),
             OutlinedButton(key: all, onPressed: watchedAll, child: label),
           ];
   }
+
+  Widget _watchedNextButton(
+    MediaEntry e,
+    String next, {
+    required String suffix,
+  }) => FilledButton(
+    key: ValueKey('media-entry-watched-next$suffix'),
+    onPressed: () => watchedNext(s, e, next),
+    child: Text('Watched ${next.toUpperCase()}'),
+  );
 
   /// Who a film or show is watched with: the same dialog as Watched up
   /// to… without the counter (rc.8 review: one look for one choice).
@@ -1051,6 +1057,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       final now = part == null ? null : s.watchedNow(e, me);
       final inside = now != null && now.watched > 0 && now.watched < now.total;
       final watching = part == null ? s.watchingOf(e, me) != null : inside;
+      // A season they have seen, where the viewing planned of its show begins.
+      final begins = planned == null && !watching && s.doneFor(e, me)
+          ? s.nextViewingOf(e, me)
+          : null;
+      final first = begins == null ? null : nextEpisode(s, e);
       return [
         if (watching || rows.isNotEmpty) ...[
           _heading(
@@ -1067,7 +1078,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           ...rows,
         ],
         _Actions([
-          if (planned == null) ..._watchButtons(e),
+          if (first == null &&
+              (planned == null || s.goesOnWithout(e, me, planned)))
+            ..._watchButtons(e),
           if (watching)
             OutlinedButton(
               key: const ValueKey('media-entry-drop'),
@@ -1085,6 +1098,15 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               child: Text(s.doneFor(e, me) ? 'Plan a rewatch' : 'Plan'),
             ),
         ]),
+        if (first != null) ...[
+          _heading('Next viewing'),
+          _Line(
+            key: const ValueKey('media-entry-next-with'),
+            label: 'Who with',
+            value: _withText(begins!.viewing.run, watch: true),
+          ),
+          _Actions([_watchedNextButton(e, first, suffix: '-next')]),
+        ],
       ];
     }
     if (runs.isEmpty) {
@@ -1349,9 +1371,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     if (p.goal != null) _Line(label: 'Goal', value: p.goal!),
     _runNotes(e, p, suffix: '-next', offer: false),
     _Actions([
-      if (mediaWatchType(e.type))
-        ..._watchButtons(e, suffix: '-next')
-      else
+      // Watching it without the others now: the buttons are up there.
+      if (mediaWatchType(e.type)) ...[
+        if (!s.goesOnWithout(e, me, p)) ..._watchButtons(e, suffix: '-next'),
+      ] else
         FilledButton(
           key: const ValueKey('media-entry-start-next'),
           onPressed: () => _apply(

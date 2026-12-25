@@ -449,13 +449,21 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
   /// The next episode of [e] for this person, once its season is read: the
   /// first aired one they haven't watched (specials aside) after the one they
   /// last did, else, with nothing after it, the first they skipped; from where
-  /// they started again. Before the last one of a season the season after it is
-  /// read too, so the next is known when it is marked.
+  /// they started again; of a viewing they planned, the one it begins with, on
+  /// a season's page when that is in the season. Before the last one of a season
+  /// the season after it is read too, so the next is known when it is marked.
   String? nextEpisode(MediaState state, MediaEntry e) {
     if (e.type != 'Show' && e.type != 'Season') return null;
+    final begins = state.nextViewingOf(e, episodePerson);
+    if (begins != null && begins.entry.id != e.id) {
+      final id = nextEpisode(state, begins.entry);
+      if (id != null && id.startsWith('s${e.place!.season}e')) return id;
+    }
+    final plan = begins?.entry.id == e.id ? begins!.viewing : null;
     final from = _passOf(state, e)?.from;
-    final last = state.lastEpisode(e, episodePerson);
-    final seen = state.shownEpisodes(e, episodePerson);
+    final last = plan == null ? state.lastEpisode(e, episodePerson) : null;
+    final seen =
+        plan?.seenBy(episodePerson) ?? state.shownEpisodes(e, episodePerson);
     afters:
     for (final after in {last, null}) {
       bool skipped(int season, int episode) =>
