@@ -1,11 +1,13 @@
-# 2026.12.1-rc.21
+# 2026.12.1-rc.22
 
-- When you tap Drop or Finish on a show you had finished before, the earlier finish now stays in Finished with its date. This goes for a show with a new season and for one a list has you watch again.
-- Dropping such a show no longer adds a second backlog row when one of your lists already has it.
-- Not watched on an episode only takes back a finish that needed this episode.
-- If you had also watched that episode on an earlier day, the finish stays and moves to the day you had seen everything.
-- When one of you drops a show you watch together, the one who has already seen all of it now gets the finish. Before, the show counted as dropped for both.
-- Watched all of it and Watched up to here…, together with someone, mark for each of you only the episodes you still have left.
-- When a Together list has you watch a show again and it gets a new season, In progress shows it under Together, not Solo.
-- Watching an episode again of a show you finished long ago no longer adds a new finish.
-- Rating a show or editing its viewing no longer clears the date of an earlier finish.
+- A show you're watching now counts what you've watched in this run. A season you had only seen years ago has no ticks and says when you saw it, and the button offers the next episode for both of you.
+
+  ![A show's page before and after: season 2, seen in 2021, no longer counts or has a tick; the button offers its first episode](media/rc22-20261225/viewing.png)
+
+- When one of you is ahead, the show's page says how far you are together and how far you are yourself. Episodes only you have seen have a plain tick.
+- The next episode is the one after the last you watched, even if an earlier one was never marked.
+- Drop on a season's page now drops the show, so it leaves In progress. After any Drop, a notice says what was dropped, with Undo.
+- Phone games that can still be played now appear in their series.
+- On Windows, a click in Tasks, Food or Media could select a row instead of opening it after the Windows key had been used. It opens again.
+- Not watched on an episode from another time names the day it takes back.
+- When you mark an episode of a show you watch together, you can now choose Just me.
