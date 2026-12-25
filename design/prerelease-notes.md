@@ -6,7 +6,7 @@
 
 - When one of you is ahead, the show's page says how far you are together and how far you are yourself. Episodes only you have seen have a plain tick.
 - The next episode is the one after the last you watched, even if an earlier one was never marked.
-- Drop on a season's page now drops the show, so it leaves In progress. After any Drop, a notice says what was dropped, with Undo.
+- On the page of a season you're watching as part of its show, the button now says Drop show and drops the show, so it leaves In progress. A notice says what was dropped, with Undo.
 - Phone games that can still be played now appear in their series.
 - On Windows, a click in Tasks, Food or Media could select a row instead of opening it after the Windows key had been used. It opens again.
 - Not watched on an episode from another time names the day it takes back.
