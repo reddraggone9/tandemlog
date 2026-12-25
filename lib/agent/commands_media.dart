@@ -2315,7 +2315,7 @@ List<AgentCommand> _playCommands() => [
       final before = ownHead(call);
       await _apply(
         call,
-        (state) => [playthroughChange(state, e.id, fields)],
+        (state) => editPlaythroughChanges(state, e.id, fields),
         guard: guard,
       );
       return mediaWriteResult(

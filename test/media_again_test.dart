@@ -275,9 +275,9 @@ void registerMediaAgainTests() {
       seasonSince: {1: _day},
     );
     expect((x.pass()!.watched, x.pass()!.total), (0, 8));
-    expect(x.pass()!.counts('s2e1', _today), isFalse);
+    expect(x.pass()!.lacks(x.e, kim, 's2e1', on: _today), isFalse);
     expect(
-      x.pass()!.counts('s1e1', '2026-12-09'),
+      x.pass()!.lacks(x.e, kim, 's1e1', on: '2026-12-09'),
       isFalse,
       reason: 'too early',
     );

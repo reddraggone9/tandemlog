@@ -443,7 +443,7 @@ void main() {
       final e = ops.state.entries[id]!;
       expect(
         [for (final p in e.playthroughs) (p.state, p.finished)],
-        [('finished', '2026-12-05'), ('inProgress', null)],
+        [('finished', '2026-12-05'), ('inProgress', '2026-12-10')],
       );
       expect(e.playthroughs.first.id, first);
     });
@@ -451,7 +451,8 @@ void main() {
     test('a date or a drop is stored whole, a finish said by hand too; a '
         'rating is kept and ends nothing', () {
       for (final (fields, state, day) in [
-        ({'verdict': 'Loved it'}, 'inProgress', null),
+        // Its finish day is kept, for when what is left is dropped.
+        ({'verdict': 'Loved it'}, 'inProgress', '2026-12-05'),
         ({'state': 'finished'}, 'finished', '2026-12-05'),
         ({'finished': '2026-12-06'}, 'finished', '2026-12-06'),
         ({'state': 'dropped'}, 'dropped', '2026-12-05'),

@@ -264,7 +264,12 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
           [for (var i = 0; i < a.length; i++) a[i] == bs[i]].every((x) => x);
     }
 
-    final finished = _ended ? _text(_finished) : null;
+    // Still going: the day it had finished before new episodes came stays.
+    final finished = _ended
+        ? _text(_finished)
+        : p.cameBack && _state == p.state
+        ? p.finished
+        : null;
     final next = <String, Object?>{
       'state': _state,
       'who': sorted(_who),

@@ -720,9 +720,13 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   /// All of a show or season: a finished viewing today, and every aired
   /// episode it can read, their days not known.
   Future<void> _watchedAll(MediaEntry e) async {
-    final running = e.plannedOf(me) ?? e.activeOf(me);
-    // Watched again as a list counts it: what is left of that, today.
-    final pass = running != null ? null : s.passOf(e, me);
+    // Watched again as a list counts it: what is left of that, today, also
+    // beside an earlier viewing that new episodes brought back.
+    final going = e.activeOf(me), again = s.passOf(e, me);
+    final running =
+        e.plannedOf(me) ??
+        (again != null && (going?.recorded ?? false) ? null : going);
+    final pass = running != null ? null : again;
     // Of a Together list's show it is asked: the other person may be behind.
     final c = running != null || pass?.people.length == 1
         ? _Company('', running?.who ?? pass!.people, const [])
@@ -755,14 +759,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           episodes: aired,
           // Each what they have left: someone may be ahead, or see it for the
           // first time.
-          only: (p, x) => switch (st.passIn(pass, st.entries[e.id]!, p)) {
-            final own? => own.counts(x!, today),
-            null =>
-              pass.holds(x!) &&
-                  !st.entries[e.id]!
-                      .episodesWatched(p, since: pass.dayOf(x))
-                      .contains(x),
-          },
+          only: (p, x) => pass.lacks(st.entries[e.id]!, p, x!, on: today),
         ),
         offer: true,
       );
@@ -1069,7 +1066,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               ? 'Ongoing'
               : !mediaWatchType(e.type)
               ? 'Playing now'
-              : s.goingOf(e, me).any((x) => x.id == p.id)
+              : s.goingOf(e, me).any((x) => x.id == p.id || p.recorded)
               ? 'Watching now'
               : 'Watched',
           trailing: _editButton(e, p),
@@ -1137,6 +1134,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
                 person: me,
                 date: today,
                 playthroughId: p.id,
+                household: widget.people.keys,
               ),
             ),
             child: const Text('Drop'),
@@ -1700,7 +1698,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           ? 'Delete ${mediaWatchType(e.type) ? 'viewing' : 'playthrough'} of ${e.title}'
           : 'Edit ${mediaWatchType(e.type) ? 'viewing' : 'playthrough'} of ${e.title}',
       (st) => [
-        if (r.length > 1) playthroughChange(st, e.id, r),
+        if (r.length > 1) ...editPlaythroughChanges(st, e.id, r),
         // Merges with edits received while the dialog was open, as the notes
         // editor's save does.
         if (notes != null)

@@ -926,23 +926,22 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             );
             return;
           }
-          // While it is watched again, from where that starts, and for each
-          // what they haven't seen this time.
+          // For each what they haven't seen, this time: as the list this was
+          // tapped on counts it, or from where they watch it again.
+          episodes = read;
           final pass = since == null ? state.passOf(e, me) : null;
-          final part = pass != null && (id == null || pass.holds(id));
-          episodes = [
-            for (final x in read)
-              if (part ? pass.holds(x) : !seen.contains(x) || r.who.length > 1)
-                x,
-          ];
-          if (part) {
-            only = (p, x) =>
-                !(state.passIn(pass, e, p)?.episodes ??
-                        e.episodesWatched(p, since: pass.dayOf(x!)))
-                    .contains(x);
-          } else if (since != null) {
-            only = (p, x) =>
-                !e.episodesWatched(p, since: since, specials: true).contains(x);
+          if (since != null) {
+            only = (p, x) => !e.hasWatched(p, x!, since: since);
+          } else if (pass != null && (id == null || pass.reaches(id))) {
+            only = (p, x) => pass.lacks(e, p, x!);
+          } else {
+            final have = {
+              for (final p in r.who)
+                p: state.rewatchOf(e, p) == null
+                    ? state.shownEpisodes(e, p)
+                    : state.runEpisodes(e, p)!,
+            };
+            only = (p, x) => !have[p]!.contains(x);
           }
         }
         episodeMarked(own?.id ?? e.id);
