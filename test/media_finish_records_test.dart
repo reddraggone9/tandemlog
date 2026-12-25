@@ -801,6 +801,29 @@ void main() {
       expect(ops.state.view(dana).finished.single.playthrough.finished, _today);
     });
 
+    test('stays beside Watched all of it, also of an episode tapped wrongly '
+        'before', () {
+      final (ops, show) = shelf(1);
+      mark(ops, show, 's1e1', '2026-06-01');
+      grow(ops, show, 2);
+      mark(ops, show, 's1e2', '2026-12-10');
+      not(ops, show, 's1e2', kim);
+      ops.apply(
+        (s) => watchedAllChanges(
+          s,
+          show,
+          person: kim,
+          who: [kim],
+          date: _today,
+          episodes: ['s1e2'],
+        ),
+      );
+      expect(plays(ops, show), [
+        ('finished', '2026-06-01'),
+        ('finished', _today),
+      ]);
+    });
+
     test('of Watched all of it with someone is one more for them too', () {
       final (ops, show) = shelf(1);
       mark(ops, show, 's1e1', '2026-06-01');
@@ -850,12 +873,18 @@ void main() {
         episodes: ['s1e1'],
         day: '2026-06-01',
       );
-      final b = startChanges(base, show, person: kim, started: '2026-05-20');
+      final b = startChanges(base, show, person: kim, started: '2026-06-02');
       ops.apply((_) => a);
-      ops.apply((_) => b, writer: writerB);
+      // As it was written there, without knowing of the other.
+      for (final (i, c) in b.indexed) {
+        ops.op(writerB, 5000 + i, c.family, c.subject, c.value);
+      }
       grow(ops, show, 2);
       ops.apply((s) => dropChanges(s, show, person: kim, date: _today));
-      expect(plays(ops, show), contains(('finished', '2026-06-01')));
+      expect(plays(ops, show), [
+        ('finished', '2026-06-01'),
+        ('dropped', _today),
+      ]);
     });
 
     test('of a started viewing is stored with its last episode: the show can '

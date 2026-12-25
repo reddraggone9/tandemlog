@@ -1039,13 +1039,7 @@ class MediaEntry {
         }
       }
     }
-    // What was seen before it began doesn't end it before that.
-    final start = p.started;
-    return (
-      day: last != null && start != null && compareMediaDates(last, start) < 0
-          ? start
-          : last,
-    );
+    return (day: last);
   }
 
   /// The day (null: unknown) viewing [p] of this was complete by [seen]
@@ -1062,8 +1056,8 @@ class MediaEntry {
   /// The day (null: unknown) a viewing by [who] and [watchers], In progress
   /// since [started], is finished by its last episode ([_watchedOut]) once
   /// [marks] are watched too, so that nothing has to store the finish. Null:
-  /// it isn't. [id]: the viewing, when it
-  /// is one of these; [recorded]: nobody started it.
+  /// it isn't. [id]: the viewing, when it is one of these; [recorded]: nobody
+  /// started it.
   ({String? day})? endsByItself({
     required Iterable<String> who,
     Iterable<String> watchers = const [],

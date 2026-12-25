@@ -428,23 +428,28 @@ regenerated once a stable release writes Media).
     who was in it, and isn't in what ends, goes on with their part. Watched all
     of it with days unknown does the same, since its day is only what was said.
   - *Where that day comes from*: marking the last episode stores the day the
-    viewing was complete. A viewing somebody started, or one a source's
-    episodes finished, has none; the action that makes the show longer stores
-    it (`settleWatchedOut`). A show whose episodes were announced a few at a
-    time was finished each time it had no more, and dropping it keeps the last
-    such day.
-  - *Whose finish the last episode is*: of each person who has then watched all
-    of it for the first time, also beside a viewing of the other one, and not of
+    viewing was complete. One a source's episodes finished has none; the action
+    that makes the show longer stores it (`settleWatchedOut`). A show whose
+    episodes were announced a few at a time was finished each time it had no
+    more, and dropping it keeps the last such day.
+  - *Whose finish the last episode is*: of each person who has now watched all
+    of it and hadn't before, also beside a viewing of the other one, and not of
     someone who is still behind. Seen whole before without a viewing (a source
-    recorded it), watching an episode again records none.
+    recorded it), watching an episode again records none; nor does watching the
+    rest after a finish said by hand, unless they dropped it since. `Watched all
+    of it` for someone with a viewing of their own ends that one.
   - *Not watched* (`_unfinishedBy`; the show and its seasons): a finish goes
     when it needs an episode that isn't watched any more. One from before new
     episodes goes only with the watch of its own day. When the episode was also
     watched earlier the finish stays, on the day it is complete by then; that
     day isn't known when others have an unknown day, and then it stays as it
-    was. A rating, details or notes keep the viewing, going on. A finish stored
-    as one (by hand, or followed by another viewing) stays: it can't be told
-    whether an episode made it.
+    was. A rating, details, company or notes keep the viewing, going on. A finish
+    said by hand stays; one stored because another viewing followed goes with
+    the watch of its day.
+  - *The backlog after Drop*: a Together row that both had finished shows again
+    once they dropped the show together (`MediaState.rowDone`), as a Solo row
+    does. A list that waits for it is its place; one that counts the earlier
+    finish isn't.
   - *Watching an episode of an unknown day again* doesn't move the finish.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
   additions (`in: true`) − removals (`in: false`); excluded members form a
