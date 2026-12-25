@@ -3205,13 +3205,44 @@ class MediaState {
     return alone;
   }
 
+  /// Whether [person] planned [e] for themselves alone and has watched nothing
+  /// of it since row [a] counts it: that is what they watch next, not the row.
+  bool _plansAlone(MediaEntry e, String person, _CountedAgain a) =>
+      e.plannedOf(person)?.everyone.length == 1 &&
+      a.parts.values.every(
+        (day) => day == null || (e.lastWatch(person) ?? '').compareTo(day) < 0,
+      );
+
+  /// Whether [person] has watched every episode row [a] holds, since the day it
+  /// counts each from.
+  bool _through(_CountedAgain a, String person) =>
+      a.parts.entries.every((part) {
+        final x = entries[part.key]!, day = part.value;
+        if (x.type != 'Show' && x.type != 'Season') {
+          return day == null ? doneFor(x, person) : doneSince(x, person, day);
+        }
+        final total = x.watchTotal;
+        return total != null &&
+            x
+                    .episodesWatched(person, since: day)
+                    .where((y) => !y.startsWith('s0e'))
+                    .length >=
+                total;
+      });
+
   MediaPass? _passIn(_CountedAgain a, MediaEntry e, String person) {
     final own = e.place?.season;
     final whole = [e, if (own != null) ?_showOf(e)];
-    // While one of the others has a viewing of their own, the row they share is
-    // hidden, and what [person] watches again by it is theirs alone.
+    // While one of the others has a viewing of their own, going or planned, the
+    // row is not what they watch it by, nor once they are through all it has:
+    // what [person] watches again by it is theirs alone.
     final people =
-        a.queue.people.any((p) => p != person && whole.any((x) => _apart(x, p)))
+        a.queue.people.any(
+          (p) =>
+              p != person &&
+              (whole.any((x) => _apart(x, p) || _plansAlone(x, p, a)) ||
+                  _through(a, p)),
+        )
         ? [person]
         : a.queue.people;
     // One they started is what they are watching.
@@ -3441,7 +3472,7 @@ class MediaState {
     final pass = passOf(e, person);
     if (pass == null) {
       final p = e.watchingOf(person);
-      return p != null && _showDropped(e, person) ? null : p;
+      return p != null && _showOver(e, person) ? null : p;
     }
     if (pass.watched == 0 ||
         pass.dropped ||
@@ -3499,16 +3530,20 @@ class MediaState {
     return out;
   }();
 
-  /// [person] dropped the show of [season], and watched nothing of the season
-  /// after that.
-  bool _showDropped(MediaEntry season, String person) {
+  /// [person] finished or dropped the show of [season], and watched nothing of
+  /// the season after that: what they haven't seen of it is over too, also for
+  /// someone whose older watches nobody recorded.
+  bool _showOver(MediaEntry season, String person) {
     if (season.type != 'Season') return false;
     final last = _showOf(
       season,
     )?.playthroughsOf(person).where((p) => p.state != 'planned').lastOrNull;
-    if (last?.state != 'dropped') return false;
+    final dropped = last?.state == 'dropped';
+    if (!dropped && last?.state != 'finished') return false;
     final day = last!.finished, seen = season.lastWatch(person);
-    return day == null || seen == null || seen.compareTo(day) <= 0;
+    // Finished nobody knows when, it may be what they are watching again.
+    if (day == null) return dropped;
+    return seen == null || seen.compareTo(day) <= 0;
   }
 
   /// The day three months before today: a show watched partway is being
@@ -4196,7 +4231,7 @@ class MediaPersonView {
         state.watchingOf(show, person) != null ||
         state.passOf(show, person) != null ||
         show.activesOf(person).isNotEmpty ||
-        state._showDropped(season, person);
+        state._showOver(season, person);
     final found =
         <(MediaEntry, String)>[
           for (final e in state.visible)

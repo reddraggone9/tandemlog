@@ -769,6 +769,11 @@ List<MediaChange> dropChanges(
         mediaCompany(p, person) == MediaCompany.together ? 'Together' : 'Solo',
         ending: p.cameBack ? p.everyone : const [],
         household: household,
+        alone:
+            _isShow(e) &&
+            !p.cameBack &&
+            p.started != null &&
+            p.everyone.length == 1,
       ),
   ];
 }
@@ -936,7 +941,8 @@ List<MediaChange> _dropped(
 /// left to watch, else a new row in [queue]. [ending]: whose earlier finishes
 /// the same action stores; [places]: the queues it can wait in. One they had
 /// stopped watching is in the backlog already: Drop takes its Solo row out
-/// (request 2026-12-23).
+/// (request 2026-12-23). [alone]: what is dropped was a viewing of their own,
+/// which a Together row that is done doesn't wait for ([MediaState.rowDone]).
 List<MediaChange> _rowAfterDrop(
   MediaState state,
   MediaEntry e,
@@ -945,8 +951,24 @@ List<MediaChange> _rowAfterDrop(
   Iterable<String> ending = const [],
   Iterable<String> places = mediaQueues,
   Iterable<String> household = const [],
+  bool alone = false,
 }) {
   bool row(String q) => state.queue(person, q)?.positionOf(e.id) != null;
+  bool waits(String q) =>
+      row(q) &&
+      !(alone &&
+          q == 'Together' &&
+          state
+              .queue(person, q)!
+              .rows
+              .where((r) => r.target == e.id)
+              .every(
+                (r) => state.doneBy(
+                  e,
+                  state.queue(person, q)!.people,
+                  since: r.since,
+                ),
+              ));
   // What [_keptFinishes] stores for them.
   final kept = [
     for (final p in e.playthroughs)
@@ -985,7 +1007,7 @@ List<MediaChange> _rowAfterDrop(
   }
   if (undated.isNotEmpty) return undated;
   if (places.any(
-    (q) => row(q) || _isShow(e) && state.waitsIn(e, person, q, kept: kept),
+    (q) => waits(q) || _isShow(e) && state.waitsIn(e, person, q, kept: kept),
   )) {
     return const [];
   }
@@ -1032,14 +1054,27 @@ List<MediaChange> editPlaythroughChanges(
       }),
     ];
   }
-  return _dropped(
-    state,
-    e,
-    p,
-    person: null,
-    date: state.today,
-    fields: {...fields}..remove('id'),
-  );
+  return [
+    ..._dropped(
+      state,
+      e,
+      p,
+      person: null,
+      date: state.today,
+      fields: {...fields}..remove('id'),
+    ),
+    // It waits where Drop would have it wait.
+    if (p.who.isNotEmpty)
+      ..._rowAfterDrop(
+        state,
+        e,
+        p.who.first,
+        mediaCompany(p, p.who.first) == MediaCompany.together
+            ? 'Together'
+            : 'Solo',
+        ending: p.everyone,
+      ),
+  ];
 }
 
 /// A film or episode watched on [date] by [who] (rc.8: "Watched" replaces

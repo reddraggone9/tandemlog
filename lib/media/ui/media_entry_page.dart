@@ -1113,9 +1113,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               onPressed: () => _drop(e),
               child: Text(_dropLabel(e)),
             ),
-          // Their show's viewing, or a list, has them watching it already.
+          // Their show's viewing, a list, or a row they share has them
+          // watching it already; on their own, the rest can be planned.
           if (planned == null &&
-              !watching &&
+              !(watching && withOthers) &&
               part == null &&
               s.passOf(e, me) == null)
             OutlinedButton(
