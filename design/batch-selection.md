@@ -36,6 +36,14 @@ the reason) or an open question for the household.
 Entry gestures:
 - Long press, Ctrl/Cmd-click, Space and the Select actions on Deleted Food rows:
   fixed. Every Food row is selectable, as every visible Task row is.
+- Meta-click selects only on Apple systems, where Meta is Cmd (2026-12-24). On
+  Windows and Linux it is the Windows key, and Flutter 3.47.5 on Windows can
+  keep it pressed after its release: until the next key press when another
+  window got the release, until the app closes when a program sent the key
+  without a scan code. Every plain click then selected. Pointer events correct
+  Shift and Ctrl, not Meta. Both cases were reproduced on Windows; Shift and
+  Ctrl didn't stick in either. One rule for Tasks, Food and Media:
+  `pointerSelectionGesture`.
 - Shift-click range: Tasks only. Fixed; both pages now compute selection with
   the shared `presentation/list_selection.dart` rules, so Shift-click selects the
   visible rows between the anchor and the clicked row in Food as well.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// How one row activation asks to change a Tasks or Food multi-selection.
@@ -19,14 +19,24 @@ enum SelectionGesture {
 
 /// Reads the modifiers held during a pointer activation. Shift wins over
 /// Ctrl/Cmd, as in Tasks since RC4.
+///
+/// Meta counts only where it is Cmd. Elsewhere it is the Windows key, and on
+/// Windows Flutter can believe it held long after its release: when another
+/// window got the release, until the next key press; when a program sent the
+/// key without a scan code, until the app closes. Every plain click then
+/// selected. Pointer events correct Shift and Ctrl only.
 SelectionGesture pointerSelectionGesture() {
   final keyboard = HardwareKeyboard.instance;
   if (keyboard.isShiftPressed) return SelectionGesture.range;
-  if (keyboard.isControlPressed || keyboard.isMetaPressed) {
+  if (keyboard.isControlPressed || (_metaIsCmd && keyboard.isMetaPressed)) {
     return SelectionGesture.toggle;
   }
   return SelectionGesture.plain;
 }
+
+bool get _metaIsCmd =>
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 @immutable
 class ListSelection<K> {
