@@ -848,7 +848,7 @@ List<MediaChange> _dropped(
   // Someone else in it than [person] who has seen all of it finished it: only
   // the others drop it. (Null: said of the viewing, not by one of them.)
   final done = !_isShow(e)
-      ? const <String, String?>{}
+      ? <String, String?>{}
       : {
           for (final x in p.everyone)
             if (x != person)
@@ -861,6 +861,8 @@ List<MediaChange> _dropped(
                   case final ends?)
                 x: ends.day,
         };
+  // Said of a viewing everyone has seen to its end: it is theirs all the same.
+  if (done.length == p.everyone.length) done.clear();
   final theirs = [
     for (final MapEntry(key: x, value: day) in done.entries)
       if (!p.cameBack || !_notAfter(day, p.finished))
@@ -885,7 +887,9 @@ List<MediaChange> _dropped(
           'dropped',
           who: p.who,
           like: p,
-          started: _startedAfter(p) ? p.started : null,
+          // Without who finished it, a start would make it a rewatch of the
+          // others' own, which their shared row doesn't wait for.
+          started: done.isEmpty && _startedAfter(p) ? p.started : null,
           finished: date,
           level: 'unknown',
         ),

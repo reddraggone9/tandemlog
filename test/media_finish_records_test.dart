@@ -1351,6 +1351,66 @@ void main() {
       }
     });
 
+    test('of both, started again since: the show waits in Together when one '
+        'drops it and the other has seen it all', () {
+      final (ops, show) = shelf(1);
+      ops.apply(
+        (s) =>
+            queueEntryChanges(s, kim, 'Together', show, household: [kim, dana]),
+      );
+      mark(ops, show, 's1e1', '2026-06-01', [kim, dana]);
+      grow(ops, show, 3);
+      ops.apply(
+        (s) => startChanges(
+          s,
+          show,
+          person: kim,
+          who: [kim, dana],
+          started: '2026-12-08',
+        ),
+      );
+      mark(ops, show, 's1e2', '2026-12-09', [kim, dana]);
+      mark(ops, show, 's1e3', '2026-12-10', [dana]);
+      ops.apply((s) => dropChanges(s, show, person: kim, date: _today));
+      expect(ops.state.view(kim).backlog('Together'), hasLength(1));
+      mark(ops, show, 's1e3', _today);
+      expect(ops.state.view(kim).backlog('Together'), isEmpty);
+    });
+
+    test('is for nobody when the editor says Dropped of an Ongoing viewing a '
+        'source has seen whole', () {
+      final (ops, show) = shelf(1);
+      mark(ops, show, 's1e1', '2026-06-01', [kim, dana]);
+      grow(ops, show, 2);
+      final id = ops.state.entries[show]!.playthroughs.single.id;
+      ops.apply(
+        (s) => editPlaythroughChanges(s, show, {'id': id, 'state': 'ongoing'}),
+      );
+      ops.apply(
+        (s) => [
+          autoEntryChange(
+            s,
+            show,
+            source: 'example',
+            auto: {
+              'watches': {
+                for (final p in [kim, dana])
+                  mediaWatchKey(p, '2026-12-10', 's1e2'): true,
+              },
+            },
+          )!,
+        ],
+      );
+      ops.apply(
+        (s) => editPlaythroughChanges(s, show, {'id': id, 'state': 'dropped'}),
+      );
+      expect(plays(ops, show), [
+        ('finished', '2026-06-01'),
+        ('dropped', _today),
+      ]);
+      expect(ops.state.entries[show]!.playthroughs.last.who, [kim, dana]);
+    });
+
     test('is none in a dropped viewing said to be going again', () {
       final (ops, show) = shelf(3);
       mark(ops, show, 's1e1', '2026-12-01');

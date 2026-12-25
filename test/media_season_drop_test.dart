@@ -222,6 +222,42 @@ void main() {
     expect(x.plays(), [('finished', '2015-03-01', 1), ('dropped', _today, 1)]);
   });
 
+  testWidgets(
+    'dropped, its page goes on where the list that waits for it does',
+    (tester) async {
+      final x = _Show(
+        watches: _whole(kim, '2015-03-01'),
+        place: _Place.list,
+        since: '2026-12-10',
+      );
+      x.ops.apply(
+        (s) => watchChanges(
+          s,
+          x.show,
+          person: kim,
+          episodes: ['s1e1'],
+          day: '2026-12-15',
+        ),
+      );
+      x.ops.apply(
+        (s) => dropChanges(s, x.show, person: kim, date: '2026-12-15'),
+      );
+      expect(x.inProgress(), isEmpty);
+      expect(x.s.runShow(x.s.runs.single)!.watched, 1);
+      for (final id in [x.show, x.season.first]) {
+        expect(x.s.shownEpisodes(x.s.entries[id]!, kim), {'s1e1'});
+        expect(x.s.watchedNow(x.s.entries[id]!, kim)!.watched, 1);
+      }
+      await _open(tester, x, 1);
+      expect(find.byKey(const ValueKey('media-entry-drop')), findsNothing);
+      expect(find.text('Watching now'), findsNothing);
+      await captureUx(tester, 'season-drop-after');
+      await _tap(tester, 'Watched S1E2');
+      expect(x.inProgress(), ['solo Kelp Street']);
+      expect(find.text('Drop show'), findsOneWidget);
+    },
+  );
+
   testWidgets('started with someone: she goes on with it, and finishes it', (
     tester,
   ) async {

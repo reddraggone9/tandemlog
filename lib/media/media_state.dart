@@ -1608,6 +1608,7 @@ class MediaPass {
     required this.counted,
     required this.total,
     required this.whole,
+    required this.dropped,
   });
 
   /// Whose row it is (sorted): each of them watches it again.
@@ -1621,6 +1622,10 @@ class MediaPass {
 
   /// It is all of the show or season, not from somewhere on or a part.
   final bool whole;
+
+  /// They dropped it and watched nothing of it since: not what they are
+  /// watching, but the row waits for the rest as it counts it.
+  final bool dropped;
 
   /// The episodes watched as the row counts them, specials too; those before
   /// [from] whenever they were watched.
@@ -2681,8 +2686,9 @@ class MediaState {
   /// [person]'s way through show or season [e] again, as the first row of
   /// theirs that counts it, a season of it or some of its episodes from a day
   /// counts it, one they began before others, while that has something of it
-  /// left (design/media.md §3 "Watching again in a list"). Null: none, or they
-  /// stopped it.
+  /// left (design/media.md §3 "Watching again in a list"). Dropped, it is still
+  /// what the row waits for ([MediaPass.dropped]). Null: none, or they finished
+  /// it.
   MediaPass? passOf(MediaEntry e, String person) {
     if (e.type != 'Show' && e.type != 'Season') return null;
     final rows = _countedAgain[_showKey(e)];
@@ -2692,8 +2698,8 @@ class MediaState {
       for (final a in rows) {
         if (!a.queue.people.contains(person)) continue;
         final pass = _passIn(a, e, person);
-        if (pass != null && pass.watched > 0) return pass;
-        first ??= pass;
+        if (pass != null && pass.watched > 0 && !pass.dropped) return pass;
+        if (first == null || first.dropped && pass != null) first = pass;
       }
       return first;
     });
@@ -2900,22 +2906,22 @@ class MediaState {
     }
     // Finished or dropped by hand since, itself or the show it is a season of,
     // and nothing watched after that.
-    if ([
-      ...e.playthroughs,
-      if (own != null)
-        for (final x in showEntriesOf(e))
-          if (x.type == 'Show') ...x.playthroughs,
-    ].any(
-      (p) =>
-          (p.state == 'finished' || p.state == 'dropped') &&
-          p.involves(person) &&
-          p.finished != null &&
-          p.finished!.length == 10 &&
-          p.finished!.compareTo(began) >= 0 &&
-          (last == null || last.compareTo(p.finished!) <= 0),
-    )) {
-      return null;
-    }
+    final ended = {
+      for (final p in [
+        ...e.playthroughs,
+        if (own != null)
+          for (final x in showEntriesOf(e))
+            if (x.type == 'Show') ...x.playthroughs,
+      ])
+        if ((p.state == 'finished' || p.state == 'dropped') &&
+            p.involves(person) &&
+            p.finished != null &&
+            p.finished!.length == 10 &&
+            p.finished!.compareTo(began) >= 0 &&
+            (last == null || last.compareTo(p.finished!) <= 0))
+          p.state,
+    };
+    if (ended.contains('finished')) return null;
     // How many episodes come before where it starts.
     int? skipped = start.episode - 1;
     if (own == null) {
@@ -2949,6 +2955,7 @@ class MediaState {
       counted: counted,
       total: total,
       whole: skipped == 0 && old.isEmpty,
+      dropped: ended.isNotEmpty,
     );
   }
 
@@ -3025,7 +3032,9 @@ class MediaState {
       final p = e.watchingOf(person);
       return p != null && _showDropped(e, person) ? null : p;
     }
-    if (pass.watched == 0 || e.activesOf(person).any((p) => !p.recorded)) {
+    if (pass.watched == 0 ||
+        pass.dropped ||
+        e.activesOf(person).any((p) => !p.recorded)) {
       return null;
     }
     return MediaPlaythrough._(

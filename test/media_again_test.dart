@@ -321,7 +321,8 @@ void registerMediaAgainTests() {
       ),
     );
     expect(x.e.playthroughs.single.state, 'dropped');
-    expect(x.pass(), isNull);
+    // What the list still waits for, and its page goes on from.
+    expect((x.pass()!.dropped, x.pass()!.watched), (true, 1));
     expect(x.inProgress(), isEmpty);
     expect(x.s.view(kim).backlog('Solo'), hasLength(1), reason: 'its list');
     x.watch(['s2e2']);

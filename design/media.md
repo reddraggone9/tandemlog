@@ -339,6 +339,18 @@ regenerated once a stable release writes Media).
     person of the queue is watching it so.
   - *Drop* of a show that is going brings its row back, as for a game; of one
     P stopped, which is in the backlog already, it takes the Solo row away.
+  - *Drop on a season's page* (2026-12-24: a list's row opens the season, where
+    P marks an episode and drops it; the show stayed In progress). Nobody
+    starts a season by watching it: In progress shows its show, so Drop there
+    drops the show, exactly as on the show's page, and the button says `Drop
+    show` (`MediaState.watchedAsPartOf`). A season somebody started is a viewing
+    of its own and is dropped alone; so is one watched after its show was
+    dropped. It counts for whom a mark on that page does: for everyone in the
+    list that has them watch it again, else for P alone, and someone else in a
+    viewing of the show goes on with it. Dropped with its show, a season has
+    nothing going until it is watched again.
+  - *Every Drop on a page* shows the notice marking has: `Dropped Kelp Street
+    with Dana · Undo`, with what was dropped and for whom.
 - **What a viewing counts** (request 2026-12-24, of a show one of two had seen
   in part years before: "*we* aren't at 24 of 37", and "I haven't watched season
   2 since then; I'd expect some indication on the inside"; until then a viewing
@@ -443,11 +455,14 @@ regenerated once a stable release writes Media).
     episode (tried first: a finish for all of a show watched once more; what
     is a part, whose finish it is and what takes it back had no clear answer).
     Not watched on an episode seen this time takes back only this time.
-    Finish or Drop on or after the day ends it for the show's page, until an
-    episode is watched after that; of a Together row's people it ends for
-    those who are watching it that way, not for someone on their own way
-    through the show or who hasn't begun again. It writes a viewing of its
-    own: what they had finished before stays (Watched out, below).
+    Finish or Drop on or after the day ends it, until an episode is watched
+    after that; of a Together row's people it ends for those who are watching
+    it that way, not for someone on their own way through the show or who
+    hasn't begun again. It writes a viewing of its own: what they had finished
+    before stays (Watched out, below). Dropped, it is no longer In progress, but
+    the list still waits for the rest, so the page keeps its count and offers
+    the same next episode as the list's row (`MediaPass.dropped`); finished, the
+    page counts everything ever watched.
   - *Who a tap counts for*: marking an episode counts for everyone in the row,
     and the notice names them. `Watched all of it` asks (With Dana chosen): it
     writes much more, and the other person may be behind. It and `Watched up
@@ -507,7 +522,10 @@ regenerated once a stable release writes Media).
     earlier one's. `Watched all of it` for someone with a viewing of their own
     ends that one. In a rewatch each counts from its start.
   - *Dropped by one of two*: someone in the viewing who has seen all of it has
-    finished it, on their last day; the drop is the others'.
+    finished it, on their last day; the drop is the others', with no start of
+    its own when they went on from an earlier finish (it would pass for a
+    rewatch of theirs alone). Dropped in the editor when everyone in it has
+    seen it all, it is dropped for all of them.
   - *Not watched* (`_unfinishedBy`; the show and its seasons): a finish goes
     when it needs an episode that isn't watched any more. One from before new
     episodes goes only with the watch of its own day. When the episode was also
