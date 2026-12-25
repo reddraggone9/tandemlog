@@ -338,7 +338,18 @@ regenerated once a stable release writes Media).
     that day) in the three months. Its Together row hides only when every
     person of the queue is watching it so.
   - *Drop* of a show that is going brings its row back, as for a game; of one
-    P stopped, which is in the backlog already, it takes the Solo row away.
+    P stopped, which is in the backlog already, it takes the Solo row away. A
+    viewing of P's own beside a Together row that is done gets a Solo row: the
+    shared one doesn't wait for it. `Dropped` in the viewing's editor does the
+    same as Drop.
+  - *The show over* (2026-12-25): once P's last viewing of the show is finished
+    or dropped, a season of it that P has seen partway is not In progress,
+    unless P watched an episode of it after that day (or, finished, that day is
+    unknown; on that day itself only the season they got furthest in is over).
+    Someone whose older watches nobody recorded finishes with the
+    others.
+  - *Plan* stands on a show seen partway too, unless it is being watched
+    together already.
   - *Drop on a season's page* (2026-12-24: a list's row opens the season, where
     P marks an episode and drops it; the show stayed In progress). Nobody
     starts a season by watching it: In progress shows its show, so Drop there
@@ -448,7 +459,10 @@ regenerated once a stable release writes Media).
      the viewing P has going of that episode's season alone.
   4. the people of the row or list that counts it again from a day. While one of
      the others has a viewing of their own going, the row is hidden, and P's way
-     through it again is P's alone: count, next episode and marks.
+     through it again is P's alone: count, next episode and marks. So it is once
+     one of the others has seen all the row holds since its day, until new
+     episodes come, and while one planned the show for themselves and has seen
+     nothing of it since that day.
   5. the people of the Together row it waits in (`MediaState.sharedRow`): its
      own, its show's, one of the season or episode marked, or a list's there.
      Not while anyone in the row has it as their own: a viewing going, a plan or

@@ -1073,6 +1073,7 @@ List<MediaChange> editPlaythroughChanges(
             ? 'Together'
             : 'Solo',
         ending: p.everyone,
+        household: p.everyone,
       ),
   ];
 }

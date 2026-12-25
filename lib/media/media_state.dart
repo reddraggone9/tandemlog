@@ -3535,15 +3535,29 @@ class MediaState {
   /// someone whose older watches nobody recorded.
   bool _showOver(MediaEntry season, String person) {
     if (season.type != 'Season') return false;
-    final last = _showOf(
-      season,
-    )?.playthroughsOf(person).where((p) => p.state != 'planned').lastOrNull;
+    final show = _showOf(season);
+    final last = show
+        ?.playthroughsOf(person)
+        .where((p) => p.state != 'planned')
+        .lastOrNull;
     final dropped = last?.state == 'dropped';
     if (!dropped && last?.state != 'finished') return false;
     final day = last!.finished, seen = season.lastWatch(person);
     // Finished nobody knows when, it may be what they are watching again.
     if (day == null) return dropped;
-    return seen == null || seen.compareTo(day) <= 0;
+    final order = seen?.compareTo(day) ?? -1;
+    if (order != 0 || dropped) return order <= 0;
+    // On the day of the finish: the season they got furthest in that day ended
+    // with it; another one they may have begun again after it.
+    ({int season, int episode})? furthest;
+    for (final w in show!.watches) {
+      final x = w.episode;
+      if (w.person != person || w.day != day || x == null) continue;
+      if (furthest == null || !MediaPass._before(x, furthest)) {
+        furthest = MediaPass._at(x);
+      }
+    }
+    return furthest == null || furthest.season == season.place?.season;
   }
 
   /// The day three months before today: a show watched partway is being

@@ -1342,6 +1342,44 @@ void registerMediaRewatchWithTests() {
       );
     }
 
+    test('begun again on the evening it was finished: in progress', () {
+      final x =
+          _Show(
+              before: _seen(kim, [
+                ..._eps(1),
+                ..._eps(2),
+                ..._eps(3, 1, 2),
+              ], '2021-03-01'),
+            )
+            ..start('2026-12-01')
+            ..watch(['s3e3', 's3e4'], _today)
+            ..watch(['s1e1', 's1e2'], _today, [dana]);
+      expect(going(x, dana), ['Harbor Lights: Season 1']);
+      expect(going(x, kim), isEmpty);
+    });
+
+    test(
+      'dropped in the editor with no Together backlog yet: it is for both',
+      () {
+        final x = _Show.finished();
+        more(x);
+        x.ops.apply(
+          (s) => editPlaythroughChanges(s, x.show, {
+            'id': x.e.playthroughs.last.id,
+            'state': 'dropped',
+            'finished': _today,
+          }),
+        );
+        for (final p in [kim, dana]) {
+          expect(backlog(x, p), {'Together'});
+          expect(
+            x.s.queue(p, 'Together')!.people,
+            unorderedEquals([kim, dana]),
+          );
+        }
+      },
+    );
+
     test('a season watched after the finish, or after one of an unknown day, '
         'is in progress', () {
       for (final (finish, seen) in [
