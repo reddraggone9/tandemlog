@@ -775,9 +775,40 @@ List<MediaChange> _dropped(
   required String? date,
   Map<String, Object?> fields = const {},
 }) {
+  // Someone else in it who has seen all of it finished it: only the others drop
+  // it.
+  final done = !_isShow(e)
+      ? const <String, String?>{}
+      : {
+          for (final x in p.everyone)
+            if (x != person)
+              if (e.endsByItself(
+                    who: [x],
+                    started: p.started,
+                    id: p.id,
+                    recorded: p.recorded,
+                  )
+                  case final ends?)
+                x: ends.day,
+        };
+  final theirs = [
+    for (final MapEntry(key: x, value: day) in done.entries)
+      if (!p.cameBack || !_notAfter(day, p.finished))
+        playthroughChange(state, e.id, {
+          ..._ended(
+            'inProgress',
+            who: [x],
+            started: p.started,
+            finished: day,
+            level: 'Watched',
+          ),
+        }),
+  ];
+  final dropping = _without(p, done.keys.toSet())..remove('id');
   if (_isShow(e) && p.cameBack) {
     return [
       ..._keptFinishes(state, e, p.everyone),
+      ...theirs,
       playthroughChange(state, e.id, {
         ..._ended(
           'dropped',
@@ -787,6 +818,7 @@ List<MediaChange> _dropped(
           finished: date,
           level: 'unknown',
         ),
+        if (done.isNotEmpty) ...dropping,
         ...fields,
       }),
     ];
@@ -799,8 +831,10 @@ List<MediaChange> _dropped(
       'finished': date,
       'platform': ?only?.name,
       'platformIgdb': ?only?.igdb,
+      if (done.isNotEmpty) ...dropping,
       ...fields,
     }),
+    ...theirs,
     ..._twinsOf(state, e, p, person),
   ];
 }
@@ -867,6 +901,12 @@ List<MediaChange> editPlaythroughChanges(
             (to == 'inProgress' || to == 'ongoing') &&
             !fields.containsKey('level'))
           'level': 'unknown',
+        if (p != null &&
+            _isShow(e) &&
+            (p.state == 'finished' || p.state == 'dropped') &&
+            (to == 'inProgress' || to == 'ongoing') &&
+            !fields.containsKey('finished'))
+          'finished': null,
       }),
     ];
   }
@@ -997,10 +1037,7 @@ List<MediaChange> watchChanges(
   final whole = {
     for (final p in people)
       if ({
-            ...(rewatch != null && p == person
-                    ? state.runEpisodes(e, p)
-                    : null) ??
-                e.episodesWatched(p),
+            ...state.runEpisodes(e, p) ?? e.episodesWatched(p),
             for (final x in episodes)
               if (x != null && !x.startsWith('s0e') && marked(p, x)) x,
           }.length >=
@@ -1051,20 +1088,53 @@ List<MediaChange> watchChanges(
           !(ends && going.involves(p)))
         p,
   ];
+  // Someone who had finished it before, with fewer episodes, and dropped it: of
+  // episodes of an unknown day the last known one can be that finish's. Then
+  // this one is of the day it was said, as Watched all of it is.
+  final again = [
+    for (final p in first)
+      if (e.playthroughs.any(
+        (x) =>
+            x.state == 'finished' &&
+            x.involves(p) &&
+            _notAfter(
+              e.endsByItself(who: [p], recorded: true, marks: seen)?.day,
+              x.finished,
+            ),
+      ))
+        p,
+  ];
+  final others = [
+    for (final p in first)
+      if (!again.contains(p)) p,
+  ];
   return [
     ...out,
-    if (first.isNotEmpty)
+    if (others.isNotEmpty)
       ..._endedChanges(
         state,
         e,
         null,
         person: person,
-        who: first,
+        who: others,
         date: day,
+        marks: seen,
+      ),
+    if (again.isNotEmpty && day == null)
+      ..._endedChanges(
+        state,
+        e,
+        null,
+        person: person,
+        who: again,
+        date: state.today,
         marks: seen,
       ),
   ];
 }
+
+bool _notAfter(String? day, String? other) =>
+    day == null || other != null && compareMediaDates(day, other) <= 0;
 
 /// What finishes viewing [p] of show or season [e] (null: one of [who], not
 /// recorded yet) now that [marks] make it complete. Watching all of it is not
@@ -1316,10 +1386,15 @@ Iterable<MediaChange> _unfinishedBy(
       }
       continue;
     }
+    // A rewatch counts from its start: what was watched before is no part.
+    bool counts(MediaWatch w) =>
+        !e.countsFromStart(p, w.person) ||
+        (w.day != null && w.day!.compareTo(p.started!) >= 0);
     // Whether the finish on [day] needs [w]: not watched by then without it.
     // One it had before new episodes came, only when nothing else is of its
     // day: else that may be one of the new.
     bool needs(MediaWatch w) =>
+        counts(w) &&
         (p.watchedOut
             ? w.day == null || day == null || w.day!.compareTo(day) <= 0
             : w.day != null &&
@@ -1329,6 +1404,7 @@ Iterable<MediaChange> _unfinishedBy(
           (x) =>
               x.person == w.person &&
               x.episode == w.episode &&
+              counts(x) &&
               (x.day == null || day == null || x.day!.compareTo(day) <= 0),
         );
     final stored = p.recorded || p.watchedOut && written.recorded;
@@ -1338,6 +1414,7 @@ Iterable<MediaChange> _unfinishedBy(
     }
     // Its last episode was watched earlier than first said.
     if (day != null &&
+        (after != null || p.cameBack) &&
         mine.any((w) => w.day == day) &&
         !left.any((w) => w.day == day && p.involves(w.person))) {
       final moved = _lastBy(left, p, day);

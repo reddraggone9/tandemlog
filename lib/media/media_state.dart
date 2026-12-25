@@ -1053,6 +1053,15 @@ class MediaEntry {
         before: seen,
       );
 
+  /// Whether viewing [p] of this is a rewatch for [person], which counts only
+  /// what they watched from its start on.
+  bool countsFromStart(MediaPlaythrough p, String person) {
+    final w = written.firstWhere((x) => x.id == p.id);
+    return !w.recorded &&
+        w.started != null &&
+        _watchedBefore(w, person, playthroughs);
+  }
+
   /// The day (null: unknown) a viewing by [who] and [watchers], In progress
   /// since [started], is finished by its last episode ([_watchedOut]) once
   /// [marks] are watched too, so that nothing has to store the finish. Null:
@@ -2141,19 +2150,22 @@ class MediaState {
       : people.every((p) => doneSince(e, p, since, company: company));
 
   /// Whether the row of [e] in the queue [people] share is done: [doneBy],
-  /// unless they dropped it together after that. A drop brings the row back, as
-  /// a Solo one ([MediaEntry.doneLast]).
+  /// unless it is a show one of them dropped after that with episodes left. A
+  /// drop brings the row back, as a Solo one ([MediaEntry.doneLast]).
   bool rowDone(MediaEntry e, List<String> people, {String? since}) =>
       doneBy(e, people, since: since) &&
       !(since == null &&
-          switch (e
-              .playthroughsOf(people.first)
-              .where((p) => p.state != 'planned')
-              .lastOrNull) {
-            final last? =>
-              last.state == 'dropped' && people.every(last.involves),
-            null => false,
-          });
+          (e.type == 'Show' || e.type == 'Season') &&
+          people.any(
+            (x) =>
+                !e.watchedAllBy(x) &&
+                e
+                        .playthroughsOf(x)
+                        .where((p) => p.state != 'planned')
+                        .lastOrNull
+                        ?.state ==
+                    'dropped',
+          ));
 
   /// Whether [run] counts member [e] done: by the run's people, from the
   /// day the member counts from there ([MediaRun.sinceOf]), in the run's
