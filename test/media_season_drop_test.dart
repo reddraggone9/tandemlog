@@ -576,8 +576,56 @@ void main() {
     }
   });
 
-  test('a season watched on after that is in progress by itself, and dropped '
-      'by itself', () {
+  for (final started in [true, false]) {
+    test('a show watched on after a drop is in progress again, over its '
+        'seasons too, and dropped again (started $started)', () {
+      final x = _Show(
+        watches: started ? const {} : watchesOf({kim: 2}, day: '2026-12-01'),
+      );
+      void watch(List<String> episodes, String day) => x.ops.apply(
+        (s) =>
+            watchChanges(s, x.show, person: kim, episodes: episodes, day: day),
+      );
+      if (started) {
+        x.ops.apply(
+          (s) => startChanges(s, x.show, person: kim, started: '2026-12-01'),
+        );
+        watch(['s1e1', 's1e2'], '2026-12-01');
+      }
+      x.ops.apply(
+        (s) => dropChanges(s, x.show, person: kim, date: '2026-12-02'),
+      );
+      expect(x.inProgress(), isEmpty);
+      expect(x.backlog(), ['Solo Kelp Street']);
+      final dropped = x.plays();
+      watch(['s1e3'], '2026-12-14');
+      expect(x.inProgress(), ['solo Kelp Street']);
+      expect(x.backlog(), isEmpty);
+      expect(x.s.watchedNow(x.e, kim)?.watched, 3);
+      watch(['s1e4'], '2026-12-15');
+      expect(x.inProgress(), ['solo Kelp Street'], reason: 'a season done');
+      expect(x.plays(), dropped, reason: 'the earlier drop stays');
+      x.drop(x.show);
+      expect(x.inProgress(), isEmpty);
+      expect(x.backlog(), ['Solo Kelp Street']);
+    });
+  }
+
+  test('an old episode entered after a drop leaves it dropped', () {
+    final x = _Show(watches: watchesOf({kim: 2}, day: '2026-12-01'));
+    x.ops.apply((s) => dropChanges(s, x.show, person: kim, date: '2026-12-10'));
+    for (final day in ['2026-12-05', '2026-12-10', null]) {
+      x.ops.apply(
+        (s) =>
+            watchChanges(s, x.show, person: kim, episodes: ['s1e3'], day: day),
+      );
+      expect(x.inProgress(), isEmpty, reason: '$day');
+      expect(x.backlog(), ['Solo Kelp Street'], reason: '$day');
+    }
+  });
+
+  test('a season watched on after that brings its show back, and Drop there '
+      'ends that', () {
     final x = _Show(watches: watchesOf({kim: 1}, day: '2026-12-01'));
     x.ops.apply(
       (s) => dropChanges(s, x.season.first, person: kim, date: '2026-12-02'),
@@ -592,7 +640,7 @@ void main() {
         day: _today,
       ),
     );
-    expect(x.inProgress(), ['solo Kelp Street: Season 1']);
+    expect(x.inProgress(), ['solo Kelp Street']);
     x.drop(x.season.first);
     expect(x.inProgress(), isEmpty);
     expect(x.backlog(), ['Solo Kelp Street']);

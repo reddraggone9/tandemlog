@@ -954,17 +954,27 @@ class MediaEntry {
   /// already had a few episodes synced in"): some but not all episodes
   /// watched (synced or entered), no run of theirs going, and no finished or
   /// dropped playthrough of theirs (Finish and Drop end it; a rewatch is a
-  /// run of its own). It is never stored. Whether they are watching it now or
+  /// run of its own), or one they never finished and watched on after they
+  /// last dropped it. It is never stored. Whether they are watching it now or
   /// stopped is [MediaState.watchingNow].
   MediaPlaythrough? watchingOf(String person) {
     if (type != 'Show' && type != 'Season') return null;
     final total = watchTotal, seen = watched[person] ?? 0;
     if (total == null || seen <= 0 || seen >= total) return null;
     if (activesOf(person).isNotEmpty) return null;
-    final last = playthroughsOf(
-      person,
-    ).where((p) => p.state != 'planned').lastOrNull;
-    if (last != null) return null;
+    final over = playthroughsOf(person).where((p) => p.state != 'planned');
+    if (over.isNotEmpty) {
+      final seen = lastWatch(person);
+      if (seen == null ||
+          over.any(
+            (p) =>
+                p.state != 'dropped' ||
+                p.finished == null ||
+                seen.compareTo(p.finished!) <= 0,
+          )) {
+        return null;
+      }
+    }
     return MediaPlaythrough._(
       mediaDerivedId('media-playthrough', '$id\nwatching\n$person'),
       'inProgress',
