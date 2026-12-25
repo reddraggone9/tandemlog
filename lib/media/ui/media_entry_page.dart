@@ -1066,8 +1066,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           ? s.nextViewingOf(e, me)
           : null;
       final first = begins == null ? null : nextEpisode(s, e);
+      final offered = nextEpisode(s, e);
       final shared = planned == null || s.goesOnWithout(e, me, planned)
-          ? s.marksFor(e, me)
+          ? s.marksFor(e, me, episode: offered)
           : const <String>[];
       final withOthers = shared.any((p) => p != me);
       final going = s.watchingNow(e, me) != null;
@@ -1094,7 +1095,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           ...rows,
         ],
         // What waits in the Together backlog, as one they planned.
-        if (withOthers && !going && s.sharedRow(e, me) != null) ...[
+        if (withOthers &&
+            !going &&
+            s.sharedRow(e, me, episode: offered) != null) ...[
           _heading('Next viewing'),
           _Line(
             key: const ValueKey('media-entry-next-with'),
@@ -1241,16 +1244,15 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           _Line(
             key: ValueKey('media-entry-who-with$suffix'),
             label: 'Who with',
-            // One that new episodes reopened, watched again in a list: as a
-            // mark on the page counts.
-            value: switch (p.recorded
-                ? s.showViewingOf(e, me)?.run.everyone.toList() ??
-                      s.passOf(e, me)?.people
-                : null) {
-              final who? when who.length > 1 => 'With ${_othersOf(who)}',
-              _? => 'Just me',
-              null => withText,
-            },
+            // Of one that new episodes reopened, as a mark on the page counts.
+            value: !p.recorded
+                ? withText
+                : switch (_othersOf(
+                    s.marksFor(e, me, episode: nextEpisode(s, e)),
+                  )) {
+                    '' => 'Just me',
+                    final others => 'With $others',
+                  },
           )
         else if (withText != 'Solo')
           _Line(label: 'Company', value: withText),

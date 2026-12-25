@@ -2736,6 +2736,15 @@ class MediaState {
     if (showViewingOf(e, person) case final part?) {
       return part.run.everyone.toList();
     }
+    // On the show's page, a season they started as a viewing of its own.
+    if (e.type == 'Show' && episode != null) {
+      final season = MediaPass._at(episode).season;
+      for (final x in showEntriesOf(e)) {
+        if (x.type != 'Season' || x.place!.season != season) continue;
+        final own = x.activesOf(person).where((p) => !p.recorded && !p.derived);
+        if (own.isNotEmpty) return own.first.everyone.toList();
+      }
+    }
     final run = e.activesOf(person).where((p) => !p.derived).firstOrNull;
     final pass = passOf(e, person);
     // One nobody started, reopened by new episodes, is not what a list has them
@@ -2749,15 +2758,6 @@ class MediaState {
       return [person];
     }
     if (plannedWith(e, person) case final people?) return people;
-    // A shared row is hidden while one of them has a viewing of their own.
-    if (pass != null &&
-        [e, if (e.type == 'Season') ?_showOf(e)].any(
-          (x) => pass.people.any(
-            (p) => p != person && playingFor(x, p, 'Together'),
-          ),
-        )) {
-      return [person];
-    }
     return pass?.people ??
         sharedRow(e, person, episode: episode)?.people ??
         [person];
@@ -2789,8 +2789,8 @@ class MediaState {
   /// people: its own row (of a season, also its show's), else a row of the
   /// season or [episode] marked, or a list's with it in it. [entry]: whose own
   /// row it is, of [e] or its show; null: another. Null: none, it is done or
-  /// counts from a later day, one of them has a viewing of it going, or
-  /// [person] has a Solo row of it or is watching it on their own now.
+  /// counts from a later day, or one of them has it as their own: a viewing
+  /// going, a plan or a Solo row of it, or watching it alone now.
   ({MediaEntry? entry, List<String> people})? sharedRow(
     MediaEntry e,
     String person, {
@@ -2801,14 +2801,6 @@ class MediaState {
     if (q == null || q.people.length < 2) return null;
     final people = q.people;
     final whole = [e, if (e.type == 'Season') ?_showOf(e)];
-    if (whole.any(
-      (x) =>
-          people.any((p) => playingFor(x, p, 'Together')) ||
-          (queue(person, 'Solo')?.rows.any((r) => r.target == x.id) ?? false) &&
-              !x.doneLast(person),
-    )) {
-      return null;
-    }
     bool begun(String? since) => since == null || since.compareTo(today) <= 0;
     MediaEntry? own;
     var found = false;
@@ -2821,6 +2813,18 @@ class MediaState {
                 x.type == 'Episode' && x.place!.episode == episode))
           x,
     ];
+    // One of them has it as their own: going, planned, or in their backlog.
+    if (parts.any(
+      (x) => people.any(
+        (p) =>
+            _apart(x, p) ||
+            x.plannedOf(p)?.everyone.length == 1 ||
+            (queue(p, 'Solo')?.rows.any((r) => r.target == x.id) ?? false) &&
+                !x.doneLast(p),
+      ),
+    )) {
+      return null;
+    }
     for (final x in parts) {
       final row = q.rows.where((r) => r.target == x.id).firstOrNull;
       if (row == null ||
@@ -2846,10 +2850,21 @@ class MediaState {
         ),
       );
     }
-    return !found || _aloneNow(e, person, people)
+    return !found || people.any((p) => _aloneNow(e, p, people))
         ? null
         : (entry: own, people: people);
   }
+
+  /// Whether [person] has a viewing of [e] going that hides a Together row of
+  /// it ([playingFor]): one somebody started, or a shared one new episodes
+  /// reopened.
+  bool _apart(MediaEntry e, String person) => e
+      .activesOf(person)
+      .any(
+        (p) =>
+            !p.derived &&
+            !(p.recorded && mediaCompany(p, person) == MediaCompany.solo),
+      );
 
   /// Whether [person] is watching [e] on their own now: of the episodes they
   /// saw last, in the last three months, one of the others of [people] hasn't
@@ -3180,7 +3195,14 @@ class MediaState {
   }
 
   MediaPass? _passIn(_CountedAgain a, MediaEntry e, String person) {
-    final people = a.queue.people, own = e.place?.season;
+    final own = e.place?.season;
+    final whole = [e, if (own != null) ?_showOf(e)];
+    // While one of the others has a viewing of their own, the row they share is
+    // hidden, and what [person] watches again by it is theirs alone.
+    final people =
+        a.queue.people.any((p) => p != person && whole.any((x) => _apart(x, p)))
+        ? [person]
+        : a.queue.people;
     // One they started is what they are watching.
     if ([
       e,

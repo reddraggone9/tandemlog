@@ -946,7 +946,7 @@ void registerMediaRewatchWithTests() {
     test('someone who has it in their Solo backlog too: theirs', () {
       final x = waiting(solo: [kim]);
       expect(x.s.marksFor(x.e, kim), [kim]);
-      expect(x.s.marksFor(x.e, dana), [kim, dana]);
+      expect(x.s.marksFor(x.e, dana), [dana]);
     });
 
     test('one of them started it alone: a mark of the other is their own', () {
@@ -958,7 +958,7 @@ void registerMediaRewatchWithTests() {
     test('planned alone, first viewing: hers', () {
       final x = waiting()..plan([kim]);
       expect(x.s.marksFor(x.e, kim), [kim]);
-      expect(x.s.marksFor(x.e, dana), [kim, dana]);
+      expect(x.s.marksFor(x.e, dana), [dana]);
     });
 
     test('a season there: only its episodes', () {
@@ -1006,6 +1006,77 @@ void registerMediaRewatchWithTests() {
       );
       expect(x.s.marksFor(x.e, kim), [kim, dana]);
       expect(x.s.marksFor(x.e, dana), [kim, dana]);
+      final notices = await _page(tester, x);
+      expect(find.text('With Dana'), findsOneWidget);
+      expect(find.text('Just me'), findsNothing);
+      await _page(tester, x, season: 3);
+      expect(notices, isEmpty);
+    });
+
+    testWidgets('one is watching it alone: a tap of the other is their own', (
+      tester,
+    ) async {
+      final x = waiting()..watch(_eps(1), '2026-12-14', [kim]);
+      final notices = await _page(tester, x, person: dana);
+      await _tap(tester, find.text('Watched S1E1'));
+      expect(notices, ['Watched Harbor Lights S1E1']);
+      expect((x.count(), x.count(dana)), (4, 1));
+      expect(x.plays(), isEmpty);
+    });
+
+    test(
+      "a season somebody started alone is theirs on the show's page too",
+      () {
+        final x = waiting(season: 2);
+        x.ops.apply(
+          (s) => startChanges(
+            s,
+            x.season[1],
+            person: kim,
+            who: [kim],
+            started: '2026-12-10',
+          ),
+        );
+        expect(x.s.marksFor(x.e, kim, episode: 's2e1'), [kim]);
+        expect(x.s.marksFor(x.e, dana, episode: 's2e1'), [dana]);
+      },
+    );
+
+    testWidgets('a season there: the page of the show says whom it is for', (
+      tester,
+    ) async {
+      final x = waiting(season: 1);
+      final notices = await _page(tester, x);
+      expect(find.text('With Dana'), findsOneWidget);
+      await _tap(tester, find.text('Watched S1E1'));
+      expect(notices.single, endsWith('with Dana'));
+    });
+
+    test('a mark from before a drop begins nothing', () {
+      final x = waiting()..watch(['s1e1'], '2026-12-10');
+      x.ops.apply(
+        (s) => dropChanges(s, x.show, person: kim, date: '2026-12-14'),
+      );
+      x.watch(['s1e2'], '2026-12-12');
+      expect(x.plays().map((p) => p.$1), ['dropped']);
+      x.watch(['s1e3'], _today);
+      expect(x.plays().last, ('inProgress', _today, null, 2));
+    });
+
+    test("a season's last episode, on its page, begins the show's viewing", () {
+      final x = waiting(
+        before: {
+          for (final p in [kim, dana]) ..._seen(p, _eps(1, 1, 3), '2026-12-10'),
+        },
+      )..watch(['s1e4'], _today, [kim, dana]);
+      final y = waiting(
+        before: {
+          for (final p in [kim, dana]) ..._seen(p, _eps(1, 1, 3), '2026-12-10'),
+        },
+      );
+      y.watch(['s1e4'], _today, [kim, dana], y.season[0]);
+      expect(y.plays(), x.plays());
+      expect((y.count(), y.count(dana)), (4, 4));
     });
   });
 
@@ -1031,8 +1102,13 @@ void registerMediaRewatchWithTests() {
       expect(notices.single, endsWith('S1E1'));
       expect(x.days('s1e1', dana), ['2026-11-01']);
       expect(x.plays().last, ('inProgress', _today, null, 1));
-      // The other one's tap is by the row.
-      expect(x.s.marksFor(x.e, dana), [dana]);
+      // So is the other one's, and her way through goes on by itself.
+      final hers = await _page(tester, x, person: dana, season: season);
+      for (var n = 1; n <= 3; n++) {
+        await _tap(tester, find.text('Watched S1E$n'));
+        expect(hers.last, endsWith('S1E$n'));
+        expect((x.count(), x.count(dana)), (1, n));
+      }
     });
   }
 

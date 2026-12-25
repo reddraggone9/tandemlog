@@ -1163,7 +1163,10 @@ List<MediaChange> watchChanges(
   }
   final total = e.watchTotal;
   // Out of the Together backlog it begins as one they planned does.
-  final begins = _rowBegins(state, e, person: person, who: people, day: day);
+  final row = _rowBegins(state, e, person: person, who: people, day: day);
+  // Its show's begins also with the last one of a season.
+  if (row != null && row.subject != entry) out.add(row);
+  final begins = row?.subject == entry ? row : null;
   if (total == null) return [...out, ?begins];
   final seen = [
     for (final p in people)
@@ -1306,7 +1309,14 @@ MediaChange? _rowBegins(
       row.people.any(
         (p) => x.plannedOf(p) != null || x.activesOf(p).any((r) => !r.derived),
       ) ||
-      _beforeLast(state, x, row.people, day)) {
+      _beforeLast(state, x, row.people, day) ||
+      x.playthroughs.any(
+        (r) =>
+            r.state == 'dropped' &&
+            r.finished != null &&
+            r.everyone.any(row.people.contains) &&
+            compareMediaDates(day, r.finished!) < 0,
+      )) {
     return null;
   }
   return startChanges(

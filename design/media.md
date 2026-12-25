@@ -441,20 +441,24 @@ regenerated once a stable release writes Media).
   `MediaState.marksFor`, first that applies:
   1. the people of the viewing P has going (a season's: its show's). One that
      only new episodes reopened counts here when it was watched together; alone,
-     it says nothing of a row they share.
+     it says nothing of a row they share. On a show's page a season somebody
+     started as a viewing of its own is that.
   2. P's own plan: P. It waits while P is in the middle of watching it again
      with others by a row: that goes on, and has the button.
   3. the people of a plan with others (below).
-  4. the people of the row or list that counts it again from a day, unless one
-     of the others has a viewing of their own going (the row is hidden then).
+  4. the people of the row or list that counts it again from a day. While one of
+     the others has a viewing of their own going, the row is hidden, and P's way
+     through it again is P's alone: count, next episode and marks.
   5. the people of the Together row it waits in (`MediaState.sharedRow`): its
      own, its show's, one of the season or episode marked, or a list's there.
-     Not when P is watching it alone now (one of the episodes P saw last, in the
-     last three months, somebody else in the row hasn't seen in that time), has
-     a Solo row of it too, or one of them has a viewing going.
+     Not while anyone in the row has it as their own: a viewing going, a plan or
+     a Solo row of it, or watching it alone now (one of the episodes they saw
+     last, in the last three months, somebody else in the row hasn't seen in
+     that time). It is the same whoever taps, so nobody who is further on by
+     themselves is put back to the first episode.
   6. P.
   - Marked for everyone in a show's or season's own row, on a day in the last
-    three months and not before one of them last finished it, a viewing of them
+    three months and not before one of them last finished or dropped it, a viewing of them
     begins, as a planned one does: In progress has it under Together, the row
     comes back with Drop. Not for a row that has them all watching it again from
     a day, nor through a list, which show how far they are themselves.
