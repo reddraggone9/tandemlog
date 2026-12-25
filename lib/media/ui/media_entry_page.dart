@@ -971,6 +971,37 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     );
   }
 
+  /// A season watched as part of its show drops the show, and says so.
+  String _dropLabel(MediaEntry e) =>
+      s.watchedAsPartOf(e, me) == null ? 'Drop' : 'Drop show';
+
+  /// Drop [run], or what is watched of [e] without one; the notice says what
+  /// was dropped, and for whom.
+  Future<void> _drop(MediaEntry e, [MediaPlaythrough? run]) {
+    List<MediaChange> plan(MediaState st) => dropChanges(
+      st,
+      e.id,
+      person: me,
+      date: today,
+      playthroughId: run?.id,
+      household: widget.people.keys,
+    );
+    var label = 'Dropped ${e.title}';
+    for (final c in plan(s)) {
+      final p = c.value['playthrough'];
+      if (p is! Map || p['state'] != 'dropped') continue;
+      final x = s.entries[c.subject]!;
+      final who = [
+        ...?(p['who'] as List?)?.cast<String>() ??
+            x.playthroughs.where((y) => y.id == p['id']).firstOrNull?.who,
+      ];
+      label =
+          'Dropped ${x.title}'
+          '${who.any((y) => y != me) ? ' with ${_othersOf(who)}' : ''}';
+    }
+    return _apply(label, plan, offer: true);
+  }
+
   List<Widget> _yourPlaythrough(MediaEntry e, List<MediaPlaythrough> runs) {
     final rows = _sourceRows(e);
     if (runs.isEmpty && mediaWatchType(e.type)) {
@@ -989,17 +1020,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           if (watching != null)
             OutlinedButton(
               key: const ValueKey('media-entry-drop'),
-              onPressed: () => _apply(
-                'Stop watching ${e.title}',
-                (st) => dropChanges(
-                  st,
-                  e.id,
-                  person: me,
-                  date: today,
-                  household: widget.people.keys,
-                ),
-              ),
-              child: const Text('Drop'),
+              onPressed: () => _drop(e),
+              child: Text(_dropLabel(e)),
             ),
           // A list has them watching it again already.
           if (planned == null && watching == null && s.passOf(e, me) == null)
@@ -1168,18 +1190,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           ),
           OutlinedButton(
             key: ValueKey('media-entry-drop$suffix'),
-            onPressed: () => _apply(
-              'Drop ${e.title}',
-              (st) => dropChanges(
-                st,
-                e.id,
-                person: me,
-                date: today,
-                playthroughId: p.id,
-                household: widget.people.keys,
-              ),
-            ),
-            child: const Text('Drop'),
+            onPressed: () => _drop(e, p),
+            child: Text(_dropLabel(e)),
           ),
         ],
         // A run's action (rc.8, request 2026-12-14 "Move it out" of the

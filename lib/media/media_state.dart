@@ -3021,7 +3021,10 @@ class MediaState {
   /// episodes brought back ([MediaPlaythrough.recorded]). Never stored.
   MediaPlaythrough? watchingOf(MediaEntry e, String person) {
     final pass = passOf(e, person);
-    if (pass == null) return e.watchingOf(person);
+    if (pass == null) {
+      final p = e.watchingOf(person);
+      return p != null && _showDropped(e, person) ? null : p;
+    }
     if (pass.watched == 0 || e.activesOf(person).any((p) => !p.recorded)) {
       return null;
     }
@@ -3046,6 +3049,37 @@ class MediaState {
       -1,
       derived: true,
     );
+  }
+
+  /// The show that season [e] belongs to, when [person]'s viewing of the season
+  /// is a part of theirs of the show: they have that going or stopped it, and
+  /// didn't start the season as a viewing of its own. In progress shows the
+  /// show then, and Drop on the season ends that.
+  MediaEntry? watchedAsPartOf(MediaEntry e, String person) {
+    if (e.type != 'Season' || e.activesOf(person).any((p) => !p.recorded)) {
+      return null;
+    }
+    final show = _showOf(e);
+    return show != null &&
+            (watchingOf(show, person) != null ||
+                show.activesOf(person).isNotEmpty)
+        ? show
+        : null;
+  }
+
+  MediaEntry? _showOf(MediaEntry season) =>
+      showEntriesOf(season).where((x) => x.type == 'Show').firstOrNull;
+
+  /// [person] dropped the show of [season], and watched nothing of the season
+  /// after that.
+  bool _showDropped(MediaEntry season, String person) {
+    if (season.type != 'Season') return false;
+    final last = _showOf(
+      season,
+    )?.playthroughsOf(person).where((p) => p.state != 'planned').lastOrNull;
+    if (last?.state != 'dropped') return false;
+    final day = last!.finished, seen = season.lastWatch(person);
+    return day == null || seen == null || seen.compareTo(day) <= 0;
   }
 
   /// The day three months before today: a show watched partway is being
@@ -3505,9 +3539,7 @@ class MediaPersonView {
                 .showEntriesOf(e)
                 .any(
                   (x) =>
-                      x.type == 'Show' &&
-                      (state.goingOf(x, person).isNotEmpty ||
-                          _dropped(x, person, e)),
+                      x.type == 'Show' && state.goingOf(x, person).isNotEmpty,
                 )) {
           continue;
         }
@@ -3534,17 +3566,6 @@ class MediaPersonView {
         ),
     ];
   }();
-
-  /// [person] dropped [show], and watched nothing of [season] after that.
-  static bool _dropped(MediaEntry show, String person, MediaEntry season) {
-    final last = show
-        .playthroughsOf(person)
-        .where((p) => p.state != 'planned')
-        .lastOrNull;
-    if (last?.state != 'dropped') return false;
-    final day = last!.finished, seen = season.lastWatch(person);
-    return day == null || seen == null || seen.compareTo(day) <= 0;
-  }
 
   /// [inProgress] in household order (design/media.md §8 In progress): the
   /// groups of games the household's first person plays (on their own
@@ -3745,7 +3766,7 @@ class MediaPersonView {
         state.watchingOf(show, person) != null ||
         state.passOf(show, person) != null ||
         show.activesOf(person).isNotEmpty ||
-        _dropped(show, person, season);
+        state._showDropped(season, person);
     final found =
         <(MediaEntry, String)>[
           for (final e in state.visible)

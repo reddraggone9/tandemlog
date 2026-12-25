@@ -715,7 +715,8 @@ List<MediaChange> finishChanges(
 /// was (it was only hidden); a game with no row goes to the top of the
 /// queue that fits the playthrough's company. A finish the viewing had before
 /// new episodes came stays one ([_keptFinishes]), and what is dropped is a
-/// viewing of its own.
+/// viewing of its own. A season watched as part of its show
+/// ([MediaState.watchedAsPartOf]) drops the show.
 List<MediaChange> dropChanges(
   MediaState state,
   String entry, {
@@ -725,6 +726,12 @@ List<MediaChange> dropChanges(
   Iterable<String> household = const [],
 }) {
   final e = requireEntry(state, entry);
+  if (state.watchedAsPartOf(e, person) case final show?
+      when playthroughId == null ||
+          _endingUnstarted(state, e, person, playthroughId) != null ||
+          e.activesOf(person).any((p) => p.id == playthroughId)) {
+    return _dropShowOf(state, e, show, person, date, household);
+  }
   // Stop watching a show watched partway with no run: a dropped playthrough
   // of theirs (it was never stored), so it leaves In progress and its row
   // comes back.
@@ -763,6 +770,69 @@ List<MediaChange> dropChanges(
         ending: p.cameBack ? p.everyone : const [],
         household: household,
       ),
+  ];
+}
+
+/// [person] drops [show] on the page of its [season]. As a mark there counts
+/// for them alone while a viewing of the show is stored, so does this: someone
+/// else in it goes on with it.
+List<MediaChange> _dropShowOf(
+  MediaState state,
+  MediaEntry season,
+  MediaEntry show,
+  String person,
+  String? date,
+  Iterable<String> household,
+) {
+  // Their own before one they share.
+  final going = show.activesOf(person);
+  final p = state.watchingOf(show, person) != null
+      ? null
+      : going.where((p) => p.everyone.length == 1).firstOrNull ?? going.first;
+  return [
+    // The season's own finish, brought back by new episodes, stays one.
+    ..._keptFinishes(state, season, [person]),
+    // In the backlog already, by a row of the season's.
+    if (state.stoppedWatching(show, person) &&
+        state.queue(person, 'Solo')?.positionOf(season.id) != null)
+      queueRemoveChange(state, person, 'Solo', season.id),
+    if (p == null || p.everyone.length == 1)
+      ...dropChanges(
+        state,
+        show.id,
+        person: person,
+        date: date,
+        playthroughId: p?.id,
+        household: household,
+      )
+    else ...[
+      if (p.cameBack)
+        ..._keptFinishes(state, show, [person])
+      else
+        playthroughChange(state, show.id, _without(p, {person})),
+      playthroughChange(state, show.id, {
+        // No start: one of theirs alone would pass for a rewatch.
+        ..._ended(
+          'dropped',
+          who: [person],
+          like: p,
+          finished: date,
+          level: 'unknown',
+        ),
+        'watchers': <String>[],
+      }),
+      if (p.who.contains(person))
+        ..._rowAfterDrop(
+          state,
+          show,
+          person,
+          mediaCompany(p, person) == MediaCompany.together
+              ? 'Together'
+              : 'Solo',
+          ending: p.cameBack ? [person] : const [],
+          household: household,
+        ),
+    ],
   ];
 }
 
