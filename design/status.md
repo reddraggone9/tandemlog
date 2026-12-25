@@ -243,6 +243,14 @@ filter for the Solo backlog; goals on their own line; the only platform of a
 game needs no choice. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.19/README.md).
 
+[2026.12.1-rc.20](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.20)
+(build 149, prerelease 2026-12-24, in the owner's trial): what doesn't count in
+a list folds into one line at its end; a show that a list has you watch again
+goes on and counts from there on its page, in In progress and in the backlog;
+a list says how far you are in its show; a new search or filter starts at the
+top. No format change.
+[Evidence](../evidence/prerelease-2026.12.1-rc.20/README.md).
+
 2026.12.1-rc.20 (build 149, in preparation): what doesn't count in a list folds
 into one line at its end; a show watched again in a list goes on from there on
 its own page and rows; a list says how far one is in its show; a new search or
