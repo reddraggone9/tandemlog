@@ -463,7 +463,8 @@ regenerated once a stable release writes Media).
     begins, as a planned one does: In progress has it under Together, the row
     comes back with Drop. Not for a row that has them watching it again from a day
     and begun, nor through a list, which show how far they are themselves.
-  - The button offers the first episode they haven't both seen, not the tapper's
+  - The button offers the first episode they haven't both seen (ever: one of them
+    may have seen it all years ago), not the tapper's
     own next, and stands under `Next viewing` with `Who with`. While they are
     watching by a row, `Watching now` says `Who with`.
 - **A viewing planned with someone** (2026-12-25; until then the first episode

@@ -1058,11 +1058,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       final inside = now != null && now.watched > 0 && now.watched < now.total;
       final watching = part == null ? s.watchingOf(e, me) != null : inside;
       // A season they have seen, where the viewing planned of its show begins.
-      final begins =
-          planned == null &&
-              !watching &&
-              s.doneFor(e, me) &&
-              s.plannedViewingOf(e, me) != null
+      final begins = planned == null && !watching && s.doneFor(e, me)
           ? s.nextViewingOf(e, me)
           : null;
       final first = begins == null ? null : nextEpisode(s, e);
@@ -1097,6 +1093,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         // What waits in the Together backlog, as one they planned.
         if (withOthers &&
             !going &&
+            offered != null &&
             part == null &&
             s.plannedWith(e, me) == null) ...[
           _heading('Next viewing'),

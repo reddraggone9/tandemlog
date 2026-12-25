@@ -931,6 +931,73 @@ void registerMediaRewatchWithTests() {
       }
     });
 
+    for (final list in [true, false]) {
+      testWidgets(
+        'one has seen all of it before: evening after evening it goes '
+        'on (${list ? 'a list' : 'its row, a source first'})',
+        (tester) async {
+          final before = {
+            ..._seen(kim, _all, '2024-05-01'),
+            for (final p in [kim, dana])
+              ..._seen(p, ['s1e1', 's1e2'], '2026-12-14'),
+          };
+          final x = list ? _Show(before: before) : waiting(before: before);
+          if (list) {
+            final id = uid(900);
+            x.ops
+              ..apply(
+                (s) => [
+                  listChange(id, values: {'name': 'Coast', 'kind': 'Other'}),
+                  listChange(
+                    id,
+                    members: [
+                      {'entry': x.show, 'in': true},
+                    ],
+                  ),
+                ],
+              )
+              ..apply(
+                (s) => createRunChanges(
+                  s,
+                  id: uid(901),
+                  list: id,
+                  person: kim,
+                  queue: 'Together',
+                  household: [kim, dana],
+                ),
+              );
+          }
+          for (final (n, person) in [(3, dana), (4, kim)]) {
+            final notices = await _page(tester, x, person: person);
+            await _tap(tester, find.text('Watched S1E$n'));
+            expect(notices.single, contains('S1E$n with'));
+            expect(x.days('s1e$n', dana), [_today]);
+          }
+          await _page(tester, x, person: dana);
+          expect(find.text('Watched S2E1'), findsOneWidget);
+          if (!list) expect((x.count(), x.count(dana)), (4, 4));
+        },
+      );
+    }
+
+    testWidgets('a season both are through offers nothing on its page', (
+      tester,
+    ) async {
+      final x = waiting(
+        before: {
+          for (final p in [kim, dana]) ..._seen(p, _all, '2024-05-01'),
+        },
+      );
+      x
+        ..watch(['s1e1', 's1e2'], _today, [kim, dana])
+        ..watch(['s1e3', 's1e4'], _today, [dana, kim]);
+      await _page(tester, x, season: 1);
+      expect(find.text('Watched S1E1'), findsNothing);
+      expect(find.text('Next viewing'), findsNothing);
+      await _page(tester, x);
+      expect(find.text('Watched S2E1'), findsOneWidget);
+    });
+
     test('evenings a source recorded for each apart: still both', () {
       final x = waiting(
         before: {

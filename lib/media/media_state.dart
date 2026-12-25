@@ -129,26 +129,6 @@ class MediaPlaythrough {
     order,
   );
 
-  /// One of [who] begun on [day], as [_startedOn] of one they had planned.
-  factory MediaPlaythrough._between(List<String> who, String day) =>
-      MediaPlaythrough._(
-        '',
-        'inProgress',
-        who,
-        const [],
-        null,
-        null,
-        day,
-        null,
-        'unknown',
-        null,
-        null,
-        null,
-        null,
-        const {},
-        -1,
-      );
-
   /// This viewing as finished on [day] ([MediaEntry._watchedOut]).
   MediaPlaythrough _finishedOn(String? day) => MediaPlaythrough._(
     id,
@@ -2947,8 +2927,7 @@ class MediaState {
   }
 
   /// What the viewing that a mark of show or season [e] by [person] begins
-  /// ([plannedViewingOf]), or that goes on with what waits in the Together
-  /// backlog ([sharedRow]), counts before it, as if it began today: its first
+  /// ([plannedViewingOf]) counts before it, as if it began today: its first
   /// episode is the one to offer. Null: none, a mark goes on with what they are
   /// watching ([plannedWith]), or a list says where they watch it again from.
   ({MediaEntry entry, MediaViewing viewing})? nextViewingOf(
@@ -2956,24 +2935,31 @@ class MediaState {
     String person,
   ) {
     final next = plannedViewingOf(e, person);
-    if (next == null) {
-      final row = passOf(e, person) == null && marksFor(e, person).length > 1
-          ? sharedRow(e, person)
-          : null;
-      final x = row?.entry ?? e;
-      return row == null
-          ? null
-          : (
-              entry: x,
-              viewing: x.viewing(MediaPlaythrough._between(row.people, today)),
-            );
-    }
+    if (next == null) return null;
     final (:entry, :plan) = next;
     if (passOf(entry, person) != null ||
         plan.everyone.length > 1 && plannedWith(e, person) == null) {
       return null;
     }
     return (entry: entry, viewing: entry.viewing(plan._startedOn(today)));
+  }
+
+  /// The episodes of show or season [e] that everyone has seen whom a mark by
+  /// [person] counts for because it waits in a row they share ([sharedRow]),
+  /// whenever that was: the one to offer is the first without. Null: a mark
+  /// doesn't count by such a row.
+  Set<String>? seenByRow(MediaEntry e, String person) {
+    if (passOf(e, person) != null ||
+        plannedViewingOf(e, person) != null ||
+        marksFor(e, person).length < 2) {
+      return null;
+    }
+    final row = sharedRow(e, person);
+    return row == null
+        ? null
+        : [
+            for (final p in row.people) e.episodesWatched(p),
+          ].reduce((a, b) => a.intersection(b));
   }
 
   /// The day planned viewing [plan] of show or season [e] began when [person]

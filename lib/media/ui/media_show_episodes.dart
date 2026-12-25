@@ -461,9 +461,15 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     }
     final plan = begins?.entry.id == e.id ? begins!.viewing : null;
     final from = _passOf(state, e)?.from;
-    final last = plan == null ? state.lastEpisode(e, episodePerson) : null;
+    // Of what waits for them together, the first they haven't both seen.
+    final row = plan == null ? state.seenByRow(e, episodePerson) : null;
+    final last = plan == null && row == null
+        ? state.lastEpisode(e, episodePerson)
+        : null;
     final seen =
-        plan?.seenBy(episodePerson) ?? state.shownEpisodes(e, episodePerson);
+        plan?.seenBy(episodePerson) ??
+        row ??
+        state.shownEpisodes(e, episodePerson);
     afters:
     for (final after in {last, null}) {
       bool skipped(int season, int episode) =>
