@@ -949,31 +949,35 @@ class MediaEntry {
   MediaPlaythrough? activeWith(String person, String key) =>
       activesOf(person).where((p) => p.companyKey(person) == key).firstOrNull;
 
+  /// Whether [person] watched this on a day after [day], the end of a viewing:
+  /// not within it when it is only a year or a month, nor when it is unknown.
+  bool watchedOnAfter(String person, String? day) {
+    final seen = lastWatch(person);
+    return day != null &&
+        seen != null &&
+        !seen.startsWith(day) &&
+        seen.compareTo(day) > 0;
+  }
+
   /// This show or season, watched partway by [person] without a run (rc.8,
   /// request 2026-12-14: "it would be cool if I could start something that's
   /// already had a few episodes synced in"): some but not all episodes
   /// watched (synced or entered), no run of theirs going, and no finished or
   /// dropped playthrough of theirs (Finish and Drop end it; a rewatch is a
-  /// run of its own), or one they never finished and watched on after they
-  /// last dropped it. It is never stored. Whether they are watching it now or
+  /// run of its own), unless their last such one was dropped and they watched
+  /// on after it ([watchedOnAfter]). It is never stored. Whether they are watching it now or
   /// stopped is [MediaState.watchingNow].
   MediaPlaythrough? watchingOf(String person) {
     if (type != 'Show' && type != 'Season') return null;
     final total = watchTotal, seen = watched[person] ?? 0;
     if (total == null || seen <= 0 || seen >= total) return null;
     if (activesOf(person).isNotEmpty) return null;
-    final over = playthroughsOf(person).where((p) => p.state != 'planned');
-    if (over.isNotEmpty) {
-      final seen = lastWatch(person);
-      if (seen == null ||
-          over.any(
-            (p) =>
-                p.state != 'dropped' ||
-                p.finished == null ||
-                seen.compareTo(p.finished!) <= 0,
-          )) {
-        return null;
-      }
+    final last = playthroughsOf(
+      person,
+    ).where((p) => p.state != 'planned').lastOrNull;
+    if (last != null &&
+        (last.state != 'dropped' || !watchedOnAfter(person, last.finished))) {
+      return null;
     }
     return MediaPlaythrough._(
       mediaDerivedId('media-playthrough', '$id\nwatching\n$person'),
@@ -3552,11 +3556,12 @@ class MediaState {
         .lastOrNull;
     final dropped = last?.state == 'dropped';
     if (!dropped && last?.state != 'finished') return false;
+    if (dropped) return !season.watchedOnAfter(person, last!.finished);
     final day = last!.finished, seen = season.lastWatch(person);
     // Finished nobody knows when, it may be what they are watching again.
-    if (day == null) return dropped;
+    if (day == null) return false;
     final order = seen?.compareTo(day) ?? -1;
-    if (order != 0 || dropped) return order <= 0;
+    if (order != 0) return order < 0;
     // On the day of the finish: a season seen to its last episode that day, or
     // the one they got furthest in, ended with it; another one they may have
     // begun again after it.
@@ -4253,8 +4258,14 @@ class MediaPersonView {
   late final List<MediaQueueRow> stopped = () {
     final q = state.queue(person, 'Solo');
     // Watched partway, it is going, stopped or waiting; or they dropped it.
+    // Not a show that is nowhere itself: Drop took its row out while it was
+    // stopped, and they watched on after that and stopped again.
+    bool rowDropped(MediaEntry show) =>
+        q?.hasRow(show.id) == true &&
+        q!.positionOf(show.id) == null &&
+        show.playthroughsOf(person).any((p) => p.state == 'dropped');
     bool standsForSeasons(MediaEntry show, MediaEntry season) =>
-        state.watchingOf(show, person) != null ||
+        state.watchingOf(show, person) != null && !rowDropped(show) ||
         state.passOf(show, person) != null ||
         show.activesOf(person).isNotEmpty ||
         state._showOver(season, person);

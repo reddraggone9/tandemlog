@@ -743,7 +743,12 @@ List<MediaChange> dropChanges(
       playthroughChange(
         state,
         entry,
-        _ended('dropped', who: who, finished: date, level: 'unknown'),
+        _ended(
+          'dropped',
+          who: who,
+          finished: _dropDay(e, who, date),
+          level: 'unknown',
+        ),
       ),
       ..._rowAfterDrop(
         state,
@@ -760,7 +765,13 @@ List<MediaChange> dropChanges(
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) throw const MediaInputFailure('Nothing to drop.');
   return [
-    ..._dropped(state, e, p, person: person, date: date),
+    ..._dropped(
+      state,
+      e,
+      p,
+      person: person,
+      date: _dropDay(e, p.everyone, date),
+    ),
     if (p.who.contains(person))
       ..._rowAfterDrop(
         state,
@@ -772,6 +783,18 @@ List<MediaChange> dropChanges(
         alone: _ownViewing(e, p),
       ),
   ];
+}
+
+/// The day a Drop on [date] is stored with: never before the last episode
+/// [people] watched of show or season [e], which a source in another time zone
+/// may have on the next day. Watched after the drop, that would bring it back.
+String? _dropDay(MediaEntry e, Iterable<String> people, String? date) {
+  if (date == null || !_isShow(e)) return date;
+  var day = date;
+  for (final p in people) {
+    if (e.watchedOnAfter(p, day)) day = e.lastWatch(p)!;
+  }
+  return day;
 }
 
 /// Whether [p] is a viewing of show or season [e] that one person started for
@@ -835,7 +858,7 @@ List<MediaChange> _dropShowOf(
           'dropped',
           who: [person],
           like: p,
-          finished: date,
+          finished: _dropDay(show, [person], date),
           level: 'unknown',
         ),
         'watchers': <String>[],
