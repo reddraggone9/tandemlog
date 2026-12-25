@@ -436,8 +436,12 @@ regenerated once a stable release writes Media).
     of it and hadn't before, also beside a viewing of the other one, and not of
     someone who is still behind. Seen whole before without a viewing (a source
     recorded it), watching an episode again records none; nor does watching the
-    rest after a finish said by hand, unless they dropped it since. `Watched all
-    of it` for someone with a viewing of their own ends that one.
+    rest after a finish said by hand, unless they dropped it since. When that
+    rest has no known day, the finish is of the day it was said, not of the
+    earlier one's. `Watched all of it` for someone with a viewing of their own
+    ends that one. In a rewatch each counts from its start.
+  - *Dropped by one of two*: someone in the viewing who has seen all of it has
+    finished it, on their last day; the drop is the others'.
   - *Not watched* (`_unfinishedBy`; the show and its seasons): a finish goes
     when it needs an episode that isn't watched any more. One from before new
     episodes goes only with the watch of its own day. When the episode was also
@@ -446,9 +450,9 @@ regenerated once a stable release writes Media).
     was. A rating, details, company or notes keep the viewing, going on. A finish
     said by hand stays; one stored because another viewing followed goes with
     the watch of its day.
-  - *The backlog after Drop*: a Together row that both had finished shows again
-    once they dropped the show together (`MediaState.rowDone`), as a Solo row
-    does. A list that waits for it is its place; one that counts the earlier
+  - *The backlog after Drop*: a Together row of a show stays, or shows again,
+    while one of its people dropped it last and hasn't seen all of it
+    (`MediaState.rowDone`), whatever they had finished before. A list that waits for it is its place; one that counts the earlier
     finish isn't.
   - *Watching an episode of an unknown day again* doesn't move the finish.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
