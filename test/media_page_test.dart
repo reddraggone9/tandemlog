@@ -827,6 +827,30 @@ void main() {
       return tester.state<_HostState>(find.byType(_Host));
     }
 
+    // Flutter on Windows can believe the Windows key held after its release
+    // (pointerSelectionGesture).
+    testWidgets(
+      'A Windows key whose release was lost: a click opens the row',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      }),
+      (tester) async {
+        final f = MediaUiFixture().build();
+        final opened = <String>[];
+        await _pump(tester, f, opened: opened);
+        tester.view.physicalSize = const Size(412, 2000);
+        await tester.pumpAndSettle();
+        await _choose(tester, 'media-view-backlog-solo');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        addTearDown(() => tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft));
+        await tester.tap(rowOf(f, shown(f).first));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('media-selection-bar')), findsNothing);
+        expect(opened, hasLength(1));
+      },
+    );
+
     testWidgets('Ctrl-click selects instead of opening; Shift-click a range; '
         'Esc and Clear end it', (tester) async {
       final f = MediaUiFixture().build();

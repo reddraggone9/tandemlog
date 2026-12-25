@@ -87,13 +87,16 @@ final _events = [
 ];
 
 void main() {
-  for (final modifier in [
-    LogicalKeyboardKey.controlLeft,
-    LogicalKeyboardKey.metaLeft,
+  for (final (modifier, platforms) in [
+    (LogicalKeyboardKey.controlLeft, TargetPlatformVariant.desktop()),
+    (
+      LogicalKeyboardKey.metaLeft,
+      TargetPlatformVariant.only(TargetPlatform.macOS),
+    ),
   ]) {
     testWidgets(
       '${modifier.keyLabel}-click on a Stock row starts and extends selection',
-      variant: TargetPlatformVariant.desktop(),
+      variant: platforms,
       (tester) async {
         final calls = await _pump(tester, _events);
         await _modifiedClick(tester, find.text('Beans'), modifier);
@@ -107,6 +110,22 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'A Windows key whose release was lost: a click edits the Stock row',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+    (tester) async {
+      await _pump(tester, _events);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      addTearDown(() => tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft));
+      await tester.tap(find.text('Beans'), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Food name'), findsOneWidget);
+    },
+  );
 
   testWidgets('long press on a Deleted row starts selection', (tester) async {
     await _pump(tester, _events);
