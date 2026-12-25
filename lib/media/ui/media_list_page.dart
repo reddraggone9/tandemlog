@@ -1866,7 +1866,14 @@ class _MemberRow extends StatelessWidget {
     // As many as its unfolded rows tick, while a viewing of it is going.
     final n = since == null
         ? ctx.state.viewingOf(e, ctx.person) != null
-              ? ctx.state.watchedNow(e, ctx.person)?.watched
+              ? switch (ctx.run) {
+                  null => ctx.state.watchedNow(e, ctx.person)?.watched,
+                  final run =>
+                    ctx.state
+                        .episodesOf(e, run.people)
+                        .where((x) => !x.startsWith('s0e'))
+                        .length,
+                }
               : e.watched[ctx.person]
         : ctx.state.episodesSince(e, ctx.person, since).length;
     return n == null || n == 0 || total == null || n >= total ? null : n;

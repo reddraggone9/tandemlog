@@ -349,17 +349,19 @@ regenerated once a stable release writes Media).
   (`MediaViewing`) works it out; nothing is stored.
   - *Where it starts*: its first episode, the lowest of the first day on which
     everyone in it had watched one since the start day (they share none: the
-    first anyone did). What they had seen before it lies behind them and counts;
-    for someone with nothing recorded from before the start, what the others
-    had.
+    first anyone did). What one of them had seen before it lies behind them all,
+    and counts: the other one's isn't always recorded. Not of someone who had
+    seen every episode there is: they are showing it to the other.
   - *From there on* someone counts only what they watched since the start day
     when they had seen that first episode before it: they are watching again.
     Someone who hadn't is going on, and all they have seen counts. So does it
-    once the last episode they watched is later than everything they had seen: a
-    new season, after a recap or with a season skipped. By the last day, so a
-    new episode watched in the middle of a rewatch doesn't end it for good.
-  - *A rewatch*, seen whole before, counts from its start day (rc.8), nothing
-    behind it. A finish with no episodes recorded says the show was seen.
+    once they have watched one later than everything they had seen: a new
+    season, after a recap or an old favourite. Started again at the very first
+    episode it stays a run of its own, whatever new one comes in between; with
+    a season skipped, Finish ends it. (Tried: by the last one watched. It went
+    back and forth with each mark, and a finish with it.)
+  - *A rewatch*, seen whole before, counts from its start day (rc.8). A finish
+    with no episodes recorded says the show was seen.
   - *Of two or more* it counts what each of them has. Someone with nothing
     recorded since it began, while another has, is left out: their watches
     aren't known. A person whose own count differs has a line of their own on
@@ -367,7 +369,7 @@ regenerated once a stable release writes Media).
     say whose). In a rewatch, which has its own line, everything ever watched is
     `Ever seen`, not a second `Progress`, and left out when it is all of it.
   - *Next* is the first episode without a tick after the one last watched; one
-    before it only when nothing follows. A watch that wasn't recorded for one of
+    before it only when nothing that is out follows. A watch that wasn't recorded for one of
     them, or an episode skipped, doesn't hold it back. So in every show, with a
     viewing or not.
   - *Finished* by its last episode (Watched out, below) once each person has
@@ -382,13 +384,15 @@ regenerated once a stable release writes Media).
     it without the others has a plain ✓ before the circle, not the filled one of
     what counts; its season says `you 2 of 4`.
   - *Not watched* takes back what was watched in it; what was before stays.
-    `Watched up to here…` offers no unknown day where it counts from one.
+    Marking offers no unknown day where it counts from one. `Watched up to
+    here…` on a day, before anything of it was watched, is its start for each of
+    them, also for who had seen those before.
   - With two viewings going, each In progress row counts its own; the page
     follows the one started last, as its buttons do.
   - A viewing with no start day counts everything watched, of two what both
     have; so does a show nobody is watching, each person's own. A list's run
-    counts by its own day, and shows the viewing's count while one is going and
-    it has none.
+    counts by its own day; with none it shows what its people have watched in
+    the viewing going, as its circles mark for them.
 - **Watching again in a list** (request 2026-12-24: seasons joined into
   shows, one of them again "from season 6", another "from the beginning").
   Goal: a person who watches a show again finds the episode they are on where

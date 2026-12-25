@@ -197,8 +197,9 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         [episodePerson];
     final seen = {
       for (final p in {...people, ...counted})
-        // The viewer's own rows say how far everyone in the viewing is.
-        p: owners == null
+        // The viewer's own rows say how far everyone in the viewing is; a
+        // list's run, how far its people are, who a mark there is for.
+        p: owners == null && episodeRunPeople == null
             ? state.shownEpisodes(e, p, since: since)
             : state.ownEpisodes(e, p, since: since),
     };
@@ -384,7 +385,8 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
               .where(
                 (s) =>
                     last == null ||
-                    (season: s.number, episode: s.episodes).isAfter(last),
+                    (season: s.number, episode: s.episodes).isAfter(last) &&
+                        mediaReleased(s.released, state.today),
               )
               .firstOrNull ??
           left.firstOrNull;
@@ -454,6 +456,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final from = _passOf(state, e)?.from;
     final last = state.lastEpisode(e, episodePerson);
     final seen = state.shownEpisodes(e, episodePerson);
+    afters:
     for (final after in {last, null}) {
       bool skipped(int season, int episode) =>
           (from != null && from.isAfter((season: season, episode: episode))) ||
@@ -472,7 +475,10 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         for (final x in _episodesOf(state, e, s.number)) {
           final id = 's${s.number}e${x.number}';
           if (!seen.contains(id) && !skipped(s.number, x.number)) {
-            return _aired(state, x) ? id : null;
+            if (_aired(state, x)) return id;
+            // Caught up, but for what was skipped.
+            if (after == null) return null;
+            continue afters;
           }
         }
         // What is left of it comes before the last one watched.
@@ -540,13 +546,13 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
           .where(
             (p) =>
                 !p.derived &&
-                p.who.contains(episodePerson) &&
                 // One nobody started, reopened by new episodes, is not what a
                 // list has them watch again.
                 !(p.recorded && state.passOf(e, episodePerson) != null),
           )
           .firstOrNull
-          ?.who ??
+          ?.everyone
+          .toList() ??
       state.passOf(e, episodePerson)?.people ??
       [episodePerson];
 
@@ -621,7 +627,10 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       if (again?.active == true && again!.started == null) return null;
       return state.viewingOf(parent, episodePerson) != null ||
               state.passOf(parent, episodePerson) != null
-          ? state.shownEpisodes(parent, episodePerson)
+          ? switch (episodeRunPeople) {
+              final people? => state.episodesOf(parent, people),
+              null => state.shownEpisodes(parent, episodePerson),
+            }
           : null;
     });
     return seen != null && !seen.contains(at.episode);
@@ -962,7 +971,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             who: _watchingWith(state, e),
             // Catching up says nothing about days, unless the run counts
             // from one: then one nobody knows adds nothing.
-            unknown: !upTo || !running,
+            unknown: !running,
             when: !upTo
                 ? MediaWatchedWhen.yesterday
                 : running
@@ -1000,7 +1009,16 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
               for (final p in r.who)
                 p: state.runEpisodes(e, p) ?? state.ownEpisodes(e, p),
             };
-            only = (p, x) => !have[p]!.contains(x);
+            // The first of a viewing of theirs, on a day: it is where it
+            // starts for all of them, also for who has seen it before.
+            final begins =
+                r.day != null &&
+                going != null &&
+                going.run.started != null &&
+                going.from == null;
+            only = begins
+                ? (p, x) => r.who.any((q) => !have[q]!.contains(x))
+                : (p, x) => !have[p]!.contains(x);
           }
         }
         episodeMarked(own?.id ?? e.id);

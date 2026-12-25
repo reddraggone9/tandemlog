@@ -159,6 +159,8 @@ String? mediaNextUp(
       return 'S${s.number}E$n';
     }
     final out = s.released;
+    // Not out yet: what was skipped, if anything, comes first.
+    if (last != null && !mediaReleased(out, today)) break;
     return 'Season ${s.number}'
         '${mediaReleased(out, today) ? '' : ' (${mediaShortDate(out!, today)})'}';
   }
