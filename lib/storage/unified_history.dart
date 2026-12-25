@@ -2306,20 +2306,21 @@ final class UnifiedHistory {
         proof.bytes.length == base &&
         proof.head == p['base_hash'] &&
         proof.digest == p['base_digest'];
-    final prefix = s.records.where(
-      (r) => r.writer == writer && r.sequence == seq,
-    );
+    // A writer's records are gap-free from 1 (checked while decoding).
+    final own = s.recordsByWriter[writer] ?? const <UnifiedRecord>[];
+    final last = seq > 0 && seq <= own.length ? own[seq - 1] : null;
     if (base < 0 ||
         seq < 0 ||
         (seq == 0
             ? base != 0 ||
                   p['base_hash'] != unifiedGenesis(m.space, m.epoch, writer)
-            : prefix.length != 1 ||
-                  prefix.single.hash != p['base_hash'] ||
-                  reserved.first.clock <= prefix.single.clock) ||
+            : last == null ||
+                  last.sequence != seq ||
+                  last.hash != p['base_hash'] ||
+                  reserved.first.clock <= last.clock) ||
         bytes.length < base ||
         (knownBase
-            ? (seq > 0 && prefix.single.clock.value != proof.clock?.value) ||
+            ? (seq > 0 && last!.clock.value != proof.clock?.value) ||
                   !_samePrefix(bytes, proof.bytes, base)
             : (base > 0 &&
                       (bytes[base - 1] != 10 ||
@@ -2477,6 +2478,7 @@ final class UnifiedHistory {
     if (sequence < 0 || sequence > own.length) {
       throw FormatFailure('In-memory action identity differs.');
     }
+    if (sequence == own.length) return _ownChain(m, snapshot);
     return UnifiedChain.after(
       m.space,
       m.epoch,
@@ -2484,6 +2486,32 @@ final class UnifiedHistory {
       own.take(sequence),
       sealedCount: _sealedCount(m, writer),
     );
+  }
+
+  /// This writer's chain after all its records in a snapshot: a function of
+  /// those immutable records and [UnifiedManifest]'s converted count. A
+  /// confirmed save extends its base's chain, so a save doesn't walk every
+  /// earlier one.
+  final _ownChains = Expando<UnifiedChain>('Own chain of a snapshot');
+
+  /// A copy; the caller may advance it.
+  UnifiedChain _ownChain(UnifiedManifest m, UnifiedSnapshot s) {
+    final known = _ownChains[s], sealedCount = _sealedCount(m, writer);
+    if (known != null &&
+        known.space == m.space &&
+        known.epoch == m.epoch &&
+        known.sealedCount == sealedCount) {
+      return known.copy();
+    }
+    final chain = UnifiedChain.after(
+      m.space,
+      m.epoch,
+      writer,
+      s.recordsByWriter[writer] ?? const [],
+      sealedCount: sealedCount,
+    );
+    _ownChains[s] = chain;
+    return chain.copy();
   }
 
   /// Reserve final canonical bytes before native receipts/onPrepared callbacks.
@@ -2584,15 +2612,7 @@ final class UnifiedHistory {
     final effects = <UnifiedEffect>[];
     var effectBytes = 0;
     var semanticSequence = logicalSequence;
-    final ownRecords =
-        snapshot.recordsByWriter[writer] ?? const <UnifiedRecord>[];
-    final ownChain = UnifiedChain.after(
-      manifest.space,
-      manifest.epoch,
-      writer,
-      ownRecords,
-      sealedCount: _sealedCount(manifest, writer),
-    );
+    final ownChain = _ownChain(manifest, snapshot);
     if (ownChain.logical != semanticSequence) {
       // Ids of live ops are derived from this file alone (format v6).
       throw FormatFailure(
@@ -2960,6 +2980,8 @@ final class UnifiedHistory {
       }
     }
     result._logicalHeads = Map.unmodifiable(logical);
+    _ownChains[result] = _ownChain(manifest, prepared.base)
+      ..advance(prepared.record);
     result._clock = prepared.record.clock;
     result._clockKnown = true;
     _verifiedTaskRevisions[result] = prepared.taskRevision;

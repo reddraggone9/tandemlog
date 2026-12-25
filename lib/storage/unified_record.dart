@@ -869,6 +869,19 @@ class UnifiedChain {
     required this.logical,
     this.clock,
   });
+
+  /// The same position, to advance on its own.
+  UnifiedChain copy() => UnifiedChain.resume(
+    space,
+    epoch,
+    writer,
+    sealedCount: sealedCount,
+    sequence: sequence,
+    head: head,
+    observed: observed,
+    logical: logical,
+    clock: clock,
+  );
   final String space, epoch, writer;
   final int sealedCount;
   int sequence = 0;
