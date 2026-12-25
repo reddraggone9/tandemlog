@@ -251,9 +251,12 @@ a list says how far you are in its show; a new search or filter starts at the
 top. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.20/README.md).
 
-2026.12.1-rc.21 (build 150, in preparation): Drop, Finish and Not watched keep
-the finishes a show had before, with their days, and each of two people gets
-their own; a dropped show stands once in the backlog. No format change.
+[2026.12.1-rc.21](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.21)
+(build 150, prerelease 2026-12-24, in the owner's trial): Drop, Finish and Not
+watched keep the finishes a show had before, with their days; when one of two
+people drops a show the other has seen whole, the other gets the finish; a
+dropped show stands once in the backlog. No format change.
+[Evidence](../evidence/prerelease-2026.12.1-rc.21/README.md).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
