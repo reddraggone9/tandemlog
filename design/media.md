@@ -363,8 +363,9 @@ regenerated once a stable release writes Media).
   - *Of two or more* it counts what each of them has. Someone with nothing
     recorded since it began, while another has, is left out: their watches
     aren't known. A person whose own count differs has a line of their own on
-    the page (`Dana 10 of 12 episodes`). In a rewatch, which has its own line,
-    everything ever watched is `In all`, not a second `Progress`.
+    the page: `Together 4 of 12`, `You 10 of 12` (UX review: `Progress` didn't
+    say whose). In a rewatch, which has its own line, everything ever watched is
+    `Ever seen`, not a second `Progress`, and left out when it is all of it.
   - *Next* is the first episode without a tick after the one last watched; one
     before it only when nothing follows. A watch that wasn't recorded for one of
     them, or an episode skipped, doesn't hold it back. So in every show, with a
@@ -374,10 +375,12 @@ regenerated once a stable release writes Media).
   - *Until the first episode is watched* nothing says whether it goes on or
     starts again: everything seen counts, of two what both have.
   - *What was seen another time* has no tick, only the empty circle; its season
-    says `seen 2021` (`seen before`, `7 seen before`), and the episode's menu the
-    day. Tried on paper: ↻ on every such episode; twelve of them say what the
+    says `seen 2021` (`7 seen 2016–2021`, `seen before` when a day isn't known),
+    and the episode's menu the day: `Not watched on Mar 3, 2021`, so it is clear
+    which watch that takes back. Tried on paper: ↻ on every such episode; twelve of them say what the
     season's line does, beside a circle to tap. An episode the viewer has seen in
-    it without the others has their ✓ and the circle, its season `seen by you`.
+    it without the others has a plain ✓ before the circle, not the filled one of
+    what counts; its season says `you 2 of 4`.
   - *Not watched* takes back what was watched in it; what was before stays.
     `Watched up to here…` offers no unknown day where it counts from one.
   - With two viewings going, each In progress row counts its own; the page
@@ -1354,7 +1357,7 @@ Question: *what's in this list, in order, where am I and what's next?*
     viewing going or planned with someone the tap doesn't count for stays
     open; a plan it covers is finished, wherever the episode was marked.
   - *Until when:* the circle stays empty until the run shown counts the title.
-    One the viewer has seen without the others of a Together run has their ✓
+    One the viewer has seen without the others of a Together run has a plain ✓
     and then the circle. In a shared list, whose columns are each person's
     own, the viewer's circle goes with their own watch. While a show is
     watched again, an episode of it not seen this time has ↻ and the circle.

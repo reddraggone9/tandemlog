@@ -657,7 +657,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         if (counts.watched > 0 || e.watched[me] != null)
           _Line(
             key: ValueKey('media-entry-episodes-$me'),
-            label: 'Progress',
+            label: viewing!.run.everyone.any((p) => own(p) != null)
+                ? 'Together'
+                : 'Progress',
             value: '${counts.watched} of ${e.episodes}',
             source: _sourceLine(e, 'watches'),
           ),
@@ -665,19 +667,20 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           if (own(p) case final n?)
             _Line(
               key: ValueKey('media-entry-episodes-own-$p'),
-              label: _name(p),
-              value: '$n of ${e.episodes} episodes',
+              label: p == me ? 'You' : _name(p),
+              value: '$n of ${e.episodes}',
             ),
       ] else if (shows)
         for (final p in [me, ...widget.people.keys.where((k) => k != me)])
-          if (e.watched[p] != null)
+          // In a rewatch it is all of it, as a rule.
+          if (e.watched[p] != null && !(p == me && again && e.watchedAllBy(me)))
             _Line(
               key: ValueKey('media-entry-episodes-$p'),
               // Beside `This rewatch`: everything they ever watched.
               label: p != me
                   ? _name(p)
                   : again
-                  ? 'In all'
+                  ? 'Ever seen'
                   : 'Progress',
               value: p == me
                   ? '${e.watched[p]} of ${e.episodes}'

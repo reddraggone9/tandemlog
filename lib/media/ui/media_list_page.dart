@@ -1821,11 +1821,19 @@ class _MemberRow extends StatelessWidget {
           : icon;
     }
     if (done) {
-      final icon = Icon(
-        Icons.check_circle,
-        color: scheme.primary,
-        semanticLabel: 'Done',
-      );
+      // Theirs, with the circle for the others a Together run waits for.
+      final icon = _canMark(e)
+          ? Icon(
+              Icons.check,
+              size: 20,
+              color: scheme.onSurfaceVariant,
+              semanticLabel: 'Done by you',
+            )
+          : Icon(
+              Icons.check_circle,
+              color: scheme.primary,
+              semanticLabel: 'Done',
+            );
       // Done by this person and still the run's Next: a Together run waits
       // for the others (rc.13 review: a list whose first films one person
       // had seen showed no Next at all).

@@ -1244,10 +1244,7 @@ void main() {
       );
       for (final t in [first, film]) {
         expect(
-          find.descendant(
-            of: _row(f, t),
-            matching: find.byIcon(Icons.check_circle),
-          ),
+          find.descendant(of: _row(f, t), matching: find.byIcon(Icons.check)),
           findsOneWidget,
         );
         await tester.tap(mark(f, t));
@@ -1261,7 +1258,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey('media-show-fold-$other')));
       await tester.pumpAndSettle();
       expect(
-        find.descendant(of: _line('E1 '), matching: _watched()),
+        find.descendant(of: _line('E1 '), matching: find.byIcon(Icons.check)),
         findsOneWidget,
       );
       await tester.tap(_circle('E1 '));

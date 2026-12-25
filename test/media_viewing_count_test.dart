@@ -387,7 +387,7 @@ void main() {
     expect(find.text('8 of 12 episodes'), findsNothing);
     expect(find.text('Watched S2E1'), findsOneWidget);
     expect(
-      find.textContaining('4 episodes · seen 2021', findRichText: true),
+      find.textContaining('4 episodes · seen\u00a02021', findRichText: true),
       findsOneWidget,
     );
     // Season 2 is open: circles, no ticks but season 1's.
@@ -397,7 +397,7 @@ void main() {
     // An episode's menu says when it was.
     await tester.tap(find.textContaining('E2 Salt', findRichText: true));
     await tester.pumpAndSettle();
-    expect(find.text('Watched Mar 3, 2021'), findsOneWidget);
+    expect(find.text('Not watched on Mar 3, 2021'), findsOneWidget);
     await captureUx(tester, 'viewing-menu');
     await tester.tap(find.byKey(const ValueKey('media-episode-up-to')));
     await tester.pumpAndSettle();
@@ -424,23 +424,32 @@ void main() {
       ..watch([..._eps(2, 1, 2), ..._eps(3, 1, 4)], '2026-12-11', [dana]);
     await _page(tester, x, dana);
     expect(find.text('4 of 12'), findsOneWidget);
-    expect(find.text('10 of 12 episodes'), findsOneWidget);
+    expect(find.text('10 of 12'), findsOneWidget);
     expect(find.text('Watched S2E1'), findsOneWidget);
     // Season 1's ✓ and those of the two she saw alone, still to be marked.
-    expect(find.byIcon(Icons.check_circle), findsNWidgets(3));
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    expect(find.text('Together'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
     expect(find.byIcon(Icons.radio_button_unchecked), findsNWidgets(4));
     expect(
-      find.textContaining('4 episodes · seen by you', findRichText: true),
+      find.textContaining(
+        '4 episodes · you\u00a04\u00a0of\u00a04',
+        findRichText: true,
+      ),
       findsOneWidget,
     );
     expect(
-      find.textContaining('4 episodes · 2 seen by you', findRichText: true),
+      find.textContaining(
+        '4 episodes · you\u00a02\u00a0of\u00a04',
+        findRichText: true,
+      ),
       findsOneWidget,
     );
     await captureUx(tester, 'viewing-page-ahead');
     await _page(tester, x);
     expect(find.text('4 of 12'), findsOneWidget);
-    expect(find.text('10 of 12 episodes'), findsOneWidget);
+    expect(find.text('10 of 12'), findsOneWidget);
   });
 
   testWidgets('solo: someone who is not in it keeps their line', (
@@ -451,8 +460,37 @@ void main() {
       before: _seen(dana, _eps(1, 1, 4), '2020-01-01'),
     )..watch(_eps(1, 1, 4), '2026-12-10');
     await _page(tester, x);
-    expect(find.text('4 of 12'), findsOneWidget);
-    expect(find.text('4 of 12 episodes'), findsOneWidget);
+    expect(find.text('4 of 12'), findsNWidgets(2));
+    expect(find.text('Progress'), findsOneWidget);
+    expect(find.text('Dana'), findsOneWidget);
+  });
+
+  testWidgets('part of a season seen years ago: how many and when', (
+    tester,
+  ) async {
+    final x = _Show(
+      before: {
+        ..._seen(kim, ['s1e1', 's2e1'], '2016-06-12'),
+        ..._seen(kim, ['s2e3'], '2021-03-03'),
+        ..._seen(kim, ['s3e2']),
+      },
+    )..watch(['s1e1'], '2026-12-10');
+    await _page(tester, x);
+    for (final line in [
+      '2\u00a0seen\u00a02016–2021',
+      '1\u00a0seen\u00a0before',
+    ]) {
+      expect(
+        find.textContaining('4 episodes · $line', findRichText: true),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.textContaining('Season 3', findRichText: true));
+    await tester.pumpAndSettle();
+    await captureUx(tester, 'viewing-page-part');
+    await tester.tap(find.textContaining('E2 Salt', findRichText: true).last);
+    await tester.pumpAndSettle();
+    expect(find.text('Never watched'), findsOneWidget);
   });
 
   testWidgets('a rewatch: this one, and all of it apart', (tester) async {
@@ -465,12 +503,13 @@ void main() {
       ], '2016-06-12'),
     )..watch(_eps(1, 1, 2), '2026-12-10');
     await _page(tester, x);
+    await captureUx(tester, 'viewing-page-rewatch');
     expect(find.text('This rewatch'), findsOneWidget);
     expect(find.text('2 of 12 episodes'), findsOneWidget);
-    expect(find.text('In all'), findsOneWidget);
+    expect(find.text('Ever seen'), findsNothing, reason: 'all of it');
     expect(find.text('Progress'), findsNothing);
     expect(
-      find.textContaining('4 episodes · seen 2016', findRichText: true),
+      find.textContaining('4 episodes · seen\u00a02016', findRichText: true),
       findsNWidgets(2),
     );
   });
@@ -518,7 +557,10 @@ void main() {
       await tester.pumpAndSettle();
       if (!shared) {
         expect(
-          find.textContaining('4 episodes · seen 2021', findRichText: true),
+          find.textContaining(
+            '4 episodes · seen\u00a02021',
+            findRichText: true,
+          ),
           findsOneWidget,
         );
       }

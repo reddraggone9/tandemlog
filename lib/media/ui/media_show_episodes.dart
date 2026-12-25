@@ -205,27 +205,33 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final own = state.ownEpisodes(e, episodePerson, since: since);
     final ever = e.episodesWatched(episodePerson, specials: true);
     // What the viewer saw of a season that has no tick now: another time
-    // (`seen 2021`, `7 seen before`), or without the others.
+    // (`seen 2021`, `7 seen 2016–2021`), or without the others (`you 2 of 4`).
+    // Kept on one line each.
     String? before(MediaGuideSeason s) {
-      final n = _count(ever, s.number);
+      final n = _count(ever, s.number), mine = _count(own, s.number);
       if (owners != null ||
           n == 0 ||
           _count(seen[episodePerson]!, s.number) > 0) {
         return null;
       }
-      final part = n < s.episodes ? '$n ' : '';
-      if (_count(own, s.number) > 0) return '${part}seen by you';
-      final day = e.watches
-          .where(
-            (w) =>
-                w.person == episodePerson &&
-                (w.episode ?? '').startsWith('s${s.number}e'),
-          )
-          .firstOrNull
-          ?.day;
-      return part.isNotEmpty || day == null
-          ? '${part}seen before'
-          : 'seen ${day.substring(0, 4)}';
+      if (mine > 0) return 'you\u00a0$mine\u00a0of\u00a0${s.episodes}';
+      final last = <String, String?>{};
+      for (final w in e.watches) {
+        final x = w.episode;
+        if (w.person == episodePerson &&
+            x != null &&
+            x.startsWith('s${s.number}e')) {
+          last.putIfAbsent(x, () => w.day);
+        }
+      }
+      final years = [for (final day in last.values) ?day?.substring(0, 4)]
+        ..sort();
+      final when = years.length < last.length
+          ? 'before'
+          : years.first == years.last
+          ? years.first
+          : '${years.first}–${years.last}';
+      return '${n < s.episodes ? '$n\u00a0' : ''}seen\u00a0$when';
     }
 
     final out = <(String, Widget Function())>[];
@@ -831,6 +837,9 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     // Something before it isn't watched yet.
     final seen = state.shownEpisodes(e, me, since: since);
     final going = state.viewingOf(e, me);
+    // In what they are watching now; else it was another time.
+    final now =
+        id == null || state.ownEpisodes(e, me, since: since).contains(id);
     final behind =
         !whole &&
         (_seasonsOf(state, e).any(
@@ -883,9 +892,14 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
         if (watched && !viewing)
           MediaMenuItem(
             'not',
-            'Not watched',
+            // What it takes back.
+            now
+                ? 'Not watched'
+                : last == null
+                ? 'Never watched'
+                : 'Not watched on ${mediaDate(last, today: state.today)}',
             // When it was, last: the row has only its mark.
-            subtitle: last == null
+            subtitle: last == null || !now
                 ? null
                 : 'Watched ${mediaDate(last, today: state.today)}',
             icon: Icons.remove_circle_outline,
@@ -1019,12 +1033,14 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             mainAxisSize: MainAxisSize.min,
             spacing: 16,
             children: [
-              // Seen by the viewer, not yet by everyone the run waits for.
+              // Seen by the viewer, not yet by everyone the run waits for:
+              // not the mark of what counts.
               if (own)
                 Icon(
-                  Icons.check_circle,
-                  color: scheme.primary,
-                  semanticLabel: 'Watched',
+                  Icons.check,
+                  size: 20,
+                  color: scheme.onSurfaceVariant,
+                  semanticLabel: 'Watched by you',
                 ),
               Icon(
                 Icons.radio_button_unchecked,
