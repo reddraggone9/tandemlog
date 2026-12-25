@@ -1,13 +1,10 @@
-# 2026.12.1-rc.22
+# 2026.12.1-rc.23
 
-- A show you're watching now counts what you've watched in this run. A season you had only seen years ago has no ticks and says when you saw it, and the button offers the next episode for both of you.
+- When you plan to watch a show again with someone, marking its first episode now starts the rewatch for both of you, whoever marks it. Before, it only counted for the one who marked it, and the show stayed finished.
 
-  ![A show's page before and after: season 2, seen in 2021, no longer counts or has a tick; the button offers its first episode](media/rc22-20261225/viewing.png)
+  ![A show planned again with Dana, after marking the first episode: before, it still said 12 of 12; now it says This rewatch 1 of 12](media/rc23-20261225/rewatch.png)
 
-- When one of you is ahead, the show's page says how far you are together and how far you are yourself. Episodes only you have seen have a plain tick.
-- The next episode is the one after the last you watched, even if an earlier one was never marked.
-- On the page of a season you're watching as part of its show, the button now says Drop show and drops the show, so it leaves In progress. A notice says what was dropped, with Undo.
-- Phone games that can still be played now appear in their series.
-- On Windows, a click in Tasks, Food or Media could select a row instead of opening it after the Windows key had been used. It opens again.
-- Not watched on an episode from another time names the day it takes back.
-- When you mark an episode of a show you watch together, you can now choose Just me.
+- A planned viewing has a button for its first episode, on the show's page and on the page of the season it starts in.
+- A season's page now follows the show's current viewing: its count, ticks and next episode, and who a mark counts for.
+- Marking an episode with a date from before you last finished the show no longer uses up the plan.
+- In a rewatch together, the other person has a line of their own only when they are ahead.
