@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/domain/event.dart';
+import 'package:tandemlog/domain/layered_map.dart';
 import 'package:tandemlog/food/food_admission.dart';
 import 'package:tandemlog/food/food_record.dart';
 import 'package:tandemlog/food/inventory.dart';
@@ -379,6 +380,69 @@ void main() {
         );
         admission = next;
       }
+    },
+  );
+
+  test(
+    'a long run of saves equals full replay, also from an older admission',
+    () {
+      // Past the fold limit of the layered indexes, with adds, edits and Undo.
+      String container(int i) =>
+          '00000000-0000-4000-9000-${i.toRadixString(16).padLeft(12, '0')}';
+      final history = [
+        record(1, FoodAction.add, [
+          a,
+        ], details: const FoodDetails(name: 'Beans')),
+      ];
+      var admission = admitFoodRecords(history);
+      final first = admission;
+      for (var seq = 2; seq < 2 * LayeredMap.maximumRecent + 40; seq++) {
+        final next = switch (seq % 3) {
+          0 => record(seq, FoodAction.add, [
+            container(seq),
+          ], details: FoodDetails(name: 'Food $seq')),
+          1 => record(
+            seq,
+            FoodAction.edit,
+            [container(seq - 1)],
+            details: FoodDetails(name: 'Renamed $seq'),
+            fields: ['name'],
+            births: {container(seq - 1): '$writer:${seq - 1}'},
+          ),
+          _ =>
+            seq == 2
+                ? record(seq, FoodAction.remove, [a])
+                : record(
+                    seq,
+                    FoodAction.undo,
+                    [container(seq - 2)],
+                    retracts: seq - 1,
+                    births: {container(seq - 2): '$writer:${seq - 2}'},
+                  ),
+        };
+        // A dry run from the same admission leaves no trace in the real save.
+        appendReadyFoodRecords(admission, [
+          record(seq, FoodAction.add, [
+            d,
+          ], details: const FoodDetails(name: 'Dry run')),
+        ]);
+        history.add(next);
+        admission = appendReadyFoodRecords(admission, [next])!;
+      }
+      final full = admitFoodRecords(history);
+      expect(state(admission), state(full));
+      expect(admission.readyIds, full.readyIds);
+      expect(admission.births.keys.toList(), full.births.keys.toList());
+      expect(admission.births.containsKey(d), isFalse);
+      for (final r in history) {
+        expect(admission.confirmsReadyRecord(r), isTrue);
+        expect(
+          admission.hasReadyRetraction(r.id),
+          full.hasReadyRetraction(r.id),
+        );
+      }
+      expect(first.readyIds, {'$writer:1'});
+      expect(first.births.keys, [a]);
     },
   );
 

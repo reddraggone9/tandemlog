@@ -49,7 +49,13 @@ class FoodStore {
   void Function() listenView(void Function() listener) =>
       _viewChanges.listen(listener);
 
-  List<FoodRecord> _records = [];
+  /// The effects of the snapshot behind the current view. Its Food records are
+  /// listed only when an import or a fallback asks: saves don't need them.
+  List<UnifiedEffect> _recordEffects = const [];
+  List<FoodRecord>? _listedRecords;
+  List<FoodRecord> get _records => _listedRecords ??= List.unmodifiable(
+    _recordEffects.map((e) => e.food).whereType<FoodRecord>(),
+  );
   Map<String, FoodRecord> _births = {};
   bool _closed = false;
   Future<void> _operations = Future<void>.value();
@@ -116,12 +122,6 @@ class FoodStore {
       };
     }
     final ownDelta = unified!.validatedFoodDelta(snapshot, _stagedFoodSnapshot);
-    final records = ownDelta != null
-        ? [..._records, ...ownDelta]
-        : snapshot.effects
-              .where((e) => e.food != null)
-              .map((e) => e.food!)
-              .toList();
     final admission = snapshot.foodAdmission;
     final candidateView = FoodViewSnapshot.next(admission.state, _currentView);
     final pendingIds = ownDelta != null && !snapshot.pendingEffects
@@ -146,7 +146,8 @@ class FoodStore {
       state = candidateView.state;
       _births = admission.births;
       _readyIds = admission.readyIds;
-      _records = List.unmodifiable(records);
+      _recordEffects = snapshot.effects;
+      _listedRecords = null;
       _pendingOperationIds = List.unmodifiable(pendingIds);
       pendingReferences =
           pendingIds.length +
