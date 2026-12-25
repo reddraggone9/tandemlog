@@ -2788,7 +2788,7 @@ class MediaState {
   /// The Together row that show or season [e] waits in for [person], with its
   /// people: its own row (of a season, also its show's), else a row of the
   /// season or [episode] marked, or a list's with it in it. [entry]: whose own
-  /// row it is, of [e] or its show; null: another. Null: none, it is done or
+  /// row it is, of [e] or its show, that a mark begins; null: another. Null: none, it is done or
   /// counts from a later day, or one of them has it as their own: a viewing
   /// going, a plan or a Solo row of it, or watching it alone now.
   ({MediaEntry? entry, List<String> people})? sharedRow(
@@ -2802,6 +2802,8 @@ class MediaState {
     final people = q.people;
     final whole = [e, if (e.type == 'Season') ?_showOf(e)];
     bool begun(String? since) => since == null || since.compareTo(today) <= 0;
+    bool over(MediaEntry x, String? since) =>
+        since != null && people.any((p) => doneSince(x, p, since));
     MediaEntry? own;
     var found = false;
     final season = episode == null ? null : MediaPass._at(episode).season;
@@ -2835,8 +2837,13 @@ class MediaState {
       if (row.since != null && _firstAlone(e, person, people, row.since!)) {
         return null;
       }
+      // One of them is through it since: what is left is the other's.
+      if (over(x, row.since)) return null;
       found = true;
-      if (whole.contains(x)) own = x;
+      if (whole.contains(x) &&
+          !(row.since != null && _begunAgain(x, people, row.since!))) {
+        own = x;
+      }
       break;
     }
     if (!found) {
@@ -2846,13 +2853,31 @@ class MediaState {
           (r) =>
               targets.contains(r.id) &&
               begun(r.sinceOf(x.id)) &&
-              !runDone(r, x),
+              !runDone(r, x) &&
+              !over(x, r.sinceOf(x.id)),
         ),
       );
     }
     return !found || people.any((p) => _aloneNow(e, p, people))
         ? null
         : (entry: own, people: people);
+  }
+
+  /// Whether [people] are in the middle of watching [e] again by a row that
+  /// counts it from [since]: seen by one of them before that day, and since.
+  bool _begunAgain(MediaEntry e, List<String> people, String since) {
+    bool from(String? day) => day != null && day.compareTo(since) >= 0;
+    final seen = e.watches.where(
+      (w) => w.episode != null && people.contains(w.person),
+    );
+    return seen.any((w) => from(w.day)) &&
+        (seen.any((w) => !from(w.day)) ||
+            e.playthroughs.any(
+              (p) =>
+                  p.state == 'finished' &&
+                  p.everyone.any(people.contains) &&
+                  !from(p.finished),
+            ));
   }
 
   /// Whether [person] has a viewing of [e] going that hides a Together row of

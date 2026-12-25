@@ -455,13 +455,14 @@ regenerated once a stable release writes Media).
      a Solo row of it, or watching it alone now (one of the episodes they saw
      last, in the last three months, somebody else in the row hasn't seen in
      that time). It is the same whoever taps, so nobody who is further on by
-     themselves is put back to the first episode.
+     themselves is put back to the first episode. Nor once one of them is through
+     it since the day the row counts from: what is left is the other's.
   6. P.
   - Marked for everyone in a show's or season's own row, on a day in the last
     three months and not before one of them last finished or dropped it, a viewing of them
     begins, as a planned one does: In progress has it under Together, the row
-    comes back with Drop. Not for a row that has them all watching it again from
-    a day, nor through a list, which show how far they are themselves.
+    comes back with Drop. Not for a row that has them watching it again from a day
+    and begun, nor through a list, which show how far they are themselves.
   - The button offers the first episode they haven't both seen, not the tapper's
     own next, and stands under `Next viewing` with `Who with`. While they are
     watching by a row, `Watching now` says `Who with`.

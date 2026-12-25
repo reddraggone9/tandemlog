@@ -1136,6 +1136,34 @@ void registerMediaRewatchWithTests() {
     });
   }
 
+  testWidgets('a rewatch a dated row counts goes on by it, also when one of '
+      'them is through', (tester) async {
+    for (final ahead in [2, 12]) {
+      final x = _Show.finished();
+      x.ops.apply(
+        (s) => queueEntryChanges(
+          s,
+          kim,
+          'Together',
+          x.show,
+          household: [kim, dana],
+          today: '2026-12-13',
+        ),
+      );
+      x
+        ..watch(_all.take(ahead - 1).toList(), '2026-12-14')
+        ..watch([_all[ahead - 1]], '2026-12-15', [kim]);
+      final plays = x.plays();
+      await _page(tester, x, person: dana);
+      await _tap(tester, find.text('Watched ${_all[ahead - 1].toUpperCase()}'));
+      expect(x.count(dana), ahead);
+      expect(x.count(), ahead);
+      expect(x.plays().where((p) => p.$1 == 'inProgress'), isEmpty);
+      if (ahead < 12) expect(x.plays(), plays);
+      expect(x.s.marksFor(x.e, kim), ahead < 12 ? [kim, dana] : [kim]);
+    }
+  });
+
   testWidgets('planned alone while they watch it again together: that goes on, '
       'the plan waits', (tester) async {
     final x = _Show.finished();
