@@ -474,7 +474,14 @@ List<MediaChange> _twinsOf(
   return [
     for (final x in e.playthroughs)
       if (x.id != p.id && x.active && x.companyKey(person) == key)
-        playthroughChange(state, e.id, {'id': x.id, 'deleted': true}),
+        // One that had finished before new episodes came was no twin then.
+        playthroughChange(
+          state,
+          e.id,
+          _isShow(e) && x.cameBack && !p.cameBack
+              ? _storedFinish(x)
+              : {'id': x.id, 'deleted': true},
+        ),
   ];
 }
 
@@ -566,20 +573,9 @@ List<MediaChange> _keptFinishes(
       out.add(playthroughChange(state, e.id, {'id': p.id, 'deleted': true}));
       continue;
     }
-    final level = p.level == 'unknown' ? 'Watched' : p.level;
-    // Started again after it: that start is no part of it.
-    final started = _startedAfter(p) ? null : p.started;
     final others = p.everyone.difference(mine);
     if (others.isEmpty) {
-      out.add(
-        playthroughChange(state, e.id, {
-          'id': p.id,
-          'state': 'finished',
-          'finished': p.finished,
-          'level': level,
-          if (started != p.started) 'started': started,
-        }),
-      );
+      out.add(playthroughChange(state, e.id, _storedFinish(p)));
       continue;
     }
     out
@@ -593,6 +589,16 @@ bool _startedAfter(MediaPlaythrough p) =>
     p.started != null &&
     p.finished != null &&
     compareMediaDates(p.started!, p.finished!) > 0;
+
+/// Viewing [p] stored as finished on the day it had finished before new episodes
+/// came. Started again after that: the start is no part of it.
+Map<String, Object?> _storedFinish(MediaPlaythrough p) => {
+  'id': p.id,
+  'state': 'finished',
+  'finished': p.finished,
+  'level': p.level == 'unknown' ? 'Watched' : p.level,
+  if (_startedAfter(p)) 'started': null,
+};
 
 /// Viewing [p] without [people], who had others with them in it.
 Map<String, Object?> _without(MediaPlaythrough p, Set<String> people) {
@@ -732,7 +738,14 @@ List<MediaChange> dropChanges(
         entry,
         _ended('dropped', who: who, finished: date, level: 'unknown'),
       ),
-      ..._rowAfterDrop(state, e, person, 'Solo', household: household),
+      ..._rowAfterDrop(
+        state,
+        e,
+        person,
+        'Solo',
+        ending: who,
+        household: household,
+      ),
     ];
   }
   final p = playthroughId == null
@@ -747,7 +760,7 @@ List<MediaChange> dropChanges(
         e,
         person,
         mediaCompany(p, person) == MediaCompany.together ? 'Together' : 'Solo',
-        dropped: p,
+        ending: p.cameBack ? p.everyone : const [],
         household: household,
       ),
   ];
@@ -793,21 +806,28 @@ List<MediaChange> _dropped(
 }
 
 /// Where [e] waits once [person] dropped it: the row it has, or a list with it
-/// left to watch, else a new row in [queue]. One they had stopped watching is
+/// left to watch, else a new row in [queue]. [ending]: whose earlier finishes
+/// the same action stores. One they had stopped watching is
 /// in the backlog already: Drop takes its Solo row out (request 2026-12-23).
 List<MediaChange> _rowAfterDrop(
   MediaState state,
   MediaEntry e,
   String person,
   String queue, {
-  MediaPlaythrough? dropped,
+  Iterable<String> ending = const [],
   Iterable<String> household = const [],
 }) {
   bool row(String q) => state.queue(person, q)?.positionOf(e.id) != null;
   if (state.stoppedWatching(e, person)) {
     return [if (row('Solo')) queueRemoveChange(state, person, 'Solo', e.id)];
   }
-  final kept = dropped != null && dropped.cameBack ? dropped : null;
+  // What [_keptFinishes] stores for them.
+  final kept = [
+    for (final p in e.playthroughs)
+      if (p.cameBack)
+        for (final x in ending)
+          if (p.involves(x)) (x, p.finished),
+  ];
   if (mediaQueues.any(
     (q) => row(q) || _isShow(e) && state.waitsIn(e, person, q, kept: kept),
   )) {
@@ -1019,12 +1039,14 @@ List<MediaChange> watchChanges(
       ..addAll(_twinsOf(state, e, going, person));
   }
   // The others, each on their own: a finish is recorded for someone who had
-  // never watched all of it. Seen whole before, the episodes' days say it, as
-  // for what a source records.
+  // not watched all of it. Seen whole before, the episodes' days say it, as
+  // for what a source records, and so does a finish said by hand, unless they
+  // dropped it after that.
   final first = [
     for (final p in people)
       if (whole.contains(p) &&
-          !e.finishedBy(p) &&
+          !e.watchedAllBy(p) &&
+          !e.doneLast(p) &&
           e.activesOf(p).isEmpty &&
           !(ends && going.involves(p)))
         p,
@@ -1068,7 +1090,7 @@ List<MediaChange> _endedChanges(
     watchers: p?.watchers ?? const [],
     started: started,
     id: p?.id,
-    recorded: p?.recorded ?? false,
+    recorded: p?.recorded ?? true,
     // One of an unknown day adds nothing to an episode seen already.
     marks: [
       for (final w in marks)
@@ -1119,18 +1141,29 @@ List<MediaChange> _endedChanges(
       marks.every((w) => w.day == null) &&
       !(p.cameBack &&
           marks.every(
-            (w) => w.episode != null && e.tookBack(w.person, w.episode!),
+            (w) =>
+                w.episode != null &&
+                e.tookBack(w.person, w.episode!, until: p.finished),
           ));
+  // The day it is complete, for when new episodes bring it back; unless marks
+  // for before its start make it a rewatch.
+  final day = said
+      ? date
+      : p.finished == null &&
+            (planned ||
+                e.completedOn(p, seen: [...e.watches, ...marks]) != null)
+      ? ends.day
+      : null;
   return [
     // It had finished before, with fewer episodes: that stays a finish too.
     if (said && p.cameBack && p.finished != date)
       playthroughChange(state, e.id, _finishOf(p, p.everyone)),
-    if (p.state != 'inProgress' || said)
+    if (p.state != 'inProgress' || day != null)
       playthroughChange(state, e.id, {
         'id': p.id,
-        if (p.state != 'inProgress') 'state': 'inProgress',
+        'state': 'inProgress',
         if (again) 'started': date,
-        if (said) 'finished': date,
+        'finished': ?day,
         if (p.started == null && !again) 'level': 'Watched',
       }),
   ];
@@ -1149,8 +1182,24 @@ List<MediaChange> watchedAllChanges(
   required Iterable<String> episodes,
 }) {
   final e = requireEntry(state, entry);
-  final p = e.plannedOf(person) ?? e.activeOf(person);
   final people = sortedPeople(who);
+  // Each in the viewing they have; those with none get one together.
+  final p = e.plannedOf(person) ?? e.activeOf(person);
+  final own = <String, MediaPlaythrough>{
+    ?p?.id: ?p,
+    for (final x in people)
+      if (x != person && !(p?.involves(x) ?? false))
+        if (e.activeOf(x) case final v? when v.everyone.every(people.contains))
+          v.id: v,
+  };
+  final rest = [
+    for (final x in people)
+      if (!own.values.any((v) => v.involves(x))) x,
+  ];
+  final marks = [
+    for (final x in people)
+      for (final id in episodes) (person: x, day: null, episode: id),
+  ];
   return [
     if (episodes.isNotEmpty)
       for (final c in watchChanges(
@@ -1161,18 +1210,25 @@ List<MediaChange> watchedAllChanges(
         episodes: episodes,
       ))
         if (c.family == 'entry.edit') c,
-    ..._endedChanges(
-      state,
-      e,
-      p,
-      person: person,
-      who: people,
-      date: date,
-      marks: [
-        for (final x in people)
-          for (final id in episodes) (person: x, day: null, episode: id),
-      ],
-    ),
+    for (final v in own.values)
+      ..._endedChanges(
+        state,
+        e,
+        v,
+        person: v == p ? person : v.everyone.first,
+        date: date,
+        marks: marks,
+      ),
+    if (rest.isNotEmpty)
+      ..._endedChanges(
+        state,
+        e,
+        null,
+        person: person,
+        who: rest,
+        date: date,
+        marks: marks,
+      ),
     if (p != null) ..._twinsOf(state, e, p, person),
   ];
 }
@@ -1236,14 +1292,30 @@ Iterable<MediaChange> _unfinishedBy(
       if (!taken(w)) w,
   ];
   for (final p in e.playthroughs) {
-    // One stored as finished was said by hand, or another viewing followed.
-    if (!p.watchedOut && !p.cameBack) continue;
+    // One stored as finished was said by hand, unless another viewing written
+    // after it stored it so ([settleWatchedOut]).
+    final settled =
+        p.state == 'finished' &&
+        !p.watchedOut &&
+        p.level == 'Watched' &&
+        e.playthroughs.any(
+          (x) => x.order > p.order && x.everyone.any(p.involves),
+        );
+    if (!p.watchedOut && !p.cameBack && !settled) continue;
     final out = p.everyone.where(people.contains).toSet();
     final mine = gone.where((w) => out.contains(w.person));
     if (mine.isEmpty) continue;
     final written = e.written.firstWhere((w) => w.id == p.id);
     final day = written.finished;
     final after = e.completedOn(p, seen: left);
+    if (settled) {
+      if (after == null &&
+          e.completedOn(p) != null &&
+          mine.any((w) => w.day != null && w.day == day)) {
+        yield* _notFinished(state, e, p, out);
+      }
+      continue;
+    }
     // Whether the finish on [day] needs [w]: not watched by then without it.
     // One it had before new episodes came, only when nothing else is of its
     // day: else that may be one of the new.
@@ -1347,6 +1419,8 @@ List<MediaChange> _notFinished(
     else if (p.started == null &&
         p.verdict == null &&
         p.minutes == null &&
+        p.goal == null &&
+        !p.hasOutsidePeople &&
         p.notes.isEmpty)
       playthroughChange(state, e.id, {'id': p.id, 'deleted': true})
     else

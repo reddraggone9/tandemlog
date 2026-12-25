@@ -227,6 +227,16 @@ class _House {
       // (A viewing somebody started counts from its start.)
       if (whole && !wasWhole && was.activesOf(p).every((p) => p.recorded)) {
         check(has.isNotEmpty, 'the first time all of it is a finish');
+        // One said by hand covers what is watched after it; a drop doesn't.
+        // A viewing of both ends with the one who is behind.
+        if (day != null &&
+            !was.doneLast(p) &&
+            !e.activesOf(p).any((x) => x.who.length > 1)) {
+          check(
+            _minus(has, had).isNotEmpty || had.contains(day),
+            'one more, on its day',
+          );
+        }
       }
     }
     // Taken back at once, everything is as it was.
@@ -290,7 +300,7 @@ class _House {
       } else {
         check(has.length <= had.length, 'taking back makes no finish');
         if (e.watchedAllBy(p) == was.watchedAllBy(p) &&
-            !was.playthroughs.any((p) => p.cameBack)) {
+            !was.playthroughs.any((p) => p.cameBack || p.started != null)) {
           check(has.length == had.length, 'still whole, still finished');
         }
       }
@@ -302,7 +312,11 @@ class _House {
     final active = e.activesOf(me).firstOrNull;
     if (active == null && s.watchingOf(e, me) == null) return;
     final was = e, finish = r.nextInt(3) == 0;
-    final named = active != null && r.nextBool() ? active.id : null;
+    final stopped = s.stoppedWatching(e, me);
+    // With two going the page says which.
+    final named = active != null && (r.nextBool() || e.activesOf(me).length > 1)
+        ? active.id
+        : null;
     trail.add('${_names[me]} ${finish ? 'finishes' : 'drops'} it');
     ops.apply(
       (s) => finish
@@ -318,6 +332,14 @@ class _House {
     );
     for (final p in _names.keys) {
       final had = _finishes(was, p), has = _finishes(e, p);
+      // The other one, who has seen the new episodes already, was waiting for
+      // this person in one viewing: it ends for them now.
+      if (p != me &&
+          was.watchedAllBy(p) &&
+          was.playthroughsOf(p).any((x) => x.cameBack && x.involves(me))) {
+        check(has.length >= had.length, "the other one's finish");
+        continue;
+      }
       check(_minus(had, has).isEmpty, 'what was finished stays: $had, $has');
       final added = _minus(has, had);
       check(
@@ -344,8 +366,70 @@ class _House {
           rows.length == rows.toSet().length || s.runs.length > 1,
           'one row in a backlog: $rows',
         );
+        // (Hidden while the other one plays it.)
+        final hidden = e.activesOf(p == kim ? dana : kim).isNotEmpty;
+        check(
+          finish || stopped || hidden || rows.isNotEmpty,
+          'it waits in a backlog',
+        );
       }
     }
+  }
+
+  /// Watched all of it, then one of it wasn't.
+  void all() {
+    final me = r.nextBool() ? kim : dana;
+    final was = e;
+    if (was.watchedAllBy(me) || s.passOf(was, me) != null) return;
+    // One somebody started, of unknown days, passes for a rewatch.
+    if (was.playthroughs.any((p) => p.active && p.started != null)) return;
+    final going = was.plannedOf(me) ?? was.activeOf(me);
+    final who = going?.who ?? (r.nextInt(3) == 0 ? [kim, dana] : [me]);
+    final lacking = [
+      for (var i = 0; i < episodes; i++)
+        if (!was.hasWatched(me, id(i))) id(i),
+    ];
+    trail.add('${_names[me]} saw all of it for ${who.map((p) => _names[p])}');
+    ops.apply(
+      (s) => watchedAllChanges(
+        s,
+        show,
+        person: me,
+        who: who,
+        date: now,
+        episodes: [
+          for (var i = 0; i < episodes; i++)
+            if (who.any((p) => !was.hasWatched(p, id(i)))) id(i),
+        ],
+      ),
+    );
+    for (final p in _names.keys) {
+      final had = _finishes(was, p), has = _finishes(e, p);
+      check(_minus(had, has).isEmpty, 'an earlier finish stays: $had, $has');
+      check(
+        who.contains(p)
+            ? has.contains(now) && has.length <= had.length + 1
+            : _same(had, has),
+        'one finish, for whom it was said: $had, $has',
+      );
+    }
+    if (r.nextBool()) return;
+    final since = _since(me, lacking.last);
+    trail.add('${_names[me]} takes ${lacking.last} back');
+    ops.apply(
+      (s) => unwatchChanges(
+        s,
+        show,
+        people: [me],
+        episodes: [lacking.last],
+        since: since,
+      ),
+    );
+    if (_finishes(was, me).contains(now)) return;
+    check(
+      _same(_finishes(was, me), _finishes(e, me)),
+      'back as it was: ${_finishes(was, me)}, ${_finishes(e, me)}',
+    );
   }
 
   void restart() {
@@ -608,6 +692,193 @@ void main() {
       expect(ops.state.view(dana).finished, isEmpty);
     });
 
+    test('after a drop is recorded when the rest is watched, for each; the '
+        'show is done then', () {
+      for (final both in [false, true]) {
+        final who = [kim, if (both) dana];
+        final (ops, show) = shelf(1);
+        mark(ops, show, 's1e1', '2026-06-01', who);
+        grow(ops, show, 3);
+        mark(ops, show, 's1e2', '2026-12-10', who);
+        ops.apply(
+          (s) => dropChanges(
+            s,
+            show,
+            person: kim,
+            date: '2026-12-11',
+            household: [kim, dana],
+          ),
+        );
+        for (final p in who) {
+          final queue = both ? 'Together' : 'Solo';
+          expect(ops.state.view(p).backlog(queue), hasLength(1));
+        }
+        for (final p in who) {
+          mark(ops, show, 's1e3', _today, [p]);
+          expect(
+            [
+              for (final r in ops.state.view(p).finished)
+                r.playthrough.finished,
+            ],
+            [_today, '2026-06-01'],
+          );
+        }
+        for (final p in who) {
+          for (final q in mediaQueues) {
+            expect(ops.state.view(p).backlog(q), isEmpty);
+          }
+        }
+      }
+    });
+
+    test('that came back leaves a list from before it: the drop needs a '
+        'place', () {
+      final (ops, show) = shelf(2, watchesOf({kim: 2}, day: '2020-01-01'));
+      final list = newMediaId(), run = newMediaId();
+      ops.apply(
+        (s) => [
+          listChange(list, values: {'name': 'Again', 'kind': 'Other'}),
+          listChange(
+            list,
+            members: [
+              {'entry': show, 'in': true},
+            ],
+          ),
+        ],
+      );
+      ops.apply(
+        (s) => [
+          runChange(
+            run,
+            values: {
+              'list': list,
+              'person': kim,
+              'queue': 'Solo',
+              'scope': 'all',
+              'since': '2026-12-01',
+            },
+          ),
+          queueAddChange(s, kim, 'Solo', run, kind: 'run'),
+        ],
+      );
+      ops.apply(
+        (s) => watchedAllChanges(
+          s,
+          show,
+          person: kim,
+          who: [kim],
+          date: '2026-12-05',
+          episodes: [],
+        ),
+      );
+      grow(ops, show, 4);
+      mark(ops, show, 's1e1', '2026-12-10');
+      ops.apply((s) => dropChanges(s, show, person: kim, date: _today));
+      final rows = ops.state.view(kim).backlog('Solo');
+      expect(rows.where((r) => r.entry?.id == show), hasLength(1));
+    });
+
+    test('of Watched all of it goes when one of it is taken back, also beside '
+        'one from before', () {
+      final (ops, show) = shelf(3, watchesOf({kim: 1}, day: '2026-06-01'));
+      ops.apply((s) => finishChanges(s, show, person: kim, date: '2026-06-01'));
+      ops.apply(
+        (s) => watchedAllChanges(
+          s,
+          show,
+          person: kim,
+          who: [kim, dana],
+          date: _today,
+          episodes: ['s1e1', 's1e2', 's1e3'],
+        ),
+      );
+      expect(ops.state.view(kim).finished, hasLength(2));
+      not(ops, show, 's1e3', kim);
+      expect(
+        ops.state.view(kim).finished.single.playthrough.finished,
+        '2026-06-01',
+      );
+      expect(ops.state.view(dana).finished.single.playthrough.finished, _today);
+    });
+
+    test('of Watched all of it with someone is one more for them too', () {
+      final (ops, show) = shelf(1);
+      mark(ops, show, 's1e1', '2026-06-01');
+      grow(ops, show, 3);
+      mark(ops, show, 's1e2', '2026-12-09');
+      ops.apply(
+        (s) => watchedAllChanges(
+          s,
+          show,
+          person: dana,
+          who: [dana, kim],
+          date: _today,
+          episodes: ['s1e1', 's1e2', 's1e3'],
+        ),
+      );
+      expect(
+        [for (final r in ops.state.view(kim).finished) r.playthrough.finished],
+        [_today, '2026-06-01'],
+      );
+      expect(ops.state.view(dana).finished, hasLength(1));
+    });
+
+    test('goes with its watch also when a rewatch was planned meanwhile', () {
+      final (ops, show) = shelf(1);
+      mark(ops, show, 's1e1', _today);
+      ops.apply((s) => [planChange(s, show, person: kim)]);
+      not(ops, show, 's1e1', kim);
+      expect(plays(ops, show), [('planned', null)]);
+    });
+
+    test('taken back leaves a plan its company and goal', () {
+      final (ops, show) = shelf(1);
+      ops.apply((s) => [planChange(s, show, person: kim, withText: 'Robin')]);
+      mark(ops, show, 's1e1', _today);
+      not(ops, show, 's1e1', kim);
+      final p = ops.state.entries[show]!.playthroughs.single;
+      expect((p.state, p.withText, p.finished), ('inProgress', 'Robin', null));
+    });
+
+    test('stays when another device had started the show', () {
+      final (ops, show) = shelf(1);
+      final base = ops.state;
+      final a = watchChanges(
+        base,
+        show,
+        person: kim,
+        episodes: ['s1e1'],
+        day: '2026-06-01',
+      );
+      final b = startChanges(base, show, person: kim, started: '2026-05-20');
+      ops.apply((_) => a);
+      ops.apply((_) => b, writer: writerB);
+      grow(ops, show, 2);
+      ops.apply((s) => dropChanges(s, show, person: kim, date: _today));
+      expect(plays(ops, show), contains(('finished', '2026-06-01')));
+    });
+
+    test('of a started viewing is stored with its last episode: the show can '
+        'grow on another device, and Undo takes both', () {
+      final (ops, show) = shelf(1);
+      ops.apply(
+        (s) => startChanges(s, show, person: kim, started: '2026-05-01'),
+      );
+      final base = ops.state;
+      final more = [
+        autoEntryChange(base, show, source: 'example', auto: {'episodes': 2})!,
+      ];
+      mark(ops, show, 's1e1', '2026-06-01');
+      final marked = ops.state;
+      expect(
+        settleWatchedOut(marked, more),
+        hasLength(1),
+        reason: 'nothing left to store when it grows',
+      );
+      ops.apply((_) => settleWatchedOut(base, more), writer: writerB);
+      expect(plays(ops, show), [('inProgress', '2026-06-01')]);
+    });
+
     test('an edit keeps: a rating, or Dropped in the editor', () {
       final (ops, show) = shelf(1);
       mark(ops, show, 's1e1', '2026-06-01');
@@ -712,7 +983,7 @@ void main() {
             case 3 || 4:
               h.end();
             case 5:
-              if (h.r.nextInt(3) == 0) h.restart();
+              h.r.nextInt(3) == 0 ? h.restart() : h.all();
             default:
               h.mark();
           }

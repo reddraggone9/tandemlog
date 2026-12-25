@@ -591,12 +591,18 @@ class MediaEntry {
         (since == null || (mine[episode]?.compareTo(since) ?? -1) >= 0);
   }
 
-  /// Whether a watch of [episode] by [person] was once taken back.
-  bool tookBack(String person, String episode) =>
+  /// Whether a watch of [episode] by [person] on or before [until] (or of a day
+  /// nobody knows) was once taken back.
+  bool tookBack(String person, String episode, {String? until}) =>
       (_linked ?? _ownWatches).entries.any((w) {
         if (w.value) return false;
         final p = w.key.split('/');
-        return p[0] == person && p.length > 2 && p[2] == episode;
+        return p[0] == person &&
+            p.length > 2 &&
+            p[2] == episode &&
+            (until == null ||
+                p[1] == mediaUndated ||
+                p[1].compareTo(until) <= 0);
       });
 
   /// The last known day [person] watched this (any episode of a show), or
@@ -1001,14 +1007,15 @@ class MediaEntry {
   ({String? day})? _seenThrough(
     MediaPlaythrough p,
     List<MediaPlaythrough> plays,
-    List<MediaWatch> seen,
-  ) {
+    List<MediaWatch> seen, {
+    List<MediaWatch>? before,
+  }) {
     final total = watchTotal, everyone = {...p.who, ...p.watchers};
     if (total == null || everyone.isEmpty) return null;
     String? last;
     for (final person in everyone) {
       // One nobody started goes on from an earlier finish, never again.
-      final again = !p.recorded && _watchedBefore(p, person, plays);
+      final again = !p.recorded && _watchedBefore(p, person, plays, before);
       final since = again ? p.started : null;
       // A rewatch since an unknown day: no telling which watches are its.
       if (again && since == null) return null;
@@ -1032,13 +1039,25 @@ class MediaEntry {
         }
       }
     }
-    return (day: last);
+    // What was seen before it began doesn't end it before that.
+    final start = p.started;
+    return (
+      day: last != null && start != null && compareMediaDates(last, start) < 0
+          ? start
+          : last,
+    );
   }
 
   /// The day (null: unknown) viewing [p] of this was complete by [seen]
   /// (default: every watch); null while it isn't.
   ({String? day})? completedOn(MediaPlaythrough p, {List<MediaWatch>? seen}) =>
-      _seenThrough(p, playthroughs, seen ?? watches);
+      _seenThrough(
+        // As stored: one its last episode finished is still nobody's start.
+        written.firstWhere((x) => x.id == p.id),
+        playthroughs,
+        seen == null ? watches : ([...seen]..sort(_newestFirst)),
+        before: seen,
+      );
 
   /// The day (null: unknown) a viewing by [who] and [watchers], In progress
   /// since [started], is finished by its last episode ([_watchedOut]) once
@@ -1083,8 +1102,9 @@ class MediaEntry {
   bool _watchedBefore(
     MediaPlaythrough run,
     String person,
-    List<MediaPlaythrough> plays,
-  ) {
+    List<MediaPlaythrough> plays, [
+    List<MediaWatch>? seen,
+  ]) {
     if (plays.any(
       (p) => p.id != run.id && p.state == 'finished' && p.involves(person),
     )) {
@@ -1095,7 +1115,7 @@ class MediaEntry {
     return start != null &&
         total != null &&
         {
-              for (final w in watches)
+              for (final w in seen ?? watches)
                 if (w.person == person &&
                     w.episode != null &&
                     !w.episode!.startsWith('s0e') &&
@@ -2126,6 +2146,21 @@ class MediaState {
       ? people.every((p) => doneFor(e, p))
       : people.every((p) => doneSince(e, p, since, company: company));
 
+  /// Whether the row of [e] in the queue [people] share is done: [doneBy],
+  /// unless they dropped it together after that. A drop brings the row back, as
+  /// a Solo one ([MediaEntry.doneLast]).
+  bool rowDone(MediaEntry e, List<String> people, {String? since}) =>
+      doneBy(e, people, since: since) &&
+      !(since == null &&
+          switch (e
+              .playthroughsOf(people.first)
+              .where((p) => p.state != 'planned')
+              .lastOrNull) {
+            final last? =>
+              last.state == 'dropped' && people.every(last.involves),
+            null => false,
+          });
+
   /// Whether [run] counts member [e] done: by the run's people, from the
   /// day the member counts from there ([MediaRun.sinceOf]), in the run's
   /// company when it is a Solo run counting from a day (decided 2026-12-21:
@@ -2689,13 +2724,13 @@ class MediaState {
 
   /// Whether show or season [e] waits in [person]'s [queue]: a row of it, or a
   /// run there with it left to watch; a season or an episode counts for its
-  /// show, and the other way round. [kept]: a finish of [e] about to be stored,
-  /// so a list that counts it no longer waits.
+  /// show, and the other way round. [kept]: finishes of [e] about to be stored,
+  /// whose and on which day, so a list that counts them no longer waits.
   bool waitsIn(
     MediaEntry e,
     String person,
     String queue, {
-    MediaPlaythrough? kept,
+    List<(String, String?)> kept = const [],
   }) {
     final q = this.queue(person, queue);
     if (q == null) return false;
@@ -2705,25 +2740,26 @@ class MediaState {
     );
     return showEntriesOf(e).any((x) {
       final row = targets[x.id];
-      if (row != null && !doneBy(x, q.people, since: row.since)) return true;
+      if (row != null && !rowDone(x, q.people, since: row.since)) return true;
       return (_runsWith[x.id] ?? const <MediaRun>[]).any(
         (r) =>
             targets.containsKey(r.id) &&
             !runDone(r, x) &&
-            !(kept != null && x.id == e.id && _doneWith(r, e, kept)),
+            !(x.id == e.id && _doneWith(r, e, kept)),
       );
     });
   }
 
-  /// Whether [run] counts its member [e] done once [kept] is a finish of it.
-  bool _doneWith(MediaRun run, MediaEntry e, MediaPlaythrough kept) {
-    final since = run.sinceOf(e.id), day = kept.finished;
-    final counts =
+  /// Whether [run] counts its member [e] done once [kept] are finishes of it.
+  bool _doneWith(MediaRun run, MediaEntry e, List<(String, String?)> kept) {
+    if (kept.isEmpty) return false;
+    final since = run.sinceOf(e.id);
+    bool counts(String? day) =>
         since == null ||
         (day != null && day.length == 10 && day.compareTo(since) >= 0);
     return run.people.every(
       (p) =>
-          (counts && kept.involves(p)) ||
+          kept.any((k) => k.$1 == p && counts(k.$2)) ||
           doneBy(e, [p], since: since, company: run.queue != 'Together'),
     );
   }
@@ -3248,7 +3284,7 @@ class MediaPersonView {
       final people = queue.people;
       if (people.any((p) => state.playingFor(e, p, 'Together'))) return true;
       if (people.every((p) => state.goingOf(e, p).isNotEmpty)) return true;
-      return state.doneBy(e, people, since: since);
+      return state.rowDone(e, people, since: since);
     }
     if (state.playingFor(e, person, 'Solo')) return true;
     return since == null
