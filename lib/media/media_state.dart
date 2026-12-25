@@ -100,10 +100,12 @@ class MediaPlaythrough {
   bool get recorded =>
       state == 'inProgress' && started == null && level != 'unknown';
 
-  /// Going, but once finished by its last episode, on [finished] (null: a day
-  /// nobody knows): new episodes brought it back. That finish is a record:
-  /// what ends the viewing now leaves it (design/media.md §3 "Watched out").
-  bool get cameBack => active && !derived && (recorded || finished != null);
+  /// Of a show or season: going, but once finished by its last episode, on
+  /// [finished] (null: a day nobody knows): new episodes brought it back. That
+  /// finish is a record: what ends the viewing now leaves it (design/media.md
+  /// §3 "Watched out").
+  bool get cameBack =>
+      active && !derived && (finished != null || level != 'unknown');
 
   /// Everyone in it: players, then watchers.
   Set<String> get everyone => {...who, ...watchers};
@@ -526,22 +528,23 @@ class MediaEntry {
   /// Every watch (design/media.md §3 "Watches"), newest day first, those of
   /// an unknown day (null) last. [episode] (`s1e3`) names one of a show or
   /// season.
-  late final List<MediaWatch> watches =
-      [
-        for (final w in (_linked ?? _ownWatches).entries)
-          if (w.value)
-            if (w.key.split('/') case final p)
-              (
-                person: p[0],
-                day: p[1] == mediaUndated ? null : p[1],
-                episode: p.length > 2 ? p[2] : null,
-              ),
-      ]..sort((a, b) {
-        final c = (b.day ?? '').compareTo(a.day ?? '');
-        if (c != 0) return c;
-        final d = a.person.compareTo(b.person);
-        return d != 0 ? d : (a.episode ?? '').compareTo(b.episode ?? '');
-      });
+  late final List<MediaWatch> watches = [
+    for (final w in (_linked ?? _ownWatches).entries)
+      if (w.value)
+        if (w.key.split('/') case final p)
+          (
+            person: p[0],
+            day: p[1] == mediaUndated ? null : p[1],
+            episode: p.length > 2 ? p[2] : null,
+          ),
+  ]..sort(_newestFirst);
+
+  static int _newestFirst(MediaWatch a, MediaWatch b) {
+    final c = (b.day ?? '').compareTo(a.day ?? '');
+    if (c != 0) return c;
+    final d = a.person.compareTo(b.person);
+    return d != 0 ? d : (a.episode ?? '').compareTo(b.episode ?? '');
+  }
 
   /// Per person, what they watched (an episode, or '' for the title itself)
   /// and the last day they did (null: unknown).
@@ -998,7 +1001,7 @@ class MediaEntry {
   ({String? day})? _seenThrough(
     MediaPlaythrough p,
     List<MediaPlaythrough> plays,
-    Iterable<MediaWatch> seen,
+    List<MediaWatch> seen,
   ) {
     final total = watchTotal, everyone = {...p.who, ...p.watchers};
     if (total == null || everyone.isEmpty) return null;
@@ -1018,11 +1021,9 @@ class MediaEntry {
         if (since != null && (w.day == null || w.day!.compareTo(since) < 0)) {
           continue;
         }
-        final had = first[x];
-        if (!first.containsKey(x) ||
-            (w.day != null && (had == null || w.day!.compareTo(had) < 0))) {
-          first[x] = w.day;
-        }
+        // Newest first, a day nobody knows last: once seen at an unknown day,
+        // watching it again doesn't move the end.
+        first[x] = w.day;
       }
       if (first.length < total) return null;
       for (final day in first.values) {
@@ -1036,10 +1037,8 @@ class MediaEntry {
 
   /// The day (null: unknown) viewing [p] of this was complete by [seen]
   /// (default: every watch); null while it isn't.
-  ({String? day})? completedOn(
-    MediaPlaythrough p, {
-    Iterable<MediaWatch>? seen,
-  }) => _seenThrough(p, playthroughs, seen ?? watches);
+  ({String? day})? completedOn(MediaPlaythrough p, {List<MediaWatch>? seen}) =>
+      _seenThrough(p, playthroughs, seen ?? watches);
 
   /// The day (null: unknown) a viewing by [who] and [watchers], In progress
   /// since [started], is finished by its last episode ([_watchedOut]) once
@@ -1074,7 +1073,7 @@ class MediaEntry {
             -1,
           ),
           playthroughs,
-          [...watches, ...marks],
+          [...watches, ...marks]..sort(_newestFirst),
         );
 
   /// Whether [person] had watched this show or season through before viewing
@@ -1414,7 +1413,6 @@ class MediaPass {
     this.since,
     this.from,
     this.episodes,
-    this._left,
     this._day, {
     required this.watched,
     required this.total,
@@ -1440,16 +1438,10 @@ class MediaPass {
   /// Those of [episodes] that are part of it, and how many it has.
   final int watched, total;
 
-  /// Regular episodes it leaves out: seen before it began, and the row counts
-  /// them whenever they were watched.
-  final Set<String> _left;
   final String? Function(String episode) _day;
 
   /// The day [episode] counts from; null: whenever it was watched.
   String? dayOf(String episode) => _day(episode);
-
-  /// Whether [episode] is part of it: from where it starts, and not left out.
-  bool holds(String episode) => reaches(episode) && !_left.contains(episode);
 
   /// Whether [person] hasn't watched [episode] of [e] as the row counts it.
   /// Theirs too who isn't on it, sees the show for the first time, or has a
@@ -2529,7 +2521,6 @@ class MediaState {
       began,
       start,
       seen,
-      old,
       dayOf,
       watched: counted.length,
       total: total,
