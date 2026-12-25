@@ -3547,12 +3547,14 @@ class MediaState {
     if (day == null) return dropped;
     final order = seen?.compareTo(day) ?? -1;
     if (order != 0 || dropped) return order <= 0;
-    // On the day of the finish: the season they got furthest in that day ended
-    // with it; another one they may have begun again after it.
+    // On the day of the finish: a season seen to its last episode that day, or
+    // the one they got furthest in, ended with it; another one they may have
+    // begun again after it.
     ({int season, int episode})? furthest;
     for (final w in show!.watches) {
       final x = w.episode;
       if (w.person != person || w.day != day || x == null) continue;
+      if (x == 's${season.place?.season}e${season.watchTotal}') return true;
       if (furthest == null || !MediaPass._before(x, furthest)) {
         furthest = MediaPass._at(x);
       }

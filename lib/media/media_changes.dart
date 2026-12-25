@@ -769,14 +769,15 @@ List<MediaChange> dropChanges(
         mediaCompany(p, person) == MediaCompany.together ? 'Together' : 'Solo',
         ending: p.cameBack ? p.everyone : const [],
         household: household,
-        alone:
-            _isShow(e) &&
-            !p.cameBack &&
-            p.started != null &&
-            p.everyone.length == 1,
+        alone: _ownViewing(e, p),
       ),
   ];
 }
+
+/// Whether [p] is a viewing of show or season [e] that one person started for
+/// themselves: dropped, it says nothing of a row they share.
+bool _ownViewing(MediaEntry e, MediaPlaythrough p) =>
+    _isShow(e) && !p.cameBack && p.started != null && p.everyone.length == 1;
 
 /// [person] drops [show] on the page of its [season]. While a viewing of the
 /// show is stored this is theirs alone, though a mark there counts for all of
@@ -981,23 +982,24 @@ List<MediaChange> _rowAfterDrop(
   // day or later: what was dropped does, so the row goes on without the day.
   final undated = [
     for (final q in places)
-      if (state.queue(person, q) case final queue?)
-        for (final r in queue.rows)
-          if (r.target == e.id && r.since != null)
-            if (!(stopped && q == 'Solo') &&
-                queue.people.every(
-                  (p) =>
-                      state.doneSince(e, p, r.since!, company: q == 'Solo') ||
-                      kept.any(
-                        (k) =>
-                            k.$1 == p &&
-                            k.$2?.length == 10 &&
-                            k.$2!.compareTo(r.since!) >= 0,
-                      ),
-                ))
-              queueChange(queue.people, q, [
-                {'target': e.id, 'kind': 'entry', 'since': null},
-              ]),
+      if (!(alone && q == 'Together'))
+        if (state.queue(person, q) case final queue?)
+          for (final r in queue.rows)
+            if (r.target == e.id && r.since != null)
+              if (!(stopped && q == 'Solo') &&
+                  queue.people.every(
+                    (p) =>
+                        state.doneSince(e, p, r.since!, company: q == 'Solo') ||
+                        kept.any(
+                          (k) =>
+                              k.$1 == p &&
+                              k.$2?.length == 10 &&
+                              k.$2!.compareTo(r.since!) >= 0,
+                        ),
+                  ))
+                queueChange(queue.people, q, [
+                  {'target': e.id, 'kind': 'entry', 'since': null},
+                ]),
   ];
   if (stopped) {
     return [
@@ -1034,6 +1036,25 @@ List<MediaChange> editPlaythroughChanges(
   final e = requireEntry(state, entry);
   final p = e.playthroughs.where((p) => p.id == fields['id']).firstOrNull;
   final to = fields['state'];
+  // It waits where Drop would have it wait.
+  final waits = [
+    if (p != null &&
+        _isShow(e) &&
+        p.active &&
+        to == 'dropped' &&
+        p.who.isNotEmpty)
+      ..._rowAfterDrop(
+        state,
+        e,
+        p.who.first,
+        mediaCompany(p, p.who.first) == MediaCompany.together
+            ? 'Together'
+            : 'Solo',
+        ending: p.cameBack ? p.everyone : const [],
+        household: p.everyone,
+        alone: _ownViewing(e, p),
+      ),
+  ];
   if (p == null || !_isShow(e) || !p.cameBack || to != 'dropped') {
     return [
       playthroughChange(state, entry, {
@@ -1052,6 +1073,7 @@ List<MediaChange> editPlaythroughChanges(
             !fields.containsKey('finished'))
           'finished': null,
       }),
+      ...waits,
     ];
   }
   return [
@@ -1063,18 +1085,7 @@ List<MediaChange> editPlaythroughChanges(
       date: state.today,
       fields: {...fields}..remove('id'),
     ),
-    // It waits where Drop would have it wait.
-    if (p.who.isNotEmpty)
-      ..._rowAfterDrop(
-        state,
-        e,
-        p.who.first,
-        mediaCompany(p, p.who.first) == MediaCompany.together
-            ? 'Together'
-            : 'Solo',
-        ending: p.everyone,
-        household: p.everyone,
-      ),
+    ...waits,
   ];
 }
 

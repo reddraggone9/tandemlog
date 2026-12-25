@@ -1400,27 +1400,58 @@ void registerMediaRewatchWithTests() {
       }
     });
 
-    test('planned alone, a new season of it dropped: in her backlog, though '
-        'the row they share is done', () {
-      final x = _Show();
-      row(x);
-      x
-        ..start('2026-11-01')
-        ..watch(_all, '2026-11-05')
-        ..plan([kim]);
-      more(x);
-      x.watch(['s4e1'], _today, [kim]);
-      x.ops.apply(
-        (s) => dropChanges(
-          s,
-          x.show,
-          person: kim,
-          date: _today,
-          household: [kim, dana],
-        ),
-      );
-      expect(backlog(x, kim), {'Solo'});
-      expect(backlog(x, dana), isEmpty);
+    for (final (dated, editor) in [
+      (false, false),
+      (true, false),
+      (false, true),
+      (true, true),
+    ]) {
+      test('planned alone, a new season of it dropped: in her backlog, though '
+          'the row they share is done (dated $dated, editor $editor)', () {
+        final x = _Show(
+          before: {
+            if (dated)
+              for (final p in [kim, dana]) ..._seen(p, _all, '2021-01-01'),
+          },
+        );
+        row(x, today: dated ? '2026-11-01' : null);
+        x
+          ..start('2026-11-01')
+          ..watch(_all, '2026-11-05')
+          ..plan([kim]);
+        more(x);
+        x.watch(['s4e1'], _today, [kim]);
+        x.ops.apply(
+          (s) => editor
+              ? editPlaythroughChanges(s, x.show, {
+                  'id': x.e.activeOf(kim)!.id,
+                  'state': 'dropped',
+                  'finished': _today,
+                })
+              : dropChanges(
+                  s,
+                  x.show,
+                  person: kim,
+                  date: _today,
+                  household: [kim, dana],
+                ),
+        );
+        expect(backlog(x, kim), {'Solo'});
+        expect(backlog(x, dana), isEmpty);
+      });
+    }
+
+    test('two seasons ended on the evening of the finish: neither stays', () {
+      final x =
+          _Show(
+              before: _seen(kim, [..._eps(1), ..._eps(2, 1, 3)], '2021-03-01'),
+            )
+            ..start('2026-12-01')
+            ..watch(['s2e4', ..._eps(3)], _today);
+      expect(x.plays().single.$1, 'finished');
+      for (final p in [kim, dana]) {
+        expect(going(x, p), isEmpty);
+      }
     });
 
     test('dropped in the editor it waits as after Drop', () {

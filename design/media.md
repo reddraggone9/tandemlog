@@ -345,7 +345,8 @@ regenerated once a stable release writes Media).
   - *The show over* (2026-12-25): once P's last viewing of the show is finished
     or dropped, a season of it that P has seen partway is not In progress,
     unless P watched an episode of it after that day (or, finished, that day is
-    unknown; on that day itself only the season they got furthest in is over).
+    unknown; on that day itself only a season seen to its last episode, or the one they got
+    furthest in, is over).
     Someone whose older watches nobody recorded finishes with the
     others.
   - *Plan* stands on a show seen partway too, unless it is being watched
