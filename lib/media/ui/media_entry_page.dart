@@ -572,8 +572,23 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       return n > counts!.watched ? n : null;
     }
 
-    final again =
-        shows && viewing == null && (rewatch || s.passOf(e, me) != null);
+    final pass = shows && going == null ? s.passOf(e, me) : null;
+    final again = rewatch || pass != null;
+    // Of the others watching it again with them, all they ever watched says
+    // nothing: only who is ahead.
+    int? watchedBy(String p) {
+      if (p == me || !again) return e.watched[p];
+      final int n;
+      if (rewatch && going.run.involves(p)) {
+        n = going.of(p).where((x) => !x.startsWith('s0e')).length;
+      } else if (pass != null && pass.people.contains(p)) {
+        n = s.passOf(e, p)?.watched ?? 0;
+      } else {
+        return e.watched[p];
+      }
+      return n > (s.watchedNow(e, me)?.watched ?? 0) ? n : null;
+    }
+
     return [
       if (o != null)
         _Line(
@@ -672,7 +687,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       ] else if (shows)
         for (final p in [me, ...widget.people.keys.where((k) => k != me)])
           // In a rewatch it is all of it, as a rule.
-          if (e.watched[p] != null && !(p == me && again && e.watchedAllBy(me)))
+          if (watchedBy(p) case final n?
+              when !(p == me && again && e.watchedAllBy(me)))
             _Line(
               key: ValueKey('media-entry-episodes-$p'),
               // Beside `This rewatch`: everything they ever watched.
@@ -682,8 +698,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
                   ? 'Ever seen'
                   : 'Progress',
               value: p == me
-                  ? '${e.watched[p]} of ${e.episodes}'
-                  : '${e.watched[p]} of ${e.episodes} episodes',
+                  ? '$n of ${e.episodes}'
+                  : '$n of ${e.episodes} episodes',
               source: _sourceLine(e, 'watches'),
             ),
     ];
@@ -799,7 +815,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         : await _chooseWatchCompany(
             'Watched all of it',
             e.title,
-            who: pass?.people,
+            who: pass?.people ?? s.plannedWith(e, me),
           );
     if (c == null || !mounted) return;
     // Episodes are what is recorded: none can be marked when they can't be

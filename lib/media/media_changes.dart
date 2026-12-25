@@ -1089,8 +1089,8 @@ List<MediaChange> watchedChanges(
 /// the day isn't known, is left as it is, as is one that [only] says no to for
 /// them. When that is the last of a show or season, [person]'s viewing of it is
 /// finished too (one is recorded when they have none, [_endedChanges]), and a
-/// viewing they planned starts ([MediaState.plannedViewingOf]): one with
-/// someone else only when it is marked for everyone in it.
+/// viewing they planned starts ([MediaState.plannedViewingOf]) when it is marked
+/// for everyone in it, on a day since they last finished it.
 List<MediaChange> watchChanges(
   MediaState state,
   String entry, {
@@ -1145,10 +1145,10 @@ List<MediaChange> watchChanges(
     ],
   ];
   if (e.type != 'Show' && e.type != 'Season') return out;
-  if (state.plannedViewingOf(e, person) case (
-    entry: final x,
-    :final plan,
-  ) when day != null && _begins(x, plan, people, day)) {
+  if (state.plannedViewingOf(e, person) case (entry: final x, :final plan)
+      when day != null &&
+          plan.everyone.every(people.contains) &&
+          !_beforeLast(x, plan, day)) {
     out.add(
       playthroughChange(state, x.id, {
         'id': plan.id,
@@ -1194,6 +1194,9 @@ List<MediaChange> watchChanges(
   final ends =
       going != null &&
       whole.contains(person) &&
+      !(going.state == 'planned' &&
+          day != null &&
+          _beforeLast(e, going, day)) &&
       going.everyone.every(
         (x) =>
             whole.contains(x) ||
@@ -1205,7 +1208,12 @@ List<MediaChange> watchChanges(
   if (ends) {
     // A planned rewatch started above is finished by the same action.
     out
-      ..removeWhere((c) => c.family == 'playthrough.edit')
+      ..removeWhere(
+        (c) => switch (c.value['playthrough']) {
+          {'id': final id} => id == going.id,
+          _ => false,
+        },
+      )
       ..addAll(
         _endedChanges(state, e, going, person: person, date: day, marks: seen),
       )
@@ -1269,24 +1277,14 @@ List<MediaChange> watchChanges(
   ];
 }
 
-/// Whether an episode of [e] marked for [people] on [day] begins [plan]. One
-/// with someone else, only when it is marked for everyone in it, and not on a
-/// day before one of them had seen it all: that is an earlier watch.
-bool _begins(
-  MediaEntry e,
-  MediaPlaythrough plan,
-  List<String> people,
-  String day,
-) =>
-    plan.everyone.length == 1 ||
-    plan.everyone.every(people.contains) &&
-        ![
-          for (final p in e.playthroughs)
-            if (p.state == 'finished' && p.everyone.any(plan.involves))
-              ?p.finished,
-          for (final p in plan.everyone)
-            ?e.endsByItself(who: [p], recorded: true)?.day,
-        ].any((end) => compareMediaDates(day, end) < 0);
+/// Whether on [day] somebody in [plan] of show or season [e] had yet to finish
+/// it, or to see all of it, the last time: a watch of that day is an earlier
+/// one, not of what they planned.
+bool _beforeLast(MediaEntry e, MediaPlaythrough plan, String day) => [
+  for (final p in e.playthroughs)
+    if (p.state == 'finished' && p.everyone.any(plan.involves)) ?p.finished,
+  for (final p in plan.everyone) ?e.endsByItself(who: [p], recorded: true)?.day,
+].any((end) => compareMediaDates(day, end) < 0);
 
 bool _notAfter(String? day, String? other) =>
     day == null || other != null && compareMediaDates(day, other) <= 0;

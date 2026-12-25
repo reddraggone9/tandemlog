@@ -2690,22 +2690,25 @@ class MediaState {
   /// Who a mark of show or season [e] by [person] counts for by what they
   /// planned: the people of a viewing with someone else that it begins
   /// ([plannedViewingOf]). Null: no such plan, or they are watching it another
-  /// way already: as a list has them, or on their own.
+  /// way now: as a list has them, or on their own.
   List<String>? plannedWith(MediaEntry e, String person) {
     final next = plannedViewingOf(e, person);
     if (next == null) return null;
     final (:entry, :plan) = next;
     final others = plan.everyone.where((p) => p != person);
     if (others.isEmpty) return null;
-    if (watchingOf(entry, person) != null) {
+    // Not one they stopped, or saw part of years ago.
+    if (watchingNow(entry, person) != null) {
       if (passOf(entry, person) != null) return null;
-      // What they saw of it they saw with them, as a source records it.
+      // What they saw of it last they saw with them, as a source records it.
       final seen = {
         for (final w in entry.watches) (w.person, w.day, w.episode),
       };
+      final last = entry.lastWatch(person);
       if (entry.watches.any(
         (w) =>
             w.person == person &&
+            w.day == last &&
             others.any((p) => !seen.contains((p, w.day, w.episode))),
       )) {
         return null;

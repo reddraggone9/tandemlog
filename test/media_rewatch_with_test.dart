@@ -341,6 +341,125 @@ void registerMediaRewatchWithTests() {
     expect((y.count(), y.count(dana)), (2, 2));
   });
 
+  for (final person in [kim, dana]) {
+    testWidgets('a first viewing planned with someone, part of it seen alone '
+        'years ago: both, marked by ${person == kim ? 'her' : 'the other'}', (
+      tester,
+    ) async {
+      for (final day in ['2020-01-01', null]) {
+        final x = _Show(before: _seen(kim, _eps(1), day))..plan([kim, dana]);
+        await _page(tester, x, person: person);
+        await _menu(
+          tester,
+          'E1 The Tide',
+          'today',
+          of: person == kim ? 1 : null,
+        );
+        expect(x.plays().single, ('inProgress', _today, null, 2));
+        for (final p in [kim, dana]) {
+          expect(x.days('s1e1', p), contains(_today));
+          expect(x.count(p), 1);
+        }
+      }
+    });
+  }
+
+  testWidgets('a source has them on it together, after she saw some alone', (
+    tester,
+  ) async {
+    final x = _Show(
+      before: {
+        ..._seen(kim, _eps(1), '2020-01-01'),
+        for (final p in [kim, dana]) ..._seen(p, ['s2e1'], '2026-12-15'),
+      },
+    )..plan([kim, dana]);
+    await _page(tester, x);
+    await _tap(tester, find.text('Watched S2E2'));
+    expect(x.days('s2e2', dana), [_today]);
+    expect(x.plays().single.$1, 'inProgress');
+  });
+
+  testWidgets('of the other in it only what they are ahead is said', (
+    tester,
+  ) async {
+    final x = _Show.finished()
+      ..plan([kim, dana])
+      ..watch(['s1e1'], _today);
+    for (final season in [null, 1]) {
+      await _page(tester, x, season: season);
+      expect(find.text('Dana'), findsNothing);
+    }
+    x.watch(['s1e2', 's1e3'], _today, [dana]);
+    await _page(tester, x);
+    expect(find.text('1 of 12 episodes'), findsOneWidget);
+    expect(find.text('Dana'), findsOneWidget);
+    expect(find.text('3 of 12 episodes'), findsOneWidget);
+    await _page(tester, x, season: 1);
+    expect(find.text('3 of 4 episodes'), findsOneWidget);
+    // Not in it: what they ever watched.
+    final alone = _Show.finished()
+      ..plan([kim])
+      ..watch(['s1e1'], _today, [kim]);
+    await _page(tester, alone);
+    expect(find.text('Dana'), findsOneWidget);
+    expect(find.text('12 of 12 episodes'), findsOneWidget);
+  });
+
+  testWidgets('Watched all of a season asks with whom, as planned', (
+    tester,
+  ) async {
+    final x = _Show()..plan([kim, dana]);
+    await _page(tester, x, season: 1);
+    await _tap(tester, find.text('Watched all of it'));
+    await _tap(tester, find.text('Save'));
+    expect((x.count(), x.count(dana)), (4, 4));
+  });
+
+  test('a season its new episode finishes does not keep the show from '
+      'beginning', () {
+    final x = _Show()..watch(_eps(1, 1, 2), '2026-11-01');
+    void episodes(int n) => x.ops.apply(
+      (s) => [
+        ?autoEntryChange(
+          s,
+          x.season[0],
+          source: 'example',
+          auto: {
+            'episodes': n,
+            'ids': {'tmdb': 'tv/52/season/1'},
+          },
+        ),
+      ],
+    );
+    episodes(3);
+    x.watch(['s1e3'], '2026-11-02', [kim, dana], x.season[0]);
+    episodes(4);
+    x
+      ..plan([kim, dana])
+      ..watch(['s1e4'], _today, [kim, dana], x.season[0]);
+    expect(x.plays().single, ('inProgress', _today, null, 2));
+    expect(x.plays(x.part(1)).single.$1, 'finished');
+  });
+
+  test('planned alone, a watch of years ago leaves the plan too', () {
+    for (final season in [null, 0]) {
+      for (final day in ['2016-06-12', '2026-11-03']) {
+        for (final episodes in [
+          ['s1e2'],
+          if (season == null) _all,
+        ]) {
+          final x = _Show.finished()..plan([kim]);
+          final before = x.plays();
+          x.watch(episodes, day, [
+            kim,
+          ], season == null ? null : x.season[season]);
+          expect(x.plays(), before, reason: '$season $day $episodes');
+          expect(x.days('s1e2'), contains(day));
+        }
+      }
+    }
+  });
+
   test('a watch of years ago is not its beginning', () {
     final x = _Show.finished()..plan([kim, dana]);
     final before = x.plays();

@@ -425,6 +425,9 @@ regenerated once a stable release writes Media).
     in a list follow too; one seen before and not yet whole this time has ↻
     there, as its Episode rows do. A season's own finish is still by
     everything watched of it.
+  - *The others in a rewatch* have a line under `This rewatch` only when they
+    are ahead of what counts (`Dana 3 of 12 episodes`): `Dana 12 of 12`, all
+    she ever watched, read as if she were done. Someone not in it keeps that.
   - With two viewings going, each In progress row counts its own; the page
     follows the one started last, as its buttons do.
   - A viewing with no start day counts everything watched, of two what both
@@ -437,15 +440,16 @@ regenerated once a stable release writes Media).
   marking the first episode. `MediaState.plannedViewingOf`, `plannedWith`:
   - A mark on the show's or a season's page, or in a list with no run shown,
     counts for the people of the plan, and its notice says `with Dana`. Not
-    when P is watching it some other way already: a viewing going, a list that
-    has them watch it again and is begun, or episodes they watched without the
-    others.
+    when P is watching it some other way now (`MediaState.watchingNow`): a
+    viewing going, a list that has them watch it again and is begun, or the
+    last episodes they watched, in the last three months, were without the
+    others. Part of it seen alone years ago is none of these.
   - Marked on a day for everyone in it, whoever taps, the plan starts that day.
     So does a first viewing planned with someone. Marked for P alone (`Just me`
     in the dialog) it stays a plan. Nor does a watch from before one of them had
     last seen all of it start it: that is an older one, and would make the
-    viewing begin before the finish it follows.
-  - A plan of P alone starts as before, from a season's page too.
+    viewing begin before the finish it follows, or use the plan up.
+  - A plan of P alone starts the same way, from a season's page too.
 - **Watching again in a list** (request 2026-12-24: seasons joined into
   shows, one of them again "from season 6", another "from the beginning").
   Goal: a person who watches a show again finds the episode they are on where
