@@ -1,10 +1,10 @@
-# 2026.12.1-rc.23
+# 2026.12.1-rc.24
 
-- When you plan to watch a show again with someone, marking its first episode now starts the rewatch for both of you, whoever marks it. Before, it only counted for the one who marked it, and the show stayed finished.
+- A show in your Together backlog now counts for both of you when either of you marks an episode, even without a plan. It moves to In progress, under Together. Before, it only counted for the one who marked it.
 
-  ![A show planned again with Dana, after marking the first episode: before, it still said 12 of 12; now it says This rewatch 1 of 12](media/rc23-20261225/rewatch.png)
+  ![A show from the Together backlog after marking an episode: before, it counted for one person; now it says With Dana, and 1 of 12 for both](media/rc24-20261225/row.png)
 
-- A planned viewing has a button for its first episode, on the show's page and on the page of the season it starts in.
-- A season's page now follows the show's current viewing: its count, ticks and next episode, and who a mark counts for.
-- Marking an episode with a date from before you last finished the show no longer uses up the plan.
-- In a rewatch together, the other person has a line of their own only when they are ahead.
+- For such a show, the button offers the first episode you haven't both seen, and the page says who the mark counts for.
+- If you're watching the show on your own right now, your marks stay yours.
+- When you plan a rewatch as Just me and the show is also in your Together backlog, your marks count only for you, as the page says.
+- A viewing planned again after a drop no longer starts with evenings from before the drop.
