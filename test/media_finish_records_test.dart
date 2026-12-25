@@ -1070,6 +1070,53 @@ void main() {
       }
     });
 
+    test('of a dropped show a source then has seen whole leaves no row', () {
+      final (ops, show) = shelf(2);
+      mark(ops, show, 's1e1', '2026-12-01', [kim, dana]);
+      ops.apply(
+        (s) => [
+          queueAddChange(
+            s,
+            kim,
+            'Together',
+            show,
+            kind: 'entry',
+            household: [kim, dana],
+          ),
+        ],
+      );
+      ops.apply(
+        (s) => [
+          playthroughChange(s, show, {
+            'id': newMediaId(),
+            'state': 'dropped',
+            'who': [kim, dana],
+            'watchers': <String>[],
+            'finished': '2026-12-10',
+          }),
+        ],
+      );
+      expect(ops.state.view(kim).backlog('Together'), hasLength(1));
+      ops.apply(
+        (s) => [
+          ?autoEntryChange(
+            s,
+            show,
+            source: 'server',
+            auto: {
+              'watches': {
+                for (final p in [kim, dana])
+                  mediaWatchKey(p, '2026-12-09', 's1e2'): true,
+              },
+            },
+          ),
+        ],
+      );
+      for (final p in [kim, dana]) {
+        expect(ops.state.view(p).backlog('Together'), isEmpty);
+      }
+    });
+
     test('is of the day it was said when the rest has none, not of the one '
         'before', () {
       final (ops, show) = shelf(1);

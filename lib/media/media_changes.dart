@@ -1414,7 +1414,6 @@ Iterable<MediaChange> _unfinishedBy(
     }
     // Its last episode was watched earlier than first said.
     if (day != null &&
-        (after != null || p.cameBack) &&
         mine.any((w) => w.day == day) &&
         !left.any((w) => w.day == day && p.involves(w.person))) {
       final moved = _lastBy(left, p, day);
