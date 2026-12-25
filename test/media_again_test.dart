@@ -459,7 +459,7 @@ void registerMediaAgainTests() {
       );
       expect(x.inProgress(), isEmpty);
       x.watch(['s2e1']);
-      expect(x.inProgress(), [('solo Kelp Street: Season 2', 1, 4)]);
+      expect(x.inProgress(), [('solo Kelp Street', 5, 12)]);
     });
 
     test('the list one began comes before another that waits', () {
