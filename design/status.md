@@ -284,6 +284,10 @@ what is finished or dropped leaves no season In progress and stands in a
 backlog; a row counts only for whom it still waits. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.25/README.md).
 
+2026.12.1-rc.26 (build 155, in preparation): a show watched on after a drop is
+In progress again; a food save no longer copies the history's large indexes,
+and no save walks its writer's whole chain. No format change.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
