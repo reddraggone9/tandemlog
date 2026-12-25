@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_record.dart';
 import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/ui/media_edit_dialogs.dart';
 
 import 'support/media_ops.dart';
 
@@ -631,6 +633,46 @@ void main() {
       );
       back.apply((s) => dropChanges(s, other, person: kim, date: _today));
       expect(plays(back, other), [('dropped', _today)]);
+    });
+
+    testWidgets('an edit in the dialog keeps: a viewing that goes on', (
+      tester,
+    ) async {
+      final (ops, show) = shelf(1);
+      mark(ops, show, 's1e1', '2026-06-01');
+      grow(ops, show, 2);
+      Map<String, Object?>? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => saved = await showDialog(
+                context: context,
+                builder: (_) => MediaPlaythroughDialog(
+                  title: 'Reed Street',
+                  watch: true,
+                  playthrough: ops.state.entries[show]!.playthroughs.single,
+                  people: const {kim: 'Kim', dana: 'Dana'},
+                  slots: const [],
+                  today: _today,
+                ),
+              ),
+              child: const Text('Edit'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('media-pt-with')),
+        'Robin',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(saved!['with'], 'Robin');
+      expect(saved, isNot(contains('finished')));
     });
 
     test('is no matter of games: a game going on after its credits is one '

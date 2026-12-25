@@ -1257,9 +1257,10 @@ void registerMediaAgainTests() {
           final x = cameBack(together: together, danaSaw: true);
           await open(tester, x);
           await tap(tester, find.text('Watched S1E1'));
-          final row = x.s.view(kim).inProgress.single;
+          final now = x.s.view(kim).inProgress.single;
+          expect(now.rows, hasLength(1));
           expect(
-            row.company,
+            now.company,
             together ? MediaCompany.together : MediaCompany.solo,
           );
           if (finish) {

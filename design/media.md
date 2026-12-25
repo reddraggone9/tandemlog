@@ -380,13 +380,18 @@ regenerated once a stable release writes Media).
     Finish or Drop on or after the day ends it for the show's page, until an
     episode is watched after that; of a Together row's people it ends for
     those who are watching it that way, not for someone on their own way
-    through the show or who hasn't begun again.
+    through the show or who hasn't begun again. It writes a viewing of its
+    own: what they had finished before stays (Watched out, below).
   - *Who a tap counts for*: marking an episode counts for everyone in the row,
     and the notice names them. `Watched all of it` asks (With Dana chosen): it
     writes much more, and the other person may be behind. It and `Watched up
-    to here…` give each what they haven't seen since the day it counts from,
-    also what they saw alone shortly before. A viewing nobody started that new
-    episodes reopened doesn't change who it counts for.
+    to here…` give each what they lack as this row counts it
+    (`MediaPass.lacks`), whatever a list of their own says and also when they
+    aren't in the row: what they saw alone shortly before counts again, a
+    season only one of them had seen is marked for the other. Without a list
+    `Watched up to here…` leaves out what each has seen too. A viewing nobody
+    started that new episodes brought back stands behind this: In progress,
+    the company of a mark, Drop and Finish are the list's.
   - A rewatch planned on the show itself (`MediaState.rewatchOf`) counts from
     its own start and comes before this while it is going.
 - **Watched out** (request 2026-12-23: "Does it make sense for [a show] to
@@ -412,6 +417,35 @@ regenerated once a stable release writes Media).
   of other people is left as it is: new episodes still bring it back for them.
   Not covered: a next season that is announced without episodes isn't in the
   total, so the show is Finished until it has some.
+  - *A finish is a record* (request 2026-12-24: nothing finished may be lost or
+    made up by a tap). An In progress viewing of a show or season with a
+    `finished` day (or recorded whole, day unknown) **had finished** then and
+    was brought back by new episodes (`MediaPlaythrough.cameBack`). Going on
+    and watching the rest moves its one finish to the new last episode, as
+    above. Anything else that ends it leaves that finish: Drop, Finish and
+    Dropped in the editor store the earlier viewing as finished on its day and
+    write what ended now as a viewing of its own (`_keptFinishes`). Someone else
+    who was in it, and isn't in what ends, goes on with their part. Watched all
+    of it with days unknown does the same, since its day is only what was said.
+  - *Where that day comes from*: marking the last episode stores the day the
+    viewing was complete. A viewing somebody started, or one a source's
+    episodes finished, has none; the action that makes the show longer stores
+    it (`settleWatchedOut`). A show whose episodes were announced a few at a
+    time was finished each time it had no more, and dropping it keeps the last
+    such day.
+  - *Whose finish the last episode is*: of each person who has then watched all
+    of it for the first time, also beside a viewing of the other one, and not of
+    someone who is still behind. Seen whole before without a viewing (a source
+    recorded it), watching an episode again records none.
+  - *Not watched* (`_unfinishedBy`; the show and its seasons): a finish goes
+    when it needs an episode that isn't watched any more. One from before new
+    episodes goes only with the watch of its own day. When the episode was also
+    watched earlier the finish stays, on the day it is complete by then; that
+    day isn't known when others have an unknown day, and then it stays as it
+    was. A rating, details or notes keep the viewing, going on. A finish stored
+    as one (by hand, or followed by another viewing) stays: it can't be told
+    whether an episode made it.
+  - *Watching an episode of an unknown day again* doesn't move the finish.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
   additions (`in: true`) − removals (`in: false`); excluded members form a
   group at the end. Series and Developer lists sort by displayed release
