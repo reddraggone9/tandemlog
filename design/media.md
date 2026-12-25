@@ -347,7 +347,8 @@ regenerated once a stable release writes Media).
     of its own and is dropped alone; so is one watched after its show was
     dropped. It counts for whom a mark on that page does: for everyone in the
     list that has them watch it again, else for P alone, and someone else in a
-    viewing of the show goes on with it. Dropped with its show, a season has
+    viewing of the show goes on with it. The Together row is hidden while they
+    do, so P gets a Solo row. Dropped with its show, a season has
     nothing going until it is watched again.
   - *Every Drop on a page* shows the notice marking has: `Dropped Kelp Street
     with Dana · Undo`, with what was dropped and for whom.

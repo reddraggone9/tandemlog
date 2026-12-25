@@ -991,9 +991,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       final p = c.value['playthrough'];
       if (p is! Map || p['state'] != 'dropped') continue;
       final x = s.entries[c.subject]!;
+      // Those in it, as written or as it was.
+      final had = x.playthroughs.where((y) => y.id == p['id']).firstOrNull;
       final who = [
-        ...?(p['who'] as List?)?.cast<String>() ??
-            x.playthroughs.where((y) => y.id == p['id']).firstOrNull?.who,
+        ...?(p['who'] as List?)?.cast<String>() ?? had?.who,
+        ...?(p['watchers'] as List?)?.cast<String>() ?? had?.watchers,
       ];
       label =
           'Dropped ${x.title}'

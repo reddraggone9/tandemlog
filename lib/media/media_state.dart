@@ -2694,14 +2694,22 @@ class MediaState {
     final rows = _countedAgain[_showKey(e)];
     if (rows == null) return null;
     return _passes.putIfAbsent((e.id, person), () {
-      MediaPass? first;
+      // One they dropped comes last: another was asked for since.
+      MediaPass? first, dropped;
       for (final a in rows) {
         if (!a.queue.people.contains(person)) continue;
         final pass = _passIn(a, e, person);
-        if (pass != null && pass.watched > 0 && !pass.dropped) return pass;
-        if (first == null || first.dropped && pass != null) first = pass;
+        if (pass == null) continue;
+        if (pass.dropped) {
+          if (dropped == null || dropped.watched == 0 && pass.watched > 0) {
+            dropped = pass;
+          }
+          continue;
+        }
+        if (pass.watched > 0) return pass;
+        first ??= pass;
       }
-      return first;
+      return first ?? dropped;
     });
   }
 

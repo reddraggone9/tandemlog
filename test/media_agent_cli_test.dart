@@ -936,6 +936,60 @@ void main() {
     expect(lines[solo + 1], contains('Handheld'));
   });
 
+  test('drop of a season watched as part of its show drops the show', () async {
+    await people();
+    Future<String> title(String name, String type, String tmdb, int n) async {
+      final id = await add(name, ['--type', type, '--queue', 'none']);
+      await json([
+        'media',
+        'auto',
+        id,
+        '--source',
+        'tracker',
+        '--set',
+        'episodes=$n',
+        '--set',
+        'ids.tmdb="$tmdb"',
+      ]);
+      return id;
+    }
+
+    final show = await title('Glass Weather', 'Show', 'tv:41', 8);
+    final season = await title(
+      'Glass Weather: Season 1',
+      'Season',
+      'tv/41/season/1',
+      4,
+    );
+    await json([
+      'media',
+      'watched',
+      season,
+      '--for',
+      'Kim',
+      '--episode',
+      's1e1',
+    ]);
+    final (_, out) = await cli(['media', 'drop', season, '--for', 'Kim']);
+    expect(out, contains('Dropped Glass Weather.'));
+    final rows = (await json([
+      'media',
+      'inprogress',
+      '--for',
+      'Kim',
+    ]))['groups'];
+    expect(rows, isEmpty);
+    final dropped = await json([
+      'media',
+      'finished',
+      '--for',
+      'Kim',
+      '--dropped',
+    ]);
+    expect((dropped['rows'] as List).single['entry'] ?? dropped, isNotNull);
+    expect('${dropped['rows']}', contains(show));
+  });
+
   test('slot edit: rename, a series slot needs a series, delete', () async {
     await people();
     var r = await json([

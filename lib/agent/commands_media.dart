@@ -2077,7 +2077,7 @@ List<AgentCommand> _playCommands() => [
   ),
   AgentCommand(
     'media drop',
-    'Drop the person\'s active playthrough; its backlog row reappears.',
+    'Drop the person\'s active playthrough; its backlog row reappears. A season watched as part of its show drops the show.',
     CommandKind.write,
     [
       _entryArg,
@@ -2096,20 +2096,26 @@ List<AgentCommand> _playCommands() => [
           : resolveId(play, e.playthroughs.map((p) => p.id), 'playthrough');
       final date = _date(call, 'date', todayDefault: true, partial: true);
       final before = ownHead(call);
-      await _apply(
-        call,
-        (state) => dropChanges(
+      var dropped = e;
+      await _apply(call, (state) {
+        final changes = dropChanges(
           state,
           e.id,
           person: person,
           date: date,
           playthroughId: playId,
           household: _household(call),
-        ),
-        guard: guard,
-      );
-      return mediaWriteResult(call, before, 'Dropped ${e.title}.', [
+        );
+        for (final c in changes) {
+          if (c.value['playthrough'] case {'state': 'dropped'}) {
+            dropped = state.entries[c.subject]!;
+          }
+        }
+        return changes;
+      }, guard: guard);
+      return mediaWriteResult(call, before, 'Dropped ${dropped.title}.', [
         e.id,
+        if (dropped.id != e.id) dropped.id,
         for (final q in mediaQueues) _queueId(call, person, q),
       ]);
     },

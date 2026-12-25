@@ -775,7 +775,7 @@ List<MediaChange> dropChanges(
 
 /// [person] drops [show] on the page of its [season]. As a mark there counts
 /// for them alone while a viewing of the show is stored, so does this: someone
-/// else in it goes on with it.
+/// else in it goes on with it, or has finished it.
 List<MediaChange> _dropShowOf(
   MediaState state,
   MediaEntry season,
@@ -789,6 +789,19 @@ List<MediaChange> _dropShowOf(
   final p = state.watchingOf(show, person) != null
       ? null
       : going.where((p) => p.everyone.length == 1).firstOrNull ?? going.first;
+  final goesOn =
+      p != null &&
+      p.everyone.any(
+        (x) =>
+            x != person &&
+            show.endsByItself(
+                  who: [x],
+                  started: p.started,
+                  id: p.id,
+                  recorded: p.recorded,
+                ) ==
+                null,
+      );
   return [
     // The season's own finish, brought back by new episodes, stays one.
     ..._keptFinishes(state, season, [person]),
@@ -796,7 +809,7 @@ List<MediaChange> _dropShowOf(
     if (state.stoppedWatching(show, person) &&
         state.queue(person, 'Solo')?.positionOf(season.id) != null)
       queueRemoveChange(state, person, 'Solo', season.id),
-    if (p == null || p.everyone.length == 1)
+    if (!goesOn)
       ...dropChanges(
         state,
         show.id,
@@ -826,9 +839,9 @@ List<MediaChange> _dropShowOf(
           state,
           show,
           person,
-          mediaCompany(p, person) == MediaCompany.together
-              ? 'Together'
-              : 'Solo',
+          'Solo',
+          // The shared row is hidden while the other one goes on.
+          places: const ['Solo'],
           ending: p.cameBack ? [person] : const [],
           household: household,
         ),
@@ -916,14 +929,16 @@ List<MediaChange> _dropped(
 
 /// Where [e] waits once [person] dropped it: the row it has, or a list with it
 /// left to watch, else a new row in [queue]. [ending]: whose earlier finishes
-/// the same action stores. One they had stopped watching is
-/// in the backlog already: Drop takes its Solo row out (request 2026-12-23).
+/// the same action stores; [places]: the queues it can wait in. One they had
+/// stopped watching is in the backlog already: Drop takes its Solo row out
+/// (request 2026-12-23).
 List<MediaChange> _rowAfterDrop(
   MediaState state,
   MediaEntry e,
   String person,
   String queue, {
   Iterable<String> ending = const [],
+  Iterable<String> places = mediaQueues,
   Iterable<String> household = const [],
 }) {
   bool row(String q) => state.queue(person, q)?.positionOf(e.id) != null;
@@ -938,7 +953,7 @@ List<MediaChange> _rowAfterDrop(
   // A row that counts from a day no longer waits once such a finish is of that
   // day or later: what was dropped does, so the row goes on without the day.
   final undated = [
-    for (final q in mediaQueues)
+    for (final q in places)
       if (state.queue(person, q) case final queue?)
         for (final r in queue.rows)
           if (r.target == e.id && r.since != null)
@@ -964,7 +979,7 @@ List<MediaChange> _rowAfterDrop(
     ];
   }
   if (undated.isNotEmpty) return undated;
-  if (mediaQueues.any(
+  if (places.any(
     (q) => row(q) || _isShow(e) && state.waitsIn(e, person, q, kept: kept),
   )) {
     return const [];

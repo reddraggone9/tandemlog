@@ -733,7 +733,8 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   viewing, finishing a planned one; a show or season takes the episodes
   themselves, rc.13, never a count, `--not` takes them back, and the last one
   also finishes the viewing); `media drop <entry>
-  [--for] [--date] [--playthrough]`; `media plan <entry> [--for] [--who …]
+  [--for] [--date] [--playthrough]` (a season watched as part of its show drops
+  the show, and the answer names it); `media plan <entry> [--for] [--who …]
   [--watcher …] [--with] [--goal] [--slot …] [--platform]
   [--platform-reason] [--run]` (the next playthrough: a replay or a first go;
   planning again keeps platform, reason and run unless given, empty clears;

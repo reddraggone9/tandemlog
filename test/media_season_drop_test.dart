@@ -292,6 +292,9 @@ void main() {
     expect(x.s.view(kim).dropped, hasLength(1));
     expect(x.s.view(dana).dropped, isEmpty);
     expect(x.inProgress(dana), ['solo Kelp Street']);
+    // The shared row waits for her; Kim's place is one of their own.
+    expect(x.backlog(), ['Solo Kelp Street']);
+    expect(x.backlog(dana), isEmpty);
     watch(
       [
         for (var s = 1; s <= 3; s++)
@@ -302,8 +305,100 @@ void main() {
     );
     expect(x.s.view(dana).finished.single.playthrough.finished, _today);
     expect(x.s.view(kim).finished, isEmpty);
-    // It waits for Kim still.
+    expect(x.backlog(), ['Solo Kelp Street', 'Together Kelp Street']);
+  });
+
+  test('started with someone who has seen it all: she finished it, and the '
+      'shared row is the place', () {
+    final x = _Show(place: _Place.row, together: true);
+    x.ops.apply(
+      (s) => startChanges(
+        s,
+        x.show,
+        person: kim,
+        who: [kim, dana],
+        started: '2026-11-01',
+      ),
+    );
+    x.ops.apply(
+      (s) => watchChanges(
+        s,
+        x.show,
+        person: kim,
+        who: [kim, dana],
+        episodes: ['s1e1'],
+        day: '2026-12-01',
+      ),
+    );
+    x.ops.apply(
+      (s) => [
+        editEntryChange(
+          s,
+          x.show,
+          manual: {'watches': _whole(dana, '2026-12-10')},
+        )!,
+      ],
+    );
+    x.drop(x.season.first);
+    expect(x.s.view(kim).dropped, hasLength(1));
+    expect(x.s.view(dana).finished, hasLength(1));
     expect(x.backlog(), ['Together Kelp Street']);
+  });
+
+  testWidgets('two lists count it again: dropped, the page stays with the one '
+      'they were on', (tester) async {
+    final x = _Show(
+      watches: {..._whole(kim, '2015-03-01'), ..._whole(dana, '2016-03-01')},
+      place: _Place.list,
+      together: true,
+      since: '2026-12-10',
+    );
+    final list = newMediaId(), run = newMediaId();
+    x.ops.apply(
+      (s) => [
+        listChange(list, values: {'name': 'Best seasons', 'kind': 'Other'}),
+        listChange(
+          list,
+          members: [
+            {'entry': x.season[1], 'in': true},
+          ],
+        ),
+      ],
+    );
+    x.ops.apply(
+      (s) => [
+        runChange(
+          run,
+          values: {
+            'list': list,
+            'person': kim,
+            'queue': 'Solo',
+            'scope': 'all',
+            'since': '2026-12-11',
+          },
+        ),
+        queueAddChange(s, kim, 'Solo', run, kind: 'run'),
+      ],
+    );
+    for (final (episode, who, day) in [
+      ('s1e1', [kim, dana], '2026-12-10'),
+      ('s2e1', [kim], '2026-12-12'),
+    ]) {
+      x.ops.apply(
+        (s) => watchChanges(
+          s,
+          x.show,
+          person: kim,
+          who: who,
+          episodes: [episode],
+          day: day,
+        ),
+      );
+    }
+    final notices = await _open(tester, x, 2);
+    await _tap(tester, 'Drop show');
+    await _tap(tester, 'Watched S2E2');
+    expect(notices.last, 'Watched Kelp Street S2E2');
   });
 
   testWidgets('a list has both watch it: Drop is for both, as the mark was, '
@@ -325,6 +420,23 @@ void main() {
       expect(x.inProgress(p), isEmpty);
       expect(x.backlog(p), ['Together Kelp Street']);
     }
+  });
+
+  testWidgets('the notice names someone who only watches', (tester) async {
+    final x = _Show();
+    x.ops.apply(
+      (s) => startChanges(
+        s,
+        x.season.first,
+        person: kim,
+        who: [kim],
+        watchers: [dana],
+        started: '2026-12-10',
+      ),
+    );
+    final notices = await _open(tester, x, 1);
+    await _tap(tester, 'Drop');
+    expect(notices, ['Dropped Kelp Street: Season 1 with Dana']);
   });
 
   testWidgets('a season started as a viewing of its own is dropped alone', (
