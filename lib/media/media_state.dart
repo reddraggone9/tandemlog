@@ -2754,6 +2754,39 @@ class MediaState {
     return (entry: entry, viewing: entry.viewing(plan._startedOn(today)));
   }
 
+  /// The day planned viewing [plan] of show or season [e] began when [person]
+  /// marks an episode of it on [day]: the first evening that a source recorded
+  /// for its people, when a backlog row of theirs counts all of it from a day
+  /// ([passOf]); else [day].
+  String plannedSince(
+    MediaEntry e,
+    MediaPlaythrough plan,
+    String person,
+    String day,
+  ) {
+    final pass = passOf(e, person);
+    if (pass == null ||
+        pass.dropped ||
+        !pass.whole ||
+        pass.people.length != plan.everyone.length ||
+        !pass.people.every(plan.involves)) {
+      return day;
+    }
+    final seen = pass.seenBy(e);
+    var first = day;
+    for (final w in e.watches) {
+      final x = w.episode, on = w.day;
+      if (x == null || on == null || !plan.involves(w.person)) continue;
+      final since = seen.contains(x) ? pass.dayOf(x) : null;
+      if (since != null &&
+          on.compareTo(since) >= 0 &&
+          on.compareTo(first) < 0) {
+        first = on;
+      }
+    }
+    return first;
+  }
+
   /// Whether the planned viewing [plan] of [e] waits while [person] goes on
   /// with it without the others in the plan: a mark is not of the plan.
   bool goesOnWithout(MediaEntry e, String person, MediaPlaythrough plan) =>

@@ -1153,7 +1153,7 @@ List<MediaChange> watchChanges(
       playthroughChange(state, x.id, {
         'id': plan.id,
         'state': 'inProgress',
-        'started': day,
+        'started': state.plannedSince(x, plan, person, day),
       }),
     );
   }

@@ -336,8 +336,9 @@ void registerMediaAgainTests() {
     x.watch(['s1e1'], day: '2026-12-11');
     x.ops.apply((s) => [planChange(s, x.show, person: kim)]);
     x.watch(['s1e2']);
-    expect(x.e.activeOf(kim)!.started, _today);
-    expect(x.s.watchedNow(x.e, kim), (watched: 1, total: 12));
+    // With what its row counted when it began (2026-12-25).
+    expect(x.e.activeOf(kim)!.started, '2026-12-11');
+    expect(x.s.watchedNow(x.e, kim), (watched: 2, total: 12));
   });
 
   group('what is no way through it again, or not only', () {

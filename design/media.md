@@ -450,6 +450,13 @@ regenerated once a stable release writes Media).
     last seen all of it start it: that is an older one, and would make the
     viewing begin before the finish it follows, or use the plan up.
   - A plan of P alone starts the same way, from a season's page too.
+  - *Recorded by a source first*: a source writes watches, never a viewing. When
+    the plan's people have a backlog row that counts all of it from a day (planning again
+    what a row there has done sets it), the page counts their evenings by that,
+    and the viewing begins on the first of them, not on the day of the first mark
+    in the app (`MediaState.plannedSince`): what the page counted before the tap
+    stays counted. With no such row nothing says since
+    when they planned it, and it begins with the mark.
   - *The button* (2026-12-25; until then a planned rewatch had only the
     episode's menu): Next viewing offers `Watched S1E1`, the first episode that
     will count as not watched once it begins (`MediaState.nextViewingOf`): of a

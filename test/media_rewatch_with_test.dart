@@ -440,6 +440,58 @@ void registerMediaRewatchWithTests() {
     });
   }
 
+  for (final who in [
+    [kim, dana],
+    [kim],
+  ]) {
+    testWidgets('evenings a source recorded since it was planned are in it, '
+        '${who.length > 1 ? 'with someone' : 'alone'}', (tester) async {
+      for (final season in [null, 1]) {
+        final x = _Show.finished();
+        x.ops
+          ..apply(
+            (s) => queueEntryChanges(
+              s,
+              kim,
+              who.length > 1 ? 'Together' : 'Solo',
+              x.show,
+              household: [kim, dana],
+              today: '2026-12-13',
+            ),
+          )
+          ..apply(
+            (s) => [
+              planChange(s, x.show, person: kim, who: who),
+              ?autoEntryChange(
+                s,
+                x.show,
+                source: 'jelly',
+                auto: {
+                  'watches': {
+                    for (final p in who) ...{
+                      ..._seen(p, ['s1e1'], '2026-12-13'),
+                      ..._seen(p, ['s1e2'], '2026-12-15'),
+                    },
+                    // Before it was planned.
+                    ..._seen(kim, ['s2e3'], '2026-12-01'),
+                  },
+                },
+              ),
+            ],
+          );
+        await _page(tester, x, season: season);
+        expect(
+          find.text('2 of ${season == null ? 12 : 4} episodes'),
+          findsOneWidget,
+        );
+        await _tap(tester, find.text('Watched S1E3'));
+        expect(x.plays().last, ('inProgress', '2026-12-13', null, who.length));
+        expect(x.count(), 3);
+        expect(find.text('Watched S1E4'), findsOneWidget);
+      }
+    });
+  }
+
   testWidgets('planned together, it offers where both are; who goes on alone '
       'has the button there', (tester) async {
     for (final person in [kim, dana]) {
