@@ -1377,7 +1377,7 @@ List<MediaChange> unwatchChanges(
 /// [person] did not watch [episode] of show [entry] in the viewing going, which
 /// counts it for them without a watch of theirs since it began
 /// ([MediaViewing.assumes]): an earlier one stays. Kept as no watch on
-/// [MediaViewing.missedDay].
+/// [MediaEntry.missedDay].
 List<MediaChange> missedChanges(
   MediaState state,
   String entry, {
@@ -1385,7 +1385,11 @@ List<MediaChange> missedChanges(
   required String episode,
 }) {
   final e = requireEntry(state, entry);
-  final day = MediaViewing.missedDay(state.viewingOf(e, person)?.run.started);
+  final day = e.missedDay(
+    person,
+    episode,
+    state.viewingOf(e, person)?.run.started,
+  );
   if (day == null) return const [];
   return [
     ?editEntryChange(

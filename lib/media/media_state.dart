@@ -1016,7 +1016,6 @@ class MediaEntry {
     String? until,
   }) {
     final start = p.recorded ? null : p.started;
-    final skip = MediaViewing.missedDay(start);
     final people = <String, _InViewing>{};
     // By person, once: a viewing's people are few, a show's watches many.
     final mine = {for (final x in p.everyone) x: <MediaWatch>[]};
@@ -1062,16 +1061,12 @@ class MediaEntry {
       people[x] = _InViewing(
         old,
         since,
-        undated: old.difference({
-          for (final w in watches)
-            if (w.day != null) w.episode!,
-        }),
         whole:
             !p.recorded &&
             _watchedBefore(p, x, plays, before ?? seen) &&
             !_wentOn(old, since),
         started: start != null,
-        // Said not to be watched in it ([MediaViewing.missedDay]); or
+        // Said not to be watched in it ([missedDay]); or
         // taken back, or about to be, with no earlier watch to go back to.
         missed: {
           if (start != null) ...{
@@ -1080,7 +1075,8 @@ class MediaEntry {
                 if (w.key.split('/') case [final who, final day, final episode]
                     when who == x &&
                         day != mediaUndated &&
-                        (day == skip ||
+                        (day.compareTo(start) < 0 &&
+                                day == missedDay(x, episode, start) ||
                             day.compareTo(start) >= 0 &&
                                 !old.contains(episode)))
                   episode,
@@ -1098,6 +1094,26 @@ class MediaEntry {
       );
     }
     return MediaViewing._(p, people);
+  }
+
+  /// The day a "not watched in it" of [person]'s [episode] is kept on for a
+  /// viewing since [start]: the last one before it on which they haven't
+  /// watched the episode, so it takes back no watch. Null: no such day.
+  String? missedDay(String person, String episode, String? start) {
+    if (start == null || !isMediaCivilDate(start)) return null;
+    final d = DateTime.parse(start);
+    for (var n = 1; ; n++) {
+      final day = DateTime.utc(
+        d.year,
+        d.month,
+        d.day - n,
+      ).toIso8601String().substring(0, 10);
+      if (!watches.any(
+        (w) => w.person == person && w.episode == episode && w.day == day,
+      )) {
+        return day;
+      }
+    }
   }
 
   /// Whether someone who had finished this, and seen [old] of it, has gone on
@@ -1671,7 +1687,6 @@ class _InViewing {
   _InViewing(
     this.old,
     this.since, {
-    required this.undated,
     required this.whole,
     required this.started,
     required this.missed,
@@ -1680,9 +1695,6 @@ class _InViewing {
   /// The episodes they had seen before it, and the first day of those since.
   final Set<String> old;
   final Map<String, String> since;
-
-  /// Those of [old] only seen on a day nobody knows.
-  final Set<String> undated;
 
   /// They had seen all of it before: a rewatch.
   final bool whole;
@@ -1695,25 +1707,35 @@ class _InViewing {
 
   late final bool begun = since.keys.any((x) => !x.startsWith('s0e'));
 
-  /// They have watched something again in it.
+  /// They are watching it again: it began with something they had seen, or on
+  /// the same day. What they watch again after something new changes nothing.
   late final bool again =
-      whole || old.any((x) => !x.startsWith('s0e') && since.containsKey(x));
+      whole ||
+      () {
+        String? repeat, fresh;
+        for (final MapEntry(key: x, value: day) in since.entries) {
+          if (x.startsWith('s0e')) continue;
+          if (old.contains(x)) {
+            if (repeat == null || day.compareTo(repeat) < 0) repeat = day;
+          } else if (fresh == null || day.compareTo(fresh) < 0) {
+            fresh = day;
+          }
+        }
+        return repeat != null &&
+            (fresh == null || repeat.compareTo(fresh) <= 0);
+      }();
 
   /// Those of [old] that can count: none in a rewatch.
   late final Set<String> earlier = whole ? const {} : old.difference(missed);
 
-  /// Those of [earlier] that do: what comes before the furthest they got since
-  /// it began; nothing yet, all of it. One of an unknown day may be of this
-  /// viewing: it counts until they watch something again. So do specials, which
-  /// have no place.
+  /// Those of [earlier] that do: all of it, unless they are watching it again;
+  /// then what comes before the furthest they got since it began.
   late final Set<String> behind = () {
-    if (!begun) return earlier;
-    final to = MediaViewing._last(since.keys)!;
+    if (!again) return earlier;
+    final to = MediaViewing._last(since.keys);
     return {
       for (final x in earlier)
-        if (!again && (x.startsWith('s0e') || undated.contains(x)) ||
-            !x.startsWith('s0e') && MediaPass._before(x, to))
-          x,
+        if (to != null && !x.startsWith('s0e') && MediaPass._before(x, to)) x,
     };
   }();
 
@@ -1738,18 +1760,6 @@ class MediaViewing {
       if (last == null || at.isAfter(last)) last = at;
     }
     return last;
-  }
-
-  /// The day a "not watched in it" is kept on: the one before it started
-  /// ([start]), where no watch of it can be. Null: no such day.
-  static String? missedDay(String? start) {
-    if (start == null || !isMediaCivilDate(start)) return null;
-    final d = DateTime.parse(start);
-    return DateTime.utc(
-      d.year,
-      d.month,
-      d.day - 1,
-    ).toIso8601String().substring(0, 10);
   }
 
   /// Who had seen all of it before: a rewatch for them.

@@ -347,14 +347,17 @@ regenerated once a stable release writes Media).
   where the people in the viewing are *in it*, and whoever goes on with a show
   after years isn't put back to its start. `MediaEntry.viewing`
   (`MediaViewing`) works it out; nothing is stored.
-  - *Each person* counts what they watched since its start day, and what they
-    had seen before that comes before the furthest they have got in it: that
-    lies behind them. So season 6 after years is 101 of 170, and the first
-    season again 9 of 37, with season 2 still to come. Until they have watched
-    something of it, nothing says which it is, and all they have seen counts.
-    An older one watched again later changes nothing.
-  - *A day nobody knows* may be of this viewing: such a watch counts, until they
-    watch an episode again that they had seen before. So do specials.
+  - *Each person* counts what they watched since its start day, and of what they
+    had seen before:
+    - when it began with something new to them, everything. They are going on, or
+      filling a gap: season 6 after years is 101 of 170. An old favourite later
+      changes nothing.
+    - when it began with something they had seen, what comes before the furthest
+      they have got in it: they are watching again, and that lies behind. So the
+      first season again is 9 of 37, with season 2 still to come. The first day
+      decides; something old and something new on that day is watching again.
+    - until they have watched something of it, everything.
+    Specials, which have no place, count with everything only.
   - *A rewatch*, seen whole before (every episode, or a finish), counts from its
     start day only (rc.8). Going on with a new season isn't one: they have
     watched an episode later than all they had seen, and not begun at the first
@@ -390,8 +393,8 @@ regenerated once a stable release writes Media).
   - *Not watched* takes back what was watched in it; what was before stays, and
     counts again when that one alone was watched again. While they watch it
     again from the start, or on an episode that counts only by an older watch or
-    by someone else's, it is still to come: kept as no watch on the day before
-    the start (`missedChanges`, `MediaViewing.assumes`, `restarts`).
+    by someone else's, it is still to come: kept as no watch on the last day
+    before the start on which they hadn't watched it (`missedChanges`, `MediaViewing.assumes`, `restarts`).
   - Marking offers no unknown day once somebody in it watches something again,
     where it would add nothing. `Watched up to here…` on a day, before anything
     of it was watched, is its beginning for each of them, also for who had seen

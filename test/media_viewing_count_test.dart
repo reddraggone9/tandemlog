@@ -159,6 +159,30 @@ Future<void> _page(WidgetTester tester, _Show x, [String person = kim]) =>
       ),
     );
 
+Future<void> _inProgress(WidgetTester tester, _Show x) async {
+  await _pump(
+    tester,
+    x,
+    (apply) => Scaffold(
+      body: MediaPage(
+        state: x.s,
+        today: () => _today,
+        person: kim,
+        people: const {kim: 'Kim', dana: 'Dana'},
+        userName: 'Kim',
+        onApply: apply,
+        episodes: _Guide(),
+      ),
+    ),
+  );
+  await tester.tap(find.byKey(const ValueKey('media-filter')));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.byKey(const ValueKey('media-kind-shows')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('media-kind-shows')));
+  await tester.pumpAndSettle();
+}
+
 /// Kim saw two of three seasons years ago; with Dana from the start again,
 /// season 1 so far.
 _Show _together() => _Show(
@@ -321,12 +345,21 @@ void registerMediaViewingCountTests() {
       expect((x.count(), x.next()), (9, 'S3E2'));
     });
 
-    test('one that was missing: from there on it is still to come', () {
-      final all = [...years, ..._eps(3, 1, 4)]..remove('s2e4');
-      final x = _Show(who: [kim], before: _seen(kim, all, '2016-06-12'));
-      x.watch(['s2e4'], '2026-12-10');
+    test('one that was missing, filled in first', () {
+      final gap = [...years]..remove('s1e3');
+      final x = _Show(who: [kim], before: _seen(kim, gap, '2016-06-12'));
+      expect((x.count(), x.next()), (7, 'S1E3'));
+      x.watch(['s1e3'], '2026-12-10');
       expect((x.count(), x.next()), (8, 'Season 3'));
-      expect(x.e.playthroughs.single.state, 'inProgress');
+    });
+
+    test('the last gap is its end, whatever is watched again after', () {
+      final gap = [...years, ..._eps(3, 1, 4)]..remove('s2e4');
+      final x = _Show(who: [kim], before: _seen(kim, gap, '2016-06-12'));
+      x.watch(['s2e4'], '2026-12-10');
+      expect(x.e.playthroughs.single.finished, '2026-12-10');
+      x.watch(['s1e2'], '2026-12-12');
+      expect(x.e.playthroughs.single.finished, '2026-12-10');
     });
 
     test('of unknown days, watched in it as far as anyone knows', () {
@@ -771,6 +804,31 @@ void registerMediaViewingCountTests() {
     }
   });
 
+  testWidgets('Not watched in a rewatch begun the day after: the watch of the '
+      'day before stays', (tester) async {
+    final x = _Show(who: [kim], started: '2026-12-01')
+      ..watch([..._eps(1, 1, 4), ..._eps(2, 1, 4)], '2026-12-04')
+      ..watch(_eps(3, 1, 4), '2026-12-05')
+      ..start('2026-12-06')
+      ..watch(_eps(1, 1, 4), '2026-12-06')
+      ..watch([..._eps(2, 1, 4), ..._eps(3, 1, 3)], '2026-12-07');
+    await _page(tester, x);
+    await tester.tap(find.textContaining('E3 A Boat', findRichText: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-episode-not')));
+    await tester.pumpAndSettle();
+    expect(x.count(), 10);
+    expect(x.e.watchedAllBy(kim), isTrue);
+    expect(
+      [
+        for (final w in x.e.watches)
+          if (w.episode == 's3e3') w.day,
+      ],
+      ['2026-12-05'],
+    );
+    expect(x.e.playthroughs.first.finished, '2026-12-05');
+  });
+
   testWidgets('Not watched on an old favourite: as before it', (tester) async {
     final x = _Show(
       who: [kim],
@@ -895,29 +953,26 @@ void registerMediaViewingCountTests() {
     expect(x.e.watched, {kim: 3, dana: 2});
   });
 
+  testWidgets('again alone: its row and its page', (tester) async {
+    final x = _Show(
+      who: [kim],
+      before: {
+        ..._seen(kim, _eps(1, 1, 4), '2016-06-12'),
+        ..._seen(kim, _eps(2, 1, 4), '2021-03-03'),
+      },
+    )..watch(_eps(1, 1, 4), '2026-12-14');
+    await _page(tester, x);
+    expect(find.text('4 of 12'), findsOneWidget);
+    expect(find.text('Watched S2E1'), findsOneWidget);
+    await captureUx(tester, 'viewing-page-alone');
+    await _inProgress(tester, x);
+    expect(find.textContaining('4 of 12', findRichText: true), findsOneWidget);
+    await captureUx(tester, 'viewing-in-progress-alone');
+  });
+
   testWidgets('In progress says the same', (tester) async {
     final x = _together();
-    await _pump(
-      tester,
-      x,
-      (apply) => Scaffold(
-        body: MediaPage(
-          state: x.s,
-          today: () => _today,
-          person: kim,
-          people: const {kim: 'Kim', dana: 'Dana'},
-          userName: 'Kim',
-          onApply: apply,
-          episodes: _Guide(),
-        ),
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('media-filter')));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('media-kind-shows')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('media-kind-shows')));
-    await tester.pumpAndSettle();
+    await _inProgress(tester, x);
     expect(find.textContaining('4 of 12', findRichText: true), findsOneWidget);
     await captureUx(tester, 'viewing-in-progress');
   });
