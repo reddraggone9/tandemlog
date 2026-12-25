@@ -49,7 +49,7 @@ class FoodStore {
   void Function() listenView(void Function() listener) =>
       _viewChanges.listen(listener);
 
-  /// The effects of the snapshot behind the current view. Its Food records are
+  /// The effects of the snapshot that last changed Food. Its Food records are
   /// listed only when an import or a fallback asks: saves don't need them.
   List<UnifiedEffect> _recordEffects = const [];
   List<FoodRecord>? _listedRecords;

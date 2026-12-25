@@ -383,6 +383,22 @@ void main() {
     },
   );
 
+  test('the container limit counts those of the history too', () {
+    final base = admitFoodRecords([
+      record(1, FoodAction.add, [
+        a,
+        b,
+      ], details: const FoodDetails(name: 'Beans')),
+    ], maximumContainers: 2);
+    final third = record(2, FoodAction.add, [
+      c,
+    ], details: const FoodDetails(name: 'One too many'));
+    expect(
+      () => appendReadyFoodRecords(base, [third], maximumContainers: 2),
+      throwsFormatException,
+    );
+  });
+
   test(
     'a long run of saves equals full replay, also from an older admission',
     () {
