@@ -258,10 +258,12 @@ people drops a show the other has seen whole, the other gets the finish; a
 dropped show stands once in the backlog. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.21/README.md).
 
-2026.12.1-rc.22 (build 151, in preparation): a viewing of a show counts what
-was watched in it, a shared one what both have; Drop on a season's page drops
-the show; phone games that can still be played stand in their series; a click
-opens a row again after the Windows key was used. No format change.
+[2026.12.1-rc.22](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.22)
+(build 151, prerelease 2026-12-25, in the owner's trial): a viewing of a show
+counts what was watched in it, a shared one what both have; Drop on a season's
+page drops the show; phone games that can still be played stand in their
+series; a click opens a row again after the Windows key was used. No format
+change. [Evidence](../evidence/prerelease-2026.12.1-rc.22/README.md).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
