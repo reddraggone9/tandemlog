@@ -183,7 +183,7 @@ void main() {
       expect(kinds[203], CatalogMemberKind.addon);
       expect(kinds[103], CatalogMemberKind.hidden); // old, few ratings
       expect(kinds[109], CatalogMemberKind.hidden);
-      expect(kinds[104], CatalogMemberKind.hidden); // phone only
+      expect(kinds[104], CatalogMemberKind.row); // phone only, still there
       expect(kinds[110], CatalogMemberKind.hidden); // crossover
       expect(kinds[105], CatalogMemberKind.dropped); // bundle
       expect(kinds[107], CatalogMemberKind.dropped); // mod
@@ -197,7 +197,7 @@ void main() {
         for (final m in members)
           if (m.kind == CatalogMemberKind.row) m.game.id,
       ];
-      expect(rows, [101, 102, 211, 181, 106]);
+      expect(rows, [101, 102, 211, 104, 181, 106]);
     });
 
     test('never hides or folds what the person added', () {
@@ -214,6 +214,210 @@ void main() {
       // again on every pass (rc.6).
       expect(kinds[105], CatalogMemberKind.dropped);
       expect(kinds[103], CatalogMemberKind.hidden);
+    });
+  });
+
+  group('phone games', () {
+    final pond = {
+      for (final j in lanternpondWorld()) j['id'] as int: CatalogGame.parse(j)!,
+    };
+    Map<int, CatalogMember> classify({
+      Set<int> own = const {},
+      Set<int>? linked,
+      DateTime? now,
+      List<Map<String, Object?>> more = const [],
+    }) => {
+      for (final m in catalogClassifyMembers(
+        [...pond.values, for (final j in more) CatalogGame.parse(j)!],
+        now: now ?? catalogNow,
+        own: own,
+        linked: linked,
+      ))
+        m.game.id: m,
+    };
+
+    test('one that still runs is a row by the same rules as any game', () {
+      final m = classify();
+      expect(m[404]!.kind, CatalogMemberKind.row);
+      expect(m[405]!.kind, CatalogMemberKind.hidden);
+      expect(m[405]!.why, 'few ratings');
+      expect(m[410]!.kind, CatalogMemberKind.row); // not a phone game
+    });
+
+    test('one that is gone stays out, by every sign IGDB gives', () {
+      final m = classify();
+      for (final id in [402, 406, 407, 408, 409]) {
+        expect(m[id]!.kind, CatalogMemberKind.hidden, reason: '$id');
+        expect(m[id]!.why, catalogGone, reason: '$id');
+      }
+    });
+
+    test('an announced end counts from its day', () {
+      expect(pond[406]!.closed!.text, '2026-08-14');
+      final before = classify(now: DateTime.utc(2026, 8, 13));
+      expect(before[406]!.kind, CatalogMemberKind.row);
+      final after = classify(now: DateTime.utc(2026, 8, 16));
+      expect(after[406]!.why, catalogGone);
+    });
+
+    test('closed only when every platform ended and none came back', () {
+      final day = catalogNow.millisecondsSinceEpoch ~/ 1000 - 1000 * 86400;
+      CatalogDate? closed(List<(int, int, int)> records) => CatalogGame.parse(
+        game(
+          1,
+          'Pond',
+          platforms: [
+            {'id': 34, 'name': 'Android'},
+            {'id': 39, 'name': 'iOS'},
+          ],
+          releaseDates: [
+            for (final (p, d, s) in records) release(p, day + d * 86400, s),
+          ],
+        ),
+      )!.closed;
+      expect(
+        closed([(34, 0, 6), (34, 9, 4), (39, 0, 6), (39, 9, 5)]),
+        isNotNull,
+      );
+      expect(closed([(34, 0, 6), (34, 9, 4), (39, 0, 6)]), isNull);
+      expect(closed([(34, 0, 6), (34, 9, 4)]), isNull); // iOS: not known
+      expect(closed([(34, 0, 4), (34, 9, 6), (39, 0, 4)]), isNull); // back
+      expect(closed([(34, 0, 6), (34, 0, 4), (39, 0, 4)]), isNull);
+    });
+
+    test('an end in one region leaves the others open', () {
+      final day = catalogNow.millisecondsSinceEpoch ~/ 1000 - 1000 * 86400;
+      CatalogDate? closed(List<(int, int, int)> records) => CatalogGame.parse(
+        game(
+          1,
+          'Pond',
+          platforms: [
+            {'id': 34, 'name': 'Android'},
+          ],
+          releaseDates: [
+            for (final (region, d, s) in records)
+              release(34, day + d * 86400, s, region: region),
+          ],
+        ),
+      )!.closed;
+      expect(closed([(5, 0, 6), (8, 5, 6), (5, 9, 4)]), isNull);
+      expect(closed([(5, 0, 6), (8, 5, 6), (5, 9, 4), (8, 12, 4)]), isNotNull);
+      expect(closed([(5, 0, 3), (1, 2, 3), (8, 9, 5)]), isNotNull);
+      expect(closed([(5, 0, 6), (5, 9, 4)]), isNotNull);
+    });
+
+    test('the edition that still runs takes the place of a gone game', () {
+      final m = classify();
+      // Few ratings of its own: judged by the game it is what is left of.
+      expect(m[403]!.kind, CatalogMemberKind.row);
+      expect(m[403]!.standsFor, 402);
+    });
+
+    test('one edition stands, the others fold into it', () {
+      final ports = [
+        game(
+          411,
+          'Pocket Port',
+          type: 11,
+          status: 8,
+          parent: 402,
+          released: 1600000000,
+          platforms: [
+            {'id': 34, 'name': 'Android'},
+          ],
+        ),
+        game(
+          412,
+          'Pocket Console',
+          type: 11,
+          parent: 402,
+          released: 1750000000,
+        ),
+        game(
+          413,
+          'Pocket Console Port',
+          type: 11,
+          parent: 412,
+          released: 1760000000,
+        ),
+      ];
+      var m = classify(more: ports);
+      expect(m[403]!.kind, CatalogMemberKind.row); // the oldest that runs
+      expect(m[412]!.parent, 403);
+      expect(m[411]!.kind, CatalogMemberKind.version); // gone itself
+      expect(m[411]!.parent, 403);
+      expect(m[413]!.parent, 412);
+      // The one a person has comes first.
+      m = classify(more: ports, own: {402, 412}, linked: {412});
+      expect(m[412]!.kind, CatalogMemberKind.row);
+      expect(m[403]!.kind, CatalogMemberKind.version);
+      expect(m[403]!.parent, 412);
+      expect(m[402]!.why, catalogGone);
+    });
+
+    test('only an edition that would be a row itself stands', () {
+      const android = [
+        {'id': 34, 'name': 'Android'},
+      ];
+      final worse = [
+        // Older than 403, but: a fork, part of another game, shut down.
+        game(
+          421,
+          'Pond Fork',
+          type: 12,
+          parent: 402,
+          versionParent: 402,
+          released: 1500000000,
+          platforms: android,
+        ),
+        game(
+          422,
+          'Pond Corner',
+          parent: 401,
+          versionParent: 402,
+          released: 1500000001,
+          platforms: android,
+        ),
+        game(
+          423,
+          'Pond Console',
+          type: 11,
+          status: 5,
+          parent: 402,
+          released: 1500000002,
+        ),
+      ];
+      expect(classify(more: worse)[403]!.standsFor, 402);
+      // With none left the game is out, and so are they.
+      pond.remove(403);
+      addTearDown(
+        () => pond[403] = CatalogGame.parse(
+          lanternpondWorld().firstWhere((g) => g['id'] == 403),
+        )!,
+      );
+      final m = classify(more: worse);
+      for (final id in [402, 421, 422, 423]) {
+        expect(m[id]!.kind, isNot(CatalogMemberKind.row), reason: '$id');
+        expect(m[id]!.why, isNot('few ratings'), reason: '$id');
+      }
+    });
+
+    test('a gone game somebody has stays, and its edition folds into it', () {
+      final m = classify(own: {402, 406}, linked: {402, 406});
+      expect(m[402]!.kind, CatalogMemberKind.row);
+      expect(m[406]!.kind, CatalogMemberKind.row);
+      expect(m[403]!.kind, CatalogMemberKind.version);
+      expect(m[403]!.parent, 402);
+    });
+
+    test('the ratings the filter reads are the gone original\'s', () {
+      Object? ratings(int id) => CatalogFacts.build(
+        pond[id]!,
+        pond,
+        now: catalogNow,
+      ).toAuto()['igdbRatings'];
+      expect(ratings(403), 52);
+      expect(ratings(405), 2);
     });
   });
 

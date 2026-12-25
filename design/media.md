@@ -1082,15 +1082,71 @@ when there is no entry for the original: it takes the original's place
 instead of a second entry being created beside it (imported entries can
 link a re-release). Old, rarely rated games
 are members too: the projection files them under "Hidden by filter".
-Crossovers (franchise-only, 3+ franchises), sub-games and phone- or
-browser-only games are left out, and so are types the app never shows
+Crossovers (franchise-only, 3+ franchises), sub-games and phone games that
+are gone (below) are left out, and so are types the app never shows
 (bundles, packs, mods, updates, forks) even when someone has an entry for
 one (rc.6: such a member was hidden by the projection and written again on
 every pass). Membership changes only the catalogue's own
 member flags; a person's additions, exclusions and deletions stay. A
 deleted entry (hand-added, imported or catalogue-made) keeps its game, and
-the original of a re-release it linked, out of the list: no new entry is
+the originals of a re-release it linked, out of the list: no new entry is
 created in its place.
+
+*Phone games* (rc.22, request 2026-12-24; before it, every phone- or
+browser-only game was left out, though the household had only agreed to leave
+out dead ones). A game made only for phones that can still be put on one
+stands in its list like any other, by the same rules. One that is gone is
+left out, unless a person has it (an entry of theirs, or its own place in the
+list). Gone (`CatalogGame.goneFromPhones`) is any of:
+
+- IGDB's status says offline or delisted. A delisted phone game can't be had
+  any more by someone who doesn't have it; a console game can, so this rule is
+  for phone and browser games only.
+- Its release records end ("Offline" or "Cancelled") on every platform, from
+  that day on. IGDB often leaves the status empty on such games. An end in one
+  region closes that region only, a worldwide one all of them: IGDB's
+  "worldwide" often leaves out Japan, so a game that runs on there alone counts
+  as gone.
+- None of its platforms is Android or iOS: Java phones, BlackBerry, Windows
+  Phone and Windows Mobile have no store left, and browser-only games mostly
+  went with Flash. IGDB marks few of them, so the platform is the sign.
+
+An edition that can still be played (port, remaster, expanded edition) folds
+into its original as usual, but takes the original's place when that is gone:
+one edition per game, the one a person has, else the oldest that would be a row
+itself; the others fold into it. Without one the game stays out. "Hidden by
+filter" then judges it by the ratings of the gone games before it when those
+are more (`igdbRatings` holds that number), since people rated the game under
+its old name; the weekly check raises an entry filled before the original
+closed. A game that shuts down later leaves the list at the next weekly check,
+and its edition comes in. A game without any sign of its end still comes in;
+what nobody rated is behind the filter.
+
+*A person has* a game when an entry of theirs links it: added by hand, or
+filled in and then used (a playthrough or a plan, a note, a copy or a value of
+their own), or added to the list by hand. A row in a Solo or Together backlog
+counts too, for this rule only: it brings no crossover or remaster into a list.
+
+*Turned down stays turned down* (request 2026-12-24). Deleting a phone game,
+removing it from a list or not counting it there holds for the game, whichever
+edition it was done to: no other edition comes into that list in its place
+(deleting: into any), not when the game shuts down and not when it runs again.
+For a console game, deleting an edition keeps its originals out, every step up,
+unless they have an entry of their own; an edition removed or not counted is
+only that edition. All this only keeps things out: a row that is there already
+stays, and so does an edition a person has. (One case takes a row out: another
+device filled the edition in before the word on its original in this list
+arrived.) Deleting one of two entries for a game turns nothing down. Taking it back (counting it again,
+adding it) lets it in at the next check; once the game has left the list, that
+is done by adding the edition.
+
+Limits: editions are told by the original they name, so one whose original is
+two steps away and not in the list's source isn't recognised, nor is a console
+edition whose original isn't. The weekly check raises the ratings only in a
+list that has the original. A deletion that arrives after another device filled
+the edition in doesn't take it out, nor does a late word on an edition that has
+itself been replaced since; removing the row that is there does. Leaving a game out of one run is about that run
+only: the edition that comes later counts in it.
 
 **When.** Only while Media is open: shortly after it opens or after a
 change, then hourly while it stays open. Never at startup, never with Media

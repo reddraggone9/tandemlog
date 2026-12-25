@@ -77,10 +77,14 @@ class CatalogFacts {
     this.remakeOf,
     this.versions = const [],
     this.addons = const [],
-  });
+    int? ratings,
+  }) : ratings = ratings ?? game.ratingCount;
   final CatalogGame game;
   final CatalogGame? remakeOf;
   final List<CatalogGame> versions, addons;
+
+  /// What "Hidden by filter" goes by ([catalogRatings]).
+  final int ratings;
 
   /// Values for the automatic layer (absent = no value).
   Map<String, Object?> toAuto() => {
@@ -98,7 +102,7 @@ class CatalogFacts {
       'versions': [for (final v in versions.take(50)) CatalogRef(v).version()],
     if (addons.isNotEmpty)
       'addons': [for (final a in addons.take(200)) CatalogRef(a).addon()],
-    'igdbRatings': game.ratingCount,
+    'igdbRatings': ratings,
     if (game.coverImageId != null)
       'cover': {'provider': 'igdb', 'id': game.coverImageId},
   };
@@ -137,6 +141,7 @@ class CatalogFacts {
       remakeOf: original,
       versions: versions,
       addons: addons,
+      ratings: catalogRatings(game, related, now),
     );
   }
 }

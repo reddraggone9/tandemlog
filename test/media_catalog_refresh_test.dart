@@ -96,6 +96,7 @@ class FakeStore implements CatalogWriter {
           source: l.source,
           autoMembers: l.members.toSet(),
           manualMembers: l.manual,
+          refused: l.refused,
         ),
     ],
   );
@@ -122,6 +123,7 @@ class FakeList {
   final String name;
   final CatalogListKind kind;
   final Set<String> manual;
+  final Set<String> refused = {};
   CatalogListSource? source;
   List<String> members = [];
 }
@@ -296,7 +298,7 @@ void main() {
     );
     final members = [for (final id in l.members) store.entries[id]!.title];
     // Release order. Old, rarely rated games are members too (the store
-    // files them under "Hidden by filter"); phone-only games, the bundle,
+    // files them under "Hidden by filter"); the bundle,
     // the mod and the cancelled game are not.
     expect(members, [
       'Starfall',
@@ -304,17 +306,403 @@ void main() {
       'Starfall II: Beyond',
       'Starfall Tactics',
       'Starfall Gaiden',
+      'Starfall Party', // a phone game that still runs
       'Starfall Reborn',
       'Starfall III',
     ]);
     // The hand-added entries are reused, not duplicated.
     expect(l.members.first, 'mine');
     expect(l.members, contains('gaiden'));
-    expect(store.entries.length, 2 + 5);
-    expect(r.created, 5);
+    expect(store.entries.length, 2 + 6);
+    expect(r.created, 6);
     final created = store.entries[catalogEntryId(181)]!;
     expect(created.auto['remakeOf'], {'provider': 'igdb', 'id': '101'});
     expect(store.entries[catalogEntryId(102)]!.auto['addons'], hasLength(2));
+  });
+
+  group('phone games in a series', () {
+    setUp(() {
+      http = FakeCatalogHttp(lanternpondWorld(), clock: time.call);
+      service = fakeService(http, time);
+      store.list('L', 'Lanternpond', CatalogListKind.series);
+    });
+    List<String> titles() => [
+      for (final id in store.lists['L']!.members) store.entries[id]!.title,
+    ];
+    Future<CatalogRefreshResult> pass() =>
+        refresh().run(store.snapshot(), scope: const CatalogScope(force: true));
+
+    test(
+      'those that run join; an edition stands for one that is gone',
+      () async {
+        await pass();
+        expect(titles(), [
+          'Lanternpond',
+          'Lanternpond Online',
+          'Lanternpond Dice',
+          'Lanternpond Heroes',
+          'Lanternpond Pocket Complete',
+        ]);
+        final edition = store.entries[catalogEntryId(403)]!;
+        expect(edition.auto['igdbRatings'], 52);
+        // And it settles: nothing more to write.
+        final again = await pass();
+        expect(again.changes, isEmpty);
+      },
+    );
+
+    test('an edition added by hand stands once, by its own entry', () async {
+      store.add('mine', 'Lanternpond Pocket Complete', manualLink: 403);
+      await pass();
+      expect(store.lists['L']!.members, contains('mine'));
+      expect(titles().where((t) => t.contains('Pocket')), [
+        'Lanternpond Pocket Complete',
+      ]);
+      expect(store.entries, isNot(contains(catalogEntryId(403))));
+    });
+
+    test('past an edition that is gone too, it settles', () async {
+      http.games[403] = {...http.games[403]!, 'game_status': 8};
+      http.games[414] = game(
+        414,
+        'Lanternpond Pocket Forever',
+        type: 11,
+        released: DateTime.utc(2025, 6, 1).millisecondsSinceEpoch ~/ 1000,
+        collections: [9201],
+        parent: 403,
+      );
+      for (var i = 0; i < 2; i++) {
+        final r = await pass();
+        expect(titles().where((t) => t.contains('Pocket')), [
+          'Lanternpond Pocket Forever',
+        ]);
+        if (i > 0) expect(r.changes, isEmpty);
+      }
+      // Also by an entry added by hand.
+      store = FakeStore()
+        ..list('L', 'Lanternpond', CatalogListKind.series)
+        ..add('mine', 'Lanternpond Pocket Forever', manualLink: 414);
+      ledger = MemoryCatalogLedger();
+      await pass();
+      expect(store.lists['L']!.members, contains('mine'));
+    });
+
+    test('a cancelled phone game leaves its place to an edition', () async {
+      http.games[402] = {
+        ...http.games[402]!,
+        'game_status': 6,
+        'platforms': [
+          {'id': 55, 'name': 'Legacy Mobile Device'},
+        ],
+      };
+      await pass();
+      expect(titles(), contains('Lanternpond Pocket Complete'));
+      expect((await pass()).changes, isEmpty);
+    });
+
+    test('a game that is gone stays when someone has it', () async {
+      store.add('old', 'Lanternpond Pocket', manualLink: 402);
+      await pass();
+      expect(store.lists['L']!.members, contains('old'));
+      expect(titles(), isNot(contains('Lanternpond Pocket Complete')));
+    });
+
+    test('one that shuts down later leaves for its edition', () async {
+      final gone = http.games[402]!;
+      http.games[402] = {...gone, 'game_status': 0};
+      await pass();
+      expect(titles(), contains('Lanternpond Pocket'));
+      expect(titles(), isNot(contains('Lanternpond Pocket Complete')));
+      http.games[402] = gone;
+      await pass();
+      expect(titles(), isNot(contains('Lanternpond Pocket')));
+      expect(titles(), contains('Lanternpond Pocket Complete'));
+    });
+
+    // Pocket (402) and what is left of it; a port of it that is gone; a
+    // console game and its phone edition that is gone.
+    Map<String, Object?> javaPort() => game(
+      411,
+      'Lanternpond Pocket Java',
+      type: 11,
+      parent: 402,
+      collections: [9201],
+      platforms: [
+        {'id': 55, 'name': 'Legacy Mobile Device'},
+      ],
+    );
+    Map<String, Object?> forever() => game(
+      414,
+      'Lanternpond Pocket Forever',
+      type: 11,
+      released: DateTime.utc(2025, 6, 1).millisecondsSinceEpoch ~/ 1000,
+      collections: [9201],
+      parent: 403,
+    );
+    Iterable<String> pocket() => titles().where((t) => t.contains('Pocket'));
+    void close(int id, [int? status = 5]) =>
+        http.games[id] = {...http.games[id]!, 'game_status': status};
+
+    test('deleting a gone phone edition keeps the console game out', () async {
+      http.games[415] = game(
+        415,
+        'Lanternpond on the Phone',
+        versionParent: 401,
+        collections: [9201],
+        platforms: [
+          {'id': 55, 'name': 'Legacy Mobile Device'},
+        ],
+      );
+      store.add('old', 'Lanternpond on the Phone', manualLink: 415);
+      store.entries['old']!.deleted = true;
+      await pass();
+      expect(titles(), isNot(contains('Lanternpond')));
+      expect(titles(), contains('Lanternpond Heroes'));
+    });
+
+    test('deleting a gone port keeps the edition that runs out', () async {
+      http.games[411] = javaPort();
+      store.add('old', 'Lanternpond Pocket Java', manualLink: 411);
+      store.entries['old']!.deleted = true;
+      await pass();
+      expect(pocket(), isEmpty);
+    });
+
+    test('a deleted edition that closes leaves no place to a newer', () async {
+      await pass();
+      store.entries[catalogEntryId(403)]!.deleted = true;
+      close(403);
+      http.games[414] = forever();
+      await pass();
+      // The store drops a deleted entry from its lists.
+      store.lists['L']!.members.remove(catalogEntryId(403));
+      expect(pocket(), isEmpty);
+      expect((await pass()).changes, isEmpty);
+    });
+
+    group('turned down in the list, a game stays out as its edition', () {
+      test('when it closes', () async {
+        close(402, 0);
+        await pass();
+        expect(pocket(), ['Lanternpond Pocket']);
+        store.lists['L']!.refused.add(catalogEntryId(402));
+        close(402);
+        await pass();
+        expect(pocket(), isEmpty);
+        expect((await pass()).changes, isEmpty);
+        // Counted again, it stands.
+        store.lists['L']!.refused.clear();
+        await pass();
+        expect(pocket(), ['Lanternpond Pocket Complete']);
+      });
+
+      test('when the edition closes too, or the game runs again', () async {
+        await pass();
+        store.lists['L']!.refused.add(catalogEntryId(403));
+        await pass();
+        // Turned down itself: still the catalogue's member, not shown.
+        expect(pocket(), ['Lanternpond Pocket Complete']);
+        close(403);
+        http.games[414] = forever();
+        await pass();
+        expect(pocket(), isEmpty);
+        close(402, 0);
+        await pass();
+        expect(pocket(), isEmpty);
+      });
+
+      test('but one somebody has comes in, and a console game stays', () async {
+        close(402, 0);
+        store.add('hd', 'Lanternpond HD', manualLink: 416);
+        http.games[416] = game(
+          416,
+          'Lanternpond HD',
+          type: 9,
+          parent: 401,
+          collections: [9201],
+        );
+        store.add('first', 'Lanternpond', manualLink: 401);
+        await pass();
+        // The remaster doesn't count: the original goes on as it is.
+        store.lists['L']!.refused.addAll(['hd', catalogEntryId(402)]);
+        store.add('mine', 'Lanternpond Pocket Complete', manualLink: 403);
+        close(402);
+        await pass();
+        expect(store.lists['L']!.members, containsAll(['first', 'mine']));
+      });
+    });
+
+    test('a remaster turned down leaves the listed original alone', () async {
+      await pass();
+      http.games[416] = game(
+        416,
+        'Lanternpond HD',
+        type: 9,
+        parent: 401,
+        collections: [9201],
+      );
+      store.add('hd', 'Lanternpond HD', manualLink: 416);
+      await pass();
+      store.lists['L']!.refused.add('hd');
+      expect((await pass()).listsChanged, 0);
+      expect(titles(), contains('Lanternpond'));
+    });
+
+    Map<String, Object?> hd() => game(
+      416,
+      'Lanternpond HD',
+      type: 9,
+      ratings: 3,
+      parent: 401,
+      collections: [9201],
+    );
+
+    test('a game added by hand is not lost to a refused remaster', () async {
+      http.games[416] = hd();
+      await pass();
+      store.add('hd', 'Lanternpond HD', manualLink: 416);
+      store.lists['L']!.refused.add('hd');
+      await pass();
+      // Typed, and matched in the same pass that checks the list.
+      store.add('typed', 'Lanternpond');
+      await pass();
+      expect(store.lists['L']!.members, contains('typed'));
+      store.lists['L']!.refused.add(catalogEntryId(403));
+      close(403);
+      http.games[414] = forever();
+      store.add('left', 'Lanternpond Pocket Forever');
+      await pass();
+      expect(store.lists['L']!.members, contains('left'));
+    });
+
+    test('a console game comes back though its remaster is refused', () async {
+      http.games[416] = hd();
+      await pass();
+      store.add('hd', 'Lanternpond HD', manualLink: 416);
+      store.lists['L']!.refused.add('hd');
+      final original = http.games.remove(401)!;
+      await pass();
+      expect(titles(), isNot(contains('Lanternpond')));
+      http.games[401] = original;
+      await pass();
+      expect(titles(), contains('Lanternpond'));
+      // And its remaster keeps its own ratings.
+      expect(store.entries['hd']!.auto['igdbRatings'], 3);
+    });
+
+    test('a removal that arrives after the edition came in holds', () async {
+      close(402, 0);
+      await pass();
+      close(402);
+      await pass(); // this device swaps them
+      expect(pocket(), ['Lanternpond Pocket Complete']);
+      store.lists['L']!.refused.add(catalogEntryId(402));
+      await pass();
+      expect(pocket(), isEmpty);
+      expect((await pass()).changes, isEmpty);
+    });
+
+    test('tidying the old entry away leaves the edition in place', () async {
+      close(402, 0);
+      await pass();
+      close(402);
+      await pass();
+      store.entries[catalogEntryId(402)]!.deleted = true;
+      expect((await pass()).listsChanged, 0);
+      expect(pocket(), ['Lanternpond Pocket Complete']);
+    });
+
+    test('deleting a duplicate turns nothing down', () async {
+      close(402, 0);
+      await pass();
+      store.add('twin', 'Lanternpond Pocket', manualLink: 402);
+      await pass();
+      expect(store.lists['L']!.members, contains('twin'));
+      store.entries['twin']!.deleted = true;
+      await pass();
+      store.lists['L']!.members.remove('twin');
+      expect(pocket(), ['Lanternpond Pocket']);
+      close(402);
+      await pass();
+      expect(pocket(), ['Lanternpond Pocket Complete']);
+    });
+
+    test('a deleted game stays out of a list with only its edition', () async {
+      http.games[402] = {...http.games[402]!, 'collections': <int>[]};
+      store.add('old', 'Lanternpond Pocket', manualLink: 402);
+      store.entries['old']!.deleted = true;
+      await pass();
+      expect(pocket(), isEmpty);
+      expect(titles(), contains('Lanternpond Heroes'));
+    });
+
+    test('a removed game stays out when it leaves the series too', () async {
+      close(402, 0);
+      await pass();
+      store.lists['L']!.refused.add(catalogEntryId(402));
+      close(402);
+      http.games[402] = {...http.games[402]!, 'collections': <int>[]};
+      await pass();
+      expect(pocket(), isEmpty);
+      expect((await pass()).changes, isEmpty);
+    });
+
+    test('deleting an edition of an edition keeps the game out', () async {
+      for (final (id, up) in [(417, 401), (418, 417)]) {
+        http.games[id] = game(
+          id,
+          'Lanternpond Port $id',
+          type: 11,
+          parent: up,
+          collections: [9201],
+        );
+      }
+      store.add('old', 'Lanternpond Port 418', manualLink: 418);
+      store.entries['old']!.deleted = true;
+      await pass();
+      expect(titles().where((t) => t.contains('Port')), isEmpty);
+      expect(titles(), isNot(contains('Lanternpond')));
+    });
+
+    test('a deleted game stays out as an edition filled elsewhere', () async {
+      store.add('old', 'Lanternpond Pocket', manualLink: 402);
+      store.entries['old']!.deleted = true;
+      store.add(
+        catalogEntryId(403),
+        'Lanternpond Pocket Complete',
+        manualLink: 403,
+      );
+      await pass();
+      expect(pocket(), isEmpty);
+    });
+
+    test('an entry made while the original ran gets its ratings', () async {
+      close(402, 0);
+      store.add('mine', 'Lanternpond Pocket Complete', manualLink: 403);
+      await pass();
+      expect(store.entries['mine']!.auto['igdbRatings'], 7);
+      close(402);
+      time.now = time.now.add(const Duration(days: 8));
+      await refresh().run(store.snapshot()); // an ordinary weekly pass
+      expect(store.entries['mine']!.auto['igdbRatings'], 52);
+      expect((await pass()).changes, isEmpty);
+    });
+
+    test('the ratings come from past every gone game before it', () async {
+      close(403);
+      http.games[414] = forever();
+      await pass();
+      final entry = store.entries[catalogEntryId(414)]!;
+      expect(entry.auto['igdbRatings'], 52);
+      expect((await pass()).changes, isEmpty);
+    });
+
+    test('a deleted game does not come back as its edition', () async {
+      store.add('old', 'Lanternpond Pocket', manualLink: 402);
+      store.entries['old']!.deleted = true;
+      await pass();
+      expect(titles().where((t) => t.contains('Pocket')), isEmpty);
+    });
   });
 
   test(

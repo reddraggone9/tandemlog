@@ -21,6 +21,25 @@ final _console = _platform(9801, 'Lumen Station', 'LS');
 final _console2 = _platform(9802, 'Lumen Station 2', 'LS2');
 final _handheld = _platform(9803, 'Pocket Lumen', 'PL');
 final _phone = _platform(34, 'Android');
+final _iphone = _platform(39, 'iOS');
+final _javaPhone = _platform(55, 'Legacy Mobile Device');
+final _browser = _platform(82, 'Web browser');
+
+/// One IGDB release record; [status] 6 full release, 4 offline, 5 cancelled;
+/// [region] 8 worldwide, 5 Japan.
+Map<String, Object?> release(
+  int platform,
+  int date,
+  int status, {
+  int? region,
+}) => {
+  'id': date + platform + status,
+  'platform': platform,
+  'date': date,
+  'date_format': 0,
+  'status': status,
+  'release_region': ?region,
+};
 
 Map<String, Object?> game(
   int id,
@@ -258,6 +277,102 @@ List<Map<String, Object?>> starfallWorld() => [
   game(306, 'Tidebound', released: _ts(2016), ratings: 4),
 ];
 
+/// The invented "Lanternpond" series (collection 9201): a console game and
+/// phone and browser games, some of them gone.
+List<Map<String, Object?>> lanternpondWorld() => [
+  game(
+    401,
+    'Lanternpond',
+    released: _ts(2008, 5, 1),
+    ratings: 90,
+    collections: [9201],
+  ),
+  // Shut down, with an edition that still runs.
+  game(
+    402,
+    'Lanternpond Pocket',
+    status: 5,
+    released: _ts(2015, 4, 9),
+    ratings: 52,
+    collections: [9201],
+    platforms: [_phone, _iphone],
+  ),
+  game(
+    403,
+    'Lanternpond Pocket Complete',
+    type: 10,
+    released: _ts(2022, 3, 17),
+    ratings: 7,
+    collections: [9201],
+    parent: 402,
+    platforms: [_phone, _iphone],
+  ),
+  // Still running; the second has few ratings.
+  game(
+    404,
+    'Lanternpond Heroes',
+    released: _ts(2018, 2, 2),
+    ratings: 60,
+    collections: [9201],
+    platforms: [_phone],
+  ),
+  game(
+    405,
+    'Lanternpond Dice',
+    released: _ts(2016, 2, 2),
+    ratings: 2,
+    collections: [9201],
+    platforms: [_iphone],
+  ),
+  // Gone, each by another sign.
+  game(
+    406,
+    'Lanternpond Circuit',
+    ratings: 33,
+    collections: [9201],
+    platforms: [_phone, _iphone],
+    releaseDates: [
+      release(34, _ts(2020, 2, 11), 6),
+      release(34, _ts(2026, 8, 14), 4),
+      release(39, _ts(2026, 8, 14), 4),
+      release(39, _ts(2020, 2, 11), 6),
+    ],
+  ),
+  game(
+    407,
+    'Lanternpond Blocks',
+    status: 8,
+    released: _ts(2013, 1, 22),
+    ratings: 28,
+    collections: [9201],
+    platforms: [_phone],
+  ),
+  game(
+    408,
+    'Lanternpond Mobile',
+    released: _ts(2005),
+    ratings: 25,
+    collections: [9201],
+    platforms: [_javaPhone],
+  ),
+  game(
+    409,
+    'Lanternpond Puzzle Page',
+    ratings: 0,
+    collections: [9201],
+    platforms: [_browser],
+  ),
+  // A console game with its servers off is none of this rule's business.
+  game(
+    410,
+    'Lanternpond Online',
+    status: 5,
+    released: _ts(2012, 3, 3),
+    ratings: 40,
+    collections: [9201],
+  ),
+];
+
 /// One request the fake saw.
 class FakeRequest {
   FakeRequest(this.method, this.url, this.headers, this.body, this.at);
@@ -284,6 +399,7 @@ class FakeCatalogHttp implements CatalogHttp {
   final List<Map<String, Object?>> collections = [
     {'id': 9001, 'name': 'Starfall'},
     {'id': 9002, 'name': 'Starfall Legends'},
+    {'id': 9201, 'name': 'Lanternpond'},
   ];
   final List<Map<String, Object?>> franchises = [
     {'id': 9101, 'name': 'Starfall'},

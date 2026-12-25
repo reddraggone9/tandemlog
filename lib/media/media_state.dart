@@ -1411,6 +1411,7 @@ class MediaList {
     this.excluded,
     this.hidden, {
     this.automatic = const {},
+    this.refused = const {},
     List<MediaMember> placed = const [],
   }) : _placed = placed;
   final String id, name, kind;
@@ -1429,6 +1430,10 @@ class MediaList {
   /// person removed or that are never shown. The catalogue's own view of
   /// the list, so a refresh doesn't flag them again (review 12-14).
   final Set<String> automatic;
+
+  /// Entries a person removed from the list or doesn't count in it, whether
+  /// or not the catalogue still flags them: its editions stay out too.
+  final Set<String> refused;
 
   /// The notes field (design/media.md §2 "Notes").
   final String notes;
@@ -4510,7 +4515,7 @@ class MediaProjection {
   MediaList _buildList(_ListBuilder l) {
     final byRelease = l.kind != 'Other';
     final shown = <_Keyed>[], excluded = <_Keyed>[], hidden = <_Keyed>[];
-    final flagged = <String>{};
+    final flagged = <String>{}, refused = <String>{};
     for (final m in l.members.entries) {
       final entry = _builtEntries[m.key];
       if (entry == null || entry.deleted) continue;
@@ -4518,6 +4523,7 @@ class MediaProjection {
       final manualIn = f['in'];
       final automatic = f['auto'] == true;
       if (automatic) flagged.add(m.key);
+      if (manualIn == false || f['excluded'] == true) refused.add(m.key);
       if (manualIn == false || (manualIn != true && !automatic)) continue;
       final manual = manualIn == true;
       final released = byRelease ? entry.released : null;
@@ -4590,6 +4596,7 @@ class MediaProjection {
       List.unmodifiable([for (final k in excluded) k.member]),
       List.unmodifiable([for (final k in hidden) k.member]),
       automatic: Set.unmodifiable(flagged),
+      refused: Set.unmodifiable(refused),
       placed: List.unmodifiable([for (final k in shown) k.member]),
     );
   }

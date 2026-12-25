@@ -185,14 +185,31 @@ bool catalogHiddenBySpinoffRule({
   return now.difference(released.latest).inDays > catalogSpinoffAgeDays;
 }
 
+/// The ratings [g] is judged by: the most of its own and those of the phone
+/// games that are gone before it, up its originals in [byId]. People rated the
+/// game under its old name, and the edition is what is left of it.
+int catalogRatings(CatalogGame g, Map<int, CatalogGame> byId, DateTime now) {
+  final seen = {g.id};
+  var most = g.ratingCount;
+  for (
+    var up = byId[g.versionOf];
+    up != null && up.goneFromPhones(now) && seen.add(up.id);
+    up = byId[up.versionOf]
+  ) {
+    if (up.ratingCount > most) most = up.ratingCount;
+  }
+  return most;
+}
+
 /// How a game from a series/developer source appears in that list.
 enum CatalogMemberKind {
   /// Its own row (main game, remake, expansion, standalone expansion,
   /// unreleased).
   row,
 
-  /// Its own row, but behind "Hidden by filter" (old with few ratings,
-  /// a crossover, a sub-game, mobile/browser only).
+  /// Not a row: old with few ratings (the list keeps it behind "Hidden by
+  /// filter"), or left out: a crossover, a sub-game, a phone game that is
+  /// gone ([catalogGone]).
   hidden,
 
   /// Folds into another game as a version.
@@ -205,29 +222,111 @@ enum CatalogMemberKind {
   dropped,
 }
 
+/// [CatalogMember.why] of a phone or browser game nobody can start any more.
+const catalogGone = 'gone from phones';
+
 class CatalogMember {
-  const CatalogMember(this.game, this.kind, {this.parent, this.why});
+  CatalogMember(
+    this.game,
+    this.kind, {
+    this.parent,
+    this.why,
+    this.standsFor,
+    this.gone = false,
+    int? ratings,
+  }) : ratings = ratings ?? game.ratingCount;
   final CatalogGame game;
   final CatalogMemberKind kind;
 
   /// The game it folds into (version), extends (expansion, DLC) or remakes.
   final int? parent;
   final String? why;
+
+  /// The gone original this edition takes the place of.
+  final int? standsFor;
+
+  /// What "Hidden by filter" goes by ([catalogRatings]).
+  final int ratings;
+
+  /// A phone game that is gone and nobody has: whatever its [kind], nothing
+  /// is listed at its place.
+  final bool gone;
 }
 
 /// Classifies every game a list source returned. [viaCollection] holds the
 /// ids that came through a collection (not only a franchise); a game that
 /// came only through a franchise and belongs to 3+ franchises is a
 /// crossover. [own] are catalogue ids the person added to the list or
-/// owns as entries: never hidden, never dropped unless cancelled.
+/// owns as entries: never hidden, never dropped unless cancelled. [linked]
+/// are the ones an entry of theirs or a backlog row links itself ([own] also
+/// holds the originals of linked editions, and leaves out backlog rows): only
+/// these keep a phone game that is gone. An edition of
+/// a gone game that can still be played takes its place, one per game: the
+/// one a person has, else the oldest, so every device picks the same.
 List<CatalogMember> catalogClassifyMembers(
   Iterable<CatalogGame> games, {
   required DateTime now,
   Set<int> viaCollection = const {},
   bool checkCrossovers = false,
   Set<int> own = const {},
+  Set<int>? linked,
 }) {
   final byId = {for (final g in games) g.id: g};
+  final has = linked ?? own;
+  bool gone(CatalogGame g) => !has.contains(g.id) && g.goneFromPhones(now);
+  // The game an edition belongs to: up past originals that are gone, to the
+  // first that isn't, else the last of them.
+  CatalogGame? originalOf(CatalogGame g) {
+    final seen = {g.id};
+    CatalogGame? at;
+    for (
+      var up = byId[g.versionOf];
+      up != null && seen.add(up.id);
+      up = byId[up.versionOf]
+    ) {
+      at = up;
+      if (!gone(up)) break;
+    }
+    return at;
+  }
+
+  // Why a game from the source gets no row of its own, few ratings apart.
+  String? leftOut(CatalogGame g) =>
+      checkCrossovers &&
+          !viaCollection.contains(g.id) &&
+          g.franchises.length >= 3
+      ? 'crossover'
+      : g.type == CatalogGameType.main && g.parentGame != null
+      ? 'part of another game'
+      : null;
+  // Whether edition [g] can stand for a gone original: it would be a row, and
+  // can still be played (on a console too).
+  bool canStand(CatalogGame g) =>
+      !g.cancelled &&
+      !g.type.isNeverShown &&
+      g.type != CatalogGameType.dlc &&
+      g.type != CatalogGameType.fork &&
+      (own.contains(g.id) ||
+          has.contains(g.id) ||
+          (g.type != CatalogGameType.episode &&
+              g.type != CatalogGameType.season &&
+              g.status != 5 &&
+              !gone(g) &&
+              leftOut(g) == null));
+
+  final standIn = <int, CatalogGame>{};
+  for (final g in byId.values) {
+    if (!canStand(g) || gone(g)) continue;
+    final original = originalOf(g);
+    if (original == null || !gone(original)) continue;
+    final have = standIn[original.id];
+    final mine = has.contains(g.id);
+    if (have == null ||
+        (mine && !has.contains(have.id)) ||
+        (mine == has.contains(have.id) && catalogReleaseOrder(g, have) < 0)) {
+      standIn[original.id] = g;
+    }
+  }
   final remakeOf = <int, int>{};
   for (final g in byId.values) {
     for (final r in g.remakes) {
@@ -238,11 +337,25 @@ List<CatalogMember> catalogClassifyMembers(
   for (final g in byId.values) {
     final mine = own.contains(g.id);
     if (g.cancelled) {
-      out.add(CatalogMember(g, CatalogMemberKind.dropped, why: 'cancelled'));
+      out.add(
+        CatalogMember(
+          g,
+          CatalogMemberKind.dropped,
+          why: 'cancelled',
+          gone: gone(g),
+        ),
+      );
       continue;
     }
     if (g.type == CatalogGameType.dlc) {
-      out.add(CatalogMember(g, CatalogMemberKind.addon, parent: g.parentGame));
+      out.add(
+        CatalogMember(
+          g,
+          CatalogMemberKind.addon,
+          parent: g.parentGame,
+          gone: gone(g),
+        ),
+      );
       continue;
     }
     // A type the app never shows (bundle, pack, mod, update, fork) stays out
@@ -253,12 +366,41 @@ List<CatalogMember> catalogClassifyMembers(
         (!mine &&
             (g.type == CatalogGameType.episode ||
                 g.type == CatalogGameType.season))) {
-      out.add(CatalogMember(g, CatalogMemberKind.dropped, why: g.type.token));
+      out.add(
+        CatalogMember(
+          g,
+          CatalogMemberKind.dropped,
+          why: g.type.token,
+          gone: gone(g),
+        ),
+      );
       continue;
     }
-    final versionOf = g.versionOf;
-    if (versionOf != null && byId.containsKey(versionOf) && !mine) {
-      out.add(CatalogMember(g, CatalogMemberKind.version, parent: versionOf));
+    final original = originalOf(g);
+    final lost = original != null && gone(original);
+    final stands = lost && standIn[original.id]?.id == g.id;
+    if (original != null && !mine && !stands) {
+      // Without a stand-in it folds into a game that isn't there: left out.
+      final into = lost ? standIn[original.id] : original;
+      out.add(
+        CatalogMember(
+          g,
+          CatalogMemberKind.version,
+          parent: (into ?? original).id,
+          gone: gone(g),
+        ),
+      );
+      continue;
+    }
+    if (gone(g)) {
+      out.add(
+        CatalogMember(
+          g,
+          CatalogMemberKind.hidden,
+          why: catalogGone,
+          gone: true,
+        ),
+      );
       continue;
     }
     final parent = g.type == CatalogGameType.remake
@@ -269,20 +411,14 @@ List<CatalogMember> catalogClassifyMembers(
         : null;
     String? hiddenWhy;
     if (!mine) {
-      if (checkCrossovers &&
-          !viaCollection.contains(g.id) &&
-          g.franchises.length >= 3) {
-        hiddenWhy = 'crossover';
-      } else if (g.type == CatalogGameType.main && g.parentGame != null) {
-        hiddenWhy = 'part of another game';
-      } else if (g.mobileOnly) {
-        hiddenWhy = 'mobile or browser only';
-      } else if (catalogHiddenBySpinoffRule(
-        released: g.released,
-        ratingCount: g.ratingCount,
-        addedByPerson: false,
-        now: now,
-      )) {
+      hiddenWhy = leftOut(g);
+      if (hiddenWhy == null &&
+          catalogHiddenBySpinoffRule(
+            released: g.released,
+            ratingCount: catalogRatings(g, byId, now),
+            addedByPerson: false,
+            now: now,
+          )) {
         hiddenWhy = 'few ratings';
       }
     }
@@ -292,6 +428,8 @@ List<CatalogMember> catalogClassifyMembers(
         hiddenWhy == null ? CatalogMemberKind.row : CatalogMemberKind.hidden,
         parent: parent,
         why: hiddenWhy,
+        standsFor: stands ? original.id : null,
+        ratings: catalogRatings(g, byId, now),
       ),
     );
   }

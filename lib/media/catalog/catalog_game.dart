@@ -119,9 +119,13 @@ class CatalogPlatform {
   String get short => abbreviation ?? name;
 }
 
-/// IGDB platform ids that are mobile or browser only (a game only there is
-/// filtered from series fills).
+/// IGDB platform ids of phones and browsers.
 const catalogMobilePlatforms = {34, 39, 55, 73, 74, 82, 405};
+
+/// The phone platforms a game can still be put on today: Android and iOS. The
+/// others (Java phones, BlackBerry, Windows Phone, Windows Mobile) have no
+/// store left, and what ran only in a browser has mostly gone with Flash.
+const catalogLivePhonePlatforms = {34, 39};
 
 class CatalogGame {
   CatalogGame({
@@ -130,6 +134,7 @@ class CatalogGame {
     this.type = CatalogGameType.main,
     this.status,
     this.released,
+    this.closed,
     this.platforms = const [],
     this.genres = const [],
     this.developers = const [],
@@ -159,6 +164,11 @@ class CatalogGame {
   /// 5 offline, 6 cancelled, 7 rumoured, 8 delisted.
   final int? status;
   final CatalogDate? released;
+
+  /// The day it was over on the last of its platforms, when IGDB's release
+  /// records end on every one ("Offline" or "Cancelled"). May lie
+  /// ahead (an announced end). IGDB often leaves [status] empty on such a game.
+  final CatalogDate? closed;
   final List<CatalogPlatform> platforms;
   final List<String> genres, developers, publishers;
   final List<int> collections, franchises;
@@ -186,6 +196,16 @@ class CatalogGame {
       platforms.isNotEmpty &&
       platforms.every((p) => catalogMobilePlatforms.contains(p.id));
 
+  /// A phone or browser game nobody can start any more: shut down, taken out
+  /// of the stores, or made only for phones without a store or for browsers.
+  /// Such a game stays out of the lists unless a person has it.
+  bool goneFromPhones(DateTime now) =>
+      mobileOnly &&
+      (status == 5 ||
+          status == 8 ||
+          (closed != null && closed!.latest.isBefore(now)) ||
+          !platforms.any((p) => catalogLivePhonePlatforms.contains(p.id)));
+
   bool releasedBy(DateTime now) {
     final r = released;
     return r != null && !r.earliest.isAfter(now) && status != 6;
@@ -211,6 +231,7 @@ class CatalogGame {
       type: CatalogGameType.fromIgdb(j['game_type'] ?? j['category']),
       status: _id(j['game_status'] ?? j['status']),
       released: _released(j),
+      closed: _closed(j),
       platforms: [
         for (final p in _maps(j['platforms']))
           if (p['id'] is int && p['name'] is String)
@@ -251,7 +272,8 @@ class CatalogGame {
 const catalogGameFields =
     'name,game_type,game_status,first_release_date,'
     'release_dates.date,release_dates.date_format,release_dates.category,'
-    'release_dates.y,release_dates.m,'
+    'release_dates.y,release_dates.m,release_dates.platform,'
+    'release_dates.status,release_dates.release_region,'
     'platforms.name,platforms.abbreviation,genres.name,'
     'involved_companies.company.name,involved_companies.developer,'
     'involved_companies.publisher,collections,franchise,franchises,'
@@ -263,7 +285,8 @@ const catalogGameFields =
 const catalogBriefFields =
     'name,game_type,game_status,first_release_date,'
     'release_dates.date,release_dates.date_format,release_dates.category,'
-    'release_dates.y,release_dates.m,'
+    'release_dates.y,release_dates.m,release_dates.platform,'
+    'release_dates.status,release_dates.release_region,'
     'platforms.name,platforms.abbreviation,parent_game,version_parent,'
     'version_title,collections,franchise,franchises,total_rating_count,'
     'cover.image_id,alternative_names.name';
@@ -298,6 +321,51 @@ List<String> _names(Object? v) {
 String? _coverId(Object? v) {
   final id = v is Map ? v['image_id'] : null;
   return id is String && RegExp(r'^[a-z0-9_]{1,64}$').hasMatch(id) ? id : null;
+}
+
+/// [CatalogGame.closed] from the release records: `status` 4 Offline,
+/// 5 Cancelled. An end in one region closes that region, a worldwide one all
+/// of them; records without a date say nothing.
+CatalogDate? _closed(Map<String, Object?> j) {
+  const worldwide = 8;
+  final platforms = {for (final p in _maps(j['platforms'])) ?_id(p['id'])};
+  final records =
+      [
+        for (final r in _maps(j['release_dates']))
+          if ((_id(r['platform']), r['date']) case (
+            final int platform,
+            final int date,
+          ))
+            (
+              platform: platform,
+              date: date,
+              region: _id(r['release_region']) ?? worldwide,
+              ends: const {4, 5}.contains(_id(r['status'])),
+            ),
+      ]..sort((a, b) {
+        final c = a.date.compareTo(b.date);
+        // On the same day the release comes last: the game counts as open.
+        return c != 0 ? c : (a.ends ? 0 : 1) - (b.ends ? 0 : 1);
+      });
+  int? last;
+  for (final p in platforms) {
+    final open = <int>{};
+    int? end;
+    for (final r in records.where((r) => r.platform == p)) {
+      if (!r.ends) {
+        open.add(r.region);
+        end = null;
+        continue;
+      }
+      r.region == worldwide ? open.clear() : open.remove(r.region);
+      if (open.isEmpty) end ??= r.date;
+    }
+    if (end == null) return null;
+    if (last == null || end > last) last = end;
+  }
+  if (last == null) return null;
+  final d = DateTime.fromMillisecondsSinceEpoch(last * 1000, isUtc: true);
+  return CatalogDate(d.year, d.month, d.day);
 }
 
 /// Earliest release with its precision. `date_format`/`category`:

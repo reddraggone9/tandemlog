@@ -64,6 +64,173 @@ void main() {
     expect('$key', isNot(contains('invented')));
   });
 
+  group('a phone game that closes', () {
+    String id(int igdb) => mediaCatalogEntryId('igdb', '$igdb');
+    Future<int> pass() async => (await refresh().run(
+      catalogSnapshotOf(store.state),
+      scope: const CatalogScope(force: true),
+    )).changes.length;
+    List<String> shown() => [
+      for (final m in store.state.list(list)!.members)
+        if (m.entry.title.contains('Pocket')) m.entry.title,
+    ];
+    void status(int igdb, int? to) =>
+        http.games[igdb] = {...http.games[igdb]!, 'game_status': to};
+
+    setUp(() async {
+      http = FakeCatalogHttp(lanternpondWorld(), clock: time.call);
+      status(402, 0);
+      store.write([
+        createListChange(id: list, name: 'Lanternpond', kind: 'Series'),
+      ]);
+      await pass();
+      expect(shown(), ['Lanternpond Pocket']);
+    });
+
+    for (final (how, down, up) in [
+      ('removed', {'in': false}, {'in': true}),
+      ('not counted', {'excluded': true}, {'excluded': false}),
+    ]) {
+      test('$how in its list: its edition stays out', () async {
+        void say(int igdb, Map<String, Object?> what) => store.write([
+          listChange(
+            list,
+            members: [
+              {'entry': id(igdb), ...what},
+            ],
+          ),
+        ]);
+        say(402, down);
+        await pass();
+        expect(shown(), isEmpty);
+        status(402, 5);
+        await pass();
+        final l = store.state.list(list)!;
+        expect(
+          [...l.members, ...l.excluded, ...l.hidden].map((m) {
+            return m.entry.title;
+          }),
+          isNot(contains('Lanternpond Pocket Complete')),
+        );
+        expect(await pass(), 0);
+        // Still so when it runs again and closes once more.
+        status(402, 0);
+        await pass();
+        expect(shown(), isEmpty);
+        status(402, 5);
+        await pass();
+        expect(shown(), isEmpty);
+        // Taken back, the edition comes.
+        say(402, up);
+        await pass();
+        expect(
+          shown(),
+          contains(
+            how == 'removed'
+                ? 'Lanternpond Pocket'
+                : 'Lanternpond Pocket Complete',
+          ),
+        );
+      });
+
+      test('the edition $how: the game stays out when it runs again', () async {
+        status(402, 5);
+        await pass();
+        expect(shown(), ['Lanternpond Pocket Complete']);
+        store.write([
+          listChange(
+            list,
+            members: [
+              {'entry': id(403), ...down},
+            ],
+          ),
+        ]);
+        await pass();
+        status(402, 0);
+        await pass();
+        expect(shown(), isEmpty);
+        expect(await pass(), 0);
+      });
+    }
+
+    for (final (where, change) in <(String, MediaChange Function())>[
+      (
+        'the Solo backlog',
+        () => queueAddChange(store.state, kim, 'Solo', id(402), kind: 'entry'),
+      ),
+      (
+        'the Together backlog',
+        () => queueAddChange(
+          store.state,
+          kim,
+          'Together',
+          id(402),
+          kind: 'entry',
+        ),
+      ),
+      (
+        'a plan',
+        () => playthroughChange(store.state, id(402), {
+          'id': uid(9),
+          'state': 'planned',
+          'who': [kim],
+        }),
+      ),
+    ]) {
+      test('stays when it is in $where', () async {
+        store.write([change()]);
+        status(402, 5);
+        await pass();
+        expect(shown(), ['Lanternpond Pocket']);
+        expect(await pass(), 0);
+      });
+    }
+  });
+
+  test('a backlog row brings no crossover or remaster into a list', () async {
+    const force = CatalogScope(force: true);
+    store.write([createListChange(id: list, name: 'Starfall', kind: 'Series')]);
+    await refresh().run(catalogSnapshotOf(store.state), scope: force);
+    String id(int igdb) => mediaCatalogEntryId('igdb', '$igdb');
+    // Filled in by other lists, then put in a backlog.
+    await store.apply([
+      for (final (x, title, type) in [
+        (110, 'Lumen All-Stars Brawl', 'main'),
+        (151, 'Starfall HD', 'remaster'),
+      ])
+        CatalogEntryCreate(id(x), title, {
+          'ids': {'igdb': '$x'},
+          'gameType': type,
+        }),
+    ]);
+    for (final x in [110, 151]) {
+      store.write([
+        queueAddChange(store.state, kim, 'Solo', id(x), kind: 'entry'),
+      ]);
+    }
+    for (final (kind, source) in [
+      ('collection', '9001'),
+      ('franchise', '9101'),
+    ]) {
+      store.write([
+        listChange(
+          list,
+          values: {
+            'catalog': {'provider': 'igdb', 'kind': kind, 'id': source},
+          },
+        ),
+      ]);
+      await refresh().run(catalogSnapshotOf(store.state), scope: force);
+      final l = store.state.list(list)!;
+      final all = [
+        for (final m in [...l.members, ...l.hidden]) m.entry.title,
+      ];
+      expect(all, contains('Starfall'));
+      expect(all, isNot(contains('Starfall HD')));
+      expect(all, isNot(contains('Lumen All-Stars Brawl')));
+    }
+  });
+
   test('a series fill lands as automatic members in release order', () async {
     store.write([
       createListChange(id: list, name: 'Starfall', kind: 'Series'),
@@ -79,6 +246,7 @@ void main() {
         'Starfall',
         'Starfall II',
         'Starfall II: Beyond',
+        'Starfall Party',
         'Starfall Reborn',
         'Starfall III',
       ],

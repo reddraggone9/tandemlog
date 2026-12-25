@@ -253,6 +253,7 @@ class CatalogService {
         ...g.dlcs,
         if (g.type == CatalogGameType.remake && g.parentGame != null)
           g.parentGame!,
+        ?g.versionOf,
       ],
     }..removeAll(related.keys);
     if (refs.isNotEmpty) {
@@ -266,6 +267,30 @@ class CatalogService {
       );
     }
     final now = _now();
+    // Past a phone game that is gone the edition's ratings are its
+    // original's: read on until one that isn't.
+    for (var asked = <int>{}; ;) {
+      final more = <int>{
+        for (final g in [...main.values, ...related.values])
+          if (g.goneFromPhones(now)) ?g.versionOf,
+      }..removeAll({...related.keys, ...asked});
+      asked = {...asked, ...more};
+      for (final id in more.toList()) {
+        if (main[id] case final g?) {
+          related[id] = g;
+          more.remove(id);
+        }
+      }
+      if (more.isEmpty || (keepGoing != null && !keepGoing())) break;
+      keep(
+        await igdb.byIds(
+          'games',
+          more,
+          catalogBriefFields,
+          keepGoing: keepGoing,
+        ),
+      );
+    }
     return {
       for (final g in main.values)
         g.id: CatalogFacts.build(g, related, now: now),
@@ -319,6 +344,7 @@ class CatalogService {
   Future<List<CatalogMember>> listMembers(
     CatalogListSource source, {
     Set<int> own = const {},
+    Set<int>? linked,
     bool Function()? keepGoing,
   }) async {
     final games = <int, CatalogGame>{};
@@ -372,6 +398,7 @@ class CatalogService {
       viaCollection: viaFranchise ? const {} : games.keys.toSet(),
       checkCrossovers: viaFranchise,
       own: own,
+      linked: linked,
     );
   }
 

@@ -34,6 +34,11 @@ String? catalogTmdbTokenOf(MediaState state) {
 /// What the catalogue needs from [state].
 CatalogSnapshot catalogSnapshotOf(MediaState state) {
   final entries = <CatalogEntryView>[];
+  final queued = {
+    for (final q in state.queues.values)
+      for (final r in q.rows)
+        if (r.kind == 'entry') r.target,
+  };
   for (final e in state.entries.values) {
     final mine = <String, Object?>{
       for (final f in catalogOwnedFields)
@@ -56,6 +61,7 @@ CatalogSnapshot catalogSnapshotOf(MediaState state) {
         tmdbLink: e.ids['tmdb'],
         tmdbAuto: tmdb,
         personal: e.personal,
+        queued: queued.contains(e.id),
       ),
     );
   }
@@ -79,6 +85,7 @@ CatalogSnapshot catalogSnapshotOf(MediaState state) {
           for (final m in all)
             if (m.manual) m.entry.id,
         },
+        refused: l.refused,
       ),
     );
   }

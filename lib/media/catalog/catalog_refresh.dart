@@ -38,6 +38,7 @@ class CatalogEntryView {
     this.year,
     this.auto = const {},
     this.personal = false,
+    this.queued = false,
     this.tmdbLink,
     this.tmdbAuto = const {},
   });
@@ -63,8 +64,13 @@ class CatalogEntryView {
   final Map<String, Object?> auto;
 
   /// The person has done something with it (playthrough, note, owned copy,
-  /// queue row, manual value): never hidden by filter.
+  /// manual value): never hidden by filter.
   final bool personal;
+
+  /// It has a row in a backlog: a phone game that is gone stays for it.
+  /// Nothing else follows from it, so a crossover or a remaster in a backlog
+  /// doesn't enter lists it has no place in.
+  final bool queued;
 
   bool get fillCreated => link != null && id == catalogEntryId(link!);
   bool get choosingMatch => auto['matches'] is List;
@@ -80,6 +86,7 @@ class CatalogListView {
     this.source,
     this.autoMembers = const {},
     this.manualMembers = const {},
+    this.refused = const {},
   });
   final String id, name;
 
@@ -96,6 +103,9 @@ class CatalogListView {
 
   /// Entries the person added (never hidden).
   final Set<String> manualMembers;
+
+  /// Entries the person removed from the list or doesn't count in it.
+  final Set<String> refused;
 }
 
 class CatalogSnapshot {
@@ -544,12 +554,13 @@ class CatalogRefresh implements CatalogPass {
   /// their own for, or did something with: the same for every list, so once
   /// a pass. Telling a filled-in entry takes a hash of its ID, for thousands
   /// of entries: in short slices, because frames wait for this (request
-  /// 2026-12-22: a list dropped frames while its first pass ran).
-  Future<Set<int>> _ownLinks(
+  /// 2026-12-22: a list dropped frames while its first pass ran). `linked`
+  /// leaves out the originals.
+  Future<({Set<int> own, Set<int> linked})> _ownLinks(
     CatalogSnapshot snap,
     Map<int, int> versionOf,
   ) async {
-    final own = <int>{};
+    final own = <int>{}, linked = <int>{};
     final slice = CatalogSlices();
     for (final e in snap.entries) {
       final link = _newLinks[e.id] ?? e.link;
@@ -558,10 +569,12 @@ class CatalogRefresh implements CatalogPass {
         own
           ..add(versionOf[link] ?? link)
           ..add(link);
+        linked.add(link);
       }
+      if (e.queued) linked.add(link);
       if (slice.over) await slice.rest();
     }
-    return own;
+    return (own: own, linked: linked);
   }
 
   // Series/Developer lists: resolve the source by name once, then the
@@ -588,6 +601,8 @@ class CatalogRefresh implements CatalogPass {
       }
       byLink.putIfAbsent(link, () => []).add(e);
     }
+    // Deleting one of two entries for a game turns nothing down.
+    deletedLinks.removeWhere(byLink.containsKey);
     for (final group in byLink.values) {
       if (group.length > 1) {
         // Hand-added first, then by ID: every device picks the same entry
@@ -613,7 +628,7 @@ class CatalogRefresh implements CatalogPass {
       }
     }
 
-    Set<int>? ownAnywhere;
+    ({Set<int> own, Set<int> linked})? ownAnywhere;
     for (final list in snap.lists) {
       if (!go()) return;
       if (list.deleted || list.kind == null) continue;
@@ -648,16 +663,20 @@ class CatalogRefresh implements CatalogPass {
         continue;
       }
       // Never hidden: what the person added or did something with.
-      final own = {...ownAnywhere ??= await _ownLinks(snap, versionOf)};
+      final mine = ownAnywhere ??= await _ownLinks(snap, versionOf);
+      final own = {...mine.own}, linked = {...mine.linked};
       for (final id in list.manualMembers) {
         final e = snap.byId[id];
         if (e == null || e.deleted) continue;
         final link = _newLinks[e.id] ?? e.link;
-        if (link != null) own.addAll([versionOf[link] ?? link, link]);
+        if (link == null) continue;
+        own.addAll([versionOf[link] ?? link, link]);
+        linked.add(link);
       }
       final members = await service.listMembers(
         source,
         own: own,
+        linked: linked,
         keepGoing: go,
       );
       if (!go()) return;
@@ -666,14 +685,31 @@ class CatalogRefresh implements CatalogPass {
       // app's version rule, [CatalogGame.versionOf]) stands for its
       // original when nobody has an entry for the original: the list
       // reuses it there instead of creating the original beside it.
-      final inSource = {for (final m in members) m.game.id};
+      // A phone game that is gone has no place to stand at: its edition does.
+      final inSource = {
+        for (final m in members)
+          if (!m.gone) m.game.id,
+      };
       final countsAs = <int, int>{};
+      // The game each edition belongs to, gone ones included.
+      final editionOf = <int, int>{};
+      final given = {for (final m in members) m.game.id};
       for (final m in members) {
         final g = m.game;
-        for (final v in [...g.remasters, ...g.ports, ...g.expandedGames]) {
+        final editions = [...g.remasters, ...g.ports, ...g.expandedGames];
+        for (final v in editions) {
+          editionOf[v] = g.id;
+        }
+        // A phone edition names its original also when this source has only
+        // the edition.
+        if (g.versionOf case final o? when given.contains(o) || g.mobileOnly) {
+          editionOf[g.id] = o;
+        }
+        if (m.gone) continue;
+        for (final v in editions) {
           countsAs[v] = g.id;
         }
-        final o = g.versionOf;
+        final o = m.kind == CatalogMemberKind.version ? m.parent : g.versionOf;
         if (o != null && inSource.contains(o)) countsAs[g.id] = o;
       }
       final viaVersion = <int, CatalogEntryView>{};
@@ -684,41 +720,103 @@ class CatalogRefresh implements CatalogPass {
           viaVersion.putIfAbsent(o, () => byLink[link]!.first);
         }
       }
-      // A deleted entry stood for the game it links and, like a live one,
-      // for the original of a re-release it links.
-      final removed = {
-        ...deletedLinks,
-        for (final link in deletedLinks) ?countsAs[link],
+      // What a person turned down is a game, whichever of its editions they
+      // did it to: the one linked, every original above it, and what would
+      // now stand for the same game.
+      ({Set<int> games, Set<int> families}) turnedDown(Iterable<int> links) {
+        final games = <int>{}, families = <int>{};
+        for (final link in links) {
+          games.add(link);
+          for (
+            var up = editionOf[link];
+            up != null && games.add(up);
+            up = editionOf[up]
+          ) {}
+          families.add(_familyOf(link, editionOf));
+        }
+        return (games: games, families: families);
+      }
+
+      // A row for a game that has, or had, its place under another edition.
+      bool replaces(CatalogMember m) =>
+          m.standsFor != null ||
+          (m.game.mobileOnly &&
+              m.game.versionOf != null &&
+              !given.contains(m.game.versionOf));
+      bool isDown(
+        ({Set<int> games, Set<int> families}) down,
+        CatalogMember m,
+      ) =>
+          down.games.contains(m.game.id) ||
+          (replaces(m) &&
+              down.families.contains(_familyOf(m.game.id, editionOf)));
+      final deleted = turnedDown(deletedLinks);
+      final refusedLinks = {
+        for (final id in list.refused)
+          if (snap.byId[id] case final e? when !e.deleted)
+            ?(_newLinks[id] ?? e.link),
       };
+      final refused = turnedDown(refusedLinks);
+      final ratings = <CatalogChange>[];
       final memberIds = <String>[];
       final creates = <int, CatalogGame>{};
       for (final m in members) {
         final g = m.game;
         // Rows, and rows the store hides by age and ratings ("Hidden by
-        // filter"). Crossovers, sub-games and phone-only games stay out.
+        // filter"). Crossovers, sub-games and phone games that are gone
+        // stay out.
         final hiddenByStore =
             m.kind == CatalogMemberKind.hidden && m.why == 'few ratings';
         if (m.kind != CatalogMemberKind.row && !hiddenByStore) continue;
-        final linked = byLink[g.id]?.first;
+        final direct = byLink[g.id]?.first;
         final original = countsAs[g.id];
-        if (linked != null &&
+        if (direct != null &&
             original != null &&
-            viaVersion[original]?.id == linked.id) {
+            viaVersion[original]?.id == direct.id) {
           continue; // listed at its original's place
         }
-        final existing = linked ?? viaVersion[g.id];
-        if (existing != null) {
-          if (!memberIds.contains(existing.id)) memberIds.add(existing.id);
+        final existing = direct ?? viaVersion[g.id];
+        // Turned down here under another edition: it doesn't come in. A row
+        // that is here already, or that a person has, is never taken out, and
+        // a console game keeps its place when an edition of it is refused.
+        // Only an edition that came in before another device's word on its
+        // original in this list arrived goes again. (Not for a deletion: that
+        // may as well be the old entry tidied away after the edition came.)
+        final late = refusedLinks.contains(m.standsFor);
+        if ((existing == null ||
+                !(list.autoMembers.contains(existing.id) && !late ||
+                    list.refused.contains(existing.id) ||
+                    linked.contains(
+                      _newLinks[existing.id] ?? existing.link,
+                    ))) &&
+            (((m.standsFor != null || g.mobileOnly) && isDown(refused, m)) ||
+                (replaces(m) && isDown(deleted, m)))) {
           continue;
         }
-        if (removed.contains(g.id)) continue; // the person removed it
+        if (existing != null) {
+          if (!memberIds.contains(existing.id)) memberIds.add(existing.id);
+          // Filled while its original still ran, and too old to be read
+          // again: only when it changes what the filter does.
+          final has = existing.auto['igdbRatings'];
+          if (m.standsFor != null &&
+              existing.link == g.id &&
+              has is int &&
+              has < catalogSpinoffMinRatings &&
+              m.ratings >= catalogSpinoffMinRatings) {
+            ratings.add(
+              CatalogEntryAuto(existing.id, {'igdbRatings': m.ratings}, {}),
+            );
+          }
+          continue;
+        }
+        if (isDown(deleted, m)) continue; // the person removed it
         final derived = catalogEntryId(g.id);
         final prior = snap.byId[derived];
         if (prior != null && prior.deleted) continue; // the person removed it
         memberIds.add(derived);
         if (prior == null) creates[g.id] = g;
       }
-      final changes = <CatalogChange>[];
+      final changes = <CatalogChange>[...ratings];
       if (creates.isNotEmpty) {
         final facts = await service.facts(creates.keys, keepGoing: go);
         for (final g in creates.values) {
@@ -755,6 +853,23 @@ class CatalogRefresh implements CatalogPass {
       await _emit(changes, r);
     }
   }
+}
+
+/// The game [id] is an edition of, past every original in [editionOf]; the
+/// lowest id of a loop.
+int _familyOf(int id, Map<int, int> editionOf) {
+  final seen = <int>{};
+  var at = id;
+  while (seen.add(at)) {
+    final up = editionOf[at];
+    if (up == null) return at;
+    at = up;
+  }
+  var lowest = at;
+  for (var x = editionOf[at]!; x != at; x = editionOf[x]!) {
+    if (x < lowest) lowest = x;
+  }
+  return lowest;
 }
 
 /// Runs [CatalogRefresh] while Media is open: after it opens, after the
