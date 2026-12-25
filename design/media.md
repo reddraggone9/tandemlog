@@ -318,9 +318,11 @@ regenerated once a stable release writes Media).
   entered), with no run going and no finished or dropped playthrough of
   P's, needs no Start. It is derived, never stored
   (`MediaEntry.watchingOf`). Finish writes a finished playthrough, Drop a
-  dropped one. An episode P watched on a day after they dropped it brings it
-  back the same way, unless they had finished it before: the drop stays in
-  its viewings, and In progress has the show again, not a season of it.
+  dropped one. When P's last viewing was dropped, an episode P watched on a day
+  after that brings the show back the same way (within a drop day that is only
+  a year or a month: not after it): the drop stays in its viewings, and In
+  progress has the show again, not a season of it. Drop is stored on no day
+  before the last episode watched, which a source may have on the next day.
   - *Going, or stopped* (request 2026-12-23: "A lot of that should probably
     move into my backlog or be dropped"; until then every show ever begun was
     In progress for good). It is **In progress** for P, in the Solo group,
