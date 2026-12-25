@@ -557,6 +557,24 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   List<Widget> _sourceRows(MediaEntry e) {
     final o = e.objectives;
     final shows = e.type != 'Game' && e.episodes != null;
+    // A first viewing going counts what they have watched in it; a rewatch,
+    // or one a list has them on, has its own line.
+    final viewing = shows && s.rewatchOf(e, me)?.active != true
+        ? s.viewingOf(e, me)
+        : null;
+    final counts = viewing == null ? null : s.watchedNow(e, me);
+    // Someone in it who has watched more than all of them have; everyone else,
+    // whatever they watched.
+    int? own(String p) {
+      if (!viewing!.run.involves(p)) return e.watched[p];
+      final n = viewing.of(p).where((x) => !x.startsWith('s0e')).length;
+      return n > counts!.watched ? n : null;
+    }
+
+    final again =
+        shows &&
+        viewing == null &&
+        (s.rewatchOf(e, me)?.active == true || s.passOf(e, me) != null);
     return [
       if (o != null)
         _Line(
@@ -619,13 +637,14 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         _Line(
           key: const ValueKey('media-entry-rewatch-count'),
           label: 'This rewatch',
-          value: '${s.runWatched(e, me) ?? 0} of ${e.episodes} episodes',
+          value:
+              '${s.watchedNow(e, me)?.watched ?? 0} of ${e.episodes} episodes',
         )
       else if (s.passOf(e, me) case final pass?)
         _Line(
           key: const ValueKey('media-entry-rewatch-count'),
           label: 'This rewatch',
-          value: '${pass.watched} of ${pass.total} episodes',
+          value: '${s.watchedNow(e, me)?.watched} of ${pass.total} episodes',
           source: [
             if (!pass.whole)
               pass.from.episode == 1
@@ -634,12 +653,32 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             'since ${mediaDate(pass.since, today: today)}',
           ].join(', '),
         ),
-      if (shows)
+      if (counts != null) ...[
+        if (counts.watched > 0 || e.watched[me] != null)
+          _Line(
+            key: ValueKey('media-entry-episodes-$me'),
+            label: 'Progress',
+            value: '${counts.watched} of ${e.episodes}',
+            source: _sourceLine(e, 'watches'),
+          ),
+        for (final p in [me, ...widget.people.keys.where((k) => k != me)])
+          if (own(p) case final n?)
+            _Line(
+              key: ValueKey('media-entry-episodes-own-$p'),
+              label: _name(p),
+              value: '$n of ${e.episodes} episodes',
+            ),
+      ] else if (shows)
         for (final p in [me, ...widget.people.keys.where((k) => k != me)])
           if (e.watched[p] != null)
             _Line(
               key: ValueKey('media-entry-episodes-$p'),
-              label: p == me ? 'Progress' : _name(p),
+              // Beside `This rewatch`: everything they ever watched.
+              label: p != me
+                  ? _name(p)
+                  : again
+                  ? 'In all'
+                  : 'Progress',
               value: p == me
                   ? '${e.watched[p]} of ${e.episodes}'
                   : '${e.watched[p]} of ${e.episodes} episodes',

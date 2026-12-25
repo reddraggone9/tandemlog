@@ -1065,12 +1065,19 @@ List<MediaChange> watchChanges(
   final whole = {
     for (final p in people)
       if ({
-            ...(p == person || (state.rewatchOf(e, p)?.active ?? false)
+            ...(p == person || state.viewingOf(e, p) != null
                     ? state.runEpisodes(e, p)
                     : null) ??
                 e.episodesWatched(p),
             for (final x in episodes)
-              if (x != null && !x.startsWith('s0e') && marked(p, x)) x,
+              if (x != null &&
+                  !x.startsWith('s0e') &&
+                  marked(p, x) &&
+                  // One for a day before what they are watching is no part of
+                  // it.
+                  (day == null ||
+                      (state.viewingOf(e, p)?.counts(p, x, day) ?? true)))
+                x,
           }.length >=
           total)
         p,
@@ -1417,10 +1424,10 @@ Iterable<MediaChange> _unfinishedBy(
       }
       continue;
     }
-    // A rewatch counts from its start: what was watched before is no part.
+    // What was watched before it can be no part of it.
+    final viewing = e.writtenViewing(p);
     bool counts(MediaWatch w) =>
-        !e.countsFromStart(p, w.person) ||
-        (w.day != null && w.day!.compareTo(p.started!) >= 0);
+        p.started == null || viewing.counts(w.person, w.episode!, w.day);
     // Whether the finish on [day] needs [w]: not watched by then without it.
     // One it had before new episodes came, only when nothing else is of its
     // day: else that may be one of the new.

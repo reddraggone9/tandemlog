@@ -291,7 +291,7 @@ void registerMediaAgainTests() {
     expect(x.s.shownEpisodes(x.e, kim), hasLength(8));
   });
 
-  test('together: each counts their own, the list what both have seen', () {
+  test('together: it counts what both have seen', () {
     final x = _Show(
       watches: {..._twoSeasons(), ..._seen(dana, 1, 1, 4, '2020-01-01')},
       since: _day,
@@ -300,8 +300,11 @@ void registerMediaAgainTests() {
     expect(x.pass()!.people, [kim, dana]);
     x.watch(['s1e1', 's1e2'], who: [kim, dana]);
     x.watch(['s1e3']);
-    expect(x.inProgress(), [('together Kelp Street', 3, 12)]);
+    // Kim is one ahead: hers, and no tick on the page yet.
+    expect(x.inProgress(), [('together Kelp Street', 2, 12)]);
     expect(x.inProgress(dana), [('together Kelp Street', 2, 12)]);
+    expect(x.s.shownEpisodes(x.e, kim), {'s1e1', 's1e2'});
+    expect(x.s.ownEpisodes(x.e, kim), {'s1e1', 's1e2', 's1e3'});
     expect(x.line(), '2 of 4 in Season 1 · 0 of 4 titles');
   });
 

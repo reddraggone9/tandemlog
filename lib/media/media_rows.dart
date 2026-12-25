@@ -132,14 +132,15 @@ String? mediaProgressLine(
 
 /// What comes next of a show with [seasons] whose episodes [seen] (`s1e3`) were
 /// watched: `Season 3` before its first episode (with the date while it isn't
-/// out), else `S3E5`. The first one not watched, as on the show's page. Null:
-/// nothing left, or the seasons aren't known. [from]: where they started
-/// watching it again.
+/// out), else `S3E5`. The first one not watched after the [last] one that was,
+/// else the first of all, as on the show's page. Null: nothing left, or the
+/// seasons aren't known. [from]: where they started watching it again.
 String? mediaNextUp(
   Set<String> seen,
   List<MediaGuideSeason> seasons,
   String today, {
-  ({int season, int episode})? from,
+  MediaEpisodeAt? from,
+  MediaEpisodeAt? last,
 }) {
   final regular = [
     for (final s in seasons)
@@ -149,7 +150,8 @@ String? mediaNextUp(
     final n = [
       for (var i = 1; i <= s.episodes; i++)
         if (!seen.contains('s${s.number}e$i') &&
-            (s.number != from?.season || i >= from!.episode))
+            (s.number != from?.season || i >= from!.episode) &&
+            (last == null || (season: s.number, episode: i).isAfter(last)))
           i,
     ].firstOrNull;
     if (n == null) continue;
@@ -160,6 +162,8 @@ String? mediaNextUp(
     return 'Season ${s.number}'
         '${mediaReleased(out, today) ? '' : ' (${mediaShortDate(out!, today)})'}';
   }
+  // Nothing after it: what was skipped.
+  if (last != null) return mediaNextUp(seen, seasons, today, from: from);
   return null;
 }
 

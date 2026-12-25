@@ -284,6 +284,11 @@ class _House {
     trail.add('${_names[me]} takes $x back from $since');
     check(ops.all.length > save, 'something is taken back');
     check(_same(_watches(was, me), _watches(e, me)), 'only that watch goes');
+    // One somebody started for both is one viewing: it ends, and goes on, for
+    // both.
+    if (e.playthroughs.any((p) => p.started != null && p.who.length > 1)) {
+      return;
+    }
     check(
       _same(_finishes(was, me), _finishes(e, me)),
       'back as it was: ${_finishes(was, me)} and now ${_finishes(e, me)}',
@@ -295,15 +300,12 @@ class _House {
 
   /// As the episode's menu does.
   String? _since(String me, String x) {
-    final again = s.rewatchOf(e, me);
-    return !s.shownEpisodes(e, me).contains(x)
+    return !s.ownEpisodes(e, me).contains(x)
         ? e.watches
               .where((w) => w.person == me && w.episode == x)
               .firstOrNull
               ?.day
-        : (again?.active ?? false)
-        ? again!.started
-        : s.countedFrom(e, me, x);
+        : s.viewingOf(e, me)?.dayOf(me, x) ?? s.countedFrom(e, me, x);
   }
 
   void takeBack() {
@@ -324,7 +326,13 @@ class _House {
           check(_same(had, has), "the other one's finish stays");
         }
       } else {
-        check(has.length <= had.length, 'taking back makes no finish');
+        check(
+          has.length <= had.length ||
+              // Without the episode it seemed to start again with, one
+              // somebody started goes on from what they had seen.
+              e.playthroughsOf(p).any((x) => x.watchedOut && x.started != null),
+          'taking back makes no finish',
+        );
         check(
           e
               .playthroughsOf(p)
@@ -1033,9 +1041,12 @@ void main() {
           started: '2026-12-10',
         ),
       );
-      // The last one for Kim, one of two for Dana, who had seen it before.
-      mark(ops, show, 's1e2', _today, [kim, dana]);
+      // Again from the start: the last one is still to come for Dana.
+      mark(ops, show, 's1e1', '2026-12-11', [kim, dana]);
+      mark(ops, show, 's1e2', '2026-12-12', [kim]);
       expect(plays(ops, show), [('inProgress', null)]);
+      mark(ops, show, 's1e2', _today, [dana]);
+      expect(plays(ops, show), [('finished', _today)]);
     });
 
     test('of one alone leaves a dropped show in Together, until both have '

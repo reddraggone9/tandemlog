@@ -1567,7 +1567,7 @@ class MediaPageState extends State<MediaPage> {
       today: widget.state.today,
       slotNames: _slotNames(r.entry, r.playthrough, person),
       since: r.entry.activesOf(person).length > 1,
-      episodes: widget.state.watchedNow(r.entry, person),
+      episodes: widget.state.watchedNow(r.entry, person, run: r.playthrough),
     ),
     goal: mediaGoalLine(r.playthrough.goal),
     line3: mediaLatestNote(
@@ -1965,6 +1965,7 @@ class MediaPageState extends State<MediaPage> {
             : _seasons[at?.show] ?? const [],
         widget.state.today,
         from: widget.state.passOf(e, person)?.from,
+        last: widget.state.lastEpisode(e, person),
       ),
     );
   }

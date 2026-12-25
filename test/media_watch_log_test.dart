@@ -265,7 +265,7 @@ void main() {
     _watch(ops, show, kim, '2026-12-21', ['s1e1']);
     _watch(ops, show, dana, '2026-12-21', ['s1e1', 's1e2']);
     final MediaState s = ops.state;
-    expect(s.runWatched(s.entries[show]!, kim), 1);
+    expect(s.watchedNow(s.entries[show]!, kim)?.watched, 1);
   });
 
   test('the format holds a person, a whole day and an episode', () {

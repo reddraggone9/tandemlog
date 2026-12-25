@@ -287,6 +287,15 @@ Map<String, Object?> entryJson(
         'from': 's${pass.from.season}e${pass.from.episode}',
         'since': pass.since,
       },
+    // What the viewing going counts (design/media.md §3 "What a viewing
+    // counts"), where `watched` is everything ever watched.
+    if (person == null ? null : state.viewingOf(e, person) case final v?)
+      if (state.watchedNow(e, person!) case final now?)
+        'watchingNow': {
+          'watched': now.watched,
+          'episodes': now.total,
+          'since': ?v.run.started,
+        },
     // The last day each person watched it, where a source records watches.
     if (e.watches.isNotEmpty)
       'lastWatched': {

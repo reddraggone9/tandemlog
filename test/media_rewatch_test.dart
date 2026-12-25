@@ -102,7 +102,7 @@ void main() {
     var s = ops.state;
     var e = s.entries[show]!;
     expect(s.rewatchOf(e, kim)?.state, 'planned');
-    expect(s.runWatched(e, kim), 0);
+    expect(s.watchedNow(e, kim)?.watched, 0);
     expect(s.episodeEntriesOf(e), hasLength(5));
     ops.apply(
       (s) => watchChanges(
@@ -118,7 +118,7 @@ void main() {
     final run = e.activeOf(kim)!;
     expect((run.state, run.started), ('inProgress', '2026-12-16'));
     expect(e.watched[kim], 8, reason: 'all of them stay watched');
-    expect(s.runWatched(e, kim), 2);
+    expect(s.watchedNow(e, kim)?.watched, 2);
     expect(s.shownEpisodes(e, kim), {'s1e1', 's1e2'});
     expect(s.view(kim).inProgress.single.rows.single.entry.id, show);
     // The source records episodes 1–3 on their own entries today.
@@ -126,7 +126,7 @@ void main() {
       _played(ops, ep, '2026-12-16');
     }
     s = ops.state;
-    expect(s.runWatched(s.entries[show]!, kim), 3);
+    expect(s.watchedNow(s.entries[show]!, kim)?.watched, 3);
     // Caught up to the end: the rewatch is finished.
     ops.apply(
       (s) => watchChanges(
@@ -163,12 +163,12 @@ void main() {
     );
     MediaState s = ops.state;
     expect(s.rewatchOf(s.entries[show]!, kim), isNull);
-    expect(s.runWatched(s.entries[show]!, kim), 4);
+    expect(s.watchedNow(s.entries[show]!, kim)?.watched, 4);
     // Watched through before a viewing started: that one is a rewatch.
     ops.apply((s) => finishChanges(s, show, person: kim, date: '2026-12-05'));
     ops.apply((s) => startChanges(s, show, person: kim, started: '2026-12-10'));
     s = ops.state;
-    expect(s.runWatched(s.entries[show]!, kim), 0);
+    expect(s.watchedNow(s.entries[show]!, kim)?.watched, 0);
   });
 
   test('a first viewing counts every episode, of a known day or not; a '
@@ -332,7 +332,7 @@ void main() {
       final e = ops.state.entries[id]!;
       expect(e.activeOf(kim)?.id, run);
       expect(e.activeOf(dana)?.id, run);
-      expect(ops.state.runWatched(e, kim), 3);
+      expect(ops.state.watchedNow(e, kim)?.watched, 3);
     });
 
     test('a rewatch counts from its start; Ongoing stays', () {
@@ -340,7 +340,7 @@ void main() {
       sync(ops, id, days({1: '2024-01-01', 2: '2024-01-02'}));
       start(ops, id, '2026-12-01');
       expect(ops.state.entries[id]!.activeOf(kim)?.state, 'inProgress');
-      expect(ops.state.runWatched(ops.state.entries[id]!, kim), 0);
+      expect(ops.state.watchedNow(ops.state.entries[id]!, kim)?.watched, 0);
       sync(ops, id, days({1: '2026-12-01', 2: '2026-12-05'}));
       expect(ops.state.entries[id]!.playthroughs.single.finished, '2026-12-05');
       final (more, other) = show(1);

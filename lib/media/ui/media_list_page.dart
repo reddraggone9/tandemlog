@@ -1731,7 +1731,7 @@ class _MemberRow extends StatelessWidget {
         ? s.doneFor(e, owner)
         : s.doneSince(e, owner, since, company: ctx.run!.queue != 'Together');
     final watched = since == null
-        ? e.watched[owner]
+        ? s.runEpisodes(e, owner)?.length ?? e.watched[owner]
         : s.episodesSince(e, owner, since).length;
     return !done && (watched == null || watched == 0 || e.episodes == null)
         ? null
@@ -1855,8 +1855,11 @@ class _MemberRow extends StatelessWidget {
     }
     final total = e.episodes;
     final since = ctx.run?.sinceOf(e.id);
+    // As many as its unfolded rows tick, while a viewing of it is going.
     final n = since == null
-        ? e.watched[ctx.person]
+        ? ctx.state.viewingOf(e, ctx.person) != null
+              ? ctx.state.watchedNow(e, ctx.person)?.watched
+              : e.watched[ctx.person]
         : ctx.state.episodesSince(e, ctx.person, since).length;
     return n == null || n == 0 || total == null || n >= total ? null : n;
   }

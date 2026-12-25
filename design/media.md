@@ -339,6 +339,53 @@ regenerated once a stable release writes Media).
     person of the queue is watching it so.
   - *Drop* of a show that is going brings its row back, as for a game; of one
     P stopped, which is in the backlog already, it takes the Solo row away.
+- **What a viewing counts** (request 2026-12-24, of a show one of two had seen
+  in part years before: "*we* aren't at 24 of 37", and "I haven't watched season
+  2 since then; I'd expect some indication on the inside"; until then a viewing
+  counted everything ever watched unless the show had been seen whole before).
+  Goal: the row, the page's Progress, the ticks and the next episode all say
+  where the people in the viewing are *in it*, and whoever goes on with a show
+  after years isn't put back to its start. `MediaEntry.viewing`
+  (`MediaViewing`) works it out; nothing is stored.
+  - *Where it starts*: its first episode, the lowest of the first day on which
+    everyone in it had watched one since the start day (they share none: the
+    first anyone did). What they had seen before it lies behind them and counts;
+    for someone with nothing recorded from before the start, what the others
+    had.
+  - *From there on* someone counts only what they watched since the start day
+    when they had seen that first episode before it: they are watching again.
+    Someone who hadn't is going on, and all they have seen counts. So does it
+    once the last episode they watched is later than everything they had seen: a
+    new season, after a recap or with a season skipped. By the last day, so a
+    new episode watched in the middle of a rewatch doesn't end it for good.
+  - *A rewatch*, seen whole before, counts from its start day (rc.8), nothing
+    behind it. A finish with no episodes recorded says the show was seen.
+  - *Of two or more* it counts what each of them has. Someone with nothing
+    recorded since it began, while another has, is left out: their watches
+    aren't known. A person whose own count differs has a line of their own on
+    the page (`Dana 10 of 12 episodes`). In a rewatch, which has its own line,
+    everything ever watched is `In all`, not a second `Progress`.
+  - *Next* is the first episode without a tick after the one last watched; one
+    before it only when nothing follows. A watch that wasn't recorded for one of
+    them, or an episode skipped, doesn't hold it back. So in every show, with a
+    viewing or not.
+  - *Finished* by its last episode (Watched out, below) once each person has
+    every episode, counted so.
+  - *Until the first episode is watched* nothing says whether it goes on or
+    starts again: everything seen counts, of two what both have.
+  - *What was seen another time* has no tick, only the empty circle; its season
+    says `seen 2021` (`seen before`, `7 seen before`), and the episode's menu the
+    day. Tried on paper: ↻ on every such episode; twelve of them say what the
+    season's line does, beside a circle to tap. An episode the viewer has seen in
+    it without the others has their ✓ and the circle, its season `seen by you`.
+  - *Not watched* takes back what was watched in it; what was before stays.
+    `Watched up to here…` offers no unknown day where it counts from one.
+  - With two viewings going, each In progress row counts its own; the page
+    follows the one started last, as its buttons do.
+  - A viewing with no start day counts everything watched, of two what both
+    have; so does a show nobody is watching, each person's own. A list's run
+    counts by its own day, and shows the viewing's count while one is going and
+    it has none.
 - **Watching again in a list** (request 2026-12-24: seasons joined into
   shows, one of them again "from season 6", another "from the beginning").
   Goal: a person who watches a show again finds the episode they are on where
@@ -1333,8 +1380,8 @@ Question: *what's in this list, in order, where am I and what's next?*
     the Episode entries the workspace has show; when nothing can be read:
     `Couldn't load the episodes` and Try again.
   - *Marks* are the watches (§3): an episode is ticked when a watch of it is
-    recorded, from the run's day when it counts from one, and from its start
-    while a rewatch is going. A finished viewing ticks no episode by itself.
+    recorded, from the run's day when it counts from one, and as the viewing
+    going counts it (§3 "What a viewing counts"). A finished viewing ticks no episode by itself.
     A show partly watched has `23 of 62` where a group has its count (a
     shared list has each owner's instead).
 - Two groups at the end, two different things (UX review 2026-12-12 F18:
@@ -1408,7 +1455,7 @@ episodes**: once a person has watched a show through, their planned or
 running viewing of it is a rewatch (watched through *before* that viewing
 started: one that has just reached the end is still the first), `This rewatch: N of M episodes` is the
 distinct episodes watched on or after its start, and while it is going the
-ticks are those; marking an episode of a planned one with a day starts it
+ticks are those (any other viewing: §3 "What a viewing counts"); marking an episode of a planned one with a day starts it
 that day. Everything watched before stays. In progress groups made up only
 of films and shows read in watch words: `Just me`, `With Dana`.
 

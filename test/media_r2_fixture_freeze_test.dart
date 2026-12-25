@@ -403,7 +403,7 @@ String rewatchProjectionOf(Iterable<MediaRecord> records) {
   return '${const JsonEncoder.withIndent('  ').convert({
     'watched': e.watched,
     'playthroughs': [for (final p in e.playthroughs) p.toJson()],
-    'runWatched': s.runWatched(e, kim),
+    'runWatched': s.watchedNow(e, kim)?.watched,
   })}\n';
 }
 
