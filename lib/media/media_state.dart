@@ -1006,130 +1006,113 @@ class MediaEntry {
       _viewing(p, playthroughs, seen ?? watches);
 
   /// [viewing]. [plays] are the viewings that tell whether someone had seen it
-  /// whole before; [before] the watches that do, else [seen].
+  /// whole before, [before] the watches that do, else [seen]. With [until] only
+  /// what was watched by that day.
   MediaViewing _viewing(
     MediaPlaythrough p,
     List<MediaPlaythrough> plays,
     List<MediaWatch> seen, {
     List<MediaWatch>? before,
+    String? until,
   }) {
-    final everyone = p.everyone, start = p.started;
-    // Started again on the day they finished it: the episodes of that finish
-    // seen for the first time that day are not of this one.
-    final ended = <(String, String)>{
-      for (final x in everyone)
-        if (start != null &&
-            plays.any(
-              (q) =>
-                  q.id != p.id &&
-                  q.state == 'finished' &&
-                  q.finished == start &&
-                  q.involves(x),
-            ))
-          for (final w in seen)
-            if (w.person == x &&
-                w.day == start &&
-                w.episode != null &&
-                !seen.any(
-                  (o) =>
-                      o.person == x &&
-                      o.episode == w.episode &&
-                      (o.day == null || o.day!.compareTo(start) < 0),
-                ))
-              (x, w.episode!),
-    };
-    bool since(MediaWatch w) =>
-        start != null &&
-        w.day != null &&
-        w.day!.compareTo(start) >= 0 &&
-        !(w.day == start && ended.contains((w.person, w.episode)));
-    bool regular(MediaWatch w) =>
-        everyone.contains(w.person) &&
-        w.episode != null &&
-        !w.episode!.startsWith('s0e');
-    // What each had seen before it, and the first day of what they watched
-    // since.
-    final old = {for (final x in everyone) x: <String>{}};
-    for (final w in before ?? seen) {
-      if (regular(w) && !since(w)) old[w.person]!.add(w.episode!);
-    }
-    final first = <String, Map<String, String>>{};
+    final start = p.recorded ? null : p.started;
+    final skip = MediaViewing.missedDay(start);
+    final people = <String, _InViewing>{};
+    // By person, once: a viewing's people are few, a show's watches many.
+    final mine = {for (final x in p.everyone) x: <MediaWatch>[]};
     for (final w in seen) {
-      // Newest first: the earliest stays.
-      if (regular(w) && since(w)) (first[w.person] ??= {})[w.episode!] = w.day!;
+      if (w.episode != null &&
+          (until == null || (w.day ?? '').compareTo(until) <= 0)) {
+        mine[w.person]?.add(w);
+      }
     }
-    final from = _firstOf(first);
-    // Whoever has gone on to something later than all they had seen is on their
-    // way through it: a new season, after a recap or an old favourite. Not who
-    // started again at the very first episode, whatever new one comes in
-    // between. Watching more never takes that back.
-    bool wentOn(String x) =>
-        from != null &&
-        from != (season: 1, episode: 1) &&
-        old[x]!.isNotEmpty &&
-        (first[x]?.keys.any(
-              (n) =>
-                  old[x]!.every((y) => MediaPass._before(y, MediaPass._at(n))),
-            ) ??
-            false);
-    final rewatch = <String>{}, again = <String>{};
-    if (!p.recorded) {
-      for (final x in everyone) {
-        final whole = _watchedBefore(p, x, plays, before ?? seen);
-        if (!(whole || from != null && old[x]!.contains(from.id)) ||
-            wentOn(x)) {
+    for (final MapEntry(key: x, value: watches) in mine.entries) {
+      final old = <String>{}, since = <String, String>{};
+      for (final w in watches) {
+        if (start == null || w.day == null || w.day!.compareTo(start) < 0) {
+          old.add(w.episode!);
+        }
+      }
+      // Started again on the day they finished it: what they saw for the first
+      // time that day is that finish's.
+      final ended =
+          start != null &&
+          plays.any(
+            (q) =>
+                q.id != p.id &&
+                q.state == 'finished' &&
+                q.finished == start &&
+                q.involves(x),
+          );
+      for (final w in watches) {
+        if (start == null || w.day == null || w.day!.compareTo(start) < 0) {
           continue;
         }
-        again.add(x);
-        if (whole) rewatch.add(x);
+        if (ended && w.day == start && !old.contains(w.episode)) continue;
+        // Newest first: the earliest stays.
+        since[w.episode!] = w.day!;
       }
+      if (ended) {
+        for (final w in watches) {
+          if (w.day == start && !since.containsKey(w.episode)) {
+            old.add(w.episode!);
+          }
+        }
+      }
+      people[x] = _InViewing(
+        old,
+        since,
+        undated: old.difference({
+          for (final w in watches)
+            if (w.day != null) w.episode!,
+        }),
+        whole:
+            !p.recorded &&
+            _watchedBefore(p, x, plays, before ?? seen) &&
+            !_wentOn(old, since),
+        started: start != null,
+        // Said not to be watched in it ([MediaViewing.missedDay]); or
+        // taken back, or about to be, with no earlier watch to go back to.
+        missed: {
+          if (start != null) ...{
+            for (final w in (_linked ?? _ownWatches).entries)
+              if (!w.value)
+                if (w.key.split('/') case [final who, final day, final episode]
+                    when who == x &&
+                        day != mediaUndated &&
+                        (day == skip ||
+                            day.compareTo(start) >= 0 &&
+                                !old.contains(episode)))
+                  episode,
+            if (!identical(seen, this.watches))
+              for (final w in this.watches)
+                if (w.person == x &&
+                    w.episode != null &&
+                    w.day != null &&
+                    w.day!.compareTo(start) >= 0 &&
+                    !old.contains(w.episode) &&
+                    !seen.contains(w))
+                  w.episode!,
+          },
+        }..removeAll(since.keys),
+      );
     }
-    final total = watchTotal;
-    return MediaViewing._(
-      p,
-      from,
-      rewatch,
-      again,
-      first.isEmpty ? everyone : first.keys.toSet(),
-      ended,
-      {
-        for (final w in seen)
-          if (from != null &&
-              regular(w) &&
-              MediaPass._before(w.episode!, from) &&
-              // Nothing lies behind who had seen every episode there is.
-              !(total != null && old[w.person]!.length >= total))
-            w.episode!,
-      },
-      [
-        for (final w in seen)
-          if (everyone.contains(w.person) && w.episode != null) w,
-      ],
-    );
+    return MediaViewing._(p, people);
   }
 
-  /// Where a viewing starts, by the [first] day each person watched each
-  /// episode since its start: the lowest episode of the first day on which all
-  /// of them had watched one, else any of them. Null: nothing watched yet.
-  static MediaEpisodeAt? _firstOf(Map<String, Map<String, String>> first) {
-    final days = <String, String>{};
-    for (final all in [true, false]) {
-      for (final x in {for (final m in first.values) ...m.keys}) {
-        final on = [for (final m in first.values) ?m[x]]..sort();
-        if (!all) days[x] = on.first;
-        if (all && on.length == first.length) days[x] = on.last;
-      }
-      if (days.isNotEmpty) break;
-    }
-    if (days.isEmpty) return null;
-    final day = days.values.reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
-    MediaEpisodeAt? low;
-    for (final MapEntry(key: x, :value) in days.entries) {
-      if (value == day && (low == null || MediaPass._before(x, low))) {
-        low = MediaPass._at(x);
-      }
-    }
-    return low;
+  /// Whether someone who had finished this, and seen [old] of it, has gone on
+  /// with a new season: one watched [since] is later than all of that, and they
+  /// hadn't begun again at the first episode on a day before.
+  bool _wentOn(Set<String> old, Map<String, String> since) {
+    final seen = old.where((x) => !x.startsWith('s0e'));
+    if (seen.isEmpty) return false;
+    final again = since['s${place?.season ?? 1}e1'];
+    return since.entries.any(
+      (n) =>
+          !n.key.startsWith('s0e') &&
+          (again == null || again.compareTo(n.value) >= 0) &&
+          seen.every((y) => MediaPass._before(y, MediaPass._at(n.key))),
+    );
   }
 
   /// The day (null: unknown) everyone in viewing [p] had watched every episode
@@ -1145,21 +1128,31 @@ class MediaEntry {
     if (total == null || p.everyone.isEmpty) return null;
     final v = _viewing(p, plays, seen, before: before);
     // A rewatch since an unknown day: no telling which watches are its.
-    if (v.again.isNotEmpty && p.started == null) return null;
+    if (v.rewatch.isNotEmpty && p.started == null) return null;
+    if (!v._whole(total)) return null;
+    // The first day it was. Watching more never undoes it.
+    final days = {for (final x in v._people.values) ...x.since.values}.toList()
+      ..sort();
+    if (days.isNotEmpty) {
+      var low = 0, high = days.length - 1;
+      while (low < high) {
+        final mid = (low + high) ~/ 2;
+        _viewing(p, plays, seen, before: before, until: days[mid])._whole(total)
+            ? high = mid
+            : low = mid + 1;
+      }
+      return (day: days[low]);
+    }
     String? last;
     for (final person in p.everyone) {
-      // Each episode's first day in this viewing; the latest of them is the
-      // day it was complete.
-      final first = <String, String?>{for (final x in v.behind) x: null};
+      final first = <String, String?>{};
       for (final w in seen) {
         final x = w.episode;
         if (w.person != person || x == null || x.startsWith('s0e')) continue;
-        if (!v.counts(person, x, w.day)) continue;
         // Newest first, a day nobody knows last: once seen at an unknown day,
         // watching it again doesn't move the end.
         first[x] = w.day;
       }
-      if (first.length < total) return null;
       for (final day in first.values) {
         if (day != null && (last == null || day.compareTo(last) > 0)) {
           last = day;
@@ -1167,6 +1160,25 @@ class MediaEntry {
       }
     }
     return (day: last);
+  }
+
+  /// The regular episodes that count for [person] in going viewing [run] once
+  /// [marks] are watched too: theirs, and what they have together.
+  Set<String> seenWith(
+    MediaPlaythrough run,
+    String person,
+    Iterable<MediaWatch> marks,
+  ) {
+    final v = _viewing(
+      written.firstWhere((x) => x.id == run.id),
+      playthroughs,
+      [...watches, ...marks]..sort(_newestFirst),
+      before: watches,
+    );
+    return {
+      for (final x in v.of(person).followedBy(v.seenBy(person)))
+        if (!x.startsWith('s0e')) x,
+    };
   }
 
   /// The day (null: unknown) viewing [p] of this was complete by [seen]
@@ -1654,74 +1666,176 @@ class MediaPass {
   }
 }
 
+/// What one person of a viewing has watched ([MediaViewing]).
+class _InViewing {
+  _InViewing(
+    this.old,
+    this.since, {
+    required this.undated,
+    required this.whole,
+    required this.started,
+    required this.missed,
+  });
+
+  /// The episodes they had seen before it, and the first day of those since.
+  final Set<String> old;
+  final Map<String, String> since;
+
+  /// Those of [old] only seen on a day nobody knows.
+  final Set<String> undated;
+
+  /// They had seen all of it before: a rewatch.
+  final bool whole;
+
+  /// The viewing has a start day.
+  final bool started;
+
+  /// Those they said they hadn't watched in it.
+  final Set<String> missed;
+
+  late final bool begun = since.keys.any((x) => !x.startsWith('s0e'));
+
+  /// They have watched something again in it.
+  late final bool again =
+      whole || old.any((x) => !x.startsWith('s0e') && since.containsKey(x));
+
+  /// Those of [old] that can count: none in a rewatch.
+  late final Set<String> earlier = whole ? const {} : old.difference(missed);
+
+  /// Those of [earlier] that do: what comes before the furthest they got since
+  /// it began; nothing yet, all of it. One of an unknown day may be of this
+  /// viewing: it counts until they watch something again. So do specials, which
+  /// have no place.
+  late final Set<String> behind = () {
+    if (!begun) return earlier;
+    final to = MediaViewing._last(since.keys)!;
+    return {
+      for (final x in earlier)
+        if (!again && (x.startsWith('s0e') || undated.contains(x)) ||
+            !x.startsWith('s0e') && MediaPass._before(x, to))
+          x,
+    };
+  }();
+
+  /// The episodes that count for them.
+  late final Set<String> own = {...since.keys, ...behind};
+}
+
 /// What a viewing of a show or season counts (design/media.md §3 "What a
 /// viewing counts"): the episodes watched in it, for each person and for all of
 /// them.
 class MediaViewing {
-  MediaViewing._(
-    this.run,
-    this.from,
-    this.rewatch,
-    this.again,
-    this._counted,
-    this._ended,
-    this.behind,
-    this._watches,
-  );
+  MediaViewing._(this.run, this._people);
   final MediaPlaythrough run;
+  final Map<String, _InViewing> _people;
 
-  /// The first episode of it; null: nothing watched yet.
-  final MediaEpisodeAt? from;
+  /// The furthest of [episodes], specials aside.
+  static MediaEpisodeAt? _last(Iterable<String> episodes) {
+    MediaEpisodeAt? last;
+    for (final x in episodes) {
+      if (x.startsWith('s0e')) continue;
+      final at = MediaPass._at(x);
+      if (last == null || at.isAfter(last)) last = at;
+    }
+    return last;
+  }
 
-  /// Those of [again] who had watched it through before: a rewatch for them.
-  final Set<String> rewatch;
+  /// The day a "not watched in it" is kept on: the one before it started
+  /// ([start]), where no watch of it can be. Null: no such day.
+  static String? missedDay(String? start) {
+    if (start == null || !isMediaCivilDate(start)) return null;
+    final d = DateTime.parse(start);
+    return DateTime.utc(
+      d.year,
+      d.month,
+      d.day - 1,
+    ).toIso8601String().substring(0, 10);
+  }
 
-  /// Whose watches count only since its start, from [from] on.
-  final Set<String> again;
+  /// Who had seen all of it before: a rewatch for them.
+  late final Set<String> rewatch = {
+    for (final x in _people.entries)
+      if (x.value.whole) x.key,
+  };
 
-  /// Who takes part as far as watches tell.
-  final Set<String> _counted;
-
-  /// Whose first watch of which episode, on its first day, was an earlier
-  /// viewing's last.
-  final Set<(String, String)> _ended;
-
-  /// What lies behind them all: the episodes before [from] that one of them has
-  /// seen who hadn't seen every episode there is.
-  final Set<String> behind;
-  final List<MediaWatch> _watches;
-
-  /// Whether [person]'s watch of [episode] on [day] (null: not known) is in it.
-  bool counts(String person, String episode, String? day) =>
-      !again.contains(person) ||
-      behind.contains(episode) ||
-      (run.started != null &&
-          day != null &&
-          day.compareTo(run.started!) >= 0 &&
-          !(day == run.started && _ended.contains((person, episode))));
-
-  /// The day from which [person]'s watches of [episode] count; null: whenever.
-  String? dayOf(String person, String episode) =>
-      again.contains(person) && !behind.contains(episode) ? run.started : null;
-
-  final _own = <String, Set<String>>{};
+  /// Something of it was watched since its start day.
+  late final bool begun = _people.values.any((x) => x.begun);
 
   /// The episodes [person] has watched in it, specials too.
-  Set<String> of(String person) => _own.putIfAbsent(
-    person,
-    () => {
-      ...behind,
-      for (final w in _watches)
-        if (w.person == person && counts(person, w.episode!, w.day)) w.episode!,
-    },
-  );
+  Set<String> of(String person) => _people[person]?.own ?? const {};
 
-  /// The episodes of it watched as [person] sees it: by each of them. Someone
-  /// nothing is recorded for since it started, while the others watched, is
-  /// left out.
-  Set<String> seenBy(String person) => !_counted.contains(person)
-      ? of(person)
-      : _counted.map(of).reduce((a, b) => a.intersection(b));
+  /// Who takes part as far as watches tell: once another has begun, not someone
+  /// nothing at all is recorded for, or who had seen all of it and hasn't.
+  late final Map<String, _InViewing> _counted = {
+    for (final x in _people.entries)
+      if (!begun || x.value.begun || x.value.earlier.isNotEmpty) x.key: x.value,
+  };
+
+  /// The episodes of it they have watched together, specials too: what each has,
+  /// and what lies before the furthest of those and one of them has, whose watch
+  /// may be the only one recorded; unless another says they haven't.
+  late final Set<String> together = () {
+    final counted = _counted.values;
+    if (counted.isEmpty) return const <String>{};
+    final all = counted.map((x) => x.own).reduce((a, b) => a.intersection(b));
+    final to = _last(all);
+    if (to == null || counted.length < 2 || !counted.first.started) return all;
+    return {
+      ...all,
+      for (final x in counted)
+        for (final id in x.earlier.followedBy(x.since.keys))
+          if (!id.startsWith('s0e') &&
+              MediaPass._before(id, to) &&
+              !counted.any((q) => q.missed.contains(id)))
+            id,
+    };
+  }();
+
+  /// [together], as [person] sees it: someone left out of it, only their own.
+  Set<String> seenBy(String person) =>
+      _counted.containsKey(person) ? together : of(person);
+
+  /// Everyone has watched all [total] episodes.
+  bool _whole(int total) {
+    bool full(Set<String> x) =>
+        x.where((id) => !id.startsWith('s0e')).length >= total;
+    return _counted.length == _people.length &&
+        (full(together) || _people.values.every((x) => full(x.own)));
+  }
+
+  /// Whether [person]'s watch of [episode] on [day] (null: not known) is in it.
+  bool counts(String person, String episode, String? day) {
+    final x = _people[person];
+    if (x == null || !x.started) return !(x?.whole ?? false);
+    return day != null && day.compareTo(run.started!) >= 0 ||
+        x.behind.contains(episode);
+  }
+
+  /// Someone in it watches something again: a mark of an unknown day adds
+  /// nothing for them.
+  bool get again => _people.values.any((x) => x.again);
+
+  /// The day from which taking back [person]'s watch of [episode] takes it back,
+  /// so that earlier ones stay; null: they haven't watched it since its start.
+  String? sinceOf(String person, String episode) =>
+      _people[person]?.since.containsKey(episode) ?? false ? run.started : null;
+
+  /// [person] is watching it again from the start, not just [episode]: without
+  /// their watch of that since it began, it is still to come for them.
+  bool restarts(String person, String episode) {
+    final x = _people[person];
+    return x != null &&
+        x.old.contains(episode) &&
+        x.since.keys.any((y) => y != episode && x.old.contains(y));
+  }
+
+  /// [episode] counts in it for [person] with no watch of theirs since it
+  /// began: an earlier one, or someone else's.
+  bool assumes(String person, String episode) =>
+      begun &&
+      (_people[person]?.started ?? false) &&
+      !_people[person]!.since.containsKey(episode) &&
+      seenBy(person).contains(episode);
 }
 
 /// The room between the positions of neighbouring queue rows.

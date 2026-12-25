@@ -847,6 +847,8 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final seen = state.shownEpisodes(e, me, since: since);
     final going = state.viewingOf(e, me);
     // In what they are watching now; else it was another time.
+    final assumed =
+        id != null && since == null && (going?.assumes(me, id) ?? false);
     final now =
         id == null || state.ownEpisodes(e, me, since: since).contains(id);
     final behind =
@@ -898,17 +900,19 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             icon: Icons.event,
             key: ValueKey('media-episode-day'),
           ),
-        if (watched && !viewing)
+        if ((watched || assumed) && !viewing)
           MediaMenuItem(
             'not',
             // What it takes back.
             now
                 ? 'Not watched'
+                : assumed
+                ? 'Not watched'
                 : last == null
                 ? 'Never watched'
                 : 'Not watched on ${mediaDate(last, today: state.today)}',
             // When it was, last: the row has only its mark.
-            subtitle: last == null || !now
+            subtitle: last == null || !now || assumed
                 ? null
                 : 'Watched ${mediaDate(last, today: state.today)}',
             icon: Icons.remove_circle_outline,
@@ -934,26 +938,37 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       case 'not':
         await episodeWrite(
           '$name not watched',
-          (s) => unwatchChanges(
-            s,
-            e.id,
-            people: [me],
-            episodes: [id],
-            // Seen this time: what was watched before stays.
-            since: since != null && last != null && last.compareTo(since) >= 0
-                ? since
-                : since == null &&
-                      id != null &&
-                      state.ownEpisodes(e, me).contains(id)
-                ? going?.dayOf(me, id) ?? s.countedFrom(e, me, id)
-                : last,
-          ),
+          (s) => [
+            if (!assumed)
+              ...unwatchChanges(
+                s,
+                e.id,
+                people: [me],
+                episodes: [id],
+                // Seen this time: what was watched before stays.
+                since:
+                    since != null && last != null && last.compareTo(since) >= 0
+                    ? since
+                    : since == null &&
+                          id != null &&
+                          state.ownEpisodes(e, me).contains(id)
+                    ? going?.sinceOf(me, id) ?? s.countedFrom(e, me, id)
+                    : last,
+              ),
+            // Nor does what they saw years before stand in for it.
+            if (assumed ||
+                since == null &&
+                    id != null &&
+                    going?.sinceOf(me, id) != null &&
+                    going!.restarts(me, id))
+              ...missedChanges(s, e.id, person: me, episode: id),
+          ],
         );
       default:
         final upTo = choice == 'up-to';
         final running =
             state.rewatchOf(e, me) != null ||
-            (going?.again.isNotEmpty ?? false) ||
+            (going?.again ?? false) ||
             since != null ||
             state.passOf(e, me) != null;
         final r = await showDialog<({String? day, List<String> who})>(
@@ -1015,7 +1030,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
                 r.day != null &&
                 going != null &&
                 going.run.started != null &&
-                going.from == null;
+                !going.begun;
             only = begins
                 ? (p, x) => r.who.any((q) => !have[q]!.contains(x))
                 : (p, x) => !have[p]!.contains(x);

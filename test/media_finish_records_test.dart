@@ -305,7 +305,7 @@ class _House {
               .where((w) => w.person == me && w.episode == x)
               .firstOrNull
               ?.day
-        : s.viewingOf(e, me)?.dayOf(me, x) ?? s.countedFrom(e, me, x);
+        : s.viewingOf(e, me)?.sinceOf(me, x) ?? s.countedFrom(e, me, x);
   }
 
   void takeBack() {

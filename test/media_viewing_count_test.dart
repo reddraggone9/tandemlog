@@ -168,7 +168,10 @@ _Show _together() => _Show(
   },
 )..watch(_eps(1, 1, 4), '2026-12-14');
 
-void main() {
+void main() => registerMediaViewingCountTests();
+
+/// Also run in the native window (integration_test/).
+void registerMediaViewingCountTests() {
   setUpAll(() async {
     await loadSdkRoboto();
     await loadUxIcons();
@@ -204,24 +207,13 @@ void main() {
       expect((x.count(), x.next()), (1, 'S1E2'));
       x.watch(_eps(1, 2, 4), '2026-12-11');
       expect((x.count(), x.next()), (4, 'Season 2'));
-      // Season 2 left out: this run hasn't got it, so it goes on until Finish.
-      x.watch(_eps(3, 1, 4), '2026-12-12');
-      expect((x.count(), x.next()), (8, 'Season 2'));
-      expect(x.e.playthroughs.single.state, 'inProgress');
-    });
-
-    test('a new episode seen in the middle of a rewatch leaves it there', () {
-      final x = _Show(
-        who: [kim],
-        episodes: 8,
-        before: _seen(kim, [..._eps(1, 1, 4), ..._eps(2, 1, 3)], '2016-06-12'),
-      );
-      x.watch(['s1e1'], '2026-12-10');
-      x.watch(['s2e4'], '2026-12-11');
-      x.watch(['s1e2'], '2026-12-12');
-      expect(x.e.playthroughs.single.state, 'inProgress');
-      expect(x.ticks(), {'s1e1', 's1e2', 's2e4'});
-      expect(x.next(), 'S1E3');
+      // Season 2 left out: it lies behind now, and the end is the end.
+      x.watch(['s3e1'], '2026-12-12');
+      expect((x.count(), x.next()), (9, 'S3E2'));
+      x.watch(_eps(3, 2, 4), '2026-12-13');
+      expect(x.e.playthroughs.single.finished, '2026-12-13');
+      x.watch(['s1e2'], _today);
+      expect(x.e.playthroughs.single.finished, '2026-12-13');
     });
 
     test('an episode marked for a day before it is no part of it', () {
@@ -282,7 +274,7 @@ void main() {
       );
       x.start(_start);
       x.watch(['s2e4'], '2026-12-10');
-      expect((x.count(), x.next()), (8, 'Season 3'), reason: '7 lie behind');
+      expect((x.count(), x.next()), (1, 'Season 3'), reason: 'again so far');
       x.watch(['s3e1'], '2026-12-11');
       expect(x.s.rewatchOf(x.e, kim), isNull);
       expect(x.count(), 9);
@@ -329,6 +321,14 @@ void main() {
       expect((x.count(), x.next()), (9, 'S3E2'));
     });
 
+    test('one that was missing: from there on it is still to come', () {
+      final all = [...years, ..._eps(3, 1, 4)]..remove('s2e4');
+      final x = _Show(who: [kim], before: _seen(kim, all, '2016-06-12'));
+      x.watch(['s2e4'], '2026-12-10');
+      expect((x.count(), x.next()), (8, 'Season 3'));
+      expect(x.e.playthroughs.single.state, 'inProgress');
+    });
+
     test('of unknown days, watched in it as far as anyone knows', () {
       final x = _Show(before: _seen(dana, _eps(1, 2, 4)));
       x.watch(_eps(1, 1, 4), '2026-11-02', [kim]);
@@ -364,9 +364,14 @@ void main() {
     test('a new season in the middle of a rewatch is no end of it', () {
       final x = _Show(
         who: [kim],
+        started: null,
         episodes: 8,
         before: _seen(kim, [..._eps(1, 1, 4), ..._eps(2, 1, 4)], '2016-06-12'),
       );
+      x.ops.apply(
+        (s) => finishChanges(s, x.show, person: kim, date: '2016-06-12'),
+      );
+      x.start(_start);
       x.watch(_eps(1, 1, 2), '2026-12-10');
       x.ops.apply(
         (s) => [
@@ -382,7 +387,61 @@ void main() {
       expect(x.count(), 6);
       x.watch(['s1e3'], '2026-12-12');
       expect((x.count(), x.next()), (7, 'S1E4'));
-      expect(x.e.playthroughs.single.state, 'inProgress');
+      expect(x.e.activeOf(kim)?.started, _start);
+    });
+  });
+
+  group('of two, one with more behind them', () {
+    final years = [..._eps(1, 1, 4), ..._eps(2, 1, 4)];
+    test('the other catches up alone, then they go on together', () {
+      final x = _Show(before: _seen(kim, years, '2016-06-12'))
+        ..watch(['s1e1'], '2026-12-01', [dana]);
+      expect((x.count(), x.next()), (1, 'S1E2'));
+      x.watch([..._eps(1, 2, 4), ..._eps(2, 1, 4)], '2026-12-02', [dana]);
+      for (final p in [kim, dana]) {
+        expect((x.count(p), x.next(p)), (8, 'Season 3'));
+      }
+      x.watch(_eps(3, 1, 4), '2026-12-03');
+      expect(x.e.playthroughs.single.finished, '2026-12-03');
+    });
+
+    test('one saw it whole, and season 1 again is recorded for them only', () {
+      final x = _Show(
+        before: _seen(kim, [...years, ..._eps(3, 1, 4)], '2016-06-12'),
+      )..watch(_eps(1, 1, 4), '2026-12-01', [kim]);
+      expect((x.count(), x.next()), (4, 'Season 2'));
+      x.watch(['s2e1'], '2026-12-02');
+      for (final p in [kim, dana]) {
+        expect((x.count(p), x.next(p)), (5, 'S2E2'));
+      }
+      x.watch([..._eps(2, 2, 4), ..._eps(3, 1, 4)], '2026-12-03');
+      expect(x.e.playthroughs.single.finished, '2026-12-03');
+    });
+
+    test('an old favourite after the new one, the same evening', () {
+      final x = _Show(before: _seen(kim, years, '2016-06-12'))
+        ..watch(['s3e1'], '2026-12-01')
+        ..watch(['s1e2'], '2026-12-01');
+      expect((x.count(), x.count(dana)), (9, 9));
+      expect(x.next(), 'S3E2');
+    });
+
+    test('dropped and begun again the same day', () {
+      final x = _Show(before: _seen(kim, years, '2016-06-12'))
+        ..watch(_eps(3, 1, 2), '2026-12-01');
+      x.ops.apply(
+        (s) => dropChanges(
+          s,
+          x.show,
+          person: kim,
+          date: _today,
+          household: [kim, dana],
+        ),
+      );
+      x.start(_today);
+      for (final p in [kim, dana]) {
+        expect((x.count(p), x.next(p)), (10, 'S3E3'));
+      }
     });
   });
 
@@ -403,10 +462,18 @@ void main() {
         ..watch(['s1e1'], '2026-12-10')
         ..watch(['s1e2'], '2026-12-11', [kim])
         ..watch(_eps(1, 3, 4), '2026-12-12');
-      expect((x.count(), x.next(), x.next(dana)), (3, 'Season 2', 'Season 2'));
-      // With nothing after it, the one that is missing.
+      expect((x.count(), x.next(), x.next(dana)), (4, 'Season 2', 'Season 2'));
+      expect(x.s.ownEpisodes(x.e, dana), hasLength(3));
+      // She says she hasn't seen it: then it waits, and so does the end.
+      x.ops.apply(
+        (s) => missedChanges(s, x.show, person: dana, episode: 's1e2'),
+      );
+      expect((x.count(), x.count(dana), x.next()), (3, 3, 'Season 2'));
       x.watch([..._eps(2, 1, 4), ..._eps(3, 1, 4)], '2026-12-13');
+      expect(x.e.playthroughs.single.state, 'inProgress');
       expect(x.next(), 'S1E2');
+      x.watch(['s1e2'], _today, [dana]);
+      expect(x.e.playthroughs.single.finished, _today);
     });
 
     test('what follows is not out yet: the one that is missing', () {
@@ -679,6 +746,81 @@ void main() {
     await tester.pumpAndSettle();
     expect((x.count(), x.count(dana)), (3, 3));
     expect(find.text('Watched S1E4'), findsOneWidget);
+  });
+
+  testWidgets('Not watched on the first episode, of a new show and an old '
+      'one', (tester) async {
+    for (final old in [false, true]) {
+      final x = _Show(
+        before: old ? _seen(dana, _eps(1, 1, 4), '2016-06-12') : const {},
+      )..watch(_eps(1, 1, 3), '2026-12-10');
+      await _page(tester, x, dana);
+      await tester.tap(find.textContaining('E1 The Tide', findRichText: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('media-episode-not')));
+      await tester.pumpAndSettle();
+      expect((x.count(), x.count(dana)), (2, 2));
+      expect(x.e.hasWatched(dana, 's1e1'), old);
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(2));
+      x.watch([..._eps(1, 4, 4), ..._eps(2, 1, 4), ..._eps(3, 1, 4)], _today);
+      expect(x.e.playthroughs.single.state, 'inProgress');
+      await _page(tester, x, dana);
+      await tester.tap(find.text('Watched S1E1'));
+      await tester.pumpAndSettle();
+      expect(x.e.playthroughs.single.state, 'finished');
+    }
+  });
+
+  testWidgets('Not watched on an old favourite: as before it', (tester) async {
+    final x = _Show(
+      who: [kim],
+      before: _seen(kim, [..._eps(1, 1, 4), ..._eps(2, 1, 4)], '2016-06-12'),
+    )..watch(_eps(3, 1, 4), '2026-12-10');
+    expect(x.e.playthroughs.single.state, 'finished');
+    x.watch(['s1e2'], _today);
+    x.ops.apply(
+      (s) => unwatchChanges(
+        s,
+        x.show,
+        people: [kim],
+        episodes: ['s1e2'],
+        since: _today,
+      ),
+    );
+    expect(x.e.playthroughs.single.finished, '2026-12-10');
+  });
+
+  testWidgets('Not watched on one only the other has recorded', (tester) async {
+    final x = _Show()
+      ..watch(['s1e1'], '2026-12-10')
+      ..watch(['s1e2'], '2026-12-11', [kim])
+      ..watch(['s1e3'], '2026-12-12');
+    await _page(tester, x, dana);
+    expect(find.byIcon(Icons.check_circle), findsNWidgets(3));
+    await tester.tap(find.textContaining('E2 Salt', findRichText: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-episode-not')));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsNWidgets(2));
+    expect(x.e.watched, {kim: 3, dana: 2});
+    // And watched after all.
+    await tester.tap(find.byIcon(Icons.radio_button_unchecked).first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsNWidgets(3));
+  });
+
+  testWidgets('Just me can be chosen', (tester) async {
+    final x = _Show()..watch(['s1e1'], '2026-12-10');
+    await _page(tester, x);
+    await tester.tap(find.textContaining('E2 Salt', findRichText: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-episode-day')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Just me'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(x.e.watched, {kim: 2, dana: 1});
   });
 
   testWidgets('a mark for one watching along counts for them', (tester) async {

@@ -1061,33 +1061,30 @@ List<MediaChange> watchChanges(
   }
   final total = e.watchTotal;
   if (total == null) return out;
-  // Who has now watched all of it, this time.
-  final whole = {
-    for (final p in people)
-      if ({
-            ...(p == person || state.viewingOf(e, p) != null
-                    ? state.runEpisodes(e, p)
-                    : null) ??
-                e.episodesWatched(p),
-            for (final x in episodes)
-              if (x != null &&
-                  !x.startsWith('s0e') &&
-                  marked(p, x) &&
-                  // One for a day before what they are watching is no part of
-                  // it.
-                  (day == null ||
-                      (state.viewingOf(e, p)?.counts(p, x, day) ?? true)))
-                x,
-          }.length >=
-          total)
-        p,
-  };
-  if (whole.isEmpty) return out;
   final seen = [
     for (final p in people)
       for (final x in episodes)
         if (marked(p, x)) (person: p, day: day, episode: x),
   ];
+  // Who has now watched all of it, this time: in a viewing somebody started, as
+  // that counts it.
+  Set<String> watched(String p) {
+    final run = state.viewingOf(e, p)?.run;
+    if (run?.started != null && day != null) return e.seenWith(run!, p, seen);
+    return {
+      ...(p == person || run != null ? state.runEpisodes(e, p) : null) ??
+          e.episodesWatched(p),
+      for (final w in seen)
+        if (w.person == p && w.episode != null && !w.episode!.startsWith('s0e'))
+          w.episode!,
+    };
+  }
+
+  final whole = {
+    for (final p in people)
+      if (watched(p).length >= total) p,
+  };
+  if (whole.isEmpty) return out;
   // The viewing [person] has going or planned ends when everyone in it has
   // seen it all; else it goes on.
   final going =
@@ -1374,6 +1371,30 @@ List<MediaChange> unwatchChanges(
     for (final x in state.showEntriesOf(e))
       if (x.type == 'Show' || x.type == 'Season')
         ..._unfinishedBy(state, x, people, taken),
+  ];
+}
+
+/// [person] did not watch [episode] of show [entry] in the viewing going, which
+/// counts it for them without a watch of theirs since it began
+/// ([MediaViewing.assumes]): an earlier one stays. Kept as no watch on
+/// [MediaViewing.missedDay].
+List<MediaChange> missedChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  required String episode,
+}) {
+  final e = requireEntry(state, entry);
+  final day = MediaViewing.missedDay(state.viewingOf(e, person)?.run.started);
+  if (day == null) return const [];
+  return [
+    ?editEntryChange(
+      state,
+      entry,
+      manual: {
+        'watches': {mediaWatchKey(person, day, episode): false},
+      },
+    ),
   ];
 }
 

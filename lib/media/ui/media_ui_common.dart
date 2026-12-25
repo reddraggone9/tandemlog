@@ -478,7 +478,8 @@ class MediaChoiceField<T> extends StatelessWidget {
       RadioGroup<T>(
         groupValue: value,
         onChanged: (v) {
-          if (v != null) onChanged(v);
+          // Null can be a choice: `Just me`.
+          if (v is T) onChanged(v);
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
