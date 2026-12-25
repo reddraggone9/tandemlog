@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "6039668da46575bf71fb7a7416556f06",
-  "issuedAtUTC": "2026-12-25T11:09:40.726512+00:00",
-  "sourceRevision": "a7f6e263a364736cf4bf125ecb187569e24db9eb",
+  "requestId": "f223eb93d394532e560e777c42f0b685",
+  "issuedAtUTC": "2026-12-25T14:40:42.963463+00:00",
+  "sourceRevision": "be40f7d0ce378447f3322139b6ddf5d4b95416b4",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "2b4f8598370db3e3a77c0fda511e887041ed3d3e17b4852cf1fee41630749fdc",
+    "sha256": "6922aba70c90a67a4c1842016d63abbd140f77cbdb77cecc6c30e3ef84e5ca07",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -289,7 +289,7 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "4db68874679bb6d3aec2201b4e2b2c2491434e46dc85a009a60045b1f398b5a6",
+        "sha256": "dcbe15be00b1e83a97af97f563d40d70c4adb82e387f34da452d898f28089a4b",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
@@ -313,7 +313,7 @@
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "eca2d57f7f9def2b1ec2e77fd4c2594916cd16403cbbf74b5a230b6895d5b900",
+        "sha256": "feaa0cec227e750e478b5b1100d81c25f4f7507c4943a0238b4c17842eea68b7",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
