@@ -611,6 +611,77 @@ void main() {
     });
   }
 
+  test('Drop takes effect though a source has the last episode on the next '
+      'day', () {
+    final x = _Show(watches: watchesOf({kim: 2}, day: '2026-12-17'));
+    expect(x.inProgress(), ['solo Kelp Street']);
+    x.drop(x.show);
+    expect(x.inProgress(), isEmpty);
+    expect(x.backlog(), ['Solo Kelp Street']);
+    expect(x.plays(), [('dropped', '2026-12-17', 1)]);
+  });
+
+  test(
+    'dropped in a month or year: what was watched in it is not after it',
+    () {
+      for (final day in ['2026-12', '2026']) {
+        final x = _Show(watches: watchesOf({kim: 2}, day: '2026-12-01'));
+        x.ops.apply((s) => dropChanges(s, x.show, person: kim, date: day));
+        expect(x.inProgress(), isEmpty, reason: day);
+        expect(x.backlog(), ['Solo Kelp Street'], reason: day);
+        expect(x.plays().single.$2, day);
+      }
+    },
+  );
+
+  test('the last viewing decides: an older drop of an unknown day, or a finish '
+      'before new episodes, keeps nothing back', () {
+    for (final finished in [true, false]) {
+      final x = _Show(watches: watchesOf({kim: 2}, day: '2025-01-01'));
+      x.ops
+        ..apply(
+          (s) => finished
+              ? finishChanges(s, x.show, person: kim, date: '2025-01-02')
+              : dropChanges(s, x.show, person: kim),
+        )
+        ..apply(
+          (s) => startChanges(s, x.show, person: kim, started: '2026-12-01'),
+        )
+        ..apply((s) => dropChanges(s, x.show, person: kim, date: '2026-12-05'));
+      expect(x.inProgress(), isEmpty);
+      x.ops.apply(
+        (s) => watchChanges(
+          s,
+          x.show,
+          person: kim,
+          episodes: ['s1e3'],
+          day: '2026-12-10',
+        ),
+      );
+      expect(x.inProgress(), ['solo Kelp Street'], reason: '$finished');
+    }
+  });
+
+  test('dropped while stopped, watched on, stopped again: still somewhere', () {
+    final x = _Show(
+      watches: watchesOf({kim: 2}, day: '2026-01-01'),
+      place: _Place.row,
+    );
+    x.ops.apply((s) => dropChanges(s, x.show, person: kim, date: '2026-06-01'));
+    expect(x.backlog(), isEmpty, reason: 'Drop of a stopped show');
+    x.ops.apply(
+      (s) => watchChanges(
+        s,
+        x.show,
+        person: kim,
+        episodes: ['s1e3'],
+        day: '2026-08-01',
+      ),
+    );
+    expect(x.inProgress(), isEmpty, reason: 'over three months ago');
+    expect(x.backlog(), ['Solo Kelp Street: Season 1']);
+  });
+
   test('an old episode entered after a drop leaves it dropped', () {
     final x = _Show(watches: watchesOf({kim: 2}, day: '2026-12-01'));
     x.ops.apply((s) => dropChanges(s, x.show, person: kim, date: '2026-12-10'));
