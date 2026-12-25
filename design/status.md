@@ -272,9 +272,11 @@ viewing has a button for its first episode; a season's page follows its show's
 viewing. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.23/README.md).
 
-2026.12.1-rc.24 (build 153, in preparation): a mark counts for the people it is
+[2026.12.1-rc.24](https://github.com/reddraggone9/tandemlog/releases/tag/v2026.12.1-rc.24)
+(build 153, prerelease 2026-12-25, in the owner's trial): a mark counts for the people it is
 meant for: those of the Together row a show waits in, whose viewing it begins;
 a plan of one's own beside such a row is that person's alone. No format change.
+[Evidence](../evidence/prerelease-2026.12.1-rc.24/README.md).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
