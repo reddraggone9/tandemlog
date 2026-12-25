@@ -2736,15 +2736,6 @@ class MediaState {
     if (showViewingOf(e, person) case final part?) {
       return part.run.everyone.toList();
     }
-    // On the show's page, a season they started as a viewing of its own.
-    if (e.type == 'Show' && episode != null) {
-      final season = MediaPass._at(episode).season;
-      for (final x in showEntriesOf(e)) {
-        if (x.type != 'Season' || x.place!.season != season) continue;
-        final own = x.activesOf(person).where((p) => !p.recorded && !p.derived);
-        if (own.isNotEmpty) return own.first.everyone.toList();
-      }
-    }
     final run = e.activesOf(person).where((p) => !p.derived).firstOrNull;
     final pass = passOf(e, person);
     // One nobody started, reopened by new episodes, is not what a list has them
@@ -2758,6 +2749,15 @@ class MediaState {
       return [person];
     }
     if (plannedWith(e, person) case final people?) return people;
+    // On the show's page, a season they started as a viewing of its own.
+    if (e.type == 'Show' && episode != null) {
+      final season = MediaPass._at(episode).season;
+      for (final x in showEntriesOf(e)) {
+        if (x.type != 'Season' || x.place!.season != season) continue;
+        final own = x.activesOf(person).where((p) => !p.recorded && !p.derived);
+        if (own.isNotEmpty) return own.first.everyone.toList();
+      }
+    }
     return pass?.people ??
         sharedRow(e, person, episode: episode)?.people ??
         [person];

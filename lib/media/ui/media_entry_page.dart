@@ -1097,7 +1097,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         // What waits in the Together backlog, as one they planned.
         if (withOthers &&
             !going &&
-            s.sharedRow(e, me, episode: offered) != null) ...[
+            part == null &&
+            s.plannedWith(e, me) == null) ...[
           _heading('Next viewing'),
           _Line(
             key: const ValueKey('media-entry-next-with'),

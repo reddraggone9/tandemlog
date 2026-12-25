@@ -441,11 +441,11 @@ regenerated once a stable release writes Media).
   `MediaState.marksFor`, first that applies:
   1. the people of the viewing P has going (a season's: its show's). One that
      only new episodes reopened counts here when it was watched together; alone,
-     it says nothing of a row they share. On a show's page a season somebody
-     started as a viewing of its own is that.
+     it says nothing of a row they share.
   2. P's own plan: P. It waits while P is in the middle of watching it again
      with others by a row: that goes on, and has the button.
-  3. the people of a plan with others (below).
+  3. the people of a plan with others (below), else, on a show's page, those of
+     the viewing P has going of that episode's season alone.
   4. the people of the row or list that counts it again from a day. While one of
      the others has a viewing of their own going, the row is hidden, and P's way
      through it again is P's alone: count, next episode and marks.

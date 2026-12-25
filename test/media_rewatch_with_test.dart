@@ -1042,6 +1042,30 @@ void registerMediaRewatchWithTests() {
       },
     );
 
+    testWidgets('a season of it going together, the show planned alone: the '
+        'page of the show and its record say Just me', (tester) async {
+      final x = waiting(season: 2)..watch(['s2e1'], '2026-12-15');
+      x.ops.apply(
+        (s) => startChanges(
+          s,
+          x.season[1],
+          person: kim,
+          who: [kim, dana],
+          started: '2026-12-15',
+        ),
+      );
+      var notices = await _page(tester, x);
+      expect(find.text('With Dana'), findsOneWidget);
+      await _tap(tester, find.text('Watched S2E2'));
+      expect(notices.single, endsWith('with Dana'));
+      x.plan([kim]);
+      notices = await _page(tester, x);
+      expect(find.text('Just me'), findsOneWidget);
+      await _tap(tester, find.text('Watched S2E3'));
+      expect(notices.single, endsWith('S2E3'));
+      expect(x.days('s2e3', dana), isEmpty);
+    });
+
     testWidgets('a season there: the page of the show says whom it is for', (
       tester,
     ) async {
