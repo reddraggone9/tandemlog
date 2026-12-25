@@ -1321,6 +1321,25 @@ void main() {
       }
     });
 
+    test('is for whoever has seen it all when the editor says Dropped', () {
+      for (final ahead in [kim, dana]) {
+        final (ops, show) = shelf(1);
+        mark(ops, show, 's1e1', '2026-06-01', [kim, dana]);
+        grow(ops, show, 2);
+        mark(ops, show, 's1e2', '2026-12-10', [ahead]);
+        final id = ops.state.entries[show]!.playthroughs.single.id;
+        ops.apply(
+          (s) =>
+              editPlaythroughChanges(s, show, {'id': id, 'state': 'dropped'}),
+        );
+        for (final p in [kim, dana]) {
+          final v = ops.state.view(p);
+          expect(v.finished, hasLength(p == ahead ? 2 : 1));
+          expect(v.dropped, hasLength(p == ahead ? 0 : 1));
+        }
+      }
+    });
+
     test('is none in a dropped viewing said to be going again', () {
       final (ops, show) = shelf(3);
       mark(ops, show, 's1e1', '2026-12-01');
