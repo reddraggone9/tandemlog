@@ -1148,7 +1148,11 @@ List<MediaChange> watchChanges(
   if (state.plannedViewingOf(e, person) case (entry: final x, :final plan)
       when day != null &&
           plan.everyone.every(people.contains) &&
-          !_beforeLast(x, plan, day)) {
+          // Planned alone, it waits while they watch it with others.
+          !(plan.everyone.length == 1 &&
+              people.length > 1 &&
+              state.goesOnWithout(e, person, plan)) &&
+          !_beforeLast(state, x, plan.everyone, day)) {
     out.add(
       playthroughChange(state, x.id, {
         'id': plan.id,
@@ -1158,7 +1162,9 @@ List<MediaChange> watchChanges(
     );
   }
   final total = e.watchTotal;
-  if (total == null) return out;
+  // Out of the Together backlog it begins as one they planned does.
+  final begins = _rowBegins(state, e, person: person, who: people, day: day);
+  if (total == null) return [...out, ?begins];
   final seen = [
     for (final p in people)
       for (final x in episodes)
@@ -1184,7 +1190,10 @@ List<MediaChange> watchChanges(
     for (final p in people)
       if (watched(p).length >= total) p,
   };
-  if (whole.isEmpty) return out;
+  // Who had seen all of it before begins it again.
+  if (whole.every(e.watchedAllBy) && begins != null || whole.isEmpty) {
+    return [...out, ?begins];
+  }
   // The viewing [person] has going or planned ends when everyone in it has
   // seen it all; else it goes on.
   final going =
@@ -1196,7 +1205,7 @@ List<MediaChange> watchChanges(
       whole.contains(person) &&
       !(going.state == 'planned' &&
           day != null &&
-          _beforeLast(e, going, day)) &&
+          _beforeLast(state, e, going.everyone, day)) &&
       going.everyone.every(
         (x) =>
             whole.contains(x) ||
@@ -1277,14 +1286,61 @@ List<MediaChange> watchChanges(
   ];
 }
 
-/// Whether on [day] somebody in [plan] of show or season [e] had yet to finish
-/// it, or to see all of it, the last time: a watch of that day is an earlier
-/// one, not of what they planned.
-bool _beforeLast(MediaEntry e, MediaPlaythrough plan, String day) => [
-  for (final p in e.playthroughs)
-    if (p.state == 'finished' && p.everyone.any(plan.involves)) ?p.finished,
-  for (final p in plan.everyone) ?e.endsByItself(who: [p], recorded: true)?.day,
-].any((end) => compareMediaDates(day, end) < 0);
+/// The viewing of its people that a mark for all of them on [day] begins when
+/// show or season [e], or its show, waits in their own Together row
+/// ([MediaState.sharedRow]). Null: none, or that day is no beginning.
+MediaChange? _rowBegins(
+  MediaState state,
+  MediaEntry e, {
+  required String person,
+  required List<String> who,
+  required String? day,
+}) {
+  if (day == null || day.compareTo(state.latelySince) < 0) return null;
+  final row = state.sharedRow(e, person);
+  final x = row?.entry;
+  if (x == null ||
+      !row!.people.every(who.contains) ||
+      // A row that counts it again from a day has them watching by that.
+      row.people.every((p) => state.passOf(x, p) != null) ||
+      row.people.any(
+        (p) => x.plannedOf(p) != null || x.activesOf(p).any((r) => !r.derived),
+      ) ||
+      _beforeLast(state, x, row.people, day)) {
+    return null;
+  }
+  return startChanges(
+    state,
+    x.id,
+    person: person,
+    who: row.people,
+    started: day,
+  ).single;
+}
+
+/// Whether on [day] somebody of [who] had yet to finish show or season [e], or
+/// to see all of it, the last time: a watch of that day is an earlier one, not
+/// of what they begin. When nobody knows the day of any of that, one longer ago
+/// than what they are watching now is.
+bool _beforeLast(
+  MediaState state,
+  MediaEntry e,
+  Iterable<String> who,
+  String day,
+) {
+  final finished = [
+    for (final p in e.playthroughs)
+      if (p.state == 'finished' && p.everyone.any(who.contains)) p.finished,
+  ];
+  final ends = [
+    ...finished.nonNulls,
+    for (final p in who) ?e.endsByItself(who: [p], recorded: true)?.day,
+  ];
+  return ends.isEmpty
+      ? (finished.isNotEmpty || who.any(e.watchedAllBy)) &&
+            day.compareTo(state.latelySince) < 0
+      : ends.any((end) => compareMediaDates(day, end) < 0);
+}
 
 bool _notAfter(String? day, String? other) =>
     day == null || other != null && compareMediaDates(day, other) <= 0;

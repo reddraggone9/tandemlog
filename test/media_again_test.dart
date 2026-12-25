@@ -702,7 +702,8 @@ void registerMediaAgainTests() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('media-episode-up-to')));
     await tester.pumpAndSettle();
-    expect(find.text('With Dana'), findsOneWidget);
+    // On the page and chosen in the dialog.
+    expect(find.text('With Dana'), findsNWidgets(2));
     await captureUx(tester, 'again-up-to');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -1459,7 +1460,7 @@ void registerMediaAgainTests() {
       await open(tester, x);
       await tap(tester, find.text('E4').first);
       await tap(tester, find.byKey(const ValueKey('media-episode-up-to')));
-      await tap(tester, find.text('With Dana'));
+      await tap(tester, find.text('With Dana').last);
       await tap(tester, find.text('Save'));
       for (final p in [kim, dana]) {
         expect(
@@ -1476,7 +1477,7 @@ void registerMediaAgainTests() {
       await open(tester, x);
       await tap(tester, find.text('E4').first);
       await tap(tester, find.byKey(const ValueKey('media-episode-up-to')));
-      await tap(tester, find.text('With Dana'));
+      await tap(tester, find.text('With Dana').last);
       await tap(tester, find.text('Today'));
       await tap(tester, find.text('Save'));
       expect(lately(x, kim), [

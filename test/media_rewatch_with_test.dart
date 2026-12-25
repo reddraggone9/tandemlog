@@ -810,4 +810,289 @@ void registerMediaRewatchWithTests() {
       }
     }
   });
+
+  group('a show in the Together backlog', () {
+    _Show waiting({
+      Map<String, Object?> before = const {},
+      List<String> solo = const [],
+      String? today,
+      int? season,
+    }) {
+      final x = _Show(before: before);
+      final target = season == null ? x.show : x.season[season - 1];
+      x.ops.apply(
+        (s) => queueEntryChanges(
+          s,
+          kim,
+          'Together',
+          target,
+          household: [kim, dana],
+          today: today ?? _today,
+        ),
+      );
+      for (final p in solo) {
+        x.ops.apply(
+          (s) => queueEntryChanges(
+            s,
+            p,
+            'Solo',
+            target,
+            household: [kim, dana],
+            today: _today,
+          ),
+        );
+      }
+      return x;
+    }
+
+    List<String> together(_Show x, String p) => [
+      for (final r in x.s.view(p).backlog('Together')) r.entry!.id,
+    ];
+
+    for (final person in [kim, dana]) {
+      for (final season in [null, 1]) {
+        testWidgets('without a plan: the first episode is for both, whoever '
+            'taps (${person == kim ? 'Kim' : 'Dana'}, '
+            '${season ?? 'the show'})', (tester) async {
+          final x = waiting();
+          expect(together(x, kim), [x.show]);
+          final notices = await _page(
+            tester,
+            x,
+            person: person,
+            season: season,
+          );
+          await _tap(tester, find.text('Watched S1E1'));
+          await captureUx(tester, 'together-row-begun');
+          expect(
+            notices.single,
+            endsWith('S1E1 with ${person == kim ? 'Dana' : 'Kim'}'),
+          );
+          expect((x.count(), x.count(dana)), (1, 1));
+          expect(x.plays(), [('inProgress', _today, null, 2)]);
+          expect(together(x, kim), isEmpty);
+          expect(find.text('Watched S1E2'), findsOneWidget);
+          await _tap(tester, find.text('Watched S1E2'));
+          expect((x.count(), x.count(dana)), (2, 2));
+        });
+      }
+    }
+
+    test('to its end: one finish for both, and out of the backlog', () {
+      final x = waiting();
+      for (final id in _all) {
+        x.watch([id], _today, x.s.marksFor(x.e, kim, episode: id));
+      }
+      expect(x.s.doneBy(x.e, [kim, dana]), isTrue);
+      expect(x.plays(), [('finished', _today, _today, 2)]);
+      expect(together(x, dana), isEmpty);
+    });
+
+    test('dropped, it waits there again', () {
+      final x = waiting()..watch(['s1e1'], _today);
+      x.ops.apply((s) => dropChanges(s, x.show, person: kim, date: _today));
+      expect(together(x, kim), [x.show]);
+      expect(x.count(), 1);
+    });
+
+    testWidgets('watching it alone now: hers, and the show waits', (
+      tester,
+    ) async {
+      final x = waiting()..watch(['s1e1'], '2026-12-14', [kim]);
+      final notices = await _page(tester, x);
+      await _tap(tester, find.text('Watched S1E2'));
+      expect(notices, ['Watched Harbor Lights S1E2']);
+      expect((x.count(), x.count(dana)), (2, 0));
+      expect(x.plays(), isEmpty);
+      expect(together(x, dana), [x.show]);
+    });
+
+    test('part of it seen alone years ago: both', () {
+      final x = waiting(before: _seen(kim, _eps(1), '2021-03-01'));
+      expect(x.s.marksFor(x.e, kim), [kim, dana]);
+      x.watch(['s1e1'], _today);
+      expect((x.count(), x.count(dana)), (1, 1));
+    });
+
+    testWidgets('it offers the first they have not both seen', (tester) async {
+      for (final (person, seen) in [(kim, 6), (dana, 6), (kim, 12)]) {
+        final x = waiting(before: _seen(kim, _all.take(seen), '2025-01-10'));
+        final notices = await _page(tester, x, person: person);
+        if (person == kim) await captureUx(tester, 'together-row-seen-$seen');
+        expect(
+          find.text('With ${person == kim ? 'Dana' : 'Kim'}'),
+          findsOneWidget,
+        );
+        await _tap(tester, find.text('Watched S1E1'));
+        expect(notices.single, contains('S1E1 with'));
+        expect(x.days('s1e1', dana), [_today]);
+        expect((x.count(), x.count(dana)), (1, 1));
+        expect(find.text('Watched S1E2'), findsOneWidget);
+      }
+    });
+
+    test('evenings a source recorded for each apart: still both', () {
+      final x = waiting(
+        before: {
+          ..._seen(kim, ['s1e1', 's1e2'], '2026-12-14'),
+          ..._seen(dana, ['s1e1', 's1e2'], '2026-12-13'),
+        },
+      );
+      expect(x.s.marksFor(x.e, kim), [kim, dana]);
+      x.watch(['s1e3'], _today);
+      expect((x.count(), x.count(dana)), (3, 3));
+    });
+
+    test('someone who has it in their Solo backlog too: theirs', () {
+      final x = waiting(solo: [kim]);
+      expect(x.s.marksFor(x.e, kim), [kim]);
+      expect(x.s.marksFor(x.e, dana), [kim, dana]);
+    });
+
+    test('one of them started it alone: a mark of the other is their own', () {
+      final x = waiting()..start('2026-12-10', [dana]);
+      expect(x.s.marksFor(x.e, kim), [kim]);
+      expect(x.s.marksFor(x.e, dana), [dana]);
+    });
+
+    test('planned alone, first viewing: hers', () {
+      final x = waiting()..plan([kim]);
+      expect(x.s.marksFor(x.e, kim), [kim]);
+      expect(x.s.marksFor(x.e, dana), [kim, dana]);
+    });
+
+    test('a season there: only its episodes', () {
+      final x = waiting(season: 2);
+      expect(x.s.marksFor(x.e, kim, episode: 's1e1'), [kim]);
+      expect(x.s.marksFor(x.e, kim, episode: 's2e1'), [kim, dana]);
+      expect(x.s.marksFor(x.part(1), kim), [kim]);
+      expect(x.s.marksFor(x.part(2), kim), [kim, dana]);
+    });
+
+    test('a mark for years ago, or of an unknown day, begins nothing', () {
+      for (final day in ['2021-03-03', null]) {
+        final x = waiting()..watch(['s1e1'], day);
+        expect(x.plays(), isEmpty);
+        expect(x.days('s1e1', dana), [day]);
+      }
+    });
+
+    test('marked for one alone it begins nothing', () {
+      final x = waiting()..watch(['s1e1'], _today, [kim]);
+      expect(x.plays(), isEmpty);
+    });
+
+    testWidgets('a new season, each finished it on their own: both', (
+      tester,
+    ) async {
+      final x = _Show();
+      for (final p in [kim, dana]) {
+        x.watch(_all, p == kim ? '2025-01-01' : '2025-02-01', [p]);
+      }
+      x.ops.apply(
+        (s) => queueEntryChanges(
+          s,
+          kim,
+          'Together',
+          x.show,
+          household: [kim, dana],
+          today: null,
+        ),
+      );
+      x.ops.apply(
+        (s) => [
+          ?autoEntryChange(s, x.show, source: 'tmdb', auto: {'episodes': 16}),
+        ],
+      );
+      expect(x.s.marksFor(x.e, kim), [kim, dana]);
+      expect(x.s.marksFor(x.e, dana), [kim, dana]);
+    });
+  });
+
+  for (final season in [null, 1]) {
+    testWidgets('planned alone beside a dated Together row: hers, as the page '
+        'says (${season ?? 'the show'})', (tester) async {
+      final x = _Show.finished();
+      x.ops.apply(
+        (s) => queueEntryChanges(
+          s,
+          kim,
+          'Together',
+          x.show,
+          household: [kim, dana],
+          today: '2026-12-13',
+        ),
+      );
+      x.plan([kim]);
+      await _page(tester, x);
+      expect(find.text('Just me'), findsOneWidget);
+      final notices = await _page(tester, x, season: season);
+      await _tap(tester, find.text('Watched S1E1'));
+      expect(notices.single, endsWith('S1E1'));
+      expect(x.days('s1e1', dana), ['2026-11-01']);
+      expect(x.plays().last, ('inProgress', _today, null, 1));
+      // The other one's tap is by the row.
+      expect(x.s.marksFor(x.e, dana), [dana]);
+    });
+  }
+
+  testWidgets('planned alone while they watch it again together: that goes on, '
+      'the plan waits', (tester) async {
+    final x = _Show.finished();
+    x.ops.apply(
+      (s) => queueEntryChanges(
+        s,
+        kim,
+        'Together',
+        x.show,
+        household: [kim, dana],
+        today: '2026-12-13',
+      ),
+    );
+    x
+      ..watch(['s1e1'], '2026-12-14')
+      ..plan([kim]);
+    final notices = await _page(tester, x);
+    expect(find.text('With Dana'), findsOneWidget);
+    expect(find.text('Watched S1E2'), findsOneWidget);
+    await captureUx(tester, 'planned-alone-shared-going');
+    await _tap(tester, find.text('Watched S1E2'));
+    expect(notices.single, endsWith('with Dana'));
+    expect(x.count(dana), 2);
+    expect(x.plays().last.$1, 'planned');
+  });
+
+  test('planned again after a drop: it begins with the mark, not before', () {
+    final x = _Show.finished();
+    x.ops.apply(
+      (s) => queueEntryChanges(
+        s,
+        kim,
+        'Together',
+        x.show,
+        household: [kim, dana],
+        today: '2026-12-08',
+      ),
+    );
+    x
+      ..watch(['s1e1'], '2026-12-09')
+      ..start('2026-12-09');
+    x.ops.apply((s) => dropChanges(s, x.show, person: kim, date: '2026-12-10'));
+    x
+      ..plan([kim, dana])
+      ..watch(['s1e1'], _today);
+    expect(x.plays().last, ('inProgress', _today, null, 2));
+  });
+
+  test('a mark for years ago leaves the plan when no finish has a day', () {
+    final x = _Show(
+      before: {
+        for (final p in [kim, dana]) ..._seen(p, _all, null),
+      },
+    )..plan([kim, dana]);
+    x.watch(['s1e1'], '2021-03-03');
+    expect(x.plays().last.$1, 'planned');
+    x.watch(['s1e1'], '2026-12-15');
+    expect(x.plays().last, ('inProgress', '2026-12-15', null, 2));
+  });
 }

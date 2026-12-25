@@ -434,6 +434,33 @@ regenerated once a stable release writes Media).
     have; so does a show nobody is watching, each person's own. A list's run
     counts by its own day; with none it shows what its people have watched in
     the viewing going, as its circles mark for them.
+- **Who a mark counts for** (2026-12-25; until then a show in the Together
+  backlog without a day or a plan counted for the one who tapped, and a plan of
+  one's own beside a dated Together row said `Just me` and recorded both). Goal:
+  exactly the people it is meant for, and the page names the same ones. One rule,
+  `MediaState.marksFor`, first that applies:
+  1. the people of the viewing P has going (a season's: its show's). One that
+     only new episodes reopened counts here when it was watched together; alone,
+     it says nothing of a row they share.
+  2. P's own plan: P. It waits while P is in the middle of watching it again
+     with others by a row: that goes on, and has the button.
+  3. the people of a plan with others (below).
+  4. the people of the row or list that counts it again from a day, unless one
+     of the others has a viewing of their own going (the row is hidden then).
+  5. the people of the Together row it waits in (`MediaState.sharedRow`): its
+     own, its show's, one of the season or episode marked, or a list's there.
+     Not when P is watching it alone now (one of the episodes P saw last, in the
+     last three months, somebody else in the row hasn't seen in that time), has
+     a Solo row of it too, or one of them has a viewing going.
+  6. P.
+  - Marked for everyone in a show's or season's own row, on a day in the last
+    three months and not before one of them last finished it, a viewing of them
+    begins, as a planned one does: In progress has it under Together, the row
+    comes back with Drop. Not for a row that has them all watching it again from
+    a day, nor through a list, which show how far they are themselves.
+  - The button offers the first episode they haven't both seen, not the tapper's
+    own next, and stands under `Next viewing` with `Who with`. While they are
+    watching by a row, `Watching now` says `Who with`.
 - **A viewing planned with someone** (2026-12-25; until then the first episode
   marked was recorded for the one who tapped, the plan stayed a plan and the
   page went on saying 12 of 12). Goal: two people begin as one does, by
@@ -457,6 +484,9 @@ regenerated once a stable release writes Media).
     in the app (`MediaState.plannedSince`): what the page counted before the tap
     stays counted. With no such row nothing says since
     when they planned it, and it begins with the mark.
+    Evenings up to the last day one of them finished or dropped it aren't
+    counted: that viewing is over. When no finish has a known day, a mark older
+    than three months leaves the plan alone.
   - *The button* (2026-12-25; until then a planned rewatch had only the
     episode's menu): Next viewing offers `Watched S1E1`, the first episode that
     will count as not watched once it begins (`MediaState.nextViewingOf`): of a

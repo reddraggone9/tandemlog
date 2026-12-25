@@ -815,7 +815,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         : await _chooseWatchCompany(
             'Watched all of it',
             e.title,
-            who: pass?.people ?? s.plannedWith(e, me),
+            who: pass?.people ?? s.marksFor(e, me),
           );
     if (c == null || !mounted) return;
     // Episodes are what is recorded: none can be marked when they can't be
@@ -1058,10 +1058,19 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       final inside = now != null && now.watched > 0 && now.watched < now.total;
       final watching = part == null ? s.watchingOf(e, me) != null : inside;
       // A season they have seen, where the viewing planned of its show begins.
-      final begins = planned == null && !watching && s.doneFor(e, me)
+      final begins =
+          planned == null &&
+              !watching &&
+              s.doneFor(e, me) &&
+              s.plannedViewingOf(e, me) != null
           ? s.nextViewingOf(e, me)
           : null;
       final first = begins == null ? null : nextEpisode(s, e);
+      final shared = planned == null || s.goesOnWithout(e, me, planned)
+          ? s.marksFor(e, me)
+          : const <String>[];
+      final withOthers = shared.any((p) => p != me);
+      final going = s.watchingNow(e, me) != null;
       return [
         if (watching || rows.isNotEmpty) ...[
           _heading(
@@ -1074,8 +1083,24 @@ class _MediaEntryPageState extends State<MediaEntryPage>
               key: const ValueKey('media-entry-who-with'),
               label: 'Who with',
               value: _withText(part.run, watch: true),
+            )
+          // Nobody started it, yet a mark counts for others too.
+          else if (going && withOthers)
+            _Line(
+              key: const ValueKey('media-entry-who-with'),
+              label: 'Who with',
+              value: 'With ${_othersOf(shared)}',
             ),
           ...rows,
+        ],
+        // What waits in the Together backlog, as one they planned.
+        if (withOthers && !going && s.sharedRow(e, me) != null) ...[
+          _heading('Next viewing'),
+          _Line(
+            key: const ValueKey('media-entry-next-with'),
+            label: 'Who with',
+            value: 'With ${_othersOf(shared)}',
+          ),
         ],
         _Actions([
           if (first == null &&

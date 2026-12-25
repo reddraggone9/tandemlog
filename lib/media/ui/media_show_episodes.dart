@@ -545,27 +545,13 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
   static bool canMarkFrom(MediaState state, String? since) =>
       since == null || since.compareTo(state.today) <= 0;
 
-  /// The people of the run shown, else of the viewing of [e] this person has
-  /// going (a season's page: its show's), else of the one they planned with
-  /// someone, else of the list they watch it again in, else them.
-  List<String> _watchingWith(MediaState state, MediaEntry e) =>
-      episodeRunPeople ??
-      state.showViewingOf(e, episodePerson)?.run.everyone.toList() ??
-      e
-          .activesOf(episodePerson)
-          .where(
-            (p) =>
-                !p.derived &&
-                // One nobody started, reopened by new episodes, is not what a
-                // list has them watch again.
-                !(p.recorded && state.passOf(e, episodePerson) != null),
-          )
-          .firstOrNull
-          ?.everyone
-          .toList() ??
-      state.plannedWith(e, episodePerson) ??
-      state.passOf(e, episodePerson)?.people ??
-      [episodePerson];
+  /// Who a mark of [e] here counts for: the people of the run shown, else as
+  /// [MediaState.marksFor] says.
+  List<String> _watchingWith(
+    MediaState state,
+    MediaEntry e, [
+    String? episode,
+  ]) => episodeRunPeople ?? state.marksFor(e, episodePerson, episode: episode);
 
   static String _label(String episode) => episode.toUpperCase();
 
@@ -749,7 +735,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     MediaEntry? own,
     List<String>? who,
   }) {
-    final by = who ?? _watchingWith(state, e);
+    final by = who ?? _watchingWith(state, e, id);
     episodeMarked(own?.id ?? e.id);
     return episodeWrite(
       'Watched ${_name(state, e, id, own)}${_with(by)}',
@@ -767,7 +753,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final who =
         episodeRunPeople ??
         e.plannedOf(episodePerson)?.who ??
-        _watchingWith(state, parent ?? e);
+        _watchingWith(state, parent ?? e, e.place?.episode);
     if (e.type == 'Episode') {
       return parent == null
           ? _markToday(state, e, null, own: e, who: who)
@@ -852,7 +838,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     final entry = own ?? _ownEpisodes(state, e)[(season, x.number)];
     final name = _name(state, e, id, own);
     // Everyone a tap counts for has it today already.
-    final today = _watchingWith(state, e).every(
+    final today = _watchingWith(state, e, id).every(
       (p) => e.watches.any(
         (w) => w.person == p && w.episode == id && w.day == state.today,
       ),
@@ -1006,7 +992,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
             today: state.today,
             person: me,
             people: episodePeople,
-            who: _watchingWith(state, e),
+            who: _watchingWith(state, e, id),
             // Catching up says nothing about days, unless the run counts
             // from one: then one nobody knows adds nothing.
             unknown: !running,

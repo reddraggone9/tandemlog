@@ -129,6 +129,26 @@ class MediaPlaythrough {
     order,
   );
 
+  /// One of [who] begun on [day], as [_startedOn] of one they had planned.
+  factory MediaPlaythrough._between(List<String> who, String day) =>
+      MediaPlaythrough._(
+        '',
+        'inProgress',
+        who,
+        const [],
+        null,
+        null,
+        day,
+        null,
+        'unknown',
+        null,
+        null,
+        null,
+        null,
+        const {},
+        -1,
+      );
+
   /// This viewing as finished on [day] ([MediaEntry._watchedOut]).
   MediaPlaythrough _finishedOn(String? day) => MediaPlaythrough._(
     id,
@@ -2706,6 +2726,156 @@ class MediaState {
     return null;
   }
 
+  /// Who a mark of show or season [e] by [person] counts for, one rule for the
+  /// page and the record (design/media.md §3 "Who a mark counts for"): the
+  /// people of the viewing they have going (a season's: its show's), of the one
+  /// planned that it begins, of the row that counts it again from a day, or of
+  /// the Together row it waits in; else them. [episode]: which one, for a row of
+  /// one season or episode.
+  List<String> marksFor(MediaEntry e, String person, {String? episode}) {
+    if (showViewingOf(e, person) case final part?) {
+      return part.run.everyone.toList();
+    }
+    final run = e.activesOf(person).where((p) => !p.derived).firstOrNull;
+    final pass = passOf(e, person);
+    // One nobody started, reopened by new episodes, is not what a list has them
+    // watch again; and one of theirs alone says nothing of a row they share.
+    if (run != null &&
+        (!run.recorded || pass == null && run.everyone.length > 1)) {
+      return run.everyone.toList();
+    }
+    if (_ownPlan(e, person) case final plan?
+        when !_waitsForShared(plan.entry, person)) {
+      return [person];
+    }
+    if (plannedWith(e, person) case final people?) return people;
+    // A shared row is hidden while one of them has a viewing of their own.
+    if (pass != null &&
+        [e, if (e.type == 'Season') ?_showOf(e)].any(
+          (x) => pass.people.any(
+            (p) => p != person && playingFor(x, p, 'Together'),
+          ),
+        )) {
+      return [person];
+    }
+    return pass?.people ??
+        sharedRow(e, person, episode: episode)?.people ??
+        [person];
+  }
+
+  /// The viewing of [e], or of its show, that [person] planned for themselves
+  /// alone. Null: none, or one is going.
+  ({MediaEntry entry, MediaPlaythrough plan})? _ownPlan(
+    MediaEntry e,
+    String person,
+  ) {
+    if (e.type != 'Show' && e.type != 'Season') return null;
+    for (final x in [e, if (e.type == 'Season') ?_showOf(e)]) {
+      if (x.activesOf(person).any((p) => !p.derived)) return null;
+      final plan = x.plannedOf(person);
+      if (plan != null) {
+        return plan.everyone.length == 1 ? (entry: x, plan: plan) : null;
+      }
+    }
+    return null;
+  }
+
+  /// Whether what [person] planned alone of [e] waits: they are in the middle
+  /// of watching it again with others, as a row has them.
+  bool _waitsForShared(MediaEntry e, String person) =>
+      (watchingNow(e, person)?.everyone.length ?? 0) > 1;
+
+  /// The Together row that show or season [e] waits in for [person], with its
+  /// people: its own row (of a season, also its show's), else a row of the
+  /// season or [episode] marked, or a list's with it in it. [entry]: whose own
+  /// row it is, of [e] or its show; null: another. Null: none, it is done or
+  /// counts from a later day, one of them has a viewing of it going, or
+  /// [person] has a Solo row of it or is watching it on their own now.
+  ({MediaEntry? entry, List<String> people})? sharedRow(
+    MediaEntry e,
+    String person, {
+    String? episode,
+  }) {
+    if (e.type != 'Show' && e.type != 'Season') return null;
+    final q = queue(person, 'Together');
+    if (q == null || q.people.length < 2) return null;
+    final people = q.people;
+    final whole = [e, if (e.type == 'Season') ?_showOf(e)];
+    if (whole.any(
+      (x) =>
+          people.any((p) => playingFor(x, p, 'Together')) ||
+          (queue(person, 'Solo')?.rows.any((r) => r.target == x.id) ?? false) &&
+              !x.doneLast(person),
+    )) {
+      return null;
+    }
+    bool begun(String? since) => since == null || since.compareTo(today) <= 0;
+    MediaEntry? own;
+    var found = false;
+    final season = episode == null ? null : MediaPass._at(episode).season;
+    final parts = [
+      ...whole,
+      for (final x in showEntriesOf(e))
+        if (!whole.contains(x) &&
+            (x.type == 'Season' && x.place!.season == season ||
+                x.type == 'Episode' && x.place!.episode == episode))
+          x,
+    ];
+    for (final x in parts) {
+      final row = q.rows.where((r) => r.target == x.id).firstOrNull;
+      if (row == null ||
+          !begun(row.since) ||
+          rowDone(x, people, since: row.since)) {
+        continue;
+      }
+      if (row.since != null && _firstAlone(e, person, people, row.since!)) {
+        return null;
+      }
+      found = true;
+      if (whole.contains(x)) own = x;
+      break;
+    }
+    if (!found) {
+      final targets = {for (final r in q.rows) r.target};
+      found = parts.any(
+        (x) => (_runsWith[x.id] ?? const <MediaRun>[]).any(
+          (r) =>
+              targets.contains(r.id) &&
+              begun(r.sinceOf(x.id)) &&
+              !runDone(r, x),
+        ),
+      );
+    }
+    return !found || _aloneNow(e, person, people)
+        ? null
+        : (entry: own, people: people);
+  }
+
+  /// Whether [person] is watching [e] on their own now: of the episodes they
+  /// saw last, in the last three months, one of the others of [people] hasn't
+  /// seen one in that time. On which day doesn't matter: a source can have
+  /// recorded the evening for each apart.
+  bool _aloneNow(MediaEntry e, String person, List<String> people) {
+    final lately = <(String, String)>{};
+    String? last;
+    for (final w in e.watches) {
+      final x = w.episode, day = w.day;
+      if (x == null || day == null || day.compareTo(latelySince) < 0) continue;
+      lately.add((w.person, x));
+      if (w.person == person && (last == null || day.compareTo(last) > 0)) {
+        last = day;
+      }
+    }
+    return last != null &&
+        e.watches.any(
+          (w) =>
+              w.person == person &&
+              w.day == last &&
+              w.episode != null &&
+              people.any((p) => !lately.contains((p, w.episode!))),
+        );
+  }
+
   /// Who a mark of show or season [e] by [person] counts for by what they
   /// planned: the people of a viewing with someone else that it begins
   /// ([plannedViewingOf]). Null: no such plan, or they are watching it another
@@ -2737,7 +2907,8 @@ class MediaState {
   }
 
   /// What the viewing that a mark of show or season [e] by [person] begins
-  /// ([plannedViewingOf]) counts before it, as if it began today: its first
+  /// ([plannedViewingOf]), or that goes on with what waits in the Together
+  /// backlog ([sharedRow]), counts before it, as if it began today: its first
   /// episode is the one to offer. Null: none, a mark goes on with what they are
   /// watching ([plannedWith]), or a list says where they watch it again from.
   ({MediaEntry entry, MediaViewing viewing})? nextViewingOf(
@@ -2745,7 +2916,18 @@ class MediaState {
     String person,
   ) {
     final next = plannedViewingOf(e, person);
-    if (next == null) return null;
+    if (next == null) {
+      final row = passOf(e, person) == null && marksFor(e, person).length > 1
+          ? sharedRow(e, person)
+          : null;
+      final x = row?.entry ?? e;
+      return row == null
+          ? null
+          : (
+              entry: x,
+              viewing: x.viewing(MediaPlaythrough._between(row.people, today)),
+            );
+    }
     final (:entry, :plan) = next;
     if (passOf(entry, person) != null ||
         plan.everyone.length > 1 && plannedWith(e, person) == null) {
@@ -2772,11 +2954,21 @@ class MediaState {
         !pass.people.every(plan.involves)) {
       return day;
     }
+    // What one of them finished or dropped since is over.
+    final ended = [
+      for (final p in e.playthroughs)
+        if ((p.state == 'finished' || p.state == 'dropped') &&
+            p.everyone.any(plan.involves))
+          ?p.finished,
+      for (final p in plan.everyone)
+        ?e.endsByItself(who: [p], recorded: true)?.day,
+    ];
     final seen = pass.seenBy(e);
     var first = day;
     for (final w in e.watches) {
       final x = w.episode, on = w.day;
       if (x == null || on == null || !plan.involves(w.person)) continue;
+      if (ended.any((end) => compareMediaDates(on, end) <= 0)) continue;
       final since = seen.contains(x) ? pass.dayOf(x) : null;
       if (since != null &&
           on.compareTo(since) >= 0 &&
@@ -2788,14 +2980,18 @@ class MediaState {
   }
 
   /// Whether the planned viewing [plan] of [e] waits while [person] goes on
-  /// with it without the others in the plan: a mark is not of the plan.
+  /// with it without the others in the plan, or, planned alone, with others: a
+  /// mark is not of the plan.
   bool goesOnWithout(MediaEntry e, String person, MediaPlaythrough plan) =>
+      plan.everyone.length == 1 &&
+          _ownPlan(e, person)?.plan.id == plan.id &&
+          _waitsForShared(_ownPlan(e, person)!.entry, person) ||
       plannedViewingOf(e, person)?.plan.id == plan.id &&
-      plan.everyone.length > 1 &&
-      plannedWith(e, person) == null &&
-      !plan.everyone.every(
-        (passOf(e, person)?.people ?? const <String>[]).contains,
-      );
+          plan.everyone.length > 1 &&
+          plannedWith(e, person) == null &&
+          !plan.everyone.every(
+            (passOf(e, person)?.people ?? const <String>[]).contains,
+          );
 
   /// The episodes (`s1e3`) of show or season [e] that [person] watched on or
   /// after [since].
@@ -2976,7 +3172,7 @@ class MediaState {
         return false;
       }
       if (!together &&
-          days.every((d) => d != null && d.compareTo(_latelySince) >= 0)) {
+          days.every((d) => d != null && d.compareTo(latelySince) >= 0)) {
         alone = true;
       }
     }
@@ -3285,7 +3481,7 @@ class MediaState {
   /// The day three months before today: a show watched partway is being
   /// watched while an episode of it was seen since (request 2026-12-23,
   /// design/media.md §3 "Watching without a run").
-  late final String _latelySince = () {
+  late final String latelySince = () {
     final y = int.parse(today.substring(0, 4));
     final m = int.parse(today.substring(5, 7));
     final d = int.parse(today.substring(8, 10));
@@ -3342,7 +3538,7 @@ class MediaState {
         final lately = [
           // Newest day first, those of an unknown day last.
           for (final w in e.watches.takeWhile(
-            (w) => w.day != null && w.day!.compareTo(_latelySince) >= 0,
+            (w) => w.day != null && w.day!.compareTo(latelySince) >= 0,
           ))
             if (w.episode != null) w,
         ];
