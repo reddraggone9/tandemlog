@@ -375,6 +375,31 @@ void main() {
     }
   });
 
+  test('set to Dropped in the editor: the other has it too', () {
+    for (final who in _both) {
+      final x = _Show();
+      x.ops.apply(
+        (s) => [queueAddChange(s, who, 'Solo', x.show, kind: 'entry')],
+      );
+      x
+        ..plan()
+        ..mark(['s1e1'], '2026-12-01')
+        ..today = '2026-12-04'
+        ..edit({'state': 'dropped', 'finished': '2026-12-04'});
+      for (final p in _both) {
+        expect(x.progress(p), isEmpty);
+        expect(
+          [
+            for (final q in mediaQueues)
+              for (final r in x.s.view(p).backlog(q)) r.entry?.title,
+          ],
+          contains('Harbor Lights'),
+          reason: '$p, row of $who',
+        );
+      }
+    }
+  });
+
   test('a plan made while a dated row counts them already: from there', () {
     final x = _Show()..source(_all, '2020-05-05');
     x.ops.apply(

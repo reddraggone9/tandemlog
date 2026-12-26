@@ -836,25 +836,27 @@ List<MediaChange> dropChanges(
       date: _dropDay(e, p.everyone, date),
     ),
     ...waits,
-    ..._othersAfterDrop(state, e, p, person, waits),
+    ..._othersAfterDrop(state, e, p, person, waits, p.who),
   ];
 }
 
 /// The Solo rows of the others in shared viewing [p] of show or season [e] that
 /// [person] drops, who would have it nowhere: it waits for [person] in a row
-/// that isn't theirs. [waits]: what the drop does to rows already.
+/// that isn't theirs. [waits]: what the drop does to rows already; [who]: whose
+/// viewing it is as dropped (an edit can take someone out of it).
 List<MediaChange> _othersAfterDrop(
   MediaState state,
   MediaEntry e,
   MediaPlaythrough p,
   String person,
   List<MediaChange> waits,
+  Iterable<String> who,
 ) => [
   if (_isShow(e) &&
       !waits.any(
         (c) => c.family == 'queue.edit' && c.value['queue'] == 'Together',
       ))
-    for (final x in p.who)
+    for (final x in who)
       if (x != person &&
           !e.watchedAllBy(x) &&
           !e.activesOf(x).any((q) => q.id != p.id) &&
@@ -1144,25 +1146,30 @@ List<MediaChange> editPlaythroughChanges(
   if (p != null && to == 'dropped' && fields['finished'] == state.today) {
     fields = {...fields, 'finished': _dropDay(e, p.everyone, state.today)};
   }
-  // It waits where Drop would have it wait.
-  final waits = [
-    if (p != null &&
-        _isShow(e) &&
-        p.active &&
-        to == 'dropped' &&
-        p.who.isNotEmpty)
-      ..._rowAfterDrop(
+  // It waits where Drop would have it wait, for each of them.
+  final waits = <MediaChange>[];
+  if (p != null &&
+      _isShow(e) &&
+      p.active &&
+      to == 'dropped' &&
+      p.who.isNotEmpty) {
+    final first = p.who.first;
+    waits.addAll(
+      _rowAfterDrop(
         state,
         e,
-        p.who.first,
-        mediaCompany(p, p.who.first) == MediaCompany.together
-            ? 'Together'
-            : 'Solo',
+        first,
+        mediaCompany(p, first) == MediaCompany.together ? 'Together' : 'Solo',
         ending: p.cameBack ? p.everyone : const [],
         household: p.everyone,
         alone: _ownViewing(e, p),
       ),
-  ];
+    );
+    final who = (fields['who'] as List?)?.cast<String>() ?? p.who;
+    waits.addAll([
+      ..._othersAfterDrop(state, e, p, first, waits, who.where(p.who.contains)),
+    ]);
+  }
   if (p == null || !_isShow(e) || !p.cameBack || to != 'dropped') {
     return [
       playthroughChange(state, entry, {
