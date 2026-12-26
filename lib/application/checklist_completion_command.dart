@@ -4,7 +4,7 @@ import '../domain/event.dart';
 import '../domain/timed_view.dart';
 import '../storage/task_store.dart';
 
-/// Completion UI observes a refreshed checklist before preparing durable bytes.
+/// Completes against the checklist the user was asked about, or saw finished.
 class ChecklistCompletionCommand {
   const ChecklistCompletionCommand(this.store);
   final TaskStore store;
@@ -18,29 +18,36 @@ class ChecklistCompletionCommand {
     confirmUnfinished,
     void Function(OperationReceipt)? onPrepared,
   }) async {
+    // Every reading of the folder delays the save, and a tick that isn't saved
+    // is lost when Android ends the app. The store reads it once more itself
+    // and refuses if this task changed, so only an answer that saves nothing,
+    // or a question to the user, needs a reading of its own.
+    var fresh = false;
     while (true) {
-      await store.refresh();
       final task = store.currentTextRow(entity);
+      final items = List<Map<String, dynamic>>.unmodifiable(
+        (task?['checklist'] as List? ?? []).map(
+          (item) => Map<String, dynamic>.unmodifiable(item as Map),
+        ),
+      );
+      final unfinished = items.any((item) => item['completed'] != true);
+      if (!fresh &&
+          (task == null ||
+              task['completed'] == true ||
+              task['kind'] != 'task' ||
+              unfinished)) {
+        await store.refresh();
+        fresh = true;
+        continue;
+      }
       if (task == null || task['completed'] == true) return null;
       if (task['kind'] != 'task') {
         throw FormatFailure('Only a task can be completed.');
       }
-      final items = List<Map<String, dynamic>>.unmodifiable(
-        (task['checklist'] as List? ?? []).map(
-          (item) => Map<String, dynamic>.unmodifiable(item as Map),
-        ),
-      );
       final snapshot = jsonEncode(task['checklist'] ?? []);
-      if (items.any((item) => item['completed'] != true) &&
-          !await confirmUnfinished(items)) {
-        return null;
-      }
-      await store.refresh();
-      final current = store.currentTextRow(entity);
-      if (current == null || current['completed'] == true) return null;
-      if (jsonEncode(current['checklist'] ?? []) != snapshot) continue;
-      // Commands reconcile again. A changed item snapshot invalidates this
-      // consent before any receipt; the next iteration observes it afresh.
+      if (unfinished && !await confirmUnfinished(items)) return null;
+      // The store refreshes and compares. A changed item snapshot invalidates
+      // this consent before any receipt; the next iteration observes it afresh.
       try {
         return await store.complete(
           entity,
@@ -52,7 +59,12 @@ class ChecklistCompletionCommand {
           onPrepared: onPrepared,
         );
       } on StaleTaskSnapshot {
+        fresh = true;
         continue;
+      } on FormatFailure {
+        // Deleted on another device, seen by the store's own refresh.
+        if (store.currentTextRow(entity) == null) return null;
+        rethrow;
       }
     }
   }

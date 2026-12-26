@@ -575,12 +575,23 @@ class TaskStore {
               (!incremental || entities.any(_hasInheritedText))
           ? _textResolution(entities: entities)
           : null;
+      // Any activity can protect an occurrence's earliest seed and so change
+      // the completion it stems from, which is its place in the order.
+      var stampChanged = false;
       for (final entity in entities) {
         final state = _projectEntity(
           entity,
           resolution: resolution,
           textCache: cache,
         );
+        if (incremental && !stampChanged) {
+          final old = db.select(
+            "SELECT json_extract(raw,'\$.order') AS stamp FROM ${tables.views} WHERE id=?",
+            [entity],
+          );
+          stampChanged =
+              old.isNotEmpty && old.single['stamp'] != state?['order'];
+        }
         if (state != null) {
           db.execute(_putView, [entity, jsonEncode(state)]);
         } else if (incremental) {
@@ -589,6 +600,7 @@ class TaskStore {
       }
       final orderRebuilt =
           !incremental ||
+          stampChanged ||
           events.any(
             (event) =>
                 isTaskCompletion(event.type) && event.data['successor'] is Map,
@@ -4355,7 +4367,7 @@ class TaskStore {
     bool Function()? canCommit,
     void Function(OperationReceipt)? onPrepared,
   }) => _serialize(() async {
-    await _refresh();
+    // Runs on the refreshed state: preparing refreshes first, then builds.
     List<(String, String, Map<String, dynamic>)> freshCompletion() {
       // One reading of the task's shared text for the whole synchronous build:
       // its row, the successor's proof and the check of that proof.

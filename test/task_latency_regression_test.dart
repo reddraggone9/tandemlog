@@ -72,7 +72,7 @@ void main() {
           );
           var lists = 0, callbacks = 0, listsAtReservation = 0;
           folder.beforeList = () async {
-            if (++lists == 2 && injectPeer) {
+            if (++lists == 1 && injectPeer) {
               folder.beforeList = null;
               await folder.create('$peer.applog', peerBytes);
             }
@@ -82,7 +82,7 @@ void main() {
             task,
             observeCompletionTime: () {
               samples++;
-              expect(lists, 2);
+              expect(lists, 1);
               if (injectPeer) {
                 expect(
                   current.visibleTaskRow(task)!['schedule']['dueDate'],
@@ -109,7 +109,7 @@ void main() {
           expect(callbacks, 1);
           expect(current.unified!.physicalSequence, sequence + 1);
           expect(current.visibleTaskRow(task)!['completed'], isTrue);
-          expect(listsAtReservation, 2);
+          expect(listsAtReservation, 1);
           expect(
             (await folder.read(ownedName)).take(original.length),
             original,

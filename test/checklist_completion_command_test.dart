@@ -209,7 +209,7 @@ void main() {
   tearDown(() async => f.close());
 
   test(
-    'late preparation refresh renews consent without sampling a stale completion',
+    'preparation refresh renews consent without sampling a stale completion',
     () async {
       var warnings = 0, samples = 0, afterConsentLists = 0;
       final result = await ChecklistCompletionCommand(f.a).complete(
@@ -229,7 +229,7 @@ void main() {
           expect(samples, 0);
           if (warnings == 1) {
             f.folder.beforeList = () async {
-              if (++afterConsentLists == 3) {
+              if (++afterConsentLists == 1) {
                 f.folder.beforeList = null;
                 await f.b.addChecklistItem(
                   f.parent,
