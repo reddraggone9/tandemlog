@@ -201,6 +201,90 @@ int catalogRatings(CatalogGame g, Map<int, CatalogGame> byId, DateTime now) {
   return most;
 }
 
+/// An IGDB franchise: its name and the ids of every game that carries it.
+class CatalogFranchise {
+  const CatalogFranchise(this.id, this.name, this.games);
+  final int id;
+  final String name;
+  final Set<int> games;
+}
+
+/// Two franchises are one family when at least this share of the one's other
+/// games carry the other too…
+const catalogFamilyShare = 1 / 3;
+
+/// …and at least this many of them do (a franchise of one or two games says
+/// nothing).
+const catalogFamilyGames = 3;
+
+/// A game named after another series is that series' own when fewer than this
+/// share of its other games carry the followed franchise.
+const catalogGuestShare = 1 / 20;
+
+/// Whether [g], a game of franchise [followed], is a crossover there: a guest
+/// appearance, not a game of the series. IGDB tags a game with every name of
+/// its family (Megami Tensei, Shin Megami Tensei, Persona) and equally with
+/// every series that makes an appearance, so the number of tags says little.
+///
+/// A game whose title carries the followed name is never one. Otherwise it is
+/// when two of its other franchises are no family of the followed one
+/// ([catalogFamilyShare]; one that shares more with a third franchise of the
+/// game belongs there), or one is and the game is named after it.
+/// [franchises] are the game's, by id; one that is missing counts as no
+/// family.
+bool catalogIsCrossover(
+  CatalogGame g,
+  int followed,
+  Map<int, CatalogFranchise> franchises,
+) {
+  if (g.franchises.length < 2) return false;
+  final title = ' ${catalogNorm(g.name)} ';
+  bool names(int id) {
+    final n = catalogNorm(franchises[id]?.name ?? '');
+    return n.isNotEmpty && title.contains(' $n ');
+  }
+
+  if (names(followed)) return false;
+  // How many of [a]'s games, [g] apart, carry [b] too, and which share.
+  (int, double) shared(int a, int b) {
+    final x = franchises[a]?.games ?? const <int>{};
+    final y = franchises[b]?.games ?? const <int>{};
+    final others = x.length - (x.contains(g.id) ? 1 : 0);
+    if (others == 0) return (0, 0);
+    var n = 0;
+    for (final id in x) {
+      if (id != g.id && y.contains(id)) n++;
+    }
+    return (n, n / others);
+  }
+
+  bool within(int a, int b) {
+    final (n, share) = shared(a, b);
+    return n >= catalogFamilyGames && share >= catalogFamilyShare;
+  }
+
+  bool family(int id) =>
+      within(followed, id) ||
+      (within(id, followed) &&
+          !g.franchises.any(
+            (o) =>
+                o != id &&
+                o != followed &&
+                shared(id, o).$2 > shared(id, followed).$2,
+          ));
+  int? other;
+  for (final id in g.franchises) {
+    if (id == followed || family(id)) continue;
+    if (other != null) return true;
+    other = id;
+  }
+  // One other series: a joint game (Tokyo Mirage Sessions) belongs to both.
+  return other != null &&
+      names(other) &&
+      franchises[other]!.games.length > 1 &&
+      shared(other, followed).$2 < catalogGuestShare;
+}
+
 /// How a game from a series/developer source appears in that list.
 enum CatalogMemberKind {
   /// Its own row (main game, remake, expansion, standalone expansion,
@@ -253,11 +337,13 @@ class CatalogMember {
   final bool gone;
 }
 
-/// Classifies every game a list source returned. [viaCollection] holds the
-/// ids that came through a collection (not only a franchise); a game that
-/// came only through a franchise and belongs to 3+ franchises is a
-/// crossover. [own] are catalogue ids the person added to the list or
-/// owns as entries: never hidden, never dropped unless cancelled. [linked]
+/// Classifies every game a list source returned. For a list
+/// that follows an IGDB franchise, [franchise] is its id and [franchises] the
+/// ones its games carry: [catalogIsCrossover] then leaves guest appearances
+/// out, also of a game someone has (one added to this list by hand is their
+/// member, whatever this says). [own] are catalogue ids the person added to
+/// the list or owns as entries: otherwise never hidden, never dropped unless
+/// cancelled. [linked]
 /// are the ones an entry of theirs or a backlog row links itself ([own] also
 /// holds the originals of linked editions, and leaves out backlog rows): only
 /// these keep a phone game that is gone. An edition of
@@ -266,8 +352,8 @@ class CatalogMember {
 List<CatalogMember> catalogClassifyMembers(
   Iterable<CatalogGame> games, {
   required DateTime now,
-  Set<int> viaCollection = const {},
-  bool checkCrossovers = false,
+  int? franchise,
+  Map<int, CatalogFranchise> franchises = const {},
   Set<int> own = const {},
   Set<int>? linked,
 }) {
@@ -290,11 +376,10 @@ List<CatalogMember> catalogClassifyMembers(
     return at;
   }
 
+  bool crossover(CatalogGame g) =>
+      franchise != null && catalogIsCrossover(g, franchise, franchises);
   // Why a game from the source gets no row of its own, few ratings apart.
-  String? leftOut(CatalogGame g) =>
-      checkCrossovers &&
-          !viaCollection.contains(g.id) &&
-          g.franchises.length >= 3
+  String? leftOut(CatalogGame g) => crossover(g)
       ? 'crossover'
       : g.type == CatalogGameType.main && g.parentGame != null
       ? 'part of another game'
@@ -306,13 +391,13 @@ List<CatalogMember> catalogClassifyMembers(
       !g.type.isNeverShown &&
       g.type != CatalogGameType.dlc &&
       g.type != CatalogGameType.fork &&
-      (own.contains(g.id) ||
-          has.contains(g.id) ||
-          (g.type != CatalogGameType.episode &&
-              g.type != CatalogGameType.season &&
-              g.status != 5 &&
-              !gone(g) &&
-              leftOut(g) == null));
+      ((own.contains(g.id) || has.contains(g.id))
+          ? !crossover(g)
+          : (g.type != CatalogGameType.episode &&
+                g.type != CatalogGameType.season &&
+                g.status != 5 &&
+                !gone(g) &&
+                leftOut(g) == null));
 
   final standIn = <int, CatalogGame>{};
   for (final g in byId.values) {
@@ -421,6 +506,8 @@ List<CatalogMember> catalogClassifyMembers(
           )) {
         hiddenWhy = 'few ratings';
       }
+    } else if (crossover(g)) {
+      hiddenWhy = 'crossover';
     }
     out.add(
       CatalogMember(

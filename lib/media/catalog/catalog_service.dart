@@ -391,15 +391,46 @@ class CatalogService {
         await igdb.byIds('games', ids, catalogGameFields, keepGoing: keepGoing),
       );
     }
-    final viaFranchise = source.kind == CatalogListSourceKind.franchise;
+    final franchises = source.kind == CatalogListSourceKind.franchise
+        ? await _franchises(games.values, id, keepGoing)
+        : const <int, CatalogFranchise>{};
     return catalogClassifyMembers(
       games.values,
       now: _now(),
-      viaCollection: viaFranchise ? const {} : games.keys.toSet(),
-      checkCrossovers: viaFranchise,
+      franchise: source.kind == CatalogListSourceKind.franchise ? id : null,
+      franchises: franchises,
       own: own,
       linked: linked,
     );
+  }
+
+  /// The franchises that [games] with more than one carry, with the ids of
+  /// all their games: what tells a series' own names from its guests
+  /// ([catalogIsCrossover]). One request for a list.
+  Future<Map<int, CatalogFranchise>> _franchises(
+    Iterable<CatalogGame> games,
+    int followed,
+    bool Function()? keepGoing,
+  ) async {
+    final ids = {
+      for (final g in games)
+        if (g.franchises.length > 1) ...g.franchises,
+    };
+    if (ids.isEmpty) return const {};
+    final rows = await igdb.byIds(
+      'franchises',
+      {...ids, followed},
+      'name,games',
+      keepGoing: keepGoing,
+    );
+    return {
+      for (final r in rows)
+        if ((r['id'], r['name']) case (final int id, final String name))
+          id: CatalogFranchise(id, name, {
+            if (r['games'] case final List<Object?> games)
+              ...games.whereType<int>(),
+          }),
+    };
   }
 
   void close() {}

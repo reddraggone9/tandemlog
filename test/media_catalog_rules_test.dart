@@ -163,11 +163,7 @@ void main() {
       final members = catalogClassifyMembers(
         world.values.where((x) => x.id < 300),
         now: catalogNow,
-        viaCollection: {
-          for (final x in world.values)
-            if (x.collections.contains(9001)) x.id,
-        },
-        checkCrossovers: true,
+        franchise: 9101,
       );
       Map<int, CatalogMemberKind> kinds = {
         for (final m in members) m.game.id: m.kind,
