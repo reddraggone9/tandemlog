@@ -807,9 +807,12 @@ regenerated once a stable release writes Media).
   as a game's copy, and no decision. Any add-on can have an entry, also one the
   catalogue never offers (a map pack) or doesn't know. `addonOf` alone puts an
   entry in no list, queue or "Owned, unplanned"; only the game's decision
-  `included` lists it with its game. An entry that already carries the add-on's
-  catalogue id is used instead of making a second one, and one that is itself a
-  member of a list isn't listed there twice. One level deep: an add-on has no
+  `included` lists it with its game. An entry that already is the add-on is
+  used instead of making a second one: by catalogue id, or, for one typed by
+  hand before the catalogue offered it, by name under the same game (Include or
+  a new copy then links it). One that two games offer stays under the first,
+  and both pages show it. One that is itself a member of a list isn't listed
+  there twice. One level deep: an add-on has no
   add-ons. No new record shape: revision 2 had `addonOf` and `owned` on every
   entry, so versions before this read these records, they just don't show an
   add-on that isn't offered on its game's page. CLI: `media owned GAME --addon
