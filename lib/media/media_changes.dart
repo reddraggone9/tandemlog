@@ -235,16 +235,28 @@ Map<String, Object?>? _plannedFields(
   if (!_isShow(e) || fields['deleted'] == true) return null;
   final to = fields['state'], said = fields.containsKey('started');
   if (to == 'planned') {
-    if (p?.state == 'planned' || fields['started'] != null) return null;
+    if (fields['started'] != null) return null;
+    if (p?.state == 'planned') {
+      // Said again: the day stays.
+      return said || p!.plannedOn == null ? null : {'started': p.plannedOn};
+    }
+    if (p == null) {
+      final people = {
+        ...?(fields['who'] as List?)?.cast<String>(),
+        ...?(fields['watchers'] as List?)?.cast<String>(),
+      };
+      return {
+        'started': people.isEmpty
+            ? state.today
+            : state.plannedDay(e, people, people.first),
+      };
+    }
     // Said to be planned after all: what they watched today was before that.
     return {
       'started': mediaReplayDay(
         state.today,
         (day) =>
-            p?.everyone.any(
-              (x) => (e.lastWatch(x) ?? '').compareTo(day) >= 0,
-            ) ??
-            false,
+            p.everyone.any((x) => (e.lastWatch(x) ?? '').compareTo(day) >= 0),
       ),
     };
   }
@@ -803,14 +815,7 @@ List<MediaChange> dropChanges(
       ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) throw const MediaInputFailure('Nothing to drop.');
-  return [
-    ..._dropped(
-      state,
-      e,
-      p,
-      person: person,
-      date: _dropDay(e, p.everyone, date),
-    ),
+  final waits = [
     if (p.who.contains(person))
       ..._rowAfterDrop(
         state,
@@ -822,7 +827,44 @@ List<MediaChange> dropChanges(
         alone: _ownViewing(e, p),
       ),
   ];
+  return [
+    ..._dropped(
+      state,
+      e,
+      p,
+      person: person,
+      date: _dropDay(e, p.everyone, date),
+    ),
+    ...waits,
+    ..._othersAfterDrop(state, e, p, person, waits),
+  ];
 }
+
+/// The Solo rows of the others in shared viewing [p] of show or season [e] that
+/// [person] drops, who would have it nowhere: it waits for [person] in a row
+/// that isn't theirs. [waits]: what the drop does to rows already.
+List<MediaChange> _othersAfterDrop(
+  MediaState state,
+  MediaEntry e,
+  MediaPlaythrough p,
+  String person,
+  List<MediaChange> waits,
+) => [
+  if (_isShow(e) &&
+      !waits.any(
+        (c) => c.family == 'queue.edit' && c.value['queue'] == 'Together',
+      ))
+    for (final x in p.who)
+      if (x != person &&
+          !e.watchedAllBy(x) &&
+          !e.activesOf(x).any((q) => q.id != p.id) &&
+          !mediaQueues.any(
+            (q) =>
+                state.queue(x, q)?.positionOf(e.id) != null ||
+                state.waitsIn(e, x, q),
+          ))
+        queueAddChange(state, x, 'Solo', e.id, kind: 'entry'),
+];
 
 /// The day a Drop on [date] is stored with: never before the last episode
 /// [people] watched of show or season [e], which a source in another time zone
@@ -1098,6 +1140,10 @@ List<MediaChange> editPlaythroughChanges(
   final e = requireEntry(state, entry);
   final p = e.playthroughs.where((p) => p.id == fields['id']).firstOrNull;
   final to = fields['state'];
+  // Dropped today, as Drop says it.
+  if (p != null && to == 'dropped' && fields['finished'] == state.today) {
+    fields = {...fields, 'finished': _dropDay(e, p.everyone, state.today)};
+  }
   // It waits where Drop would have it wait.
   final waits = [
     if (p != null &&

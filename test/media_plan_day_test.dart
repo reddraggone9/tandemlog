@@ -331,6 +331,92 @@ void main() {
     expect(x.count(), 1);
   });
 
+  test('the last episode on the day they planned it finishes it', () {
+    for (final before in [0, 7]) {
+      final x = _Show()..source(_all.sublist(0, before), '2026-11-28');
+      x
+        ..plan()
+        ..source(_all.sublist(before), '2026-12-01');
+      expect(x.last, ('finished', '2026-12-01', '2026-12-01'));
+      expect((x.count(), x.count(dana)), (8, 8));
+    }
+  });
+
+  test('dropped by one with a Solo row of hers: the other has it too', () {
+    for (final marked in [false, true]) {
+      final x = _Show();
+      x.ops.apply(
+        (s) => [queueAddChange(s, kim, 'Solo', x.show, kind: 'entry')],
+      );
+      x
+        ..plan()
+        ..source(['s1e1'], '2026-12-03')
+        ..today = '2026-12-04';
+      if (marked) x.mark(['s1e2'], '2026-12-04');
+      x.ops.apply(
+        (s) => dropChanges(
+          s,
+          x.show,
+          person: kim,
+          date: '2026-12-04',
+          household: _both,
+        ),
+      );
+      for (final p in _both) {
+        expect(x.progress(p), isEmpty);
+        expect(
+          [
+            for (final q in mediaQueues)
+              for (final r in x.s.view(p).backlog(q)) '$q ${r.entry?.title}',
+          ],
+          ['Solo Harbor Lights'],
+        );
+      }
+    }
+  });
+
+  test('a plan made while a dated row counts them already: from there', () {
+    final x = _Show()..source(_all, '2020-05-05');
+    x.ops.apply(
+      (s) => queueEntryChanges(
+        s,
+        kim,
+        'Together',
+        x.show,
+        household: _both,
+        today: '2026-11-01',
+      ),
+    );
+    x.source(['s1e1'], '2026-11-20');
+    expect(x.count(), 1);
+    x
+      ..plan()
+      ..source(['s1e2'], '2026-12-04')
+      ..today = '2026-12-06';
+    expect(x.count(), 2);
+    x.mark(['s1e3'], '2026-12-06');
+    expect(x.stored['started'], '2026-11-20');
+    expect((x.count(), x.count(dana)), (3, 3));
+  });
+
+  test('said to be planned again, the day stays', () {
+    final x = _Show()
+      ..plan()
+      ..today = '2026-12-05'
+      ..edit({'state': 'planned', 'goal': 'By New Year'});
+    expect(x.e.playthroughs.single.plannedOn, '2026-12-01');
+  });
+
+  test('dropped today in the editor, seen on a later day: dropped', () {
+    final x = _Show()..plan([kim]);
+    x
+      ..edit({'state': 'inProgress', 'started': '2026-12-01'})
+      ..source(['s1e1'], '2026-12-02', [kim])
+      ..edit({'state': 'dropped', 'finished': '2026-12-01'});
+    expect(x.last, ('dropped', '2026-12-01', '2026-12-02'));
+    expect(x.progress(kim), isEmpty);
+  });
+
   test('one of them has it going alone: the plan waits', () {
     final x = _Show();
     x.ops.apply(

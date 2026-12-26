@@ -1087,7 +1087,8 @@ class MediaEntry {
     final all = plays ?? playthroughs, watched = seen ?? watches;
     final mine = p.everyone.toList();
     // What one of them finished or dropped is over, as is what a source had
-    // recorded whole by the day they planned it.
+    // recorded whole before the day they planned it (on that day: Plan then
+    // stores the next, [plannedDay]).
     final ended = [
       for (final q in all)
         if (q.id != p.id &&
@@ -1096,7 +1097,7 @@ class MediaEntry {
           ?q.finished,
       for (final x in mine)
         if (_recordedWhole(x, all, watched) case final day?
-            when day.compareTo(planned) <= 0)
+            when day.compareTo(planned) < 0)
           day,
     ];
     final days = <String, Map<String, List<String>>>{};
@@ -3158,14 +3159,33 @@ class MediaState {
     String day,
   ) {
     final planned = e.plannedBeginning(plan);
-    final by = _plannedRow(e, plan, person, day);
+    final by = _plannedRow(e, plan.everyone, person, day);
     return planned != null && planned.compareTo(by) < 0 ? planned : by;
   }
 
-  /// [plannedSince] by their backlog row.
+  /// The day a viewing of show or season [e] that [person] plans now for
+  /// [people] is planned on: today, or tomorrow when one of them has seen the
+  /// last of it today, by what a source recorded. Evenings that a row of theirs
+  /// counts already stay counted: then the first of those.
+  String plannedDay(MediaEntry e, Set<String> people, String person) {
+    final by = _plannedRow(e, people, person, today);
+    return by.compareTo(today) < 0
+        ? by
+        : mediaReplayDay(
+            today,
+            (day) => people.any(
+              (x) =>
+                  (e.endsByItself(who: [x], recorded: true)?.day ?? '')
+                      .compareTo(day) >=
+                  0,
+            ),
+          );
+  }
+
+  /// [plannedSince] by the backlog row of [people].
   String _plannedRow(
     MediaEntry e,
-    MediaPlaythrough plan,
+    Set<String> people,
     String person,
     String day,
   ) {
@@ -3173,24 +3193,23 @@ class MediaState {
     if (pass == null ||
         pass.dropped ||
         !pass.whole ||
-        pass.people.length != plan.everyone.length ||
-        !pass.people.every(plan.involves)) {
+        pass.people.length != people.length ||
+        !pass.people.every(people.contains)) {
       return day;
     }
     // What one of them finished or dropped since is over.
     final ended = [
       for (final p in e.playthroughs)
         if ((p.state == 'finished' || p.state == 'dropped') &&
-            p.everyone.any(plan.involves))
+            p.everyone.any(people.contains))
           ?p.finished,
-      for (final p in plan.everyone)
-        ?e.endsByItself(who: [p], recorded: true)?.day,
+      for (final p in people) ?e.endsByItself(who: [p], recorded: true)?.day,
     ];
     final seen = pass.seenBy(e);
     var first = day;
     for (final w in e.watches) {
       final x = w.episode, on = w.day;
-      if (x == null || on == null || !plan.involves(w.person)) continue;
+      if (x == null || on == null || !people.contains(w.person)) continue;
       if (ended.any((end) => compareMediaDates(on, end) <= 0)) continue;
       final since = seen.contains(x) ? pass.dayOf(x) : null;
       if (since != null &&
