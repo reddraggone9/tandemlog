@@ -859,6 +859,8 @@ List<AgentCommand> readCommands() => [
       ),
     ],
     (call) async {
+      // Every Media operation is read below; the load repairs a damaged row.
+      await call.ws.session.media.load();
       final snapshot = call.ws.session.history.snapshot;
       final entities = <String>{};
       // A Media Undo is about the subject of the operation it retracts.

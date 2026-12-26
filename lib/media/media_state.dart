@@ -4431,11 +4431,27 @@ int _byActivity(MediaProgressRow a, MediaProgressRow b) {
 typedef MediaNotesMerge = String Function(List<MediaRecord> ops);
 
 class MediaProjection {
-  MediaProjection({this.mergeNotes});
+  MediaProjection({MediaNotesMerge? mergeNotes}) : _mergeNotes = mergeNotes;
 
   /// Native merge of concurrent notes edits; without it (a reader with no
   /// text library) the newest save's text is shown.
-  final MediaNotesMerge? mergeNotes;
+  MediaNotesMerge? _mergeNotes;
+
+  /// Gives a projection built on another isolate (which has no text library)
+  /// its native merge: fields whose saves diverged show the merged text from
+  /// the next [update] on. [today] as in [update].
+  MediaState adoptNotesMerge(MediaNotesMerge? merge, {required String today}) {
+    _mergeNotes = merge;
+    if (merge == null) return _state;
+    final entries = <String>{}, lists = <String>{};
+    for (final ops in _notesOps.values) {
+      if (!mediaNotesChained(ops)) _mark(ops.last, entries, lists);
+    }
+    if (entries.isEmpty && lists.isEmpty) return _state;
+    _rebuild(entries, lists, today);
+    return _state;
+  }
+
   final _bySubject = <String, List<MediaRecord>>{};
 
   /// Applied notes operations per field ([mediaNotesField]; copy on write:
@@ -4559,6 +4575,16 @@ class MediaProjection {
         _mark(op, dirtyEntries, dirtyLists);
       }
     }
+    _rebuild(dirtyEntries, dirtyLists, today);
+    return _state;
+  }
+
+  /// Builds the marked entries and lists anew, then what derives from them.
+  void _rebuild(
+    Set<String> dirtyEntries,
+    Set<String> dirtyLists,
+    String today,
+  ) {
     final dayChanged = today != _today;
     _today = today;
     for (final id in dirtyEntries) {
@@ -4600,7 +4626,6 @@ class MediaProjection {
       }
     }
     _state = _derive();
-    return _state;
   }
 
   /// The TMDB show each entry of a show belongs to, and a show's entries.
@@ -4761,7 +4786,7 @@ class MediaProjection {
     final ops = _notesOps[field];
     if (ops == null || ops.isEmpty) return '';
     final last = ops.last.value['text'] as String;
-    final merge = mergeNotes;
+    final merge = _mergeNotes;
     if (merge == null || mediaNotesChained(ops)) return last;
     final cached = _notesMerged[field];
     if (cached != null && identical(cached.$1, ops)) return cached.$2;

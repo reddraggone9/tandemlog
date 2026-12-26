@@ -2,9 +2,10 @@
 
 `measure` builds the Linux release bundle from a clean checkout of the bound
 source and runs it under the caller's X display on a fresh synthetic workspace
-(mixed Task and Food history from several devices; each start must load exactly
-the fixture's Food, checked from the app's TANDEMLOG_FOOD line, which is printed
-after the measured frame), on the registered reference host (its environment must match the registration): one strict first launch (reported, not budgeted), then warm
+(mixed Task and Food history and a Media library from several devices; each start
+must load exactly the fixture's Food and Media, checked from the app's
+TANDEMLOG_FOOD and TANDEMLOG_MEDIA lines, which are printed after the measured
+frame, and warm start must reach its first list with every Media action unread), on the registered reference host (its environment must match the registration): one strict first launch (reported, not budgeted), then warm
 repeat starts, each after a verified normal close that sealed the warm proofs.
 A sample is `process_ms` from the app's own `TANDEMLOG_FIRST_LIST` line: process
 start to the first frame that shows the task list. The result binds the relevant
@@ -36,6 +37,8 @@ RESULT = 'evidence/native-cold-start/current/result.json'
 CASE = 'native.coldStart.firstList'
 FIRST_LIST = re.compile(r'^TANDEMLOG_FIRST_LIST at=\S+ ms=(\d+) process_ms=(\d+) ', re.M)
 FOOD = re.compile(r'^TANDEMLOG_FOOD (\{.*\})$', re.M)
+MEDIA = re.compile(r'^TANDEMLOG_MEDIA (\{.*\})$', re.M)
+MEDIA_COUNTS = ('operations', 'entries', 'lists')
 FOOD_COUNTS = ('activeContainers', 'groups', 'products', 'purchases')
 
 
@@ -61,6 +64,10 @@ def read_budget(repo):
     need(isinstance(history, dict) and history and all(type(v) is int and v >= 0 for v in history.values()) and
          history.get('peers', 0) >= 1 and history.get('foodAdds', 0) > 0,
          'Native cold-start shape needs its mixed Task and Food history')
+    # Media once grew the start from 1.3 to 3.1 s on a phone while a fixture
+    # without it stayed green (request 2026-12-25).
+    need(history.get('mediaEntries', 0) >= 8000 and history.get('mediaLists', 0) > 0 and
+         history.get('mediaUpdates', 0) > 0, 'Native cold-start shape needs Media at a real library\'s size')
     return budget
 
 
@@ -80,6 +87,18 @@ def food_loaded(log_text):
     return {k: food[k] for k in FOOD_COUNTS}
 
 
+def media_loaded(log_text):
+    """The Media counts the measured process loaded after its first list, and
+    what of them was still unread when that list showed."""
+    found = MEDIA.findall(log_text)
+    need(len(found) == 1, 'Run output needs exactly one TANDEMLOG_MEDIA line')
+    media = json.loads(found[0])
+    need(isinstance(media, dict) and
+         all(type(media.get(k)) is int for k in (*MEDIA_COUNTS, 'actionsAtFirstList', 'unreadAtFirstList', 'ms')) and
+         type(media.get('readAtFirstList')) is bool, 'Malformed TANDEMLOG_MEDIA line')
+    return media
+
+
 def judge(budget, result):
     """Recompute the decision from the retained samples; never trust `passed`."""
     need(result.get('case') == CASE, 'Result is for another case')
@@ -88,12 +107,20 @@ def judge(budget, result):
     warm = result.get('warmStarts')
     need(isinstance(warm, list) and len(warm) == budget['shape']['warmStarts'], 'Warm start count differs')
     expected = (result.get('fixture') or {}).get('food') or {}
-    need(result['fixture'].get('workload') == 'mixed-v2' and all(type(expected.get(k)) is int and expected[k] > 0
+    media = (result.get('fixture') or {}).get('media') or {}
+    need(all(type(media.get(k)) is int and media[k] > 0 for k in MEDIA_COUNTS), 'Result fixture has no Media workload')
+    need(result['fixture'].get('workload') == 'mixed-v3' and all(type(expected.get(k)) is int and expected[k] > 0
                                                                   for k in FOOD_COUNTS),
          'Result fixture has no Food workload')
     for run in [result.get('strictFirstLaunch') or {}, *warm]:
         need(run.get('food') == expected, 'A measured start did not load the fixture\'s Food')
+        got = run.get('media') or {}
+        need({k: got.get(k) for k in MEDIA_COUNTS} == media, 'A measured start did not load the fixture\'s Media')
     for run in warm:
+        # Not judged for the strict first launch, which decodes everything.
+        got = run['media']
+        need(got.get('readAtFirstList') is False and got.get('unreadAtFirstList') == got.get('actionsAtFirstList') and
+             (got.get('actionsAtFirstList') or 0) > 0, 'A warm start read Media before its first list')
         need(type(run.get('processMs')) is int and run['processMs'] > 0, 'Warm sample is missing')
         need(run.get('cleanWitnessVerified') is True, 'A warm start did not reuse the sealed warm proofs')
     median = statistics.median(run['processMs'] for run in warm)
@@ -151,7 +178,7 @@ def measure(repo, workspace, output, xdotool):
     runs, previous = [], None
     for i in range(warm_starts + 1):
         before = inspect_stopped_witness(profile_dir, folder)
-        status = launch(binary, profile_dir, diagnostics, i + 1, xdotool=xdotool)
+        status = launch(binary, profile_dir, diagnostics, i + 1, xdotool=xdotool, follow='TANDEMLOG_MEDIA ')
         status['witnessBeforeLaunch'] = before
         status['previousNormalExitVerified'] = bool(previous and previous['shutdown']['normalExitVerified'])
         verify_loaded(profile_dir, folder, tasks, status, i > 0)
@@ -160,6 +187,7 @@ def measure(repo, workspace, output, xdotool):
         food = food_loaded(log)
         need(food == receipt['food'], f'Run {i + 1} loaded other Food than the fixture: {food}')
         runs.append({'run': i + 1, 'processMs': process_ms, 'appMs': app_ms, 'food': food,
+                     'media': media_loaded(log),
                      'externalMs': status.get('external_ms'),
                      'cleanWitnessVerified': status.get('cleanWitnessVerified', False)})
         previous = status

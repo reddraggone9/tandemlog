@@ -12,14 +12,16 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 FOOD = {'activeContainers': 522, 'groups': 483, 'products': 551, 'purchases': 34}
+MEDIA = {'operations': 9900, 'entries': 8800, 'lists': 200}
+MEDIA_RUN = {**MEDIA, 'actionsAtFirstList': 710, 'unreadAtFirstList': 710, 'readAtFirstList': False, 'ms': 900}
 
 
-def result(samples, clean=True, food=FOOD, **overrides):
+def result(samples, clean=True, food=FOOD, media=MEDIA_RUN, **overrides):
     budget = gate.read_budget(REPO)
     value = {'case': gate.CASE, 'budgetMs': budget['medianMs'], 'shape': budget['shape'],
-             'fixture': {'workload': 'mixed-v2', 'food': FOOD},
-             'strictFirstLaunch': {'processMs': 2900, 'food': FOOD},
-             'warmStarts': [{'processMs': ms, 'cleanWitnessVerified': clean, 'food': food} for ms in samples]}
+             'fixture': {'workload': 'mixed-v3', 'food': FOOD, 'media': MEDIA},
+             'strictFirstLaunch': {'processMs': 2900, 'food': FOOD, 'media': MEDIA_RUN},
+             'warmStarts': [{'processMs': ms, 'cleanWitnessVerified': clean, 'food': food, 'media': media} for ms in samples]}
     value.update(overrides)
     return budget, value
 
@@ -39,11 +41,28 @@ class NativeColdStartTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for shape in ({'tasks': 2000, 'warmStarts': 5},
                           {**budget['shape'], 'history': {**history, 'foodAdds': 0}},
-                          {**budget['shape'], 'history': {**history, 'peers': 0}}):
+                          {**budget['shape'], 'history': {**history, 'peers': 0}},
+                          {**budget['shape'], 'history': {**history, 'mediaEntries': 500}},
+                          {**budget['shape'], 'history': {k: v for k, v in history.items() if k != 'mediaEntries'}}):
                 (Path(tmp) / 'tool/performance').mkdir(parents=True, exist_ok=True)
                 (Path(tmp) / gate.BUDGET).write_text(json.dumps({**budget, 'shape': shape}))
                 with self.assertRaises(gate.GateError):
                     gate.read_budget(tmp)
+
+    def test_media_must_be_the_fixtures_and_unread_before_the_first_list(self):
+        budget, value = result([500] * 5)
+        self.assertTrue(gate.judge(budget, value)['passed'])
+        for bad in ({**MEDIA_RUN, 'entries': 1}, {**MEDIA_RUN, 'unreadAtFirstList': 0},
+                    {**MEDIA_RUN, 'unreadAtFirstList': 709}, {**MEDIA_RUN, 'readAtFirstList': True},
+                    {**MEDIA_RUN, 'actionsAtFirstList': 0, 'unreadAtFirstList': 0}, None):
+            budget, value = result([500] * 5, media=bad)
+            with self.assertRaises(gate.GateError):
+                gate.judge(budget, value)
+        line = 'TANDEMLOG_MEDIA ' + json.dumps(MEDIA_RUN)
+        self.assertEqual(gate.media_loaded(f'x\n{line}\n'), MEDIA_RUN)
+        for text in ('', f'{line}\n{line}\n', 'TANDEMLOG_MEDIA {"entries": 8800}'):
+            with self.assertRaises(gate.GateError):
+                gate.media_loaded(text)
 
     def test_food_line_is_read_once_and_must_match_fixture(self):
         log = ('TANDEMLOG_FIRST_LIST at=x ms=1 process_ms=2 phases={}\n'

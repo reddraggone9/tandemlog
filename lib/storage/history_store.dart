@@ -19,8 +19,9 @@ final class HistorySeal {
 /// ([length] excludes the LF).
 typedef StoredRecord = ({UnifiedRecord record, int start, int length});
 
-/// A stored row before decoding.
-typedef StoredRow = ({int start, int length, String raw, String typed});
+/// A stored row before decoding: its line and typed column as UTF-8, so an
+/// open copies bytes and converts none of them on its own isolate.
+typedef StoredRow = ({int start, int length, Uint8List raw, Uint8List typed});
 
 /// Request 11-05: the profile database holds the whole decoded history as rows,
 /// appended in the same transaction that advances `protected_app_heads`, so a
@@ -39,7 +40,7 @@ final class HistoryStore {
 
   /// Bump when record decoding, the typed field layout or admission rules
   /// change so that stored rows are no longer equivalent to a strict decode.
-  static const generation = 3;
+  static const generation = 4;
 
   final Database db;
   final String key;
@@ -118,7 +119,7 @@ final class HistoryStore {
     int after = 0,
   }) {
     final rows = db.select(
-      'SELECT seq,start_offset,length,hash,raw,typed FROM $_records WHERE writer=? AND seq>? ORDER BY seq',
+      'SELECT seq,start_offset,length,hash,CAST(raw AS BLOB) AS raw,CAST(typed AS BLOB) AS typed FROM $_records WHERE writer=? AND seq>? ORDER BY seq',
       [writer, after],
     );
     if (after < 0 || rows.length != seal.sequence - after) return null;
@@ -128,8 +129,8 @@ final class HistoryStore {
       result.add((
         start: row['start_offset'] as int,
         length: row['length'] as int,
-        raw: row['raw'] as String,
-        typed: row['typed'] as String,
+        raw: row['raw'] as Uint8List,
+        typed: row['typed'] as Uint8List,
       ));
     }
     if (rows.isNotEmpty && rows.last['hash'] != seal.hash) return null;
@@ -152,7 +153,7 @@ final class HistoryStore {
   /// Restores [rows] without re-hashing: trust comes from the seal and the
   /// open's fast check (request 11-05). Pure, so it may run in another isolate.
   static List<UnifiedRecord> decode(List<StoredRow> rows) =>
-      UnifiedDecodedCache.restoreStored([
+      UnifiedDecodedCache.restoreRows([
         for (final row in rows) (row.raw, row.typed),
       ]);
 
@@ -250,5 +251,10 @@ final class StoreDecodeMemo {
   void remember(String key, Map<String, DecodedStorePrefix> writers) {
     _key = key;
     _writers = Map.unmodifiable(writers);
+  }
+
+  void forget() {
+    _key = null;
+    _writers = const {};
   }
 }

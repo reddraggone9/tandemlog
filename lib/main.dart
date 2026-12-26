@@ -511,7 +511,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     if (busy || !settingsLoaded || error != null) return null;
     if (store == null || user == null) return 'TANDEMLOG_ONBOARDING_READY_MS';
     if (!timeSource.ready || viewError != null || taskView == null) return null;
-    return 'TANDEMLOG_READY_MS';
+    return _listMarker;
   }
 
   void _reportStartupAfterFrame() {
@@ -529,7 +529,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         '$marker=${startup.elapsedMilliseconds} FILES_READ=${store?.readFiles ?? 0}',
       );
       // Timestamped first list render, for cold-start measurement.
-      if (marker == 'TANDEMLOG_READY_MS') {
+      if (marker == _listMarker) {
         debugPrint(startupTrace.line('TANDEMLOG_FIRST_LIST'));
 
         // What the same open loaded for Food, after the measured frame, so a
@@ -541,10 +541,45 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           );
         }
       }
+      // Nothing Media-specific ran before this frame; bring it in now, on
+      // another isolate, so it is there when someone switches to it. A
+      // failure shows, and can be tried again, where Media is used.
+      if (mediaStore case final media?) {
+        unawaited(_loadMediaAfterStart(media, list: marker == _listMarker));
+      }
       // Lists came from the stored state; apply other devices' newer records
       // now (request, 11-05: usable during catch-up).
       if (store?.unified?.catchUpPending ?? false) importer?.request();
     });
+  }
+
+  static const _listMarker = 'TANDEMLOG_READY_MS';
+
+  /// [list]: a task list was shown, so say what Media the start had read by
+  /// then (nothing, or the start pays for it) and what loaded after it.
+  Future<void> _loadMediaAfterStart(
+    MediaStore media, {
+    required bool list,
+  }) async {
+    final actions = media.unified.snapshot.records.where(
+      (r) => r.effects.first.isMedia,
+    );
+    final before = {
+      'readAtFirstList': media.loadStarted,
+      'actionsAtFirstList': actions.length,
+      'unreadAtFirstList': actions
+          .where((r) => r.storedMedia?.isDecoded == false)
+          .length,
+    };
+    try {
+      await media.load();
+    } catch (_) {
+      return; // Shown where Media is used.
+    }
+    if (!list || !media.loaded) return;
+    debugPrint(
+      'TANDEMLOG_MEDIA ${jsonEncode({...before, 'ms': startup.elapsedMilliseconds, 'operations': media.records.length, 'entries': media.state.entries.length, 'lists': media.state.lists.length})}',
+    );
   }
 
   /// The search and filters the list showed last.
@@ -783,6 +818,15 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     store = opened;
     foodStore = session.food;
     mediaStore = session.media;
+    // The section the app opens in: don't wait for the first frame.
+    if (settings!.lastSection == AppSection.media) {
+      session.media.load().ignore();
+    } else if (startupReported) {
+      // Another folder: only the first start's list brings Media in by itself.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        session.media.load().ignore();
+      });
+    }
     foodError = null;
     expandedChecklists = expanded;
     _bindWorkspaceState();
@@ -1221,6 +1265,13 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     final undo = mediaUndoHistory.latest;
     return MediaStoreBuilder(
       store: origin,
+      loading: (context, error, retry) => MediaLoadingPage(
+        error: error,
+        onRetry: retry,
+        sectionMenu: _sectionMenu,
+        userName: name,
+        identityMenu: (child) => _identityMenu(users, child: child),
+      ),
       builder: (context, state) => MediaPage(
         key: mediaPageKey,
         state: state,
@@ -3286,10 +3337,23 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     return null;
   }
 
+  /// The Media store once it has loaded; null when it can't be read, which
+  /// shows where Media is used and stops nothing else.
+  Future<MediaStore?> _loadMedia() async {
+    try {
+      await mediaStore?.load();
+    } catch (_) {
+      return null;
+    }
+    return mediaStore;
+  }
+
   /// Activity log Open: shows the item's section, clears search and the
   /// filters that would hide it, and opens it as a tap would.
   Future<void> _openFromActivity(String id) async {
-    final media = mediaStore?.state.entries[id];
+    final loaded = await _loadMedia();
+    if (!mounted) return;
+    final media = loaded?.state.entries[id];
     if (media != null && !media.deleted) {
       if (!mediaVisible) await _switchModule(AppSection.media);
       if (!mounted || !mediaVisible) return;
@@ -6543,6 +6607,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         if (value == 'activity') {
           final history = store?.unified;
           if (history != null) {
+            // The log names what every Media action did; right after the
+            // start, let the load bring that instead of decoding it here.
+            await _loadMedia();
+            if (!mounted || !identical(store?.unified, history)) return;
             final open = await showDialog<String>(
               context: context,
               builder: (_) => ActivityLogDialog(

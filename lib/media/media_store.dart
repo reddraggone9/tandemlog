@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:isolate';
+
 import '../storage/unified_history.dart';
 import '../text/native_text_engine.dart';
 import '../storage/unified_record.dart';
@@ -31,7 +34,23 @@ class MediaStore {
   final UnifiedHistory unified;
   final String _lease;
   MediaState _state = MediaState.empty();
-  MediaState get state => _state;
+
+  /// The published projection. Before [load] has brought it, the first reader
+  /// builds it here and now, so every caller sees complete data; a screen
+  /// waits for [loaded] instead of paying that on the UI isolate.
+  MediaState get state {
+    _loadNow();
+    return _state;
+  }
+
+  bool _loaded = false;
+  Future<void>? _loading;
+
+  /// Whether [state] is there without work.
+  bool get loaded => _loaded;
+
+  /// Whether [load] or a reader has begun to read the stored Media.
+  bool get loadStarted => _loaded || _loading != null;
   String get space => unified.manifest.space;
   String get writer => unified.writer;
   final _changes = WorkspaceChanges();
@@ -44,7 +63,10 @@ class MediaStore {
   List<MediaRecord> _records = const [];
 
   /// Admitted Media operations, in admission order.
-  List<MediaRecord> get records => _records;
+  List<MediaRecord> get records {
+    _loadNow();
+    return _records;
+  }
 
   /// Test/perf counters: projection updates and the last update's duration.
   int folds = 0, lastStageMicroseconds = 0;
@@ -52,6 +74,8 @@ class MediaStore {
   /// The local civil date the projection uses for "released".
   String today() => mediaCivilDate(unified.now().toLocal());
 
+  /// Opens without reading any Media operation: what the workspace holds is
+  /// decoded and projected by [load], or by the first use of [state].
   static Future<MediaStore> openUnified(UnifiedHistory history) async {
     final lease = 'media:app5:${history.folder.location}';
     history.profile.acquireWorkspace(lease);
@@ -67,20 +91,100 @@ class MediaStore {
     }
   }
 
-  late final _projection = MediaProjection(
+  late var _projection = MediaProjection(
     mergeNotes: mediaNotesMerge(unified.textEngine),
   );
 
   /// Instrumentation of the incremental projection.
   MediaProjection get projection => _projection;
 
-  void Function() _stage(UnifiedSnapshot snapshot) {
+  /// Decodes and projects the admitted Media on another isolate and
+  /// publishes it. The app calls this once its first list shows; until then,
+  /// and for as long as this runs, the open and the UI isolate do no Media
+  /// work (design/media.md §3 "Loading").
+  /// A failed load can be tried again.
+  Future<void> load() => _loaded || _closed
+      ? Future<void>.value()
+      : _loading ??= _loadAside().whenComplete(() => _loading = null);
+
+  Future<void> _loadAside() async {
+    // Also those someone decoded already (Undo, a reopened workspace): the
+    // projection is built aside too, and only stored lines cross cheaply.
+    final actions = unified.snapshot.storedMedia;
+    if (actions.isNotEmpty) {
+      try {
+        final (records, projection) = await _projectAside([
+          for (final a in actions) a.isDecoded ? a.detached() : a,
+        ], today());
+        if (_loaded || _closed) return; // A reader could not wait.
+        for (final (i, action) in actions.indexed) {
+          action.adopt(records[i]);
+        }
+        projection.adoptNotesMerge(
+          mediaNotesMerge(unified.textEngine),
+          today: today(),
+        );
+        _projection = projection;
+      } on IsolateSpawnException {
+        // Decoded below, on this isolate.
+      } on UnsupportedError {
+        // As above.
+      } catch (_) {
+        // Rows that don't decode or don't fold are damage in the local store,
+        // never in the history: read the logs again, which rewrites every row
+        // (what a strict open would do). No stored row is left then, so
+        // whatever still fails below is reported, not audited again.
+        if (_loaded || _closed) return;
+        await unified.profile.serialize(() async {
+          if (_loaded || _closed) return;
+          // Audited meanwhile, for a reader that failed on the same row?
+          if (unified.snapshot.storedMedia.isEmpty) return;
+          unified.distrustStore();
+          await unified.refreshInProfileQueue();
+        });
+      }
+    }
+    _loadNow();
+  }
+
+  // Static, so the worker's closure carries the stored actions only.
+  static Future<(List<List<MediaRecord>>, MediaProjection)> _projectAside(
+    List<StoredMediaAction> actions,
+    String today,
+  ) => Isolate.run(() {
+    final records = [for (final a in actions) a.decode()];
+    final projection = MediaProjection()
+      ..update(records.expand((r) => r), today: today);
+    return (records, projection);
+  }, debugName: 'tandemlog-media-load');
+
+  /// Projects the published snapshot unless that is done; what [load] already
+  /// projected is recognised, so only newer operations are applied.
+  void _loadNow() {
+    if (_loaded || _closed) return;
+    final void Function() publish;
+    try {
+      publish = _project(unified.snapshot);
+    } on Object {
+      // Can't wait for the audit [load] would run; the next refresh does it.
+      if (unified.snapshot.storedMedia.isNotEmpty) unified.distrustStore();
+      rethrow;
+    }
+    _loaded = true;
+    publish();
+  }
+
+  // Not read yet: whoever reads first starts from the snapshot of then.
+  void Function() _stage(UnifiedSnapshot snapshot) =>
+      _loaded ? _project(snapshot) : () {};
+
+  void Function() _project(UnifiedSnapshot snapshot) {
     final records = snapshot.media.toList(growable: false);
     final day = today();
     // History is append-only: an unchanged count is an unchanged set.
     if (records.length == _foldedCount && day == _foldedDay) return () {};
     final watch = Stopwatch()..start();
-    final next = _projection.update(records, today: day);
+    final next = _update(records, day);
     lastStageMicroseconds = watch.elapsedMicroseconds;
     folds++;
     return () {
@@ -92,11 +196,25 @@ class MediaStore {
     };
   }
 
+  /// A failed update may have taken in part of what it failed on, and would
+  /// skip that part the next time: start over then.
+  MediaState _update(List<MediaRecord> records, String day) {
+    try {
+      return _projection.update(records, today: day);
+    } catch (_) {
+      _projection = MediaProjection(
+        mergeNotes: mediaNotesMerge(unified.textEngine),
+      );
+      rethrow;
+    }
+  }
+
   /// Recompute day-dependent values (released Nexts) after midnight.
   void refoldForToday() {
+    if (!_loaded) return;
     final day = today();
     if (day == _foldedDay) return;
-    _state = _projection.update(_records, today: day);
+    _state = _update(_records, day);
     folds++;
     _foldedDay = day;
     _changes.notify();
@@ -141,6 +259,7 @@ class MediaStore {
   }) async {
     List<UnifiedEffectBuilder> build() {
       if (canCommit != null && !canCommit()) throw const StaleMediaState();
+      _loadNow(); // A write right after the open still sees everything.
       final changes = settleWatchedOut(_state, plan(_state));
       if (changes.isEmpty) throw const _EmptyMediaPlan();
       _checkBounds(changes);

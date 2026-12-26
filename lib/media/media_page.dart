@@ -2263,16 +2263,84 @@ class _AfterPickerState extends State<_AfterPicker> {
   }
 }
 
+/// The Media section while the store still loads (a moment, right after the
+/// app's start): the same toolbar in the same places, nothing to act on yet.
+class MediaLoadingPage extends StatelessWidget {
+  const MediaLoadingPage({
+    super.key,
+    this.error,
+    this.onRetry,
+    this.sectionMenu,
+    this.userName,
+    this.identityMenu,
+  });
+
+  /// Why loading failed (null: it still runs).
+  final String? error;
+  final VoidCallback? onRetry;
+  final Widget Function(bool compact)? sectionMenu;
+  final String? userName;
+  final Widget Function(Widget?)? identityMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget Function(bool) idle(String label, IconData icon) =>
+        (compact) => toolbarAction(
+          compact: compact,
+          label: label,
+          tooltip: label,
+          onPressed: null,
+          icon: Icon(icon),
+        );
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: sectionContentConstraints,
+          child: Column(
+            children: [
+              TaskToolbar(
+                userName: userName,
+                identityMenu: identityMenu ?? (_) => const SizedBox.shrink(),
+                sectionName: 'Media',
+                sectionIcon: Icons.video_library_outlined,
+                sectionMenu: sectionMenu,
+                filter: idle('Filter', Icons.filter_list),
+                inputModeAction: idle('Add', Icons.add),
+                undo: const SizedBox.shrink(),
+                undoAction: idle('Undo', Icons.undo),
+              ),
+              toolbarProgress(busy: error == null),
+              if (error != null) ...[
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text("Media can't be read: $error"),
+                ),
+                TextButton(onPressed: onRetry, child: const Text('Try again')),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Rebuilds [builder] with each published Media projection, and recomputes
-/// day-dependent values (released Nexts) at local midnight.
+/// day-dependent values (released Nexts) at local midnight. Until the store
+/// has loaded it shows [loading] and starts the load if nothing has.
 class MediaStoreBuilder extends StatefulWidget {
   const MediaStoreBuilder({
     super.key,
     required this.store,
     required this.builder,
+    this.loading,
   });
   final MediaStore store;
   final Widget Function(BuildContext, MediaState) builder;
+
+  /// [error] is set when the load failed; [retry] starts it again.
+  final Widget Function(BuildContext, String? error, VoidCallback retry)?
+  loading;
   @override
   State<MediaStoreBuilder> createState() => _MediaStoreBuilderState();
 }
@@ -2298,7 +2366,39 @@ class _MediaStoreBuilderState extends State<MediaStoreBuilder> {
     _unsubscribe = widget.store.listen(() {
       if (mounted) setState(() {});
     });
+    _load();
     _schedule();
+  }
+
+  String? _loadError;
+
+  void _load() {
+    final store = widget.store;
+    if (store.loaded) return;
+    _loadError = null;
+    unawaited(
+      store.load().then<void>(
+        (_) {},
+        onError: (Object error) {
+          if (!mounted || !identical(store, widget.store)) return;
+          setState(() => _loadError = failureMessage(error));
+        },
+      ),
+    );
+  }
+
+  Widget _loading(BuildContext context) {
+    void retry() => setState(_load);
+    final custom = widget.loading;
+    if (custom != null) return custom(context, _loadError, retry);
+    return Center(
+      child: _loadError == null
+          ? const CircularProgressIndicator()
+          : TextButton(
+              onPressed: retry,
+              child: Text("Media can't be read: $_loadError. Try again"),
+            ),
+    );
   }
 
   void _schedule() {
@@ -2320,8 +2420,9 @@ class _MediaStoreBuilderState extends State<MediaStoreBuilder> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.builder(context, widget.store.state);
+  Widget build(BuildContext context) => widget.store.loaded
+      ? widget.builder(context, widget.store.state)
+      : _loading(context);
 }
 
 /// The Filter menu's choice of a Backlog queue (the view and its queue).

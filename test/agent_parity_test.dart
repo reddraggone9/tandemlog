@@ -101,6 +101,8 @@ const excluded = {
   'retryTextOperation',
   'initializeSharedText',
   'migrateOccurrenceDates',
+  // Reads what the workspace holds; writes nothing.
+  'load',
   'renameDevice',
   'sealWarmCaches',
 };

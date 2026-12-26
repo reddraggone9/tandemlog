@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:tandemlog/agent/agent_workspace.dart';
 import 'package:tandemlog/agent/cli.dart';
 import 'package:tandemlog/agent/mcp_server.dart';
@@ -76,6 +77,31 @@ void main() {
     expect(r['actions'], hasLength(1), reason: '$r');
     return (r['affected'] as List).first['id'] as String;
   }
+
+  test('history repairs a damaged local copy of a Media row', () async {
+    await people();
+    final id = await add('Lantern Road', ['--for', 'Kim']);
+    // Never the newest row: an open compares that one with the log.
+    await add('Glass Harbor', ['--for', 'Kim']);
+    final file = Directory('${root.path}/data')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .singleWhere((f) => f.path.endsWith('/local.sqlite'));
+    final db = sqlite3.open(file.path);
+    final table = db
+        .select(
+          "SELECT name FROM sqlite_schema WHERE type='table' AND name GLOB 'history_*_records'",
+        )
+        .single['name'];
+    db.execute(
+      "UPDATE $table SET raw=replace(raw,'\"ops\"','\"opz\"') WHERE seq=(SELECT min(seq) FROM $table WHERE substr(typed,1,1)='M')",
+    );
+    expect(db.updatedRows, 1);
+    db.close();
+    final (code, out) = await cli(['history', id, '--format', 'json']);
+    expect(code, 0, reason: out);
+    expect(out, contains('media.entry'));
+  });
 
   test('no default person: commands for a person need --for', () async {
     await people();

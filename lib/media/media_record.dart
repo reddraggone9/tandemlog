@@ -417,6 +417,17 @@ class MediaRecord {
     );
   }
 
+  /// An operation the history store rebuilt from its proven line, content
+  /// hash included. Its text is written only if something asks for it.
+  factory MediaRecord.stored(CurrentOperation operation) {
+    if (operation.module != mediaModule ||
+        !mediaFamilies.contains(operation.family) ||
+        operation.revision != mediaRevision) {
+      throw const FormatException('Unsupported stored Media operation.');
+    }
+    return MediaRecord._(operation, hash: operation.contentHash);
+  }
+
   factory MediaRecord({
     required String space,
     required String writer,
