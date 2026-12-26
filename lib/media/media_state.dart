@@ -3942,7 +3942,8 @@ class MediaState {
   final _latelySeen = <(String, String, bool), bool>{};
 
   /// Whether show or season [e] is in [person]'s lists only by what they shared
-  /// until one of them went on with it alone (Move to Solo, of it or its show):
+  /// until one of them went on with it alone (Move to Solo, of it, its show or a
+  /// season of it):
   /// that is no viewing of their own. It is theirs by an episode watched on their
   /// own in the three months before that, or by any after it. Two sources can
   /// have one evening a day apart, so that is still one evening.
@@ -3952,8 +3953,12 @@ class MediaState {
         final day = q == null
             ? null
             : [
-                q._movedOut[e.id],
-                if (e.type == 'Season') q._movedOut[_showOf(e)?.id],
+                // A season moved leaves nothing of its show either.
+                for (final x
+                    in e.type == 'Show'
+                        ? showEntriesOf(e)
+                        : [e, if (e.type == 'Season') ?_showOf(e)])
+                  q._movedOut[x.id],
               ].nonNulls.fold<String?>(
                 null,
                 (a, b) => a == null || b.compareTo(a) > 0 ? b : a,

@@ -525,6 +525,24 @@ void main() {
       expect(x.lists(dana), isEmpty);
     });
 
+    test('a season that waits there: neither it nor its show is left to the '
+        'other', () {
+      final x = _Show();
+      x.ops.apply(
+        (s) =>
+            queueEntryChanges(s, kim, 'Together', x.season, household: _both),
+      );
+      x
+        ..source(_eps(3), '2026-12-10', kim)
+        ..source(_eps(3), '2026-12-10', dana);
+      expect(x.lists(dana), ['Together Kelp Street: Season 1']);
+      x.move(x.season);
+      expect(x.lists(), ['Solo Kelp Street: Season 1']);
+      expect(x.lists(dana), isEmpty);
+      x.ops.today = '2027-06-01';
+      expect(x.lists(dana), isEmpty);
+    });
+
     test('a game they play together; the platform and goal go along', () {
       final ops = MediaOps(today: _today);
       final id = ops.add('Copper Isles');
