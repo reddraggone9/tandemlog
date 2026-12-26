@@ -320,6 +320,8 @@ class LocalProfileDatabase {
         throw const LocalDatabaseFailure('Durable WAL mode is unavailable.');
       }
       db.execute('PRAGMA synchronous=FULL');
+      // Notes for the running app (which task rows a change wrote) need no file.
+      db.execute('PRAGMA temp_store=MEMORY');
       if (idleCheckpoint != null) {
         db.execute('PRAGMA wal_autocheckpoint=$idleCheckpointBackstopPages');
       }

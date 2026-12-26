@@ -128,6 +128,8 @@ when its complete canonical raw set equals the visible candidate. Hidden or
 rejected candidates cannot initialize visible SQL state. Lookup indexes are
 created after validated rows replace old cache rows.
 
+(Since 2026-12-26 the proof is written with every change, not at a clean close:
+[history-store.md](history-store.md), "Task projection proof".)
 A clean-close witness binds canonical Task input, manifest, format generation,
 native support, typed cache rows and readiness. It is created only after queue
 drain and equality with the independent validator, and consumed durably before

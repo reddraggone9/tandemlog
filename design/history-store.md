@@ -45,15 +45,20 @@ A long-lived agent process (the MCP server, [agent interface](agent-interface.md
 
 ## Task projection proof
 
-The Task projection witness (`app5.task.cache.<key>`) no longer carries a digest of the projection rows. Instead, SQLite triggers on the nine sealed projection tables delete the witness in the same statement as any row change (for the metadata table, only its two sealed keys). A witness present at open therefore proves the rows are unchanged since the seal, and the open checks the event/row bijection and canonical revision but does not re-hash the projection (request, 2026-11-05: no full re-verification at start). The open requires all 27 triggers to exist; an older witness generation takes the strict path once.
+The rows of the Task projection stay in the profile between starts. The proof (`app5.task.cache.<key>`, generation 7) says they may be used as they are: generation, manifest digest, native-text flag, the number of events, and the ids still waiting for other records (normally none). At open its events must be exactly that many and each byte-identical to the record in the history store; rows are not re-hashed (request, 2026-11-05: no full re-verification at start).
 
-**How it stays valid (2026-12-26).** A stopped process must not cost the next start its proof, whichever way the app was left. Until then every open deleted the witness it used and only a trip to the background or a normal close wrote a new one, so a kill in front, or Back where Android finishes the activity (it keeps an app that was started from the launcher), made the next start replay all Tasks: 20 s on a Pixel 6a.
+**It is written with the change (2026-12-26).** One SQLite transaction holds the change's records, protected heads, projected rows and the new proof. So there is no moment in which a stopped process leaves changed rows without a proof, nothing runs afterwards, and an open with nothing new writes nothing. Before this, every row change deleted the proof, the app compared all rows and wrote a new one 0.3 s after the last change, and each open marked the proof until its first list: a kill in between cost a rebuild of all Tasks (10 s on a Pixel 6a).
 
-- An open marks the witness (`opening:` before the proof) in place of deleting it, and the app takes the mark off after its first list (`keepWarmProof`). Only an unmarked proof restores anything, so a start that dies on a restored state is followed by a strict one. A row change in between has deleted the marked witness, and then there is nothing to unmark.
-- Soon (0.3 s) after the last change to Tasks, the app seals again (`sealWarmCachesInSteps`): the same comparison as at close, 100 rows per step, each step its own turn in the queue. The witness row holds that run's token (`sealing:`) meanwhile, so the triggers that delete a witness on any row change also end the run.
-- Pause and close still seal in one go, and skip it when a valid witness is there.
+**What it still protects against.** SQLite's transactions keep the database consistent with itself, not with the log or the code:
 
-What still takes the strict path: a kill within about half a second of a change, a start that never reached its list, and the first open after an update that changes a generation.
+- *Two projections must agree.* The live rows and the validator's in-memory rows are projected apart. Both sides note, through temporary triggers, the primary keys they write; before the commit those rows (and all positions, when the order was rebuilt) are compared. A difference means no proof, now or after later changes, and the next open rebuilds. Everything is compared only when the rows were built whole. Only the order of keys within a JSON object may differ.
+- *Any other writer.* Permanent triggers on the nine tables (27, all required at open) delete the proof with any row change; only the step above writes a new one.
+- *A failed open or first list.* If an open fails, or the first list cannot be built, after stored rows were taken over, the proof is deleted then (`distrustStoredRows`), so the next open rebuilds. This replaces the mark every open used to write. A process that merely stops is no evidence against the rows.
+- *Other code.* Bump `TaskSemanticValidator._proofGeneration` when a change makes the same records project to different rows. Generation 6 (2026.12.1 and earlier) is still accepted, because it proves the same rows; drop that when no such device is left.
+
+Reading a task must not write its rows. Text checkpoints and views are written only when they differ, or opening an editor would delete the proof.
+
+Pause and close write a proof only if there is none. What still takes the strict path: the first open of a folder, a changed generation, a failed open, and a kill while an own action whose write to the log failed is still unconfirmed and other records arrived meanwhile.
 
 ## What each check catches and misses
 
@@ -66,7 +71,8 @@ What still takes the strict path: a kill within about half a second of a change,
 | Stored row contents other than the last record | — | Damage to other `raw` or `typed` values inside the store (SQLite page damage, a bug). They are served as stored until Verify Logs rewrites them or a generation bump rebuilds the store |
 | Directory listing (every open) | Sync-conflict copies, unknown or legacy files, a missing expected writer file; symlinks and non-regular files on local folders (the listing does not follow links, and only an entry it saw as a regular file skips the per-writer no-follow check before reuse) | — |
 | Catch-up and own-file validation | Everything for new bytes: UTF-8, canonical JSON, record hash, chain continuity from the sealed head, sequence/clock order, semantic rules | — |
-| Task witness triggers | Any change to a sealed projection row after the seal, including unsaved text intent | Changes made with triggers disabled or by another program |
+| Task proof triggers | Any change to a projection row that the app's own change did not make and compare | Changes made with triggers disabled or by another program |
+| Comparison before the commit | A row the live and the validating projection computed differently | The same wrong row computed on both sides (a code fault: bump the generation) |
 
 ## Consequences
 

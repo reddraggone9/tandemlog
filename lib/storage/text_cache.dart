@@ -59,6 +59,14 @@ class TextCache {
           ),
     );
 
+  /// Reading a task materializes its text again, usually to the same row; then
+  /// nothing is written, and the proof of the stored rows stays
+  /// (design/history-store.md, "Task projection proof").
+  String get _putField =>
+      'INSERT INTO ${tables.textFields} VALUES (?,?,?,?,?,?,?,?,?) '
+      'ON CONFLICT(entity,field) DO UPDATE SET context=excluded.context,codec=excluded.codec,adapter=excluded.adapter,seed_hash=excluded.seed_hash,state=excluded.state,state_hash=excluded.state_hash,frontier=excluded.frontier '
+      'WHERE (context,codec,adapter,seed_hash,state,state_hash,frontier) IS NOT (excluded.context,excluded.codec,excluded.adapter,excluded.seed_hash,excluded.state,excluded.state_hash,excluded.frontier)';
+
   TextActorRegistry _actors() {
     _ensureUsable();
     return _transactionActors ?? _loadActors();
@@ -143,10 +151,7 @@ class TextCache {
         texts[entry.key] = field.text;
       }
       for (final row in rows) {
-        db.execute(
-          'INSERT OR REPLACE INTO ${tables.textFields} VALUES (?,?,?,?,?,?,?,?,?)',
-          row,
-        );
+        db.execute(_putField, row);
       }
       view.addAll(texts);
       return;
@@ -277,10 +282,7 @@ class TextCache {
       );
     }
     for (final row in rows) {
-      db.execute(
-        'INSERT OR REPLACE INTO ${tables.textFields} VALUES (?,?,?,?,?,?,?,?,?)',
-        row,
-      );
+      db.execute(_putField, row);
     }
     view.addAll(texts);
   }
@@ -431,6 +433,8 @@ class TextCache {
       visibleUtf16: field == 'title' ? 500 : 10000,
     );
     final applied = <String>{};
+    // Packets the stored checkpoint already holds; null: none is usable.
+    int? stored;
     NativeTextMaterializer candidate;
     if (cached.isEmpty) {
       candidate = _materializer(seed: seed, limits: limits);
@@ -472,6 +476,7 @@ class TextCache {
             seed: NativeTextState.fromBytes(bytes),
             limits: limits,
           );
+          stored = applied.length;
         } on NativeTextException {
           applied.clear();
           candidate = _materializer(seed: seed, limits: limits);
@@ -523,23 +528,23 @@ class TextCache {
         );
       }
       final snapshot = candidate.read();
+      view[field] = snapshot.text;
+      // Nothing to add to the checkpoint. Encoding it again can give other
+      // bytes for the same text; a read must not change stored rows.
+      if (stored == applied.length) return;
       final state = candidate.fullState.bytes;
       final frontier = applied.toList()..sort();
-      db.execute(
-        'INSERT OR REPLACE INTO ${tables.textFields} VALUES (?,?,?,?,?,?,?,?,?)',
-        [
-          entity,
-          field,
-          context.hash,
-          'yrs-v1',
-          1,
-          context.seedHash,
-          state,
-          sha256.convert(state).toString(),
-          jsonEncode(frontier),
-        ],
-      );
-      view[field] = snapshot.text;
+      db.execute(_putField, [
+        entity,
+        field,
+        context.hash,
+        'yrs-v1',
+        1,
+        context.seedHash,
+        state,
+        sha256.convert(state).toString(),
+        jsonEncode(frontier),
+      ]);
     } finally {
       candidate.close();
     }

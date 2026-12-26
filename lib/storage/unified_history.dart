@@ -377,31 +377,42 @@ final class UnifiedHistory {
       verifiesTaskRevision(candidate, revision) &&
       (_semanticValidator?.copyProjectionTo(store, candidate.tasks) ?? false);
 
-  Future<void> sealTaskProjectionCache(TaskStore store) async {
+  /// [TaskSemanticValidator.renewProof], inside the caller's transaction.
+  void Function()? renewTaskProjectionProof(
+    TaskStore store,
+    UnifiedSnapshot candidate,
+  ) => _semanticValidator?.renewProof(store, candidate);
+
+  void compareWholeTaskProjection(TaskStore store) =>
+      _semanticValidator?.compareWhole(store);
+
+  /// Writes the proof for the admitted state if it has none.
+  void sealTaskProjection(TaskStore store) {
+    void Function()? written;
     profile.transaction(() {
-      _semanticValidator?.sealCleanCache(
-        store.db,
-        store.tables,
-        snapshot.tasks,
-      );
+      written = renewTaskProjectionProof(store, snapshot);
     });
+    written?.call();
   }
 
-  /// [TaskStore.keepWarmProof] on this history's profile.
-  bool keepTaskProjectionProof() {
-    var kept = false;
-    profile.transaction(
-      () =>
-          kept = _semanticValidator?.keepOpenedProof(profile.database) ?? false,
-    );
-    return kept;
+  /// [TaskSemanticValidator.dropReusedProof].
+  /// [quiet]: another failure is on its way and must stay the one reported.
+  void dropReusedTaskProjectionProof({bool quiet = false}) {
+    try {
+      _semanticValidator?.dropReusedProof();
+    } catch (_) {
+      if (!quiet) rethrow;
+    }
   }
 
-  /// [TaskSemanticValidator.sealSteps] for the state admitted now.
-  Iterator<bool> taskProjectionSealSteps(TaskStore store) =>
-      (_semanticValidator?.sealSteps(store.db, store.tables, snapshot.tasks) ??
-              const <bool>[])
-          .iterator;
+  // Diagnostics: how the proofs of this session were compared.
+  int get wholeTaskProjectionComparisons =>
+      _semanticValidator?.wholeProjectionComparisons ?? 0;
+  int get touchedTaskRowComparisons =>
+      _semanticValidator?.touchedRowComparisons ?? 0;
+  int get fullTaskProjectionRebuilds => _semanticValidator?.fullRebuilds ?? 0;
+
+  void taskProjectionTakenOver() => _semanticValidator?.takenOver();
 
   /// Records restored from the history store at open (none on a strict open).
   int decodedCacheReuses = 0;
@@ -974,6 +985,7 @@ final class UnifiedHistory {
       await result.refresh();
       return result;
     } catch (_) {
+      result.dropReusedTaskProjectionProof(quiet: true);
       profile.releaseWorkspace(result._lease);
       rethrow;
     }
@@ -1856,12 +1868,15 @@ final class UnifiedHistory {
         [_locationKey, locationBinding],
       );
       profile.database.execute(
-        'INSERT INTO protected_app_workspaces VALUES (?,?,?,?) ON CONFLICT(space) DO UPDATE SET observed=excluded.observed',
+        'INSERT INTO protected_app_workspaces VALUES (?,?,?,?) ON CONFLICT(space) DO UPDATE SET observed=excluded.observed WHERE observed<>excluded.observed',
         [current.space, current.epoch, rawManifest, canonicalDataJson(owners)],
       );
+      // An open that finds nothing new changes no row, and so writes nothing.
       for (final row in heads) {
         profile.database.execute(
-          'INSERT OR REPLACE INTO protected_app_heads VALUES (?,?,?,?,?,?,?,?)',
+          'INSERT INTO protected_app_heads VALUES (?,?,?,?,?,?,?,?) '
+          'ON CONFLICT(space,epoch,writer) DO UPDATE SET sequence=excluded.sequence,hash=excluded.hash,bytes=excluded.bytes,digest=excluded.digest,published=excluded.published '
+          'WHERE (sequence,hash,bytes,digest,published) IS NOT (excluded.sequence,excluded.hash,excluded.bytes,excluded.digest,excluded.published)',
           row,
         );
       }
