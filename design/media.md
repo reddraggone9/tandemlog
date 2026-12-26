@@ -812,9 +812,26 @@ plan runs on the freshly admitted state inside the profile queue, `canCommit`
 is checked inside the append, an empty plan writes nothing. `undo(records)`
 writes one `media.undo` per operation of an action (one Undo). Change
 builders (`media_changes.dart`) write only fields that differ. Media effects
-are never mixed with Task or Food effects in one action. The history store
-keeps typed Media fields like Task/Food, so a warm start does not re-hash
-them.
+are never mixed with Task or Food effects in one action.
+
+**Loading (request 2026-12-25: a start must not pay for Media).** Opening a
+workspace reads no Media operation: the history store hands each live Media
+action over as bytes with its identities
+([history-store.md](history-store.md) "Media rows"). `MediaStore.load()`
+decodes and projects them on another isolate; the app calls it after the first
+list has shown, or during the open when Media is the section it opens in, and
+an open screen shows `MediaLoadingPage` until then. `state`, `records` and
+writes work before that too: the first of them reads everything on the spot,
+so no caller (the agent CLI, an early write) ever plans against partial data.
+A stored row that can't be read makes the load read the logs again, which
+rewrites the rows; a synchronous reader drops the store, and the next open is
+strict. The other isolate has no native text engine, so notes whose saves
+diverged are merged when its result is taken over.
+
+Paging rows out of SQLite instead was measured and set aside: a page of 40
+takes 0.4 ms, but Backlog order, Next, run and list progress, group counts and
+"released" need the whole library's current values, so the paged table would
+be a second projection to keep right, for the same start.
 
 ## 5. Import plan
 
@@ -887,7 +904,7 @@ set`, `auto --source`, `setting set`, `import` (planned), `undo`.
 
 ## 7. Performance
 
-Media adds no idle or background work. Writes and Undo refold only what they
+Media adds no idle work, and one background load after the start (§4). Writes and Undo refold only what they
 touch (§3); person views are derived lazily once per published projection.
 Coverage: [performance-gate.md](performance-gate.md#media-coverage-added-2026-12-09)
 (family `media-tracker`, a synthetic r2 library of 600 games, 2,000 parts, 45

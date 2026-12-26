@@ -395,7 +395,9 @@ host): rebuild 13–22ms, views under 1ms, Start 8–10ms, Undo 9–15ms, where 
 Move some measured 8–10/9–13ms on the same host. Before the list sort used
 precomputed keys, Start measured 25ms; that was fixed, not budgeted. Import
 admission on a phone is timed by hand at RC time; `startup.*` fixtures carry
-no Media history. Qualification on the reference host is pending.
+no Media history (the native cold start does, since 2026-12-26).
+`media.projection.rebuild` times the open plus the first read of Media, a whole
+fold as before; the app does that on another isolate. Qualification on the reference host is pending.
 
 **With the UI (2026-12-09, budgets declared before any measurement).** The
 view labels now run the production row builders the screens render
@@ -532,8 +534,12 @@ workspace. **Budget remains 1,000 ms median**; only the household may change it.
 220 Task edits and 560 completions, plus 530 Food add actions (17 multi-adds),
 104 container edits, 92 removals, 148 product edits and eight purchase imports
 with 34 lines. Four writers use the production Task/Food APIs, one action per
-record. The synthetic reference shape contains **3,667 records / 6,419,277 bytes
-in four files** in the diagnostic fixture, with 522 active containers in 483 Food rows, 551 products and 34
+record. **Media (2026-12-26):** one peer then imports a library of a real one's
+size, 8,800 entries and 200 lists with runs and a queue in ten actions, and
+writes 700 single updates (`tool/synthetic_media.dart`): about 10,000
+operations. A real library had taken a phone's start from 1.2 to 3.1 s
+while this case, without Media, stayed green. The fixture is 4,377 records /
+8.0 MB in four files, with 522 active containers in 483 Food rows, 551 products and 34
 purchases. Random fixture identities can change byte lengths and grouping; every
 measurement retains its own authoritative receipt. The seeded Task projection
 contains 2,000 Tasks plus one person (560 completed Tasks remain in that
@@ -547,6 +553,9 @@ nonzero receipt on every strict and warm launch. Food counts are emitted **after
 the first-list marker, outside the timer; Food admission itself remains inside
 workspace opening. Food attachment under 1 ms is not total Food startup cost.
 A Task-only fixture or missing/mismatched Food evidence cannot satisfy this case.
+`TANDEMLOG_MEDIA`, printed when Media has loaded after the first list, must match
+the fixture's counts too, and must say that nothing of Media had been decoded or
+projected when the list showed. Its `ms` is reported, not budgeted.
 
 ### Timing boundaries and source binding
 
