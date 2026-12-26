@@ -407,7 +407,15 @@ void main() {
         "CREATE TEMP TRIGGER fault BEFORE INSERT ON main.$views WHEN json_extract(NEW.raw,'\$.title')='Synthetic hit' "
         'BEGIN SELECT RAISE(IGNORE); END',
       );
-      await add(store, 'Synthetic hit');
+      // An edit, so the order is not compared as well.
+      final task = store.rows.lastWhere((r) => r['kind'] == 'task')['id'];
+      await store.editNativeFixtureTask(task as String, {
+        'title': 'Synthetic hit',
+      });
+      expect(
+        store.rows.map((r) => r['title']),
+        isNot(contains('Synthetic hit')),
+      );
       expect(proof(store), isNull);
       store.db.execute('DROP TRIGGER temp.fault');
       await expectRebuiltAndRight('${root.path}/profile');
