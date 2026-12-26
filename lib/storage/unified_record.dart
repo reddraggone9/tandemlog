@@ -218,6 +218,18 @@ final class StoredMediaAction {
   late final Uint8List line;
   bool get isDecoded => _records != null;
 
+  /// The same action over its own copy of the line: [line] is a view into the
+  /// writer's whole file, which a message to another isolate would copy.
+  StoredMediaAction detached() => StoredMediaAction._(
+    space: space,
+    writer: writer,
+    firstId: firstId,
+    length: length,
+    base: _base,
+    previousHash: previousHash,
+    hashes: _hashes,
+  )..line = Uint8List.fromList(line);
+
   int idAt(int index) => firstId + index;
   EventClock clockAt(int index) => EventClock(_base + BigInt.from(index));
   String hashAt(int index) =>

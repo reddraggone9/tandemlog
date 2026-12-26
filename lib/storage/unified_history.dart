@@ -387,7 +387,6 @@ final class UnifiedHistory {
     });
   }
 
-
   /// Records restored from the history store at open (none on a strict open).
   int decodedCacheReuses = 0;
 

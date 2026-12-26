@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import '../storage/unified_history.dart';
 import '../text/native_text_engine.dart';
@@ -142,12 +144,47 @@ class MediaStore {
   static Future<(List<List<MediaRecord>>, MediaProjection)> _projectAside(
     List<StoredMediaAction> actions,
     String today,
-  ) => Isolate.run(() {
-    final records = [for (final a in actions) a.decode()];
+  ) => Isolate.run(() async {
+    final records = await _decodeInParts(actions);
     final projection = MediaProjection()
       ..update(records.expand((r) => r), today: today);
     return (records, projection);
   }, debugName: 'tandemlog-media-load');
+
+  /// Decoding is most of the work and falls apart into actions: up to
+  /// [_loadWorkers] at once, parts of about equal bytes, order kept.
+  static Future<List<List<MediaRecord>>> _decodeInParts(
+    List<StoredMediaAction> actions,
+  ) async {
+    final bytes = actions.fold<int>(0, (n, a) => n + a.line.length);
+    final share = math.max(256 << 10, bytes / _loadWorkers);
+    final parts = <List<StoredMediaAction>>[[]];
+    var taken = 0;
+    for (final a in actions) {
+      if (taken >= share * parts.length) parts.add([]);
+      parts.last.add(a.detached());
+      taken += a.line.length;
+    }
+    if (parts.length == 1) return _decodePart(parts.single);
+    return [
+      for (final part in await Future.wait([
+        for (final part in parts) _decodePartAside(part),
+      ]))
+        ...part,
+    ];
+  }
+
+  static final _loadWorkers = math.max(
+    1,
+    math.min(3, Platform.numberOfProcessors - 1),
+  );
+  static Future<List<List<MediaRecord>>> _decodePartAside(
+    List<StoredMediaAction> part,
+  ) =>
+      Isolate.run(() => _decodePart(part), debugName: 'tandemlog-media-decode');
+  static List<List<MediaRecord>> _decodePart(List<StoredMediaAction> part) => [
+    for (final a in part) a.decode(),
+  ];
 
   /// Projects the published snapshot unless that is done; what [load] already
   /// projected is recognised, so only newer operations are applied.
