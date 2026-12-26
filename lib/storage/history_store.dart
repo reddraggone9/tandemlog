@@ -19,8 +19,9 @@ final class HistorySeal {
 /// ([length] excludes the LF).
 typedef StoredRecord = ({UnifiedRecord record, int start, int length});
 
-/// A stored row before decoding.
-typedef StoredRow = ({int start, int length, String raw, String typed});
+/// A stored row before decoding: its line and typed column as UTF-8, so an
+/// open copies bytes and converts none of them on its own isolate.
+typedef StoredRow = ({int start, int length, Uint8List raw, Uint8List typed});
 
 /// Request 11-05: the profile database holds the whole decoded history as rows,
 /// appended in the same transaction that advances `protected_app_heads`, so a
@@ -39,13 +40,60 @@ final class HistoryStore {
 
   /// Bump when record decoding, the typed field layout or admission rules
   /// change so that stored rows are no longer equivalent to a strict decode.
-  static const generation = 3;
+  static const generation = 4;
 
   final Database db;
   final String key;
   String get _records => 'history_${key}_records';
   String get _seals => 'history_${key}_seals';
   String get _bindingKey => 'app5.store.$key';
+
+  /// The binding [newBinding] would have had in generation 3, whose rows
+  /// [upgrade] can bring forward.
+  static String _previousBinding(String newBinding) {
+    final parts = jsonDecode(newBinding) as List;
+    return jsonEncode([3, ...parts.skip(1)]);
+  }
+
+  /// Brings a generation 3 store to [newBinding] in place, so an app update
+  /// doesn't cost a strict open of the whole history: generation 4 differs
+  /// only in how Media actions fill the typed column. True when done.
+  bool upgrade(String newBinding) {
+    if (readBinding() != _previousBinding(newBinding)) return false;
+    db.execute('SAVEPOINT history_store_upgrade');
+    try {
+      final rows = db.select(
+        'SELECT writer,seq FROM $_records WHERE instr(typed, ?)',
+        [',[["media",['],
+      );
+      for (final row in rows) {
+        final key = [row['writer'], row['seq']];
+        final stored = db
+            .select(
+              'SELECT raw,typed FROM $_records WHERE writer=? AND seq=?',
+              key,
+            )
+            .single;
+        final record = UnifiedDecodedCache.restoreStored([
+          (stored['raw'] as String, stored['typed'] as String),
+        ]).single;
+        db.execute('UPDATE $_records SET typed=? WHERE writer=? AND seq=?', [
+          UnifiedDecodedCache.typedFields(record),
+          ...key,
+        ]);
+      }
+      db.execute('UPDATE profile_metadata SET value=? WHERE key=?', [
+        newBinding,
+        _bindingKey,
+      ]);
+      db.execute('RELEASE history_store_upgrade');
+      return true;
+    } catch (_) {
+      db.execute('ROLLBACK TO history_store_upgrade');
+      db.execute('RELEASE history_store_upgrade');
+      return false; // The open is strict and rebuilds the store.
+    }
+  }
 
   static String binding({
     required String space,
@@ -118,7 +166,7 @@ final class HistoryStore {
     int after = 0,
   }) {
     final rows = db.select(
-      'SELECT seq,start_offset,length,hash,raw,typed FROM $_records WHERE writer=? AND seq>? ORDER BY seq',
+      'SELECT seq,start_offset,length,hash,CAST(raw AS BLOB) AS raw,CAST(typed AS BLOB) AS typed FROM $_records WHERE writer=? AND seq>? ORDER BY seq',
       [writer, after],
     );
     if (after < 0 || rows.length != seal.sequence - after) return null;
@@ -128,8 +176,8 @@ final class HistoryStore {
       result.add((
         start: row['start_offset'] as int,
         length: row['length'] as int,
-        raw: row['raw'] as String,
-        typed: row['typed'] as String,
+        raw: row['raw'] as Uint8List,
+        typed: row['typed'] as Uint8List,
       ));
     }
     if (rows.isNotEmpty && rows.last['hash'] != seal.hash) return null;
@@ -152,7 +200,7 @@ final class HistoryStore {
   /// Restores [rows] without re-hashing: trust comes from the seal and the
   /// open's fast check (request 11-05). Pure, so it may run in another isolate.
   static List<UnifiedRecord> decode(List<StoredRow> rows) =>
-      UnifiedDecodedCache.restoreStored([
+      UnifiedDecodedCache.restoreRows([
         for (final row in rows) (row.raw, row.typed),
       ]);
 

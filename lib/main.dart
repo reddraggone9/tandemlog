@@ -541,6 +541,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           );
         }
       }
+      // Nothing Media-specific ran before this frame; bring it in now, on
+      // another isolate, so it is there when someone switches to it. A
+      // failure shows, and can be tried again, where Media is used.
+      mediaStore?.load().ignore();
       // Lists came from the stored state; apply other devices' newer records
       // now (request, 11-05: usable during catch-up).
       if (store?.unified?.catchUpPending ?? false) importer?.request();
@@ -783,6 +787,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     store = opened;
     foodStore = session.food;
     mediaStore = session.media;
+    // The section the app opens in: don't wait for the first frame.
+    if (settings!.lastSection == AppSection.media) {
+      session.media.load().ignore();
+    }
     foodError = null;
     expandedChecklists = expanded;
     _bindWorkspaceState();
@@ -1221,6 +1229,13 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     final undo = mediaUndoHistory.latest;
     return MediaStoreBuilder(
       store: origin,
+      loading: (context, error, retry) => MediaLoadingPage(
+        error: error,
+        onRetry: retry,
+        sectionMenu: _sectionMenu,
+        userName: name,
+        identityMenu: (child) => _identityMenu(users, child: child),
+      ),
       builder: (context, state) => MediaPage(
         key: mediaPageKey,
         state: state,
@@ -3289,6 +3304,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   /// Activity log Open: shows the item's section, clears search and the
   /// filters that would hide it, and opens it as a tap would.
   Future<void> _openFromActivity(String id) async {
+    await mediaStore?.load();
+    if (!mounted) return;
     final media = mediaStore?.state.entries[id];
     if (media != null && !media.deleted) {
       if (!mediaVisible) await _switchModule(AppSection.media);

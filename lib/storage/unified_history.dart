@@ -165,7 +165,13 @@ class UnifiedSnapshot {
   /// dependencies: an action's frontier already delivers what it names, and
   /// the projection ignores a reference to a missing item.
   Iterable<MediaRecord> get media =>
-      effects.where((e) => e.media != null).map((e) => e.media!);
+      effects.where((e) => e.isMedia).map((e) => e.media!);
+
+  /// The admitted Media actions still kept as stored bytes.
+  List<StoredMediaAction> get storedMedia => [
+    for (final r in records)
+      if (r.sequence <= (published[r.writer] ?? 0)) ?r.storedMedia,
+  ];
   Iterable<FoodOperation> get food => effects
       .where(
         (e) => e.food != null && foodAdmission.readyIds.contains(e.food!.id),
@@ -381,6 +387,7 @@ final class UnifiedHistory {
     });
   }
 
+
   /// Records restored from the history store at open (none on a strict open).
   int decodedCacheReuses = 0;
 
@@ -444,7 +451,10 @@ final class UnifiedHistory {
     if (folder is! BoundedRangeLogFolder) return null;
     final range = folder as BoundedRangeLogFolder;
     try {
-      if (_store.readBinding() != _storeBinding(current)) return null;
+      final binding = _storeBinding(current);
+      if (_store.readBinding() != binding && !_store.upgrade(binding)) {
+        return null;
+      }
       final seals = _store.readSeals();
       final heads = profile.database.select(
         'SELECT writer,sequence,hash,bytes FROM protected_app_heads WHERE space=? AND epoch=?',
@@ -558,7 +568,7 @@ final class UnifiedHistory {
         if (prior != null) builder.add(prior.bytes);
         for (final row in rows) {
           builder
-            ..add(utf8.encode(row.raw))
+            ..add(row.raw)
             ..addByte(10);
           if (frames.due) await frames.pause();
         }
@@ -581,13 +591,20 @@ final class UnifiedHistory {
         final defer = _deferPeerCatchUp && owner != writer;
         if (defer && suffix.isNotEmpty) catchUp = true;
         if (!defer) builder.add(suffix);
+        final added = records[owner]!;
         final ownerRecords = List<UnifiedRecord>.unmodifiable([
           ...?prior?.records,
-          ...records[owner]!,
+          ...added,
         ]);
-        final bytes = Uint8List.fromList(
-          builder.takeBytes(),
-        ).asUnmodifiableView();
+        final owned = Uint8List.fromList(builder.takeBytes());
+        for (final (i, row) in rows.indexed) {
+          added[i].storedMedia?.line = Uint8List.sublistView(
+            owned,
+            row.start,
+            row.start + row.length,
+          );
+        }
+        final bytes = owned.asUnmodifiableView();
         result[owner] = (
           records: ownerRecords,
           bytes: bytes,
@@ -635,10 +652,15 @@ final class UnifiedHistory {
   /// concurrently.
   static Future<({Map<String, List<UnifiedRecord>> records, int parts})>
   _decodeStoredRows(Map<String, List<StoredRow>> rows) async {
+    // A Media row costs its header only, and its line stays here.
+    int cost(StoredRow row) => UnifiedDecodedCache.isMediaRow(row.typed)
+        ? 512
+        : row.raw.length + row.typed.length;
+    final none = Uint8List(0);
     var chars = 0;
     for (final list in rows.values) {
       for (final row in list) {
-        chars += row.raw.length + row.typed.length;
+        chars += cost(row);
       }
     }
     final workers = math.max(
@@ -655,7 +677,7 @@ final class UnifiedHistory {
     for (final MapEntry(key: owner, value: list) in rows.entries) {
       var from = 0;
       for (var i = 0; i < list.length; i++) {
-        taken += list[i].raw.length + list[i].typed.length;
+        taken += cost(list[i]);
         if (taken >= share * parts.length && parts.length < workers) {
           parts.last.add((owner, from, i + 1));
           parts.add([]);
@@ -665,23 +687,29 @@ final class UnifiedHistory {
       if (from < list.length) parts.last.add((owner, from, list.length));
     }
     if (parts.last.isEmpty) parts.removeLast();
-    List<List<UnifiedRecord>> decodePart(List<(String, int, int)> part) => [
+    List<List<StoredRow>> input(List<(String, int, int)> part) => [
       for (final (owner, from, to) in part)
-        HistoryStore.decode(rows[owner]!.sublist(from, to)),
+        [
+          for (final row in rows[owner]!.getRange(from, to))
+            UnifiedDecodedCache.isMediaRow(row.typed)
+                ? (
+                    start: row.start,
+                    length: row.length,
+                    raw: none,
+                    typed: row.typed,
+                  )
+                : row,
+        ],
     ];
     List<List<List<UnifiedRecord>>> decoded;
     try {
       decoded = await Future.wait([
-        for (final part in parts)
-          Isolate.run(
-            () => decodePart(part),
-            debugName: 'tandemlog-store-decode',
-          ),
+        for (final part in parts) _decodeAside(input(part)),
       ]);
     } on IsolateSpawnException {
-      decoded = [for (final part in parts) decodePart(part)];
+      decoded = [for (final part in parts) _decodePart(input(part))];
     } on UnsupportedError {
-      decoded = [for (final part in parts) decodePart(part)];
+      decoded = [for (final part in parts) _decodePart(input(part))];
     }
     final result = <String, List<UnifiedRecord>>{
       for (final owner in rows.keys) owner: [],
@@ -693,6 +721,15 @@ final class UnifiedHistory {
     }
     return (records: result, parts: parts.length);
   }
+
+  // Static and apart, so a worker's closure carries its own rows only.
+  static Future<List<List<UnifiedRecord>>> _decodeAside(
+    List<List<StoredRow>> part,
+  ) =>
+      Isolate.run(() => _decodePart(part), debugName: 'tandemlog-store-decode');
+  static List<List<UnifiedRecord>> _decodePart(List<List<StoredRow>> part) => [
+    for (final rows in part) HistoryStore.decode(rows),
+  ];
 
   /// Inside the commit transaction: append each writer's newly admitted
   /// records and move its seal to the protected head being written, or

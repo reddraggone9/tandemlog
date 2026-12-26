@@ -841,7 +841,7 @@ Future<AgentResult> undoAction(AgentCall call) async {
       .where((r) => r.sequence == seq)
       .firstOrNull;
   if (record == null) throw AgentFailure('not_found', 'No action $input.');
-  if (record.effects.any((e) => e.media != null)) return mediaUndo(call);
+  if (record.effects.any((e) => e.isMedia)) return mediaUndo(call);
   final refusal = undoRefusal(record);
   if (refusal != null) throw AgentFailure('undo_unavailable', refusal);
   final taskOps = [

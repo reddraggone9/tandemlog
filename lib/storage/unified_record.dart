@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -53,7 +54,7 @@ String unifiedGenesis(String space, String epoch, String writer) => sha256
 /// An immutable semantic event. Historical bytes are evidence, never a second
 /// active writer or allocator. Physical positions and semantic IDs are distinct.
 class UnifiedEffect {
-  UnifiedEffect(this.kind, this.raw) {
+  UnifiedEffect(this.kind, String raw) : _raw = raw, _stored = null, _at = 0 {
     if (!{
       'history.task',
       'history.food',
@@ -97,10 +98,27 @@ class UnifiedEffect {
       _food = FoodRecord.decode(raw);
     }
   }
-  UnifiedEffect._cachedTask(this.kind, this.raw, this._task);
-  UnifiedEffect._cachedFood(this.kind, this.raw, this._food);
-  UnifiedEffect._cachedMedia(this.kind, this.raw, this._media);
-  final String kind, raw;
+  UnifiedEffect._cachedTask(this.kind, this._raw, this._task)
+    : _stored = null,
+      _at = 0;
+  UnifiedEffect._cachedFood(this.kind, this._raw, this._food)
+    : _stored = null,
+      _at = 0;
+  UnifiedEffect._cachedMedia(this.kind, this._raw, this._media)
+    : _stored = null,
+      _at = 0;
+
+  /// Operation [_at] of a Media action restored from the history store:
+  /// identity, order and chain are known, the operation itself is decoded
+  /// when something first reads it ([StoredMediaAction]).
+  UnifiedEffect._storedMedia(StoredMediaAction this._stored, this._at)
+    : kind = 'media',
+      _raw = null;
+  final String kind;
+  final String? _raw;
+  final StoredMediaAction? _stored;
+  final int _at;
+  String get raw => _raw ?? _stored!.records[_at].encode();
   // Exact source identity for pure admission memo keys. Compute once per
   // immutable decoded effect instead of reserializing every prior payload.
   late final String validationDigest = sha256
@@ -108,7 +126,10 @@ class UnifiedEffect {
       .toString();
   String? _name;
   String? get name => _name;
-  bool get isData => task != null || food != null || media != null;
+  bool get isData => _task != null || _food != null || isMedia;
+
+  /// A Media operation, without decoding it.
+  bool get isMedia => _stored != null || _media != null;
   factory UnifiedEffect.joined() => UnifiedEffect('writer.joined', '{}');
   factory UnifiedEffect.named(String? value) {
     final name = value?.trim();
@@ -125,29 +146,126 @@ class UnifiedEffect {
 
   /// A Media operation (module `media`, design/media.md). Older installs do
   /// not know the `media` effect kind and stop with the update message.
-  MediaRecord? get media => _media;
+  MediaRecord? get media => _media ?? _stored?.records[_at];
   bool get historical => kind.startsWith('history.');
-  String get space => task?.space ?? media?.space ?? food!.space;
-  String get writer => task?.writer ?? media?.writer ?? food!.writer;
-  int get sequence => task?.sequence ?? media?.sequence ?? food!.sequence;
-  EventClock get clock => task?.clock ?? media?.clock ?? food!.clock;
-  String get id => task?.id ?? media?.id ?? food!.id;
-  String get author => task?.author ?? media?.author ?? food!.author;
+  String get space =>
+      _stored?.space ?? task?.space ?? media?.space ?? food!.space;
+  String get writer =>
+      _stored?.writer ?? task?.writer ?? media?.writer ?? food!.writer;
+  int get sequence =>
+      _stored?.idAt(_at) ?? task?.sequence ?? media?.sequence ?? food!.sequence;
+  EventClock get clock =>
+      _stored?.clockAt(_at) ?? task?.clock ?? media?.clock ?? food!.clock;
+  String get id =>
+      _stored == null ? task?.id ?? media?.id ?? food!.id : '$writer:$sequence';
+  String get author =>
+      _stored?.writer ?? task?.author ?? media?.author ?? food!.author;
   String get integrityHash =>
-      task?.integrityHash ?? media?.hash ?? food!.integrityHash;
-  String get semanticHash => task?.hash ?? media?.hash ?? food!.hash;
+      _stored?.hashAt(_at) ??
+      task?.integrityHash ??
+      media?.hash ??
+      food!.integrityHash;
+  String get semanticHash =>
+      _stored?.hashAt(_at) ?? task?.hash ?? media?.hash ?? food!.hash;
   String get previousHash =>
-      task?.previousHash ?? media?.previousHash ?? food!.previousHash;
+      _stored?.previousHashAt(_at) ??
+      task?.previousHash ??
+      media?.previousHash ??
+      food!.previousHash;
   // This immutable envelope identity carries no readiness or admission proof.
   // Keep its String/hash representation instead of rebuilding it per refresh.
   late final String _key =
       '${task != null
           ? 'task:'
-          : media != null
+          : isMedia
           ? 'media:'
           : 'food:'}$space:$id';
   String get key => _key;
   Map<String, dynamic> toJson() => {'kind': kind, 'raw': raw};
+}
+
+/// The Media operations of one stored action (design/history-store.md "Media
+/// rows"). A start needs only that the action is there, not what it says, so
+/// a warm open keeps its line as bytes; the first reader of any of its
+/// operations decodes all of them. The store proved the row when it was
+/// written, so nothing is hashed or validated again.
+final class StoredMediaAction {
+  StoredMediaAction._({
+    required this.space,
+    required this.writer,
+    required this.firstId,
+    required this.length,
+    required BigInt base,
+    required this.previousHash,
+    required Uint8List hashes,
+  }) : _base = base,
+       _hashes = hashes;
+  final String space, writer, previousHash;
+
+  /// Its operations have ids [firstId], [firstId] + 1, ... of [writer].
+  final int firstId, length;
+  final BigInt _base;
+
+  /// The operations' content hashes, 64 hex characters each, joined.
+  final Uint8List _hashes;
+  List<MediaRecord>? _records;
+
+  /// Process-wide count of decoded actions: a start that shows no Media must
+  /// not add to it.
+  static int decoded = 0;
+
+  /// The record's line, without LF. Set once by the open that restored it.
+  late final Uint8List line;
+  bool get isDecoded => _records != null;
+
+  int idAt(int index) => firstId + index;
+  EventClock clockAt(int index) => EventClock(_base + BigInt.from(index));
+  String hashAt(int index) =>
+      ascii.decode(Uint8List.sublistView(_hashes, index * 64, index * 64 + 64));
+  String previousHashAt(int index) =>
+      index == 0 ? previousHash : hashAt(index - 1);
+
+  List<MediaRecord> get records {
+    final known = _records;
+    if (known != null) return known;
+    decoded++;
+    return _records = decode();
+  }
+
+  /// Takes operations another isolate decoded from this action.
+  void adopt(List<MediaRecord> records) {
+    if (records.length != length ||
+        records.first.writer != writer ||
+        records.first.sequence != firstId) {
+      throw StateError('Decoded Media operations are of another action.');
+    }
+    _records ??= records;
+  }
+
+  /// Decodes the line without keeping the result here (pure data in and out,
+  /// so it may run on another isolate).
+  List<MediaRecord> decode() {
+    final j = _jsonBytes.convert(line) as Map<String, dynamic>;
+    final built = UnifiedRecord._buildOps(
+      j['ops'] as List,
+      space: space,
+      writer: writer,
+      sealed: false,
+      base: _base,
+      logical: firstId - 1,
+      head: previousHash,
+      knownHashes: [for (var i = 0; i < length; i++) hashAt(i)],
+    );
+    if (built.ops.length != length) {
+      throw FormatFailure('Stored Media action differs from its line.');
+    }
+    return List.unmodifiable([
+      for (final (_, operation, _, _) in built.ops)
+        MediaRecord.stored(operation!),
+    ]);
+  }
+
+  static final _jsonBytes = utf8.decoder.fuse(json.decoder);
 }
 
 /// What a record's writer had seen of another writer: that writer's record
@@ -223,7 +341,8 @@ class UnifiedRecord {
     this.sealed = false,
     Map<String, dynamic>? provenance,
     List<(CurrentOperation, bool)?>? decodedOperations,
-  }) : effects = List.unmodifiable(effects ?? [effect!]),
+  }) : storedMedia = null,
+       effects = List.unmodifiable(effects ?? [effect!]),
        observed = Map.unmodifiable(observed),
        provenance = provenance == null ? null : Map.unmodifiable(provenance) {
     if ((effect == null) == (effects == null) ||
@@ -322,7 +441,7 @@ class UnifiedRecord {
             // Every Media family but Undo may arrive by import (later
             // imports: notes, playthroughs, owned copies, enrichment).
             (e) => provenance['kind'] == 'media.import'
-                ? e.media == null || e.media!.family == 'media.undo'
+                ? !e.isMedia || e.media!.family == 'media.undo'
                 : provenance['kind'] == 'food.import'
                 ? e.food?.operation.action.name != 'add'
                 : e.food == null ||
@@ -452,25 +571,29 @@ class UnifiedRecord {
     }
   }
 
-  UnifiedRecord._cached(Map<String, dynamic> value, this.effects, String raw)
-    : space = value['space'] as String,
-      epoch = value['epoch'] as String,
-      writer = value['writer'] as String,
-      sequence = value['seq'] as int,
-      clock = EventClock.fromJson(value['clock']),
-      previousHash = value['previousHash'] as String,
-      sealed = value['sealed'] as bool,
-      observed = Map.unmodifiable(
-        (value['observed'] as Map).map(
-          (key, value) =>
-              MapEntry(key as String, UnifiedFrontier(value as int)),
-        ),
-      ),
-      provenance = value['provenance'] == null
-          ? null
-          : Map<String, dynamic>.unmodifiable(value['provenance'] as Map) {
+  UnifiedRecord._cached(
+    Map<String, dynamic> value,
+    this.effects,
+    String? raw, {
+    this.storedMedia,
+  }) : space = value['space'] as String,
+       epoch = value['epoch'] as String,
+       writer = value['writer'] as String,
+       sequence = value['seq'] as int,
+       clock = EventClock.fromJson(value['clock']),
+       previousHash = value['previousHash'] as String,
+       sealed = value['sealed'] as bool,
+       observed = Map.unmodifiable(
+         (value['observed'] as Map).map(
+           (key, value) =>
+               MapEntry(key as String, UnifiedFrontier(value as int)),
+         ),
+       ),
+       provenance = value['provenance'] == null
+           ? null
+           : Map<String, dynamic>.unmodifiable(value['provenance'] as Map) {
     hash = value['hash'] as String;
-    _encoded = raw;
+    if (raw != null) _encoded = raw;
   }
 
   final String space, epoch, writer, previousHash;
@@ -490,6 +613,10 @@ class UnifiedRecord {
   late final String hash;
   late final Map<String, dynamic> _body;
   late final String _encoded;
+
+  /// Set for a Media action restored from the history store: its line and
+  /// operations are decoded on first use.
+  final StoredMediaAction? storedMedia;
   // Single-effect convenience; action consumers must iterate effects.
   UnifiedEffect get effect => effects.single;
   bool get historical => effects.every((e) => e.historical);
@@ -500,10 +627,17 @@ class UnifiedRecord {
   String get recordId => 'app:$epoch:$writer:$sequence';
 
   /// The record's line, without LF.
-  String encode() => _encoded;
+  String encode() =>
+      storedMedia == null ? _encoded : utf8.decode(storedMedia!.line);
 
   /// The in-memory record for the local history store (not the file format).
   Map<String, dynamic> expandedJson() => {
+    ..._header,
+    'effects': effects.map((e) => e.toJson()).toList(),
+  };
+
+  /// The record without its operations.
+  Map<String, dynamic> get _header => {
     'space': space,
     'epoch': epoch,
     'writer': writer,
@@ -511,7 +645,6 @@ class UnifiedRecord {
     'clock': clock.toJson(),
     'previousHash': previousHash,
     'observed': observed.map((k, v) => MapEntry(k, v.sequence)),
-    'effects': effects.map((e) => e.toJson()).toList(),
     'provenance': provenance,
     'sealed': sealed,
     'hash': hash,
@@ -946,10 +1079,24 @@ class UnifiedDecodedCache {
   /// The typed column of [record]'s store row.
   /// The in-memory record (op envelopes, full frontier and hash) plus the
   /// typed effect fields: the line alone needs its chain context to decode.
-  static String typedFields(UnifiedRecord record) => jsonEncode([
+  ///
+  /// A live action of Media operations only is stored as [_mediaMark], the
+  /// record header, LF and its operations' content hashes: enough to restore
+  /// it as a [StoredMediaAction] without reading what it says.
+  static String typedFields(UnifiedRecord record) => _isMediaAction(record)
+      ? '$_mediaMark${jsonEncode({
+          for (final MapEntry(:key, :value) in record._header.entries) key: value,
+          'media': [record.effects.first.sequence, record.effects.length],
+        })}\n${[for (final e in record.effects) e.integrityHash].join()}'
+      : _typedFields(record);
+
+  static const _mediaMark = 'M';
+  static bool _isMediaAction(UnifiedRecord record) =>
+      !record.sealed && record.effects.every((e) => e.isMedia);
+
+  static String _typedFields(UnifiedRecord record) => jsonEncode([
     {
-      for (final MapEntry(:key, :value) in record.expandedJson().entries)
-        if (key != 'effects') key: value,
+      ...record._header,
       // Per operation (null for writer.* effects): its content hash and id,
       // so a restore rebuilds the envelopes from the line without hashing.
       'opHashes': [
@@ -970,13 +1117,76 @@ class UnifiedDecodedCache {
     ],
   ]);
 
-  /// Records from store rows of (canonical text, [typedFields]) pairs.
-  static List<UnifiedRecord> restoreStored(List<(String, String)> rows) =>
-      restoreVerifiedBatch(
-        ValidatedActionCache.fromStoredValues([
-          for (final (raw, typed) in rows) expandStoredRow(raw, typed),
-        ]),
-      );
+  /// Whether a row's typed column [typed] is a Media action's.
+  static bool isMediaRow(Uint8List typed) =>
+      typed.isNotEmpty && typed[0] == 0x4d;
+
+  /// Records from store rows of (line, [typedFields]) pairs, both UTF-8. The
+  /// line of a Media row isn't read here (it may be empty): the caller sets
+  /// [StoredMediaAction.line].
+  static List<UnifiedRecord> restoreRows(List<(Uint8List, Uint8List)> rows) {
+    final others = restoreVerifiedBatch(
+      ValidatedActionCache.fromStoredValues([
+        for (final (raw, typed) in rows)
+          if (!isMediaRow(typed))
+            expandStoredRow(utf8.decode(raw), utf8.decode(typed)),
+      ]),
+    ).iterator;
+    return List.unmodifiable([
+      for (final (_, typed) in rows)
+        if (isMediaRow(typed))
+          _restoreMedia(typed)
+        else
+          (others..moveNext()).current,
+    ]);
+  }
+
+  static UnifiedRecord _restoreMedia(Uint8List typed) {
+    final end = typed.indexOf(10);
+    if (end < 0) throw const FormatException('Invalid stored Media row.');
+    final header =
+        jsonDecode(utf8.decode(Uint8List.sublistView(typed, 1, end)))
+            as Map<String, dynamic>;
+    final [first as int, count as int] = header.remove('media') as List;
+    // A copy, so a view into the whole row (and its batch) isn't kept.
+    final hashes = typed.sublist(end + 1);
+    final clock = EventClock.fromJson(header['clock']);
+    if (first < 1 ||
+        count < 1 ||
+        hashes.length != count * 64 ||
+        header['sealed'] != false) {
+      throw const FormatException('Invalid stored Media row.');
+    }
+    final action = StoredMediaAction._(
+      space: header['space'] as String,
+      writer: header['writer'] as String,
+      firstId: first,
+      length: count,
+      base: clock.value - BigInt.from(count - 1),
+      previousHash: header['previousHash'] as String,
+      hashes: hashes,
+    );
+    return UnifiedRecord._cached(
+      header,
+      List.unmodifiable([
+        for (var i = 0; i < count; i++) UnifiedEffect._storedMedia(action, i),
+      ]),
+      null,
+      storedMedia: action,
+    );
+  }
+
+  /// [restoreRows] of text rows, their Media lines set.
+  static List<UnifiedRecord> restoreStored(List<(String, String)> rows) {
+    final bytes = [
+      for (final (raw, typed) in rows) (utf8.encode(raw), utf8.encode(typed)),
+    ];
+    final records = restoreRows(bytes);
+    for (final (i, record) in records.indexed) {
+      record.storedMedia?.line = bytes[i].$1;
+    }
+    return records;
+  }
 
   /// A store row as (line, `[expanded record, typed effect fields]`): the
   /// form [ValidatedActionCache.fromStoredValues] checks.
