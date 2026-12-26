@@ -1834,6 +1834,40 @@ void main() {
     },
   );
   test(
+    'an installation whose operation ids already stand in another file writes nothing',
+    () async {
+      // The converted fixture keeps this id's three Food operations in the
+      // owner's file, so ids counted from its own empty file would repeat.
+      final reused = foodWriter(fixture.owner);
+      final other = await LocalProfileDatabase.open(
+        '${root.path}/reused-profile',
+      );
+      other.transaction(
+        () => other.database.execute(
+          'INSERT INTO protected_settings VALUES (1,?,?)',
+          [
+            reused,
+            utf8.encode(jsonEncode({'writer': reused, 'appearance': 'system'})),
+          ],
+        ),
+      );
+      addTearDown(other.close);
+      final names = {for (final f in await folder.list()) f.name};
+      // Opening for the first time writes this installation's own first record.
+      await expectLater(
+        UnifiedHistory.open(folder, profile: other, writer: reused),
+        throwsA(
+          isA<FormatFailure>().having(
+            (e) => '$e',
+            'message',
+            contains('Operation ids of this installation'),
+          ),
+        ),
+      );
+      expect({for (final f in await folder.list()) f.name}, names);
+    },
+  );
+  test(
     'cross-writer fixed point holds reverse-scanned actions across reopen',
     () async {
       const b = '66666666-6666-4666-8666-666666666666',
