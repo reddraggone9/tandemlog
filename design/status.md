@@ -47,7 +47,7 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-None open. 2026.12.1-rc.26/build157 was promoted to stable 2026.12.1 and remains an unchanged prerelease.
+**2026.12.2-rc.1 / build 159**, published 2026-12-26 from `990691c9`. [Evidence](../evidence/prerelease-2026.12.2-rc.1/README.md).
 
 ## Current release line
 
@@ -60,7 +60,7 @@ anonymous public checks passed. [Evidence](../evidence/stable-2026.12.1/README.m
 
 ## Unreleased since 2026.12.1
 
-2026.12.2-rc.1 (build 159, in preparation, not published): a show watched on after
+In the prerelease 2026.12.2-rc.1: a show watched on after
 a drop is In progress again; a planned show counts what its people watched from
 the day they planned it ([media.md](media.md) "The day of planning"); when one drops
 a show shared with someone, it waits in the other's Solo backlog too; a save no
