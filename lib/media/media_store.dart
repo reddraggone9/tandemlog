@@ -112,19 +112,11 @@ class MediaStore {
     // projection is built aside too, and only stored lines cross cheaply.
     final actions = unified.snapshot.storedMedia;
     if (actions.isNotEmpty) {
+      (List<List<MediaRecord>>, MediaProjection)? aside;
       try {
-        final (records, projection) = await _projectAside([
+        aside = await _projectAside([
           for (final a in actions) a.isDecoded ? a.detached() : a,
         ], today());
-        if (_loaded || _closed) return; // A reader could not wait.
-        for (final (i, action) in actions.indexed) {
-          action.adopt(records[i]);
-        }
-        projection.adoptNotesMerge(
-          mediaNotesMerge(unified.textEngine),
-          today: today(),
-        );
-        _projection = projection;
       } on IsolateSpawnException {
         // Decoded below, on this isolate.
       } on UnsupportedError {
@@ -140,6 +132,17 @@ class MediaStore {
           unified.distrustStore();
           await unified.refreshInProfileQueue();
         });
+      }
+      if (_loaded || _closed) return; // A reader could not wait.
+      if (aside case (final records, final projection)?) {
+        for (final (i, action) in actions.indexed) {
+          action.adopt(records[i]);
+        }
+        projection.adoptNotesMerge(
+          mediaNotesMerge(unified.textEngine),
+          today: today(),
+        );
+        _projection = projection;
       }
     }
     _loadNow();
@@ -166,6 +169,10 @@ class MediaStore {
     } on Object {
       // Can't wait for the audit [load] would run; the next refresh does it.
       if (unified.snapshot.storedMedia.isNotEmpty) unified.distrustStore();
+      // It may have taken in part of what it failed on.
+      _projection = MediaProjection(
+        mergeNotes: mediaNotesMerge(unified.textEngine),
+      );
       rethrow;
     }
     _loaded = true;

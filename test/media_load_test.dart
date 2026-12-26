@@ -364,6 +364,59 @@ void main() {
     await again.close();
   });
 
+  test('after a failed read the same store shows everything or fails', () async {
+    // Gamma is in the damaged action's line and never edited later, so nothing
+    // rebuilds it by chance.
+    final gamma = uid(0xd1);
+    final first = await open('p');
+    await first.media.apply(
+      (s) => [
+        addEntryChange(id: gamma, title: 'Gamma'),
+        createListChange(id: uid(0x12), name: 'Loose'),
+      ],
+    );
+    await first.media.apply(
+      (s) => [
+        editEntryChange(s, beta, values: {'title': 'Beta 4'})!,
+      ],
+    );
+    await first.close();
+    final expected = await strict((o) => snap(o.media.state));
+    for (final next in ['load', 'refresh', 'read']) {
+      tamper('p', (db, t) {
+        db.execute(
+          "UPDATE $t SET raw=replace(raw,'\"members\":[]','\"members\":11') WHERE instr(raw,'Loose')",
+        );
+        expect(db.updatedRows, 1);
+      });
+      final o = await open('p');
+      expect(() => o.media.state, throwsA(anything), reason: next);
+      if (next == 'read') {
+        expect(() => o.media.state, throwsA(anything));
+        expect(o.media.loaded, isFalse);
+      }
+      if (next == 'refresh') await o.tasks.refresh();
+      await o.media.load();
+      expect(snap(o.media.state), expected, reason: next);
+      await o.close();
+    }
+  });
+
+  test('an audit that is owed stays owed when a refresh fails', () async {
+    final expected = await strict((o) => snap(o.media.state));
+    tamper('p', damageLine);
+    final o = await open('p');
+    expect(() => o.media.state, throwsA(anything));
+    final log = File('${folder.location}/$installation.applog');
+    final good = log.readAsBytesSync();
+    log.writeAsBytesSync([...good]..[10] = 0);
+    await expectLater(o.tasks.refresh(), throwsA(anything));
+    log.writeAsBytesSync(good);
+    await o.tasks.refresh();
+    expect(snap(o.media.state), expected);
+    await o.close();
+  });
+
   test('a reader fails on a damaged line while a refresh runs', () async {
     tamper('p', damageLine);
     final o = await open('p');
