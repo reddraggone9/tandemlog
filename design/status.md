@@ -284,9 +284,11 @@ what is finished or dropped leaves no season In progress and stands in a
 backlog; a row counts only for whom it still waits. No format change.
 [Evidence](../evidence/prerelease-2026.12.1-rc.25/README.md).
 
-2026.12.1 (build 156, in preparation, not published): the rc.25 app with only
-version, metainfo and notes changed. Build 155 is a rc.26 that was never
-published. The first stable with history format v6 and Media.
+2026.12.1-rc.26 (build 157): Media no longer slows the start, and being closed by
+Android no longer makes the next start replay all Tasks. History store generation
+4: the first start after the update reads the logs once. The history format is
+unchanged. An earlier 2026.12.1 build 156 was prepared from rc.25 and never
+published; the stable follows from this RC under a new build number.
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
