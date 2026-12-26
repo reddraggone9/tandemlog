@@ -1108,6 +1108,10 @@ class UnifiedDecodedCache {
   static bool _isMediaAction(UnifiedRecord record) =>
       !record.sealed && record.effects.every((e) => e.isMedia);
 
+  /// What generation 3 stored for every record, Media actions included, for
+  /// the test of [HistoryStore.upgrade].
+  static String eagerTypedFields(UnifiedRecord record) => _typedFields(record);
+
   static String _typedFields(UnifiedRecord record) => jsonEncode([
     {
       ...record._header,
