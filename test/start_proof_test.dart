@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:tandemlog/application/workspace_session.dart';
 import 'package:tandemlog/domain/event_chain.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
 import 'package:tandemlog/storage/local_settings.dart';
@@ -563,6 +564,39 @@ void main() {
       await next.close(sealCache: false);
     });
 
+    test(
+      'but a failure between Food and Media costs no rebuild, one after them does',
+      () async {
+        final copy = await killedCopy('${root.path}/profile');
+        // A phase is reported when its part is done; after Media comes the date
+        // migration, which reads Task rows again.
+        for (final (part, reuses) in [('food', 1), ('media', 0)]) {
+          var reached = false;
+          final profile = await LocalProfileDatabase.open(copy);
+          await expectLater(
+            WorkspaceSession.open(
+              LocalLogFolder(folder.location),
+              profile: profile,
+              writer:
+                  LocalSettings.protectedValues(profile)['writer'] as String,
+              textEngine: NativeTextEngine(libraryPath: library),
+              onPhase: (name) {
+                if (name != part) return;
+                reached = true;
+                throw StateError('synthetic');
+              },
+            ),
+            throwsStateError,
+          );
+          await profile.close();
+          expect(reached, isTrue);
+          final next = await open(copy);
+          expect(next.warmProjectionReuses, reuses, reason: part);
+          await next.close(sealCache: false);
+        }
+      },
+    );
+
     /// A profile that proves a wrong row, as a code fault might leave one.
     Future<String> wrongButProved() async {
       final good = proof(store)!;
@@ -618,6 +652,20 @@ void main() {
         await next.close(sealCache: false);
       });
     }
+
+    test('and the proof goes at the second try if the first one fails', () async {
+      final copy = await wrongButProved();
+      final first = await open(copy);
+      first.db.execute(
+        "CREATE TEMP TRIGGER no_delete BEFORE DELETE ON main.profile_metadata BEGIN SELECT RAISE(ABORT,'synthetic'); END",
+      );
+      await first.distrustStoredRows();
+      expect(proof(first), isNotNull);
+      first.db.execute('DROP TRIGGER temp.no_delete');
+      await first.distrustStoredRows();
+      expect(proof(first), isNull);
+      await first.close(sealCache: false);
+    });
 
     test('the same when the log was ahead of the database', () async {
       final copy = await wrongButProved();
