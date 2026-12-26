@@ -433,8 +433,6 @@ class TextCache {
       visibleUtf16: field == 'title' ? 500 : 10000,
     );
     final applied = <String>{};
-    // Packets the stored checkpoint already holds; null: none is usable.
-    int? stored;
     NativeTextMaterializer candidate;
     if (cached.isEmpty) {
       candidate = _materializer(seed: seed, limits: limits);
@@ -476,7 +474,6 @@ class TextCache {
             seed: NativeTextState.fromBytes(bytes),
             limits: limits,
           );
-          stored = applied.length;
         } on NativeTextException {
           applied.clear();
           candidate = _materializer(seed: seed, limits: limits);
@@ -528,10 +525,6 @@ class TextCache {
         );
       }
       final snapshot = candidate.read();
-      view[field] = snapshot.text;
-      // Nothing to add to the checkpoint. Encoding it again can give other
-      // bytes for the same text; a read must not change stored rows.
-      if (stored == applied.length) return;
       final state = candidate.fullState.bytes;
       final frontier = applied.toList()..sort();
       db.execute(_putField, [
@@ -545,6 +538,7 @@ class TextCache {
         sha256.convert(state).toString(),
         jsonEncode(frontier),
       ]);
+      view[field] = snapshot.text;
     } finally {
       candidate.close();
     }
