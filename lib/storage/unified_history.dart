@@ -414,7 +414,7 @@ final class UnifiedHistory {
     bytesDigest(utf8.encode(folder.location)),
   );
   Map<String, HistorySeal>? _storeSeals;
-  bool _attemptedStoreRestore = false;
+  bool _attemptedStoreRestore = false, _auditNext = false;
   final bool _deferPeerCatchUp;
   bool _catchUpPending = false;
 
@@ -450,10 +450,7 @@ final class UnifiedHistory {
     if (folder is! BoundedRangeLogFolder) return null;
     final range = folder as BoundedRangeLogFolder;
     try {
-      final binding = _storeBinding(current);
-      if (_store.readBinding() != binding && !_store.upgrade(binding)) {
-        return null;
-      }
+      if (_store.readBinding() != _storeBinding(current)) return null;
       final seals = _store.readSeals();
       final heads = profile.database.select(
         'SELECT writer,sequence,hash,bytes FROM protected_app_heads WHERE space=? AND epoch=?',
@@ -643,8 +640,10 @@ final class UnifiedHistory {
   }
 
   /// A stored row turned out unreadable after the open trusted it: drop the
-  /// store, so that the next strict read or open rebuilds it from the logs.
+  /// store, and rebuild it from the logs at the next refresh or open. (Not
+  /// from the records in memory: they hold the unreadable row.)
   void distrustStore() {
+    _auditNext = true;
     _storeSeals = null;
     _storeMemo?.forget();
     try {
@@ -1045,7 +1044,8 @@ final class UnifiedHistory {
       }
       // Any refresh after the open reads every writer up to its end.
       final catchingUp = _attemptedStoreRestore;
-      await _refresh(forceFullAudit: forceFullAudit);
+      await _refresh(forceFullAudit: forceFullAudit || _auditNext);
+      _auditNext = false;
       if (catchingUp) _catchUpPending = false;
       if (!_joiningHeader &&
           !manifest.owners.containsKey(writer) &&

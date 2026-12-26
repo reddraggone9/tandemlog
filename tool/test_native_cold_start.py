@@ -13,7 +13,7 @@ REPO = Path(__file__).resolve().parent.parent
 
 FOOD = {'activeContainers': 522, 'groups': 483, 'products': 551, 'purchases': 34}
 MEDIA = {'operations': 9900, 'entries': 8800, 'lists': 200}
-MEDIA_RUN = {**MEDIA, 'decodedAtFirstList': 0, 'loadedAtFirstList': False, 'ms': 900}
+MEDIA_RUN = {**MEDIA, 'actionsAtFirstList': 710, 'unreadAtFirstList': 710, 'readAtFirstList': False, 'ms': 900}
 
 
 def result(samples, clean=True, food=FOOD, media=MEDIA_RUN, **overrides):
@@ -52,8 +52,9 @@ class NativeColdStartTest(unittest.TestCase):
     def test_media_must_be_the_fixtures_and_unread_before_the_first_list(self):
         budget, value = result([500] * 5)
         self.assertTrue(gate.judge(budget, value)['passed'])
-        for bad in ({**MEDIA_RUN, 'entries': 1}, {**MEDIA_RUN, 'decodedAtFirstList': 1},
-                    {**MEDIA_RUN, 'loadedAtFirstList': True}, None):
+        for bad in ({**MEDIA_RUN, 'entries': 1}, {**MEDIA_RUN, 'unreadAtFirstList': 0},
+                    {**MEDIA_RUN, 'unreadAtFirstList': 709}, {**MEDIA_RUN, 'readAtFirstList': True},
+                    {**MEDIA_RUN, 'actionsAtFirstList': 0, 'unreadAtFirstList': 0}, None):
             budget, value = result([500] * 5, media=bad)
             with self.assertRaises(gate.GateError):
                 gate.judge(budget, value)

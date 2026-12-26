@@ -69,7 +69,6 @@ import 'storage/local_profile_database.dart';
 import 'storage/task_store.dart';
 import 'storage/workspace_state.dart';
 import 'storage/checklist_expansion_store.dart';
-import 'storage/unified_record.dart' show StoredMediaAction;
 import 'food/food_page.dart';
 import 'food/food_store.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -562,9 +561,15 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     MediaStore media, {
     required bool list,
   }) async {
+    final actions = media.unified.snapshot.records.where(
+      (r) => r.effects.first.isMedia,
+    );
     final before = {
-      'loadedAtFirstList': media.loaded,
-      'decodedAtFirstList': StoredMediaAction.decoded,
+      'readAtFirstList': media.loadStarted,
+      'actionsAtFirstList': actions.length,
+      'unreadAtFirstList': actions
+          .where((r) => r.storedMedia?.isDecoded == false)
+          .length,
     };
     try {
       await media.load();
@@ -816,6 +821,11 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     // The section the app opens in: don't wait for the first frame.
     if (settings!.lastSection == AppSection.media) {
       session.media.load().ignore();
+    } else if (startupReported) {
+      // Another folder: only the first start's list brings Media in by itself.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        session.media.load().ignore();
+      });
     }
     foodError = null;
     expandedChecklists = expanded;

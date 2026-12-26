@@ -818,14 +818,15 @@ are never mixed with Task or Food effects in one action.
 workspace reads no Media operation: the history store hands each live Media
 action over as bytes with its identities
 ([history-store.md](history-store.md) "Media rows"). `MediaStore.load()`
-decodes and projects them on another isolate; the app calls it after the first
+decodes and projects them on another isolate (several brought nothing on a
+Pixel 6a); the app calls it after the first
 list has shown, or during the open when Media is the section it opens in, and
 an open screen shows `MediaLoadingPage` until then. `state`, `records` and
 writes work before that too: the first of them reads everything on the spot,
 so no caller (the agent CLI, an early write) ever plans against partial data.
 A stored row that can't be read makes the load read the logs again, which
-rewrites the rows; a synchronous reader drops the store, and the next open is
-strict. The other isolate has no native text engine, so notes whose saves
+rewrites the rows; after a synchronous reader failed on one, the next refresh
+or open does. The other isolate has no native text engine, so notes whose saves
 diverged are merged when its result is taken over.
 
 Paging rows out of SQLite instead was measured and set aside: a page of 40

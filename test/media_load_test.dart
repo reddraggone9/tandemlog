@@ -24,6 +24,7 @@ import 'package:tandemlog/storage/unified_record.dart';
 import 'support/media_ops.dart';
 
 const installation = '00000000-0000-4000-8000-000000000001';
+const peerDevice = '00000000-0000-4000-8000-000000000002';
 const today = '2026-12-10';
 
 String snap(MediaState s) => jsonEncode({
@@ -57,13 +58,14 @@ void main() {
     String name, {
     bool create = false,
     StoreDecodeMemo? memo,
+    String writer = installation,
   }) async {
     final profile = await LocalProfileDatabase.open('${root.path}/$name');
     final tasks = await TaskStore.open(
       folder,
       profile.root,
       profileDatabase: profile,
-      writerIdentity: installation,
+      writerIdentity: writer,
       textEngine: mediaTestEngine,
       storeMemo: memo,
     );
@@ -123,7 +125,6 @@ void main() {
       ],
     );
     await o.close();
-    StoredMediaAction.decoded = 0;
   });
   tearDown(() => root.delete(recursive: true));
 
@@ -162,11 +163,12 @@ void main() {
     expect(actions.map(identity).toList(), ids);
     expect(o.tasks.unified!.decodedRecords, 0);
     expect(o.media.loaded, isFalse);
-    expect(StoredMediaAction.decoded, 0);
+    expect(o.media.loadStarted, isFalse);
+    expect(actions.map((r) => r.storedMedia!.isDecoded), everyElement(isFalse));
     expect(o.media.folds, 0);
     await o.media.load();
     expect(o.media.loaded, isTrue);
-    expect(StoredMediaAction.decoded, 0, reason: 'decoded on another isolate');
+    expect(o.media.folds, 1);
     expect(snap(o.media.state), state);
     expect(actions.map(content).toList(), contents);
     expect(
@@ -281,6 +283,60 @@ void main() {
     await again.close();
   });
 
+  test('a damaged line is not written back when a peer record arrives after '
+      'a reader failed on it', () async {
+    tamper('p', damageLine);
+    final o = await open('p');
+    expect(() => o.media.state, throwsA(isA<UnreadableStoredMedia>()));
+    final peer = await open('peer', writer: peerDevice);
+    await peer.media.apply(
+      (s) => [addEntryChange(id: uid(0xc1), title: 'Gamma')],
+    );
+    await peer.close();
+    await o.tasks.refresh();
+    expect(o.media.state.entries[uid(0xc1)]!.title, 'Gamma');
+    await o.close();
+    final again = await open('p');
+    expect(again.tasks.unified!.decodedRecords, 0, reason: 'repaired');
+    expect(again.media.state.entries, hasLength(3));
+    await again.close();
+  });
+
+  test('notes that diverged show merged through the load itself', () async {
+    final main = folder;
+    final other = await Directory('${root.path}/data2').create();
+    for (final f in Directory(main.location).listSync().whereType<File>()) {
+      f.copySync('${other.path}/${f.uri.pathSegments.last}');
+    }
+    folder = LocalLogFolder(other.path);
+    final peer = await open('peer', writer: peerDevice);
+    await peer.media.apply(
+      (s) => [MediaOps.notes(s, alpha, 'First.\nSecond ☃.\nDana last.')],
+    );
+    await peer.close();
+    folder = main;
+    final o = await open('p');
+    await o.media.apply(
+      (s) => [MediaOps.notes(s, alpha, 'Kim first.\nFirst.\nSecond ☃.')],
+    );
+    await o.close();
+    File(
+      '${other.path}/$peerDevice.applog',
+    ).copySync('${main.location}/$peerDevice.applog');
+    await (await open('p')).close(); // Takes the peer's record in.
+    final warm = await open('p');
+    expect(
+      mediaActions(warm).map((r) => r.storedMedia),
+      everyElement(isNotNull),
+    );
+    await warm.media.load();
+    expect(
+      warm.media.state.entries[alpha]!.notesText,
+      'Kim first.\nFirst.\nSecond ☃.\nDana last.',
+    );
+    await warm.close();
+  });
+
   test('a damaged header is never trusted: the open is strict', () async {
     final expected = await strict((o) => snap(o.media.state));
     for (final damage in [
@@ -301,46 +357,6 @@ void main() {
       expect(snap(o.media.state), expected, reason: damage);
       await o.close();
     }
-  });
-
-  test('a generation 3 store is brought forward in place', () async {
-    final expected = await strict((o) => snap(o.media.state));
-    late List<Object?> current;
-    List<Object?> typed(Database db, String t) => [
-      for (final r in db.select('SELECT typed FROM $t ORDER BY writer,seq'))
-        r['typed'],
-    ];
-    final eager = await strict(
-      (o) => {
-        for (final r in o.tasks.unified!.snapshot.records)
-          r.sequence: UnifiedDecodedCache.eagerTypedFields(r),
-      },
-    );
-    tamper('p', (db, t) {
-      current = typed(db, t);
-      for (final MapEntry(key: seq, :value) in eager.entries) {
-        db.execute('UPDATE $t SET typed=? WHERE seq=?', [value, seq]);
-      }
-      final row = db
-          .select(
-            "SELECT key,value FROM profile_metadata WHERE key LIKE 'app5.store.%'",
-          )
-          .single;
-      final binding = jsonDecode(row['value'] as String) as List;
-      expect(binding.first, 4);
-      db.execute('UPDATE profile_metadata SET value=? WHERE key=?', [
-        jsonEncode([3, ...binding.skip(1)]),
-        row['key'],
-      ]);
-      expect(typed(db, t), isNot(current));
-    });
-    final o = await open('p');
-    expect(o.tasks.unified!.decodedRecords, 0, reason: 'no strict open');
-    expect(mediaActions(o).map((r) => r.storedMedia), everyElement(isNotNull));
-    await o.media.load();
-    expect(snap(o.media.state), expected);
-    await o.close();
-    tamper('p', (db, t) => expect(typed(db, t), current));
   });
 
   test('notes that diverged show merged after a load', () {
@@ -409,7 +425,7 @@ void main() {
     await tester.pumpWidget(page());
     expect(find.byType(MediaLoadingPage), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
-    expect(StoredMediaAction.decoded, 0);
+    expect(o.media.loaded, isFalse);
     await until(() => o.media.loaded);
     await tester.pump();
     expect(find.text('2 entries'), findsOneWidget);

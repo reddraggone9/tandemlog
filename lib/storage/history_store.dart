@@ -48,53 +48,6 @@ final class HistoryStore {
   String get _seals => 'history_${key}_seals';
   String get _bindingKey => 'app5.store.$key';
 
-  /// The binding [newBinding] would have had in generation 3, whose rows
-  /// [upgrade] can bring forward.
-  static String _previousBinding(String newBinding) {
-    final parts = jsonDecode(newBinding) as List;
-    return jsonEncode([3, ...parts.skip(1)]);
-  }
-
-  /// Brings a generation 3 store to [newBinding] in place, so an app update
-  /// doesn't cost a strict open of the whole history: generation 4 differs
-  /// only in how Media actions fill the typed column. True when done.
-  bool upgrade(String newBinding) {
-    if (readBinding() != _previousBinding(newBinding)) return false;
-    db.execute('SAVEPOINT history_store_upgrade');
-    try {
-      final rows = db.select(
-        'SELECT writer,seq FROM $_records WHERE instr(typed, ?)',
-        [',[["media",['],
-      );
-      for (final row in rows) {
-        final key = [row['writer'], row['seq']];
-        final stored = db
-            .select(
-              'SELECT raw,typed FROM $_records WHERE writer=? AND seq=?',
-              key,
-            )
-            .single;
-        final record = UnifiedDecodedCache.restoreStored([
-          (stored['raw'] as String, stored['typed'] as String),
-        ]).single;
-        db.execute('UPDATE $_records SET typed=? WHERE writer=? AND seq=?', [
-          UnifiedDecodedCache.typedFields(record),
-          ...key,
-        ]);
-      }
-      db.execute('UPDATE profile_metadata SET value=? WHERE key=?', [
-        newBinding,
-        _bindingKey,
-      ]);
-      db.execute('RELEASE history_store_upgrade');
-      return true;
-    } catch (_) {
-      db.execute('ROLLBACK TO history_store_upgrade');
-      db.execute('RELEASE history_store_upgrade');
-      return false; // The open is strict and rebuilds the store.
-    }
-  }
-
   static String binding({
     required String space,
     required String epoch,

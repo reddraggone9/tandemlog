@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:isolate';
-import 'dart:math' as math;
 
 import '../storage/unified_history.dart';
 import '../text/native_text_engine.dart';
@@ -50,6 +48,9 @@ class MediaStore {
 
   /// Whether [state] is there without work.
   bool get loaded => _loaded;
+
+  /// Whether [load] or a reader has begun to read the stored Media.
+  bool get loadStarted => _loaded || _loading != null;
   String get space => unified.manifest.space;
   String get writer => unified.writer;
   final _changes = WorkspaceChanges();
@@ -112,7 +113,9 @@ class MediaStore {
     final actions = unified.snapshot.storedMedia;
     if (actions.isNotEmpty) {
       try {
-        final (records, projection) = await _projectAside(actions, today());
+        final (records, projection) = await _projectAside([
+          for (final a in actions) a.isDecoded ? a.detached() : a,
+        ], today());
         if (_loaded || _closed) return; // A reader could not wait.
         for (final (i, action) in actions.indexed) {
           action.adopt(records[i]);
@@ -126,15 +129,14 @@ class MediaStore {
         // Decoded below, on this isolate.
       } on UnsupportedError {
         // As above.
-      } catch (_) {
-        // A stored row that can't be read is damage in the local store, never
-        // in the history: read the logs again, which rewrites every row
-        // (what a strict open would have done).
+      } on UnreadableStoredMedia {
+        // Damage in the local store, never in the history: read the logs
+        // again, which rewrites every row (what a strict open would do).
         if (_loaded || _closed) return;
         await unified.profile.serialize(() async {
           if (_loaded || _closed) return;
           unified.distrustStore();
-          await unified.refreshInProfileQueue(forceFullAudit: true);
+          await unified.refreshInProfileQueue();
         });
       }
     }
@@ -145,47 +147,12 @@ class MediaStore {
   static Future<(List<List<MediaRecord>>, MediaProjection)> _projectAside(
     List<StoredMediaAction> actions,
     String today,
-  ) => Isolate.run(() async {
-    final records = await _decodeInParts(actions);
+  ) => Isolate.run(() {
+    final records = [for (final a in actions) a.decode()];
     final projection = MediaProjection()
       ..update(records.expand((r) => r), today: today);
     return (records, projection);
   }, debugName: 'tandemlog-media-load');
-
-  /// Decoding is most of the work and falls apart into actions: up to
-  /// [_loadWorkers] at once, parts of about equal bytes, order kept.
-  static Future<List<List<MediaRecord>>> _decodeInParts(
-    List<StoredMediaAction> actions,
-  ) async {
-    final bytes = actions.fold<int>(0, (n, a) => n + a.line.length);
-    final share = math.max(256 << 10, bytes / _loadWorkers);
-    final parts = <List<StoredMediaAction>>[[]];
-    var taken = 0;
-    for (final a in actions) {
-      if (taken >= share * parts.length) parts.add([]);
-      parts.last.add(a.detached());
-      taken += a.line.length;
-    }
-    if (parts.length == 1) return _decodePart(parts.single);
-    return [
-      for (final part in await Future.wait([
-        for (final part in parts) _decodePartAside(part),
-      ]))
-        ...part,
-    ];
-  }
-
-  static final _loadWorkers = math.max(
-    1,
-    math.min(3, Platform.numberOfProcessors - 1),
-  );
-  static Future<List<List<MediaRecord>>> _decodePartAside(
-    List<StoredMediaAction> part,
-  ) =>
-      Isolate.run(() => _decodePart(part), debugName: 'tandemlog-media-decode');
-  static List<List<MediaRecord>> _decodePart(List<StoredMediaAction> part) => [
-    for (final a in part) a.decode(),
-  ];
 
   /// Projects the published snapshot unless that is done; what [load] already
   /// projected is recognised, so only newer operations are applied.
@@ -194,8 +161,8 @@ class MediaStore {
     final void Function() publish;
     try {
       publish = _project(unified.snapshot);
-    } on Object {
-      // Can't wait for the audit [load] would run; the next open does it.
+    } on UnreadableStoredMedia {
+      // Can't wait for the audit [load] would run; the next refresh does it.
       unified.distrustStore();
       rethrow;
     }

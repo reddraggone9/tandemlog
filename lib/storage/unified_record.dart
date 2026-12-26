@@ -184,6 +184,15 @@ class UnifiedEffect {
   Map<String, dynamic> toJson() => {'kind': kind, 'raw': raw};
 }
 
+/// A stored Media row that the open trusted can't be decoded: the local store
+/// is damaged. The history is not concerned.
+final class UnreadableStoredMedia implements Exception {
+  const UnreadableStoredMedia(this.reason);
+  final String reason;
+  @override
+  String toString() => 'The local copy of the history is damaged ($reason).';
+}
+
 /// The Media operations of one stored action (design/history-store.md "Media
 /// rows"). A start needs only that the action is there, not what it says, so
 /// a warm open keeps its line as bytes; the first reader of any of its
@@ -209,10 +218,6 @@ final class StoredMediaAction {
   /// The operations' content hashes, 64 hex characters each, joined.
   final Uint8List _hashes;
   List<MediaRecord>? _records;
-
-  /// Process-wide count of decoded actions: a start that shows no Media must
-  /// not add to it.
-  static int decoded = 0;
 
   /// The record's line, without LF. Set once by the open that restored it.
   late final Uint8List line;
@@ -240,7 +245,6 @@ final class StoredMediaAction {
   List<MediaRecord> get records {
     final known = _records;
     if (known != null) return known;
-    decoded++;
     return _records = decode();
   }
 
@@ -259,6 +263,14 @@ final class StoredMediaAction {
   /// Decodes the line without keeping the result here (pure data in and out,
   /// so it may run on another isolate).
   List<MediaRecord> decode() {
+    try {
+      return _decode();
+    } catch (error) {
+      throw UnreadableStoredMedia('$error');
+    }
+  }
+
+  List<MediaRecord> _decode() {
     final j = _jsonBytes.convert(line) as Map<String, dynamic>;
     final built = UnifiedRecord._buildOps(
       j['ops'] as List,
@@ -1107,10 +1119,6 @@ class UnifiedDecodedCache {
   static const _mediaMark = 'M';
   static bool _isMediaAction(UnifiedRecord record) =>
       !record.sealed && record.effects.every((e) => e.isMedia);
-
-  /// What generation 3 stored for every record, Media actions included, for
-  /// the test of [HistoryStore.upgrade].
-  static String eagerTypedFields(UnifiedRecord record) => _typedFields(record);
 
   static String _typedFields(UnifiedRecord record) => jsonEncode([
     {

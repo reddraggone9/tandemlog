@@ -5,7 +5,7 @@ source and runs it under the caller's X display on a fresh synthetic workspace
 (mixed Task and Food history and a Media library from several devices; each start
 must load exactly the fixture's Food and Media, checked from the app's
 TANDEMLOG_FOOD and TANDEMLOG_MEDIA lines, which are printed after the measured
-frame, and must reach its first list without having decoded any Media), on the registered reference host (its environment must match the registration): one strict first launch (reported, not budgeted), then warm
+frame, and warm start must reach its first list with every Media action unread), on the registered reference host (its environment must match the registration): one strict first launch (reported, not budgeted), then warm
 repeat starts, each after a verified normal close that sealed the warm proofs.
 A sample is `process_ms` from the app's own `TANDEMLOG_FIRST_LIST` line: process
 start to the first frame that shows the task list. The result binds the relevant
@@ -89,13 +89,13 @@ def food_loaded(log_text):
 
 def media_loaded(log_text):
     """The Media counts the measured process loaded after its first list, and
-    what it had decoded of them before (must be nothing)."""
+    what of them was still unread when that list showed."""
     found = MEDIA.findall(log_text)
     need(len(found) == 1, 'Run output needs exactly one TANDEMLOG_MEDIA line')
     media = json.loads(found[0])
     need(isinstance(media, dict) and
-         all(type(media.get(k)) is int for k in (*MEDIA_COUNTS, 'decodedAtFirstList', 'ms')) and
-         type(media.get('loadedAtFirstList')) is bool, 'Malformed TANDEMLOG_MEDIA line')
+         all(type(media.get(k)) is int for k in (*MEDIA_COUNTS, 'actionsAtFirstList', 'unreadAtFirstList', 'ms')) and
+         type(media.get('readAtFirstList')) is bool, 'Malformed TANDEMLOG_MEDIA line')
     return media
 
 
@@ -116,9 +116,11 @@ def judge(budget, result):
         need(run.get('food') == expected, 'A measured start did not load the fixture\'s Food')
         got = run.get('media') or {}
         need({k: got.get(k) for k in MEDIA_COUNTS} == media, 'A measured start did not load the fixture\'s Media')
-        need(got.get('decodedAtFirstList') == 0 and got.get('loadedAtFirstList') is False,
-             'A measured start read Media before its first list')
     for run in warm:
+        # Not judged for the strict first launch, which decodes everything.
+        got = run['media']
+        need(got.get('readAtFirstList') is False and got.get('unreadAtFirstList') == got.get('actionsAtFirstList') and
+             (got.get('actionsAtFirstList') or 0) > 0, 'A warm start read Media before its first list')
         need(type(run.get('processMs')) is int and run['processMs'] > 0, 'Warm sample is missing')
         need(run.get('cleanWitnessVerified') is True, 'A warm start did not reuse the sealed warm proofs')
     median = statistics.median(run['processMs'] for run in warm)

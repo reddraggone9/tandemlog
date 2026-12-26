@@ -318,8 +318,7 @@ void main() {
               )
               as List;
       expect(binding.first, HistoryStore.generation);
-      // The one before it is brought forward in place (media_load_test.dart).
-      binding[0] = HistoryStore.generation - 2;
+      binding[0] = HistoryStore.generation - 1;
       db.execute('UPDATE profile_metadata SET value=? WHERE key=?', [
         jsonEncode(binding),
         key,

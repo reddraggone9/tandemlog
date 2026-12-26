@@ -554,8 +554,8 @@ the first-list marker, outside the timer; Food admission itself remains inside
 workspace opening. Food attachment under 1 ms is not total Food startup cost.
 A Task-only fixture or missing/mismatched Food evidence cannot satisfy this case.
 `TANDEMLOG_MEDIA`, printed when Media has loaded after the first list, must match
-the fixture's counts too, and must say that nothing of Media had been decoded or
-projected when the list showed. Its `ms` is reported, not budgeted.
+the fixture's counts too, and on a warm start must say that every Media action was
+still unread when the list showed. Its `ms` is reported, not budgeted.
 
 ### Timing boundaries and source binding
 
