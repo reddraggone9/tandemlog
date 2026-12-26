@@ -679,7 +679,10 @@ regenerated once a stable release writes Media).
     (`MediaState.rowDone`), whatever they had finished before; a rewatch of one
     alone leaves it hidden. A row that counts from a day loses the day when the
     finish Drop keeps is of that day or later (`_rowAfterDrop`). A list that waits for it is its place; one that counts the earlier
-    finish isn't.
+    finish isn't. Someone else in the viewing who hasn't seen all of it and
+    would have it nowhere, because it waits only in the dropper's own Solo
+    backlog, gets a Solo row (`_othersAfterDrop`). The same when the viewing is
+    set to Dropped in the editor.
   - *Watching an episode of an unknown day again* doesn't move the finish.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
   additions (`in: true`) − removals (`in: false`); excluded members form a
