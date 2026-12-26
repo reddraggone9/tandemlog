@@ -401,6 +401,18 @@ void main() {
       await expectRebuiltAndRight('${root.path}/profile');
     });
 
+    test('a row that a change forgot to write', () async {
+      final views = store.tables.views;
+      store.db.execute(
+        "CREATE TEMP TRIGGER fault BEFORE INSERT ON main.$views WHEN json_extract(NEW.raw,'\$.title')='Synthetic hit' "
+        'BEGIN SELECT RAISE(IGNORE); END',
+      );
+      await add(store, 'Synthetic hit');
+      expect(proof(store), isNull);
+      store.db.execute('DROP TRIGGER temp.fault');
+      await expectRebuiltAndRight('${root.path}/profile');
+    });
+
     test('an order that differs', () async {
       final positions = store.tables.positions;
       store.db.execute(
