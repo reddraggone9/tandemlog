@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "27dc3764bfc88c4fe32deede5b160a90",
-  "issuedAtUTC": "2026-12-25T18:07:20.947180+00:00",
-  "sourceRevision": "9429555f09080bcec123d7cd8ec572b1aa68c108",
+  "requestId": "b6463f48b6ddf3ef9af3374d151b7488",
+  "issuedAtUTC": "2026-12-26T11:03:27.532075+00:00",
+  "sourceRevision": "e4e2e904f09d829c1fe2b4598ef7814a58551161",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "e2c0fa4596193aa913194aefbcfb72324cac1ac7eb8142707a63526e2fca3912",
+    "sha256": "b042aef0405b4ca5bde341e21a802d17bc89281c6cee90215dd540e62249b459",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -41,11 +41,11 @@
         "mode": "100644"
       },
       "lib/agent/commands_read.dart": {
-        "sha256": "abfba66f2cbb2a16e64bcbe5a3d2e73c0c3d672d6ffffc8471e901c2a2dd9751",
+        "sha256": "808f8aae97224b207405cd21e7eab1af6ea2c8b4d651f0af3cf5e0c5c4399edd",
         "mode": "100644"
       },
       "lib/agent/commands_write.dart": {
-        "sha256": "1b8392dc6572366fac0970ac380a47fafc01342e2bff081c389a6f9212be68ed",
+        "sha256": "19b6481db1d3429ff9077f1a7b44808879ec880a31a8cee72cfbbceec1131fd4",
         "mode": "100644"
       },
       "lib/agent/overlay_folder.dart": {
@@ -309,15 +309,15 @@
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
-        "sha256": "f431bc27f41bdb60bd657f3992ebc901331bc7b2aeab49b35abb19e46dca41a1",
+        "sha256": "8d91399229d6da1daf6ac66f51024a55c03012d0b7d4941734f0a31bc0fe7fcc",
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "9e1dca38e8e5947652eeaf87c1cc37b1ece6f69b6556e291de0f7b7fff8172b5",
+        "sha256": "ea788217ebac0e7fa9e1874a2df066258348107eda7cf5d1fe2daf87982a4e26",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
-        "sha256": "271a989e2cb85c9a4fef9f5a832639991d0afc3611d9d2751105c1761c5a71bb",
+        "sha256": "6f0dbd45f466352d567898e7bb564dabc631712e8cd9a2f351ae5a3ac865d990",
         "mode": "100644"
       },
       "lib/media/member_titles.dart": {
@@ -349,7 +349,7 @@
         "mode": "100644"
       },
       "lib/storage/history_store.dart": {
-        "sha256": "b5b4f72f8efee84eebf1865c15c0b6a5fad5866aaf3bd864bed0505c4d9a76fb",
+        "sha256": "f7d0c7acc96dffe4a6ad2150d65a55587a4faa738c2262ac8c9ecc9347a58fd6",
         "mode": "100644"
       },
       "lib/storage/history_wire_codec.dart": {
@@ -381,7 +381,7 @@
         "mode": "100644"
       },
       "lib/storage/task_store.dart": {
-        "sha256": "b64f473e5e5974dcbc1191fd223340ba9cd784ceb2b3108c97fc2c6da3853e4b",
+        "sha256": "740c65b0d8c802a8918552261891ef12280bc67c5f2ad5dc40ec72f88f3f2bea",
         "mode": "100644"
       },
       "lib/storage/task_tables.dart": {
@@ -393,7 +393,7 @@
         "mode": "100644"
       },
       "lib/storage/unified_history.dart": {
-        "sha256": "287b1a53ed0f8da7329c70bb0e83b7b2b14415360046366f49c159d5a60dd334",
+        "sha256": "35325869800e7d696acdb63a22ea1c72d961ab8c9f7d3f3388f83333951c5888",
         "mode": "100644"
       },
       "lib/storage/unified_manifest.dart": {
@@ -401,7 +401,7 @@
         "mode": "100644"
       },
       "lib/storage/unified_record.dart": {
-        "sha256": "2f12a9a15b93d4b2b369aa34af662e4c826fb2a66ce3d54d89844a361f6908fe",
+        "sha256": "816d11759adfab2891dfd9029d6e462f6a6c7794172c7ea9930d9dfb407ecbe1",
         "mode": "100644"
       },
       "lib/storage/workspace_view.dart": {
@@ -729,7 +729,7 @@
         "mode": "100644"
       },
       "tool/performance/benchmark.dart": {
-        "sha256": "f1b2e435637c6239e612d7958c7875b507c2805b7e233dddc692ff5b5b0db380",
+        "sha256": "db33764780aafa3dae35ef980f1a28c835e8501ae429076d968c17f3e6c0836b",
         "mode": "100644"
       },
       "tool/performance/cost_trace.dart": {
@@ -753,11 +753,11 @@
         "mode": "100644"
       },
       "tool/performance/native-cold-start-v1.json": {
-        "sha256": "c19d7136125d0debca6ef00a4ccd8888df94bf3661640e30a7889be434ba2424",
+        "sha256": "fed362cb34c1dc9905b41e8d5435ea8ccff4c16c6c5f60aa934bb8ca7ce6982d",
         "mode": "100644"
       },
       "tool/performance/native_cold_start.py": {
-        "sha256": "aeb1fd1dbdafa1a60525663373a889cb54d8d680c3a7caef4bf68a6304af6891",
+        "sha256": "b8dcafc95ca5482eef4917f899fa8716b901c9481ba4a00210a4772f4ef2eb20",
         "mode": "100644"
       },
       "tool/performance/operation_diagnostics.dart": {
