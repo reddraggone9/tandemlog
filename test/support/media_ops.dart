@@ -48,7 +48,7 @@ Map<String, Object?> watchesOf(
 /// either raw ([op]) or from the app's change builders ([apply]).
 class MediaOps {
   MediaOps({this.today = '2026-12-10'});
-  final String today;
+  String today;
   final _seq = <String, int>{};
   final _head = <String, String>{};
   final all = <MediaRecord>[];

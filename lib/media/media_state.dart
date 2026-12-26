@@ -55,7 +55,19 @@ class MediaPlaythrough {
     this.notes = '',
     this.derived = false,
     this.watchedOut = false,
+    this.plannedOn,
+    this.begun = false,
   });
+
+  /// The day a planned viewing of a show or season was planned: what its
+  /// people watch from then on is of it (design/media.md §3 "The day of
+  /// planning"). Null: not known. It is stored as the plan's `started`, and
+  /// [started] stays null on a plan: nothing has started.
+  final String? plannedOn;
+
+  /// Stored as planned, going since the first evening its people watched since
+  /// [plannedOn] ([MediaEntry._begunPlans]).
+  final bool begun;
 
   /// The playthrough's own notes field (design/media.md §2 "Notes").
   final String notes;
@@ -110,7 +122,8 @@ class MediaPlaythrough {
   /// Everyone in it: players, then watchers.
   Set<String> get everyone => {...who, ...watchers};
 
-  /// This planned viewing as begun on [day] ([MediaState.nextViewingOf]).
+  /// This planned viewing as begun on [day] ([MediaState.nextViewingOf],
+  /// [MediaEntry._begunPlans]).
   MediaPlaythrough _startedOn(String day) => MediaPlaythrough._(
     id,
     'inProgress',
@@ -127,6 +140,10 @@ class MediaPlaythrough {
     platformReason,
     slots,
     order,
+    platformIgdb: platformIgdb,
+    notes: notes,
+    plannedOn: plannedOn,
+    begun: true,
   );
 
   /// This viewing as finished on [day] ([MediaEntry._watchedOut]).
@@ -151,6 +168,8 @@ class MediaPlaythrough {
     platformIgdb: platformIgdb,
     notes: notes,
     watchedOut: true,
+    plannedOn: plannedOn,
+    begun: begun,
   );
   bool get hasOutsidePeople => (withText ?? '').trim().isNotEmpty;
 
@@ -171,6 +190,7 @@ class MediaPlaythrough {
     'with': withText,
     'goal': goal,
     'started': started,
+    'plannedOn': ?plannedOn,
     'finished': finished,
     'level': level,
     'verdict': verdict,
@@ -427,8 +447,9 @@ class MediaEntry {
   /// The playthroughs as written, oldest first.
   List<MediaPlaythrough> written = const [];
 
-  /// The playthroughs, a viewing whose last episode was watched shown as
-  /// finished ([_watchedOut]).
+  /// The playthroughs, a planned viewing they have watched of since shown as
+  /// going ([_begunPlans]) and one whose last episode was watched as finished
+  /// ([_watchedOut]).
   late final List<MediaPlaythrough> playthroughs = _watchedOut();
 
   /// The notes field (design/media.md §2 "Notes").
@@ -1006,7 +1027,137 @@ class MediaEntry {
   /// episodes. Worked out, never stored, so more episodes bring it back to
   /// In progress, and so does taking back a watch. Ongoing is a person's
   /// choice and stays.
-  List<MediaPlaythrough> _watchedOut() {
+  List<MediaPlaythrough> _watchedOut() => _begunPlans(_finished(written));
+
+  /// [plays] with the planned viewings going whose people have watched of it
+  /// together since the day they planned it ([MediaPlaythrough.plannedOn]):
+  /// a source only records episodes (design/media.md §3 "The day of
+  /// planning"). Worked out, never stored, until somebody changes the viewing
+  /// or marks an episode in it ([playthroughChange]).
+  List<MediaPlaythrough> _begunPlans(List<MediaPlaythrough> plays) {
+    var out = plays;
+    for (final p in written) {
+      if (p.plannedOn == null) continue;
+      final mine = p.everyone;
+      // One of them has a viewing going: a mark doesn't begin this one either.
+      if (out.any(
+        (q) =>
+            q.active &&
+            (!q.recorded || type == 'Show') &&
+            q.everyone.any(mine.contains),
+      )) {
+        continue;
+      }
+      if (mine.length < 2 && !_watchedBefore(p, mine.first, out)) continue;
+      final day = plannedBeginning(p, plays: out, evenings: true);
+      if (day == null) continue;
+      final going = _begun[p.id] = p._startedOn(day);
+      out = _finished([for (final x in out) x.id == p.id ? going : x]);
+    }
+    return identical(out, plays) ? plays : List.unmodifiable(out);
+  }
+
+  /// The plans that [_begunPlans] says are going, by ID.
+  final Map<String, MediaPlaythrough> _begun = {};
+
+  /// Viewing [id] as stored; a plan they have watched of since as going, not
+  /// yet finished by its last episode.
+  MediaPlaythrough storedViewing(String id) {
+    playthroughs; // [_begun] is filled with it.
+    return _begun[id] ?? written.firstWhere((x) => x.id == id);
+  }
+
+  /// The first day that counts for planned viewing [p] of this show or season
+  /// by what was watched since [MediaPlaythrough.plannedOn] ([seen]; default:
+  /// every watch), after whatever its people finished or dropped since: of two,
+  /// of an episode both have seen. Null: nothing, or nobody knows when it was
+  /// planned.
+  ///
+  /// [evenings]: only what they watched as planned, so that it is their viewing
+  /// without anybody saying so: together, within a day of each other (a source
+  /// can have one past midnight), or, planned alone, without anyone else.
+  String? plannedBeginning(
+    MediaPlaythrough p, {
+    List<MediaPlaythrough>? plays,
+    List<MediaWatch>? seen,
+    bool evenings = false,
+  }) {
+    final planned = p.plannedOn;
+    if (planned == null || p.everyone.isEmpty) return null;
+    final all = plays ?? playthroughs, watched = seen ?? watches;
+    final mine = p.everyone.toList();
+    // What one of them finished or dropped is over, as is what a source had
+    // recorded whole by the day they planned it.
+    final ended = [
+      for (final q in all)
+        if (q.id != p.id &&
+            (q.state == 'finished' || q.state == 'dropped') &&
+            q.everyone.any(mine.contains))
+          ?q.finished,
+      for (final x in mine)
+        if (_recordedWhole(x, all, watched) case final day?
+            when day.compareTo(planned) <= 0)
+          day,
+    ];
+    final days = <String, Map<String, List<String>>>{};
+    for (final (:person, :day, :episode) in watched) {
+      if (episode == null || day == null || day.compareTo(planned) < 0) {
+        continue;
+      }
+      if (ended.any((end) => compareMediaDates(day, end) <= 0)) continue;
+      ((days[episode] ??= {})[person] ??= []).add(day);
+    }
+    bool near(String a, String b) => mediaDaysSince(a, b).abs() <= 1;
+    String? first;
+    for (final by in days.values) {
+      if (!mine.every(by.containsKey)) continue;
+      final others = [
+        for (final MapEntry(key: x, value: on) in by.entries)
+          if (!mine.contains(x)) ...on,
+      ];
+      for (final day in [for (final x in mine) ...by[x]!]) {
+        if (first != null && day.compareTo(first) >= 0) continue;
+        if (evenings &&
+            (mine.length > 1
+                ? !mine.every((x) => by[x]!.any((d) => near(d, day)))
+                : others.any((d) => near(d, day)))) {
+          continue;
+        }
+        first = day;
+      }
+    }
+    return first;
+  }
+
+  /// The day [person] had watched all of this by [seen], whatever viewing it
+  /// was in. Null: they haven't, or nobody knows the day.
+  String? _recordedWhole(
+    String person,
+    List<MediaPlaythrough> plays,
+    List<MediaWatch> seen,
+  ) => _seenThrough(
+    MediaPlaythrough._(
+      '',
+      'inProgress',
+      [person],
+      const [],
+      null,
+      null,
+      null,
+      null,
+      'Watched',
+      null,
+      null,
+      null,
+      null,
+      const {},
+      -1,
+    ),
+    plays,
+    seen,
+  )?.day;
+
+  List<MediaPlaythrough> _finished(List<MediaPlaythrough> written) {
     final total = type == 'Show' || type == 'Season' ? watchTotal : null;
     if (total == null || !written.any((p) => p.state == 'inProgress')) {
       return written;
@@ -1219,7 +1370,7 @@ class MediaEntry {
     Iterable<MediaWatch> marks,
   ) {
     final v = _viewing(
-      written.firstWhere((x) => x.id == run.id),
+      storedViewing(run.id),
       playthroughs,
       [...watches, ...marks]..sort(_newestFirst),
       before: watches,
@@ -1235,7 +1386,7 @@ class MediaEntry {
   ({String? day})? completedOn(MediaPlaythrough p, {List<MediaWatch>? seen}) =>
       _seenThrough(
         // As stored: one its last episode finished is still nobody's start.
-        written.firstWhere((x) => x.id == p.id),
+        storedViewing(p.id),
         playthroughs,
         seen == null ? watches : ([...seen]..sort(_newestFirst)),
       );
@@ -1243,7 +1394,7 @@ class MediaEntry {
   /// [viewing] of [p] as stored: one its last episode finished is still
   /// nobody's start.
   MediaViewing writtenViewing(MediaPlaythrough p) =>
-      viewing(written.firstWhere((x) => x.id == p.id));
+      viewing(storedViewing(p.id));
 
   /// The day (null: unknown) a viewing by [who] and [watchers], In progress
   /// since [started], is finished by its last episode ([_watchedOut]) once
@@ -2177,6 +2328,12 @@ void _play(_EntryBuilder e, Object? item, int order, String op) {
   final id = (item as Map)['id'] as String;
   e.playOrder.putIfAbsent(id, () => order);
   _merge(e.playthroughs, item, op);
+  final fields = e.playthroughs[id]!;
+  if (item.containsKey('state')) {
+    fields[_startSaid] = item.containsKey('started');
+  } else if (item.containsKey('started')) {
+    fields[_startSaid] = true;
+  }
 }
 
 /// Every field of [values] into [into], with no copy in between.
@@ -2188,6 +2345,18 @@ void _put(Map<String, Object?> into, Map values, {String? except}) =>
 /// Which operation wrote an item's winning `platform` / `platformIgdb`
 /// (kept beside the fields; never read as a field).
 const _platformBy = '\u0000platformBy', _platformIgdbBy = '\u0000igdbBy';
+
+/// Whether `started` was written with the winning `state` or after it: said of
+/// that state, not left from one before (kept beside the fields; never read as
+/// a field).
+const _startSaid = '\u0000startSaid';
+
+/// The day a planned viewing was planned: its `started`. One that was going and
+/// was only said to be planned after all still has the day it had started.
+String? _plannedOn(Map<String, Object?> f) =>
+    f[_startSaid] == true && isMediaCivilDate(f['started'])
+    ? f['started'] as String
+    : null;
 
 void _merge(
   Map<String, Map<String, Object?>> into,
@@ -2955,7 +3124,8 @@ class MediaState {
         plan.everyone.length > 1 && plannedWith(e, person) == null) {
       return null;
     }
-    return (entry: entry, viewing: entry.viewing(plan._startedOn(today)));
+    final day = plannedSince(entry, plan, person, today);
+    return (entry: entry, viewing: entry.viewing(plan._startedOn(day)));
   }
 
   /// The episodes of show or season [e] that everyone has seen whom a mark by
@@ -2979,8 +3149,21 @@ class MediaState {
   /// The day planned viewing [plan] of show or season [e] began when [person]
   /// marks an episode of it on [day]: the first evening that a source recorded
   /// for its people, when a backlog row of theirs counts all of it from a day
-  /// ([passOf]); else [day].
+  /// ([passOf]), or the first since the day they planned it that counts for all
+  /// of them ([MediaEntry.plannedBeginning]); else [day].
   String plannedSince(
+    MediaEntry e,
+    MediaPlaythrough plan,
+    String person,
+    String day,
+  ) {
+    final planned = e.plannedBeginning(plan);
+    final by = _plannedRow(e, plan, person, day);
+    return planned != null && planned.compareTo(by) < 0 ? planned : by;
+  }
+
+  /// [plannedSince] by their backlog row.
+  String _plannedRow(
     MediaEntry e,
     MediaPlaythrough plan,
     String person,
@@ -4985,6 +5168,7 @@ class MediaProjection {
     for (final p in b.playthroughs.entries) {
       final f = p.value;
       if (f['deleted'] == true || f['state'] is! String) continue;
+      final planned = f['state'] == 'planned';
       plays.add(
         MediaPlaythrough._(
           p.key,
@@ -4995,7 +5179,7 @@ class MediaProjection {
           ),
           f['with'] as String?,
           f['goal'] as String?,
-          f['started'] as String?,
+          planned ? null : f['started'] as String?,
           f['finished'] as String?,
           (f['level'] as String?) ?? 'unknown',
           f['verdict'] as String?,
@@ -5006,6 +5190,9 @@ class MediaProjection {
           b.playOrder[p.key] ?? 0,
           platformIgdb: _pairedIgdb(f),
           notes: _notesField(mediaPlaythroughNotesField(b.id, p.key)),
+          plannedOn: planned && (e.type == 'Show' || e.type == 'Season')
+              ? _plannedOn(f)
+              : null,
         ),
       );
     }

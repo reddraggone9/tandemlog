@@ -1827,6 +1827,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       builder: (c) => MediaPlaythroughDialog(
         title: e.title,
         watch: mediaWatchType(e.type),
+        plansDay: e.type == 'Show' || e.type == 'Season',
         subtitle: _withText(p, watch: mediaWatchType(e.type)),
         playthrough: p,
         people: widget.people,

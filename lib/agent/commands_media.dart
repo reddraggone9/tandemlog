@@ -1198,7 +1198,7 @@ List<AgentCommand> _readCommands() => [
             '  ${p.state} · ${[for (final w in p.who) _name(names, w)].join(' + ')}'
                 '${p.watchers.isEmpty ? '' : ' (watching: ${[for (final w in p.watchers) _name(names, w)].join(', ')})'}'
                 '${p.withText == null ? '' : ' with ${p.withText}'}'
-                ' · ${p.started ?? '?'} → ${p.finished ?? '…'}'
+                '${p.state == 'planned' && p.plannedOn != null ? ' on ${p.plannedOn}' : ' · ${p.started ?? '?'} → ${p.finished ?? '…'}'}'
                 '${p.goal == null ? '' : ' · goal ${p.goal}'}'
                 '${p.platformLabel == null ? '' : ' · on ${p.platformLabel}'}'
                 '${p.minutes == null ? '' : ' · ${_hoursText(p.minutes)} h'}'
@@ -2230,7 +2230,8 @@ List<AgentCommand> _playCommands() => [
       const AgentArg(
         'started',
         'string',
-        'Start date: YYYY[-MM[-DD]] (or unknown).',
+        'Start date: YYYY[-MM[-DD]] (or unknown). Of a planned show or season '
+            'the day it was planned: what they watch from then on counts.',
       ),
       const AgentArg(
         'finished',

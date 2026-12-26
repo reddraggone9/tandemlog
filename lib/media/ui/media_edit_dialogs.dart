@@ -152,9 +152,14 @@ class MediaPlaythroughDialog extends StatefulWidget {
     this.suggestedPlatform,
     this.platforms = const MediaPlatformOptions(),
     this.watch = false,
+    this.plansDay = false,
     this.notesLabel,
   });
   final String title;
+
+  /// A show or season: a planned viewing has the day it was planned instead of
+  /// a start ([MediaPlaythrough.plannedOn]).
+  final bool plansDay;
 
   /// Names the playthrough's notes field (`Playthrough notes`), whose new text
   /// is popped as `notes`; null leaves the field out.
@@ -206,7 +211,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
   late final _platformReason = TextEditingController(
     text: p.platformReason ?? '',
   );
-  late final _started = TextEditingController(text: p.started ?? '');
+  late final _started = TextEditingController(text: _day ?? '');
   late final _finished = TextEditingController(text: p.finished ?? '');
   late final _hours = TextEditingController(text: mediaHoursText(p.minutes));
   late final _notes = TextEditingController(text: p.notes);
@@ -232,6 +237,19 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
   }
 
   bool get _ended => _state == 'finished' || _state == 'dropped';
+
+  /// The day stored with it: its start, a plan's the day it was planned.
+  String? get _day => p.started ?? p.plannedOn;
+
+  /// The day of planning is no start, nor the other way round: the field is
+  /// empty for the other one until the state is as it was.
+  void _changeState(String to) {
+    bool plan(String state) => widget.plansDay && state == 'planned';
+    if (plan(to) != plan(_state)) {
+      _started.text = plan(to) == plan(p.state) ? _day ?? '' : '';
+    }
+    _state = to;
+  }
 
   String? get _hoursError =>
       _hours.text.trim().isNotEmpty && mediaParseHours(_hours.text) == null
@@ -304,7 +322,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
       'platform': p.platform,
       'platformIgdb': p.platformIgdb,
       'platformReason': p.platformReason,
-      'started': p.started,
+      'started': _day,
       'finished': p.finished,
       'level': p.level,
       'verdict': p.verdict,
@@ -413,7 +431,7 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
                   if (!widget.watch || s != 'ongoing' || p.state == s)
                     DropdownMenuItem(value: s, child: _one(mediaStateLabel(s))),
               ],
-              onChanged: (v) => setState(() => _state = v ?? _state),
+              onChanged: (v) => setState(() => _changeState(v ?? _state)),
             ),
             if (widget.watch)
               _viewers()
@@ -480,7 +498,9 @@ class _MediaPlaythroughDialogState extends State<MediaPlaythroughDialog> {
             MediaDateField(
               key: const ValueKey('media-pt-started'),
               controller: _started,
-              label: 'Started',
+              label: widget.plansDay && _state == 'planned'
+                  ? 'Planned'
+                  : 'Started',
               today: widget.today,
               onChanged: changed,
             ),

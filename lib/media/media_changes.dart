@@ -210,13 +210,52 @@ MediaChange playthroughChange(
   String entry,
   Map<String, Object?> fields,
 ) {
-  final p = requireEntry(
-    state,
-    entry,
-  ).playthroughs.where((x) => x.id == fields['id'] && x.watchedOut).firstOrNull;
+  final e = requireEntry(state, entry);
+  final p = e.playthroughs.where((x) => x.id == fields['id']).firstOrNull;
   return _change('playthrough.edit', entry, {
-    'playthrough': {...?_settledFields(p, fields), ...fields},
+    'playthrough': {
+      ...?_settledFields(p?.watchedOut == true ? p : null, fields),
+      ...fields,
+      ...?_plannedFields(state, e, p, fields),
+    },
   });
+}
+
+/// What an edit that plans, begins or changes viewing [p] of a show or season
+/// has to store with [fields] about its day (design/media.md §3 "The day of
+/// planning"): the day of a plan is kept in `started`, so whatever makes it
+/// something else says when that started, and any change to one that began by
+/// what was watched since stores that it did. Null: nothing.
+Map<String, Object?>? _plannedFields(
+  MediaState state,
+  MediaEntry e,
+  MediaPlaythrough? p,
+  Map<String, Object?> fields,
+) {
+  if (!_isShow(e) || fields['deleted'] == true) return null;
+  final to = fields['state'], said = fields.containsKey('started');
+  if (to == 'planned') {
+    if (p?.state == 'planned' || fields['started'] != null) return null;
+    // Said to be planned after all: what they watched today was before that.
+    return {
+      'started': mediaReplayDay(
+        state.today,
+        (day) =>
+            p?.everyone.any(
+              (x) => (e.lastWatch(x) ?? '').compareTo(day) >= 0,
+            ) ??
+            false,
+      ),
+    };
+  }
+  if (p == null) return null;
+  if (p.begun) {
+    return {
+      if (to == null) 'state': 'inProgress',
+      if (!said) 'started': p.started,
+    };
+  }
+  return p.plannedOn != null && to != null && !said ? {'started': null} : null;
 }
 
 /// What an edit of a viewing that only its last episode finished
@@ -318,7 +357,7 @@ Iterable<MediaChange> _keptDays(
   if (total is int && total <= (e.watchTotal ?? 0)) return;
   for (final p in e.playthroughs) {
     if (!p.watchedOut || edited?.contains(p.id) == true) continue;
-    if (e.written.firstWhere((w) => w.id == p.id).finished == p.finished) {
+    if (e.storedViewing(p.id).finished == p.finished) {
       continue;
     }
     yield playthroughChange(state, e.id, {
@@ -1231,6 +1270,37 @@ List<MediaChange> watchChanges(
       }),
     );
   }
+  // One that began by what a source recorded since they planned it is stored
+  // with the first mark in it, from its first evening.
+  for (final x in [
+    e,
+    if (e.type == 'Season')
+      for (final x in state.showEntriesOf(e))
+        if (x.type == 'Show') x,
+  ]) {
+    final run = x.activesOf(person).where((p) => !p.derived).firstOrNull;
+    if (run == null) continue;
+    if (day != null && run.begun && run.everyone.every(people.contains)) {
+      out.add(
+        playthroughChange(state, x.id, {
+          'id': run.id,
+          'state': 'inProgress',
+          'started':
+              x.plannedBeginning(
+                run,
+                seen: [
+                  ...x.watches,
+                  for (final p in people)
+                    for (final id in episodes)
+                      if (marked(p, id)) (person: p, day: day, episode: id),
+                ],
+              ) ??
+              run.started,
+        }),
+      );
+    }
+    break;
+  }
   final total = e.watchTotal;
   // Out of the Together backlog it begins as one they planned does.
   final row = _rowBegins(state, e, person: person, who: people, day: day);
@@ -1447,7 +1517,11 @@ List<MediaChange> _endedChanges(
       p != null &&
       planned &&
       p.everyone.any((x) => state.rewatchOf(e, x)?.id == p.id);
-  final started = again ? date : p?.started;
+  // From the evenings since they planned it.
+  final since = again && date != null && p.plannedOn != null
+      ? state.plannedSince(e, p, person, date)
+      : date;
+  final started = again ? since : p?.started;
   final ends = e.endsByItself(
     who: p?.who ?? who!,
     watchers: p?.watchers ?? const [],
@@ -1467,7 +1541,7 @@ List<MediaChange> _endedChanges(
             playthroughChange(state, e.id, {
               'id': p.id,
               'state': 'finished',
-              if (again) 'started': date,
+              if (again) 'started': since,
               'finished': date,
               'level': 'Watched',
             }),
@@ -1521,11 +1595,11 @@ List<MediaChange> _endedChanges(
     // It had finished before, with fewer episodes: that stays a finish too.
     if (said && p.cameBack && p.finished != date)
       playthroughChange(state, e.id, _finishOf(p, p.everyone)),
-    if (p.state != 'inProgress' || day != null)
+    if (p.state != 'inProgress' || day != null || p.begun)
       playthroughChange(state, e.id, {
         'id': p.id,
         'state': 'inProgress',
-        if (again) 'started': date,
+        if (again) 'started': since,
         'finished': ?day,
         if (p.started == null && !again) 'level': 'Watched',
       }),
@@ -1696,7 +1770,7 @@ Iterable<MediaChange> _unfinishedBy(
     final out = p.everyone.where(people.contains).toSet();
     final mine = gone.where((w) => out.contains(w.person));
     if (mine.isEmpty) continue;
-    final written = e.written.firstWhere((w) => w.id == p.id);
+    final written = e.storedViewing(p.id);
     final day = written.finished;
     final after = e.completedOn(p, seen: left);
     if (settled) {
@@ -1833,8 +1907,10 @@ List<MediaChange> _notFinished(
 /// Plan a next playthrough (a replay, or a goal for later): its details
 /// (company, goal, platform and why, slots). It decides no count: what a
 /// run or a row waits for is said there ([runSinceChange],
-/// [runMemberSinceChange], a row's date). An entry has at most one planned
-/// playthrough per person; planning again edits it.
+/// [runMemberSinceChange], a row's date). Of a show or season it keeps the day
+/// it was planned ([MediaPlaythrough.plannedOn], [playthroughChange]). An entry
+/// has at most one planned playthrough per person; planning again edits it, and
+/// the day stays.
 MediaChange planChange(
   MediaState state,
   String entry, {
