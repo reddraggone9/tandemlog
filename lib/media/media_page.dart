@@ -1114,6 +1114,7 @@ class MediaPageState extends State<MediaPage> {
     final others = joinValues([
       for (final p in r.playthrough.everyone)
         if (p != person) _name(p),
+      ?r.playthrough.withText,
     ]);
     final choice = await showMediaMenu<String>(
       context,

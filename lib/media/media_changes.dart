@@ -887,6 +887,48 @@ List<MediaChange> _dropShowOf(
   ];
 }
 
+/// Who in viewing [p] of show or season [e], other than [person], has seen it to
+/// its end, with the day.
+Map<String, String?> _seenToEnd(
+  MediaEntry e,
+  MediaPlaythrough p,
+  String? person,
+) => {
+  if (_isShow(e))
+    for (final x in p.everyone)
+      if (x != person)
+        if (e.endsByItself(
+              who: [x],
+              started: p.started,
+              id: p.id,
+              recorded: p.recorded,
+            )
+            case final ends?)
+          x: ends.day,
+};
+
+/// The finishes of those who saw viewing [p] to its end ([_seenToEnd]), each a
+/// record of their own.
+List<MediaChange> _finishesOf(
+  MediaState state,
+  MediaEntry e,
+  MediaPlaythrough p,
+  Map<String, String?> done,
+) => [
+  for (final MapEntry(key: x, value: day) in done.entries)
+    if (!p.cameBack || !_notAfter(day, p.finished))
+      playthroughChange(state, e.id, {
+        ..._ended(
+          'inProgress',
+          who: [x],
+          // Going on from the finish it had, not a rewatch.
+          started: p.cameBack ? null : p.started,
+          finished: day,
+          level: 'Watched',
+        ),
+      }),
+];
+
 /// Viewing [p] of [e] dropped on [date], with [fields] changed too.
 List<MediaChange> _dropped(
   MediaState state,
@@ -898,36 +940,10 @@ List<MediaChange> _dropped(
 }) {
   // Someone else in it than [person] who has seen all of it finished it: only
   // the others drop it. (Null: said of the viewing, not by one of them.)
-  final done = !_isShow(e)
-      ? <String, String?>{}
-      : {
-          for (final x in p.everyone)
-            if (x != person)
-              if (e.endsByItself(
-                    who: [x],
-                    started: p.started,
-                    id: p.id,
-                    recorded: p.recorded,
-                  )
-                  case final ends?)
-                x: ends.day,
-        };
+  final done = _seenToEnd(e, p, person);
   // Said of a viewing everyone has seen to its end: it is theirs all the same.
   if (done.length == p.everyone.length) done.clear();
-  final theirs = [
-    for (final MapEntry(key: x, value: day) in done.entries)
-      if (!p.cameBack || !_notAfter(day, p.finished))
-        playthroughChange(state, e.id, {
-          ..._ended(
-            'inProgress',
-            who: [x],
-            // Going on from the finish it had, not a rewatch.
-            started: p.cameBack ? null : p.started,
-            finished: day,
-            level: 'Watched',
-          ),
-        }),
-  ];
+  final theirs = _finishesOf(state, e, p, done);
   final dropping = _without(p, done.keys.toSet())..remove('id');
   if (_isShow(e) && p.cameBack) {
     return [
@@ -2609,20 +2625,25 @@ List<MediaChange> moveToSoloChanges(
             when others.isNotEmpty)
           playthroughChange(state, e.id, _finishOf(going, others)),
       playthroughChange(state, e.id, {'id': going.id, ...alone}),
+      // Seen to its end by another: their finish.
+      ..._finishesOf(state, e, going, _seenToEnd(e, going, person)),
       ..._twinsOf(state, e, going, person),
     ],
     if (plan != null && mediaCompany(plan, person) == MediaCompany.together)
       playthroughChange(state, e.id, {'id': plan.id, ...alone}),
-    if (row != null)
-      queueRemoveChange(state, person, 'Together', e.id)
-    else if (_isShow(e))
-      // Said there too, or the evenings they shared would make it one of the
-      // others' own ([MediaState.takenOut]).
+    // The removal names a position: with that it says that one of them goes on
+    // alone ([MediaState.leftToOther]); Remove's never does.
+    if (row != null || _isShow(e) && (going?.everyone.length ?? 0) > 1)
       queueChange(
         queuePeople(state, person, 'Together', household: household),
         'Together',
         [
-          {'target': e.id, 'kind': 'entry', 'position': 0, 'removed': true},
+          {
+            'target': e.id,
+            'kind': 'entry',
+            'position': row?.position ?? 0,
+            'removed': true,
+          },
         ],
       ),
     // Finished by them already, it waits for them to do it again.

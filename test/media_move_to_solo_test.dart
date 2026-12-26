@@ -261,6 +261,96 @@ void main() {
       expect(x.lists(dana), isEmpty);
     });
 
+    test('who was watching it on their own keeps it, whoever moves or '
+        'removes it', () {
+      for (final who in _both) {
+        for (final remove in [false, true]) {
+          final x = _Show()
+            ..row()
+            ..source(_eps(3), '2026-12-14', who);
+          expect(x.lists(who), contains('In progress solo Kelp Street'));
+          if (remove) {
+            x.ops.clockOn(_today);
+            x.ops.apply((s) => [queueRemoveChange(s, kim, 'Together', x.show)]);
+          } else {
+            x.move();
+          }
+          expect(x.lists(who), ['In progress solo Kelp Street']);
+          x.ops.today = '2027-06-01';
+          expect(x.lists(who), ['Solo Kelp Street']);
+        }
+      }
+    });
+
+    test('Remove from Together works as before for what they had begun', () {
+      final x = _Show()
+        ..row()
+        ..source(_eps(3), '2026-12-10', kim)
+        ..source(_eps(3), '2026-12-10', dana);
+      x.ops.clockOn(_today);
+      x.ops.apply((s) => [queueRemoveChange(s, kim, 'Together', x.show)]);
+      for (final p in _both) {
+        expect(x.lists(p), ['In progress solo Kelp Street']);
+      }
+    });
+
+    test(
+      'put back in Together and removed there, it is not a move any more',
+      () {
+        final x = _Show()
+          ..start()
+          ..watch(_eps(3), '2026-12-10')
+          ..move();
+        expect(x.lists(dana), isEmpty);
+        x
+          ..row()
+          ..ops.apply((s) => [queueRemoveChange(s, kim, 'Together', x.show)]);
+        expect(x.lists(dana), ['In progress solo Kelp Street']);
+      },
+    );
+
+    test('a viewing with someone outside says nothing of the other here', () {
+      final x = _Show()..source(_eps(3), '2026-12-14', dana);
+      x.ops.apply(
+        (s) => startChanges(
+          s,
+          x.show,
+          person: kim,
+          who: [kim],
+          withText: 'Lou',
+          started: '2026-12-01',
+        ),
+      );
+      x.move();
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      expect(x.e.playthroughs.single.withText, isNull);
+      expect(x.lists(dana), ['In progress solo Kelp Street']);
+    });
+
+    test('an evening a source has on the day after the move was shared', () {
+      final x = _Show()
+        ..start()
+        ..watch(_eps(3), '2026-12-17')
+        ..move();
+      expect(x.lists(dana), isEmpty);
+    });
+
+    test('the other has seen it to its end: that is her finish', () {
+      final x = _Show()
+        ..start()
+        ..watch(_eps(3), '2026-12-10')
+        ..source(
+          [..._eps(6, from: 4), ..._eps(6, season: 2)],
+          '2026-12-11',
+          dana,
+        )
+        ..move();
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      expect(x.lists(dana), isEmpty);
+      expect(x.s.view(dana).finished.single.playthrough.finished, '2026-12-11');
+      expect(x.s.view(kim).finished, isEmpty);
+    });
+
     test('seen to its end by the one who taps: nothing to go on with', () {
       final x = _Show()
         ..start()

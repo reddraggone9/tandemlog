@@ -394,18 +394,19 @@ regenerated once a stable release writes Media).
     with the other is the person's plan.
   - *The others* get no row and no end they didn't choose: no `Dropped`, no
     `Finished`. What they watched stays on the show's page with its days. The
-    show is in none of their lists until they watch an episode after that day:
-    then it is theirs as any show they watch, In progress and later, stopped, at
-    the end of their Solo backlog (`MediaState.takenOut`). By the day, because the
-    episodes don't tell: two sources can have one evening on two days, and what
-    they had seen alone years ago is no reason either (tried on real lists
-    first, by comparing the evenings: six shows came up in the other's Solo
-    backlog). A game leaves no such trace: its playthrough is the
+    show is in none of their lists until they watch an episode after that day. It
+    stays in them for somebody who was watching it on their own, by an episode of
+    the three months before that none of the others has within a day of it (two
+    sources can have one evening on two days): In progress, and later, stopped, at
+    the end of their Solo backlog, as any show (`MediaState.leftToOther`). What
+    they saw alone years ago is no reason. Who has seen a shared viewing to its
+    end keeps that as a finish of their own, as when it is dropped. A game leaves no such trace: its playthrough is the
     person's now.
   - *How it is stored*: ordinary edits, no new field. The Together queue has the
-    show's row as removed, also when it had none; the change's own clock says
-    when. So Remove from Together does the same for a show they had begun: before,
-    it came up in the Solo lists of both.
+    show's row as removed, also when it had none; that removal names a position,
+    which Remove from Together never does, and the change's own clock says when.
+    Remove works as before. An older version doesn't know the difference: there
+    the show is among the other's Solo ones.
   - *Offered* when the person shares a running viewing or playthrough they
     haven't seen to its end, or its row shows in the Together backlog, and they
     have no run of their own going. On a
