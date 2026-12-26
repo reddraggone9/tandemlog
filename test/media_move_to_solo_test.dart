@@ -605,7 +605,18 @@ void main() {
     });
   });
 
-  group('in the app', () {
+  registerMediaMoveToSoloUiTests();
+}
+
+/// The menus, also run on a native window
+/// (integration_test/media_move_to_solo_workflow_test.dart).
+void registerMediaMoveToSoloUiTests() {
+  group('Move to Solo in the app', () {
+    setUpAll(() async {
+      await loadSdkRoboto();
+      await loadUxIcons();
+    });
+
     Future<_Show> open(
       WidgetTester tester, {
       required bool progress,

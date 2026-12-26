@@ -3,6 +3,8 @@ import 'food_products_workflow_test.dart'
 import 'food_shelf_life_workflow_test.dart'
     show registerFoodShelfLifeWorkflowTests;
 import 'food_tags_workflow_test.dart' show registerFoodTagsWorkflowTests;
+import 'media_move_to_solo_workflow_test.dart'
+    show registerMediaMoveToSoloWorkflowTests;
 import 'media_playthrough_notes_workflow_test.dart'
     show registerMediaPlaythroughNotesWorkflowTests;
 import 'media_owned_addons_workflow_test.dart'
@@ -349,6 +351,7 @@ void main() {
   registerFoodTagsWorkflowTests();
   registerMediaPlaythroughNotesWorkflowTests();
   registerMediaOwnedAddonsWorkflowTests();
+  registerMediaMoveToSoloWorkflowTests();
   registerMediaSlotFilterWorkflowTests();
   // Integration bindings otherwise default to no timeout, overriding CLI bounds.
   binding.defaultTestTimeout = const Timeout(Duration(minutes: 3));
