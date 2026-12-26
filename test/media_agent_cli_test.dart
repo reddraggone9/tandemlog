@@ -104,6 +104,29 @@ void main() {
     expect(out, contains('media.entry'));
   });
 
+  test('a planned show says since when, and planning again keeps it', () async {
+    await people();
+    final id = await add('Harbor Lights', ['--type', 'Show', '--for', 'Kim']);
+    await json(['media', 'plan', id, '--for', 'Kim']);
+    Future<Map> play() async =>
+        ((await json(['media', 'show', id]))['playthroughs'] as List).single
+            as Map;
+    final playthrough = (await play())['id'] as String;
+    Future<Object?> edit(List<String> more) => json([
+      ...['media', 'playthrough', 'edit', id, playthrough, '--for', 'Kim'],
+      ...more,
+    ]);
+    await edit(['--started', '2026-01-02']);
+    await json(['media', 'plan', id, '--for', 'Kim', '--goal', 'Credits']);
+    await edit(['--state', 'planned']);
+    final planned = await play();
+    expect(planned['plannedOn'], '2026-01-02', reason: '$planned');
+    expect(planned['started'], isNull);
+    final (code, out) = await cli(['media', 'show', id]);
+    expect(code, 0, reason: out);
+    expect(out, contains('planned · Kim · since 2026-01-02'));
+  });
+
   test('no default person: commands for a person need --for', () async {
     await people();
     final r = await json(['media', 'add', 'Lantern Road']);

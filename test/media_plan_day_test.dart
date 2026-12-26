@@ -375,7 +375,7 @@ void main() {
     }
   });
 
-  test('set to Dropped in the editor: the other has it too', () {
+  test('set to Dropped in the editor: each of them has it, once', () {
     for (final who in _both) {
       final x = _Show();
       x.ops.apply(
@@ -393,7 +393,7 @@ void main() {
             for (final q in mediaQueues)
               for (final r in x.s.view(p).backlog(q)) r.entry?.title,
           ],
-          contains('Harbor Lights'),
+          ['Harbor Lights'],
           reason: '$p, row of $who',
         );
       }

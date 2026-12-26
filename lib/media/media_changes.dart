@@ -1153,7 +1153,11 @@ List<MediaChange> editPlaythroughChanges(
       p.active &&
       to == 'dropped' &&
       p.who.isNotEmpty) {
-    final first = p.who.first;
+    // From whoever has a row of it already, or that one would have it twice.
+    final first = p.who.firstWhere(
+      (x) => state.queue(x, 'Solo')?.positionOf(e.id) != null,
+      orElse: () => p.who.first,
+    );
     waits.addAll(
       _rowAfterDrop(
         state,
