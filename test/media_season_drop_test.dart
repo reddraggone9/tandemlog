@@ -258,9 +258,8 @@ void main() {
     },
   );
 
-  testWidgets('started with someone: she goes on with it, and finishes it', (
-    tester,
-  ) async {
+  testWidgets('started with someone: dropped for both, as on the page of '
+      'the show', (tester) async {
     final x = _Show(place: _Place.row, together: true);
     x.ops.apply(
       (s) => startChanges(
@@ -284,31 +283,18 @@ void main() {
         );
     watch(['s1e1', 's1e2'], [kim, dana], '2026-12-01');
     final notices = await _open(tester, x, 1);
-    // A mark here counts for both, as on the show's page; Drop for Kim alone.
+    // A mark here counts for both, as on the show's page, and so does Drop.
     await _tap(tester, 'Watched S1E3');
     await _tap(tester, 'Drop show');
     expect(notices, [
       'Watched Kelp Street S1E3 with Dana',
-      'Dropped Kelp Street',
+      'Dropped Kelp Street with Dana',
     ]);
-    expect(x.inProgress(), isEmpty);
-    expect(x.s.view(kim).dropped, hasLength(1));
-    expect(x.s.view(dana).dropped, isEmpty);
-    expect(x.inProgress(dana), ['solo Kelp Street']);
-    // The shared row waits for her; Kim's place is one of their own.
-    expect(x.backlog(), ['Solo Kelp Street']);
-    expect(x.backlog(dana), isEmpty);
-    watch(
-      [
-        for (var s = 1; s <= 3; s++)
-          for (var n = 1; n <= 4; n++) 's${s}e$n',
-      ],
-      [dana],
-      _today,
-    );
-    expect(x.s.view(dana).finished.single.playthrough.finished, _today);
-    expect(x.s.view(kim).finished, isEmpty);
-    expect(x.backlog(), ['Solo Kelp Street', 'Together Kelp Street']);
+    for (final person in [kim, dana]) {
+      expect(x.inProgress(person), isEmpty);
+      expect(x.s.view(person).dropped, hasLength(1));
+      expect(x.backlog(person), ['Together Kelp Street']);
+    }
   });
 
   test('shared where the Together backlog still shows it: no second row', () {
@@ -374,7 +360,8 @@ void main() {
       );
       expect(x.inProgress(), isEmpty);
       expect(x.backlog(), ['Together Kelp Street']);
-      expect(x.s.view(dana).dropped, isEmpty);
+      expect(x.s.view(dana).dropped, hasLength(1));
+      expect(x.backlog(dana), ['Together Kelp Street']);
     }
     expect(back.s.view(kim).finished.single.playthrough.finished, '2026-06-02');
   });

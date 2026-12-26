@@ -342,7 +342,7 @@ void main() {
     }
   });
 
-  test('dropped by one with a Solo row of hers: the other has it too', () {
+  test('dropped by one with a Solo row of hers: the other gets none', () {
     for (final marked in [false, true]) {
       final x = _Show();
       x.ops.apply(
@@ -364,18 +364,15 @@ void main() {
       );
       for (final p in _both) {
         expect(x.progress(p), isEmpty);
-        expect(
-          [
-            for (final q in mediaQueues)
-              for (final r in x.s.view(p).backlog(q)) '$q ${r.entry?.title}',
-          ],
-          ['Solo Harbor Lights'],
-        );
+        expect([
+          for (final q in mediaQueues)
+            for (final r in x.s.view(p).backlog(q)) '$q ${r.entry?.title}',
+        ], p == kim ? ['Solo Harbor Lights'] : isEmpty);
       }
     }
   });
 
-  test('set to Dropped in the editor: each of them has it, once', () {
+  test('set to Dropped in the editor: only who had a row has it, once', () {
     for (final who in _both) {
       final x = _Show();
       x.ops.apply(
@@ -393,7 +390,7 @@ void main() {
             for (final q in mediaQueues)
               for (final r in x.s.view(p).backlog(q)) r.entry?.title,
           ],
-          ['Harbor Lights'],
+          p == who ? ['Harbor Lights'] : isEmpty,
           reason: '$p, row of $who',
         );
       }

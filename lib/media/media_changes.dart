@@ -2459,10 +2459,6 @@ List<MediaChange> moveToQueueChanges(
   String target, {
   Iterable<String> household = const [],
 }) {
-  final remove = queueRemoveChange(state, person, from, target);
-  final row = state
-      .queueRows(person, from)
-      .firstWhere((r) => r.target == target);
   if (to == 'Solo' && sharedToMove(state, target, person) != null) {
     return moveToSoloChanges(
       state,
@@ -2471,6 +2467,10 @@ List<MediaChange> moveToQueueChanges(
       household: household,
     );
   }
+  final remove = queueRemoveChange(state, person, from, target);
+  final row = state
+      .queueRows(person, from)
+      .firstWhere((r) => r.target == target);
   return [
     remove,
     queueAddChange(

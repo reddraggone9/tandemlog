@@ -63,7 +63,10 @@ anonymous public checks passed. [Evidence](../evidence/stable-2026.12.1/README.m
 In the prerelease 2026.12.2-rc.1: a show watched on after
 a drop is In progress again; a planned show counts what its people watched from
 the day they planned it ([media.md](media.md) "The day of planning"); when one drops
-a show shared with someone, it waits in the other's Solo backlog too; a save no
+a show shared with someone, it waits in the other's Solo backlog too (taken back
+on vex/move-to-solo, for the version after it: a drop of what is shared leaves
+nobody a Solo row, and Move to Solo is a menu entry, [media.md](media.md) "Move to
+Solo"); a save no
 longer copies the large Food indexes or walks this installation's whole chain; the proof
 that stored Task rows are right is written with each change instead of after it, so
 a start without new records writes nothing and a kill right after a change costs no

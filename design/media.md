@@ -359,16 +359,56 @@ regenerated once a stable release writes Media).
     starts a season by watching it: In progress shows its show, so Drop there
     drops the show, exactly as on the show's page, and the button says `Drop
     show` (`MediaState.watchedAsPartOf`). A season somebody started is a viewing
-    of its own and is dropped alone. It counts for everyone in the list that has them watch it again,
-    else for P alone, and someone else in a viewing of the show goes on with
-    it. (A mark there counts for everyone in that viewing since 2026-12-25;
-    Drop stays P's own, because it would end the other person's viewing from
-    a page that is about one season.) Where the show's Together row is hidden
-    while they do, P gets a Solo row; once they are done too the shared row is
-    back beside it, for the two of them. Dropped with its show, a season has
+    of its own and is dropped alone. It counts for
+    everyone in the viewing, as on the show's page. (Until 2026-12-26 it was P's
+    alone when somebody had started the viewing with others: it moved the show to
+    the other's Solo In progress and P's Solo backlog, which only Move to Solo
+    does now, below.) Dropped with its show, a season has
     nothing going until it is watched again.
   - *Every Drop on a page* shows the notice marking has: `Dropped Kelp Street
     with Dana · Undo`, with what was dropped and for whom.
+- **Move to Solo** (request 2026-12-26: "I'd like a way to intentionally move a
+  show from the together in-progress or backlog to the solo variants").
+  - *UX brief.* Question it answers: "I go on with this alone; how do I say so?"
+    Scenes: one of two loses interest in a show in progress, the other goes on;
+    a title waits in the Together backlog and one of them decides to take it
+    alone; a wrong tap. Where: `Move to Solo` in the menu of the Together row (In
+    progress and Backlog) and in the page's ⋮, the words the Backlog row had
+    already. In In progress a line under it says what it means: `You go on
+    without Dana`. No dialog: one action, one Undo, and on the page the notice
+    `Moved Kelp Street to Solo · Undo`. Left out: a choice of whose Solo (it is
+    the person's who taps; the other can do the same), "for both, separately", a
+    button beside Drop (rare, and Drop's neighbour invites a wrong tap), a
+    question about the other person. Next action: watch on.
+  - *In progress* (`moveToSoloChanges`): the viewing or playthrough becomes the
+    person's own, with its start, goal, slots, platform and notes, so it goes on
+    at the episode they are at and marks count for them alone. Evenings a source
+    recorded for the other only count in a shared viewing; they are written for
+    the person too, or the count would fall. A finish from before new episodes
+    came stays a finish of each. A rewatch that only a dated row or a list had
+    them do becomes a viewing of theirs from that day.
+  - *Backlog*: the row goes to the top of the person's Solo backlog; one that
+    counts from a day still does there (either way between the queues; before,
+    the day was lost and a title seen before vanished). What they had planned
+    with the other is the person's plan.
+  - *The others* get no row and no end they didn't choose: no `Dropped`, no
+    `Finished`. What they watched stays on the show's page with its days. The
+    show is in none of their lists until they watch an episode without the
+    person: then it is In progress for them as any show they watch
+    (`MediaState.takenOut`). A game leaves no such trace: its playthrough is the
+    person's now.
+  - *How it is stored*: ordinary edits, no new field. The Together queue has the
+    show's row as removed, also when it had none, and that is what tells the
+    evenings they shared from watching of one's own. So Remove from Together does
+    the same for a show they only watched together: before, it came up in the
+    Solo lists of both.
+  - *Offered* when the person shares a running viewing or playthrough, or its row
+    shows in the Together backlog, and they have no run of their own going. On a
+    season's page it can be its show (`Move show to Solo`). A title that stands in
+    a Together list's run stays in that list. Of three or more people the others
+    leave the viewing too.
+  - *The way back*: Backlog row → Move to Together; of one in progress the pencil
+    on its page → Who with.
 - **What a viewing counts** (request 2026-12-24, of a show one of two had seen
   in part years before: "*we* aren't at 24 of 37", and "I haven't watched season
   2 since then; I'd expect some indication on the inside"; until then a viewing
@@ -676,10 +716,14 @@ regenerated once a stable release writes Media).
     (`MediaState.rowDone`), whatever they had finished before; a rewatch of one
     alone leaves it hidden. A row that counts from a day loses the day when the
     finish Drop keeps is of that day or later (`_rowAfterDrop`). A list that waits for it is its place; one that counts the earlier
-    finish isn't. Someone else in the viewing who hasn't seen all of it and
-    would have it nowhere, because it waits only in the dropper's own Solo
-    backlog, gets a Solo row (`_othersAfterDrop`). The same when the viewing is
-    set to Dropped in the editor.
+    finish isn't. Dropping what is shared
+    gives nobody a Solo row, on any page, by the CLI or by the editor's `Dropped`
+    (request 2026-12-26, of a row the other person got: "Let's not do that. I'd
+    like a way to intentionally move a show"): it is dropped for everyone in it
+    and stands where it stood, or, with no row anywhere, at the top of the
+    Together backlog, as a dropped game does. A row one of them has in their own
+    Solo backlog stays theirs; the other gets none. A viewing of one's own that
+    is dropped still goes back to one's own Solo backlog.
   - *Watching an episode of an unknown day again* doesn't move the finish.
 - **Lists.** Members = automatic (catalogue fill, `auto: true`) ∪ manual
   additions (`in: true`) − removals (`in: false`); excluded members form a
@@ -1076,7 +1120,8 @@ its game; all of them under Shows & movies, a filter or a search. Next
 action: Start.
 
 Rows: see Entry row. Empty state: `Nothing in progress`. Next action: tap opens the entry page;
-long-press offers Played today (Watched today for a film or show). Every
+long-press offers Played today (Watched today for a film or show) and, of what
+is shared, Move to Solo (§3). Every
 Media row menu (In progress, Backlog, Owned, list members, the entry page's
 list and add-on rows) is a popover anchored where it was asked for: long
 press, right click, or the Context Menu / Shift+F10 keys at the row (rc.8,
@@ -1761,7 +1806,7 @@ of films and shows read in watch words: `Just me`, `With Dana`.
 
 **Entry page.** Question: *where am I with this, what do I do next, and
 where do its facts come from?*
-- App bar: back, title, ⋮ (Edit · Add to / Remove from Solo · Add to /
+- App bar: back, title, ⋮ (Edit · Move to Solo for what is shared (§3) · Add to / Remove from Solo · Add to /
   Remove from Together · Add to list… · Add owned copy · Wrong game?, only
   when a catalogue search is available). See §12.
 - Header: cover, then the whole title wrapped when the app bar cuts it

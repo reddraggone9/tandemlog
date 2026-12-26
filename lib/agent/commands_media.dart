@@ -2542,7 +2542,8 @@ List<AgentCommand> _queueCommands() => [
         'to-queue',
         'string',
         'Move the row to the top of this queue instead (Solo or Together), '
-            'as the row menu\'s Move to Solo / Move to Together: one action.',
+            'as the row menu\'s Move to Solo / Move to Together: one action. '
+            'From Together to Solo also what is shared and in progress.',
         choices: mediaQueues,
       ),
     ],
