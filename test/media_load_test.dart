@@ -402,16 +402,70 @@ void main() {
     }
   });
 
+  test('diverged notes that the engine rejects are damage too', () async {
+    // The other isolate has no engine and folds them; only the merge fails.
+    final main = folder;
+    final other = await Directory('${root.path}/data3').create();
+    for (final f in Directory(main.location).listSync().whereType<File>()) {
+      f.copySync('${other.path}/${f.uri.pathSegments.last}');
+    }
+    folder = LocalLogFolder(other.path);
+    final peer = await open('peer', writer: peerDevice);
+    await peer.media.apply(
+      (s) => [MediaOps.notes(s, alpha, 'First.\nSecond ☃.\nDana last.')],
+    );
+    await peer.close();
+    folder = main;
+    final o = await open('p');
+    await o.media.apply(
+      (s) => [MediaOps.notes(s, alpha, 'Kim first.\nFirst.\nSecond ☃.')],
+    );
+    await o.media.apply(
+      (s) => [
+        editEntryChange(s, beta, values: {'title': 'Beta 5'})!,
+      ],
+    );
+    await o.close();
+    File(
+      '${other.path}/$peerDevice.applog',
+    ).copySync('${main.location}/$peerDevice.applog');
+    await (await open('p')).close();
+    final expected = await strict((o) => snap(o.media.state));
+    tamper('p', (db, t) {
+      final row = db
+          .select("SELECT writer,seq,raw FROM $t WHERE instr(raw,'Kim first.')")
+          .single;
+      final raw = row['raw'] as String;
+      // Same length, still Base64.
+      final broken = raw.replaceFirstMapped(
+        RegExp(r'("update":")([^"]+)'),
+        (m) => '${m[1]}${'/' * 8}${m[2]!.substring(8)}',
+      );
+      expect(broken, isNot(raw));
+      db.execute('UPDATE $t SET raw=? WHERE writer=? AND seq=?', [
+        broken,
+        row['writer'],
+        row['seq'],
+      ]);
+    });
+    final damaged = await open('p');
+    expect(damaged.tasks.unified!.decodedRecords, 0);
+    await damaged.media.load();
+    expect(snap(damaged.media.state), expected);
+    await damaged.close();
+  });
+
   test('an audit that is owed stays owed when a refresh fails', () async {
     final expected = await strict((o) => snap(o.media.state));
     tamper('p', damageLine);
     final o = await open('p');
     expect(() => o.media.state, throwsA(anything));
-    final log = File('${folder.location}/$installation.applog');
-    final good = log.readAsBytesSync();
-    log.writeAsBytesSync([...good]..[10] = 0);
+    // Not the log: a changed one is read again whole, owed or not.
+    final manifest = File('${folder.location}/tandemlog-space.json');
+    final good = manifest.readAsBytesSync();
+    manifest.writeAsStringSync('{');
     await expectLater(o.tasks.refresh(), throwsA(anything));
-    log.writeAsBytesSync(good);
+    manifest.writeAsBytesSync(good);
     await o.tasks.refresh();
     expect(snap(o.media.state), expected);
     await o.close();

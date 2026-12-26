@@ -112,11 +112,19 @@ class MediaStore {
     // projection is built aside too, and only stored lines cross cheaply.
     final actions = unified.snapshot.storedMedia;
     if (actions.isNotEmpty) {
-      (List<List<MediaRecord>>, MediaProjection)? aside;
       try {
-        aside = await _projectAside([
+        final (records, projection) = await _projectAside([
           for (final a in actions) a.isDecoded ? a.detached() : a,
         ], today());
+        if (_loaded || _closed) return; // A reader could not wait.
+        for (final (i, action) in actions.indexed) {
+          action.adopt(records[i]);
+        }
+        projection.adoptNotesMerge(
+          mediaNotesMerge(unified.textEngine),
+          today: today(),
+        );
+        _projection = projection;
       } on IsolateSpawnException {
         // Decoded below, on this isolate.
       } on UnsupportedError {
@@ -129,20 +137,11 @@ class MediaStore {
         if (_loaded || _closed) return;
         await unified.profile.serialize(() async {
           if (_loaded || _closed) return;
+          // Audited meanwhile, for a reader that failed on the same row?
+          if (unified.snapshot.storedMedia.isEmpty) return;
           unified.distrustStore();
           await unified.refreshInProfileQueue();
         });
-      }
-      if (_loaded || _closed) return; // A reader could not wait.
-      if (aside case (final records, final projection)?) {
-        for (final (i, action) in actions.indexed) {
-          action.adopt(records[i]);
-        }
-        projection.adoptNotesMerge(
-          mediaNotesMerge(unified.textEngine),
-          today: today(),
-        );
-        _projection = projection;
       }
     }
     _loadNow();
@@ -169,10 +168,6 @@ class MediaStore {
     } on Object {
       // Can't wait for the audit [load] would run; the next refresh does it.
       if (unified.snapshot.storedMedia.isNotEmpty) unified.distrustStore();
-      // It may have taken in part of what it failed on.
-      _projection = MediaProjection(
-        mergeNotes: mediaNotesMerge(unified.textEngine),
-      );
       rethrow;
     }
     _loaded = true;
@@ -189,7 +184,7 @@ class MediaStore {
     // History is append-only: an unchanged count is an unchanged set.
     if (records.length == _foldedCount && day == _foldedDay) return () {};
     final watch = Stopwatch()..start();
-    final next = _projection.update(records, today: day);
+    final next = _update(records, day);
     lastStageMicroseconds = watch.elapsedMicroseconds;
     folds++;
     return () {
@@ -201,12 +196,25 @@ class MediaStore {
     };
   }
 
+  /// A failed update may have taken in part of what it failed on, and would
+  /// skip that part the next time: start over then.
+  MediaState _update(List<MediaRecord> records, String day) {
+    try {
+      return _projection.update(records, today: day);
+    } catch (_) {
+      _projection = MediaProjection(
+        mergeNotes: mediaNotesMerge(unified.textEngine),
+      );
+      rethrow;
+    }
+  }
+
   /// Recompute day-dependent values (released Nexts) after midnight.
   void refoldForToday() {
     if (!_loaded) return;
     final day = today();
     if (day == _foldedDay) return;
-    _state = _projection.update(_records, today: day);
+    _state = _update(_records, day);
     folds++;
     _foldedDay = day;
     _changes.notify();
