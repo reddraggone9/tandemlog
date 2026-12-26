@@ -178,6 +178,17 @@ void main() {
     expect(ledger.checked('match:waits'), isNull);
   });
 
+  test('an add-on past the first page of its game\'s is found', () async {
+    for (var i = 0; i < 510; i++) {
+      final id = 9000 + i;
+      http.games[id] = game(id, 'Track $i', type: 1, parent: 101);
+    }
+    store.add('base', 'Starfall', manualLink: 101);
+    store.add('late', 'Track 505', addonOf: 'base');
+    await refresh().run(store.snapshot());
+    expect((store.entries['late']!.auto['ids'] as Map?)?['igdb'], '9505');
+  });
+
   test(
     'an unlinked title links itself and is filled in the same pass',
     () async {

@@ -206,11 +206,16 @@ class CatalogService {
         i,
         i + 20 > parents.length ? parents.length : i + 20,
       );
-      final rows = await igdb.query(
+      // By pages: a music or train game alone can have over 500 add-ons.
+      final rows = await igdb.all(
         'games',
-        'fields $catalogBriefFields; where parent_game = (${chunk.join(',')}) '
-            '& game_type = (${_addonTypes.join(',')}); limit 500;',
+        catalogBriefFields,
+        'parent_game = (${chunk.join(',')}) '
+            '& game_type = (${_addonTypes.join(',')})',
+        keepGoing: keepGoing,
       );
+      // Stopped between pages: some add-ons may not have been read.
+      if (keepGoing != null && !keepGoing()) return out;
       final games = [for (final r in rows) ?CatalogGame.parse(r)];
       for (final a in addons) {
         if (!chunk.contains(a.parent)) continue;
