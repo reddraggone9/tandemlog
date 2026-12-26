@@ -1,0 +1,307 @@
+{
+ "candidateRun": "51951187231",
+ "source": "85f483cb9969d83dfef55093d70457f2f69d9450",
+ "note": "Synthetic data only. The checks on a private real-size history are summed up in README.md; their receipts stay private.",
+ "androidUpgradeFrom2026120": {
+  "apk": "tandemlog-android.apk",
+  "apkSha256": "d0a93a46ac4153fe71b5bb19f2d08abb8fbdc7b81123f11c0b1149f7c840729a",
+  "checkoutRev": "85f483cb9969d83dfef55093d70457f2f69d9450",
+  "started": "2026-12-26T07:49:09-0600",
+  "stable": [
+   "129",
+   "2026.12.0"
+  ],
+  "identityBefore": {
+   "userId": "10168",
+   "firstInstallTime": "2026-09-30 17:04:11"
+  },
+  "conversion": {
+   "sourceEpoch": "c896cee2-7f5e-41e7-ac9b-b50bc4e9787e",
+   "epoch": "2bbdf30f-1c98-425e-b4c6-a0ec079001af",
+   "writers": {
+    "d0720a2d-1170-4000-8000-000000000117": {
+     "records": 6,
+     "ops": 18,
+     "v5Bytes": 23739,
+     "v6Bytes": 6746,
+     "v5Sha256": "adc7d58438362545561e9443cca1206de76b66e1280eb5b77522fff94e8a66c9",
+     "v6Sha256": "feee85148ae55fa1072261244ec9dfe3f141434546d89e559d288ffc1f5572e7"
+    },
+    "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f": {
+     "records": 53,
+     "ops": 65,
+     "v5Bytes": 95341,
+     "v6Bytes": 24515,
+     "v5Sha256": "69180e4c8715196a36978ba6089cc239a89615eb90b26ffd3439f55463f19a85",
+     "v6Sha256": "145b059b009e56dafdbea27459e90662552c91f5551e313d4ced115caedaa55c"
+    }
+   },
+   "anchors": {
+    "predecessor": 58
+   },
+   "totalV5Bytes": 119080,
+   "totalV6Bytes": 31261
+  },
+  "replayEqual": {
+   "records": true,
+   "effects": true,
+   "effectsDigest": true,
+   "published": true,
+   "pendingEffects": true,
+   "incomplete": true,
+   "readyTasks": true,
+   "readyTaskCount": true,
+   "readyFood": true,
+   "readyFoodCount": true,
+   "taskRows": true,
+   "taskRowsDigest": true,
+   "mediaRecords": true
+  },
+  "stableOnV6": {
+   "label": "stable-on-v6",
+   "secondsToFirstList": null,
+   "firstList": null,
+   "stall_ms": null,
+   "markers": [
+    "TANDEMLOG_MAIN",
+    "TANDEMLOG_FIRST_FRAME_MS=4"
+   ],
+   "activeUser": [],
+   "openCount": null,
+   "updateScreen": false,
+   "error": false,
+   "screenTexts": [
+    "Can\u2019t open your data folder",
+    "Settings",
+    "Tasks",
+    "Try again"
+   ]
+  },
+  "stableOnV6WroteNothing": true,
+  "installed": [
+   "158",
+   "2026.12.1"
+  ],
+  "adoption": {
+   "before": {
+    "workspaces": [
+     {
+      "space": "d5397b60-b9fa-4a2d-ad34-1a7f5fe677b0",
+      "epoch": "c896cee2-7f5e-41e7-ac9b-b50bc4e9787e",
+      "v": 5,
+      "conversions": 0
+     }
+    ],
+    "taskPrefixes": [
+     "49796f17f6d5774d2a3027b2008f6c564eda4f0d6cda78848db3aa69f293f1e3",
+     "4ce98532006f1b4a8aa92dfd65088c3120118fb4a0d69925f0ce4747fb29e5b9"
+    ],
+    "historyStores": [
+     "87b734c0d3f90953fc34f8ea8b98f7942a4584a91e94cdcc83a8b42b45b533f9",
+     "aa0a66da92db30312728c06cde7cd27f12e89758717d61aea50dbdc171f39ca7"
+    ]
+   },
+   "after": {
+    "workspaces": [
+     {
+      "space": "d5397b60-b9fa-4a2d-ad34-1a7f5fe677b0",
+      "epoch": "2bbdf30f-1c98-425e-b4c6-a0ec079001af",
+      "v": 6,
+      "conversions": 1
+     }
+    ],
+    "taskPrefixes": [
+     "4ce98532006f1b4a8aa92dfd65088c3120118fb4a0d69925f0ce4747fb29e5b9",
+     "705c119a0b1ceb7d71d48c27f7b2d99b91e687ae60b5fa24bea9c6a8bf975957"
+    ],
+    "historyStores": [
+     "87b734c0d3f90953fc34f8ea8b98f7942a4584a91e94cdcc83a8b42b45b533f9",
+     "aa0a66da92db30312728c06cde7cd27f12e89758717d61aea50dbdc171f39ca7"
+    ]
+   },
+   "oldTaskCacheDropped": null,
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    24,
+    24
+   ]
+  },
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "writeShown": true,
+  "appended": {
+   "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f.applog": {
+    "lines": 1,
+    "bytes": 497,
+    "firstLine": "{\"clock\":1798293034249,\"hash\":\"xbT7GGhF5fkolTysVway6w\",\"ops\":[{\"subject\":\"#UPpdUfllSEe8EwAeXDJDWA\",\"type\":\"tasks.task.create/1\",\"value\":{\"textSeed\":{\"adapter\":1"
+   }
+  },
+  "afterWriteReplay": {
+   "records": 60,
+   "recordsBefore": 59,
+   "taskRows": 13,
+   "taskRowsBefore": 12
+  },
+  "identityAfter": {
+   "userId": "10168",
+   "firstInstallTime": "2026-09-30 17:04:11"
+  },
+  "grantSurvives": true,
+  "identitySame": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "finished": "2026-12-26T07:51:00-0600"
+ },
+ "linuxOverRc26": {
+  "case": "rc.26 -> 2026.12.1",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097157",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "canonicalUnchanged": true,
+  "taskViewRowsEqual": true,
+  "firstList": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "linuxUpgradeFrom2026120": {
+  "candidate": {
+   "source": "85f483cb9969d83dfef55093d70457f2f69d9450",
+   "candidate_run": "51951187231",
+   "version": "2026.12.1",
+   "build": 158,
+   "flatpak_sha256": "ded2fcdee2c9fcaedd5096ea5a158f77378af1ae7d651900c0506cea7ca72e1f"
+  },
+  "started": "2026-12-26T07:51:49-0600",
+  "baseline": "exact public 129 Flatpak + RC130 from-stable129/before/gtk",
+  "conversion": {
+   "sourceEpoch": "7a7ee6da-82ba-4ced-ba73-f99b2d4defd3",
+   "epoch": "5ad8083c-545b-4979-a379-2c4883889c81",
+   "writers": {
+    "2203cba1-c79d-4274-9259-6ce1e4c4d930": {
+     "records": 64,
+     "ops": 79,
+     "v5Bytes": 118033,
+     "v6Bytes": 32835,
+     "v5Sha256": "6d00f09d30f155024df62ec13219682df6477ceb7e1e1a82fdefbda86c0715a4",
+     "v6Sha256": "c87a5970382cbdbbc857b6c6ca333af1ce576a8c7f90029a8525fe51a6e4a3f6"
+    },
+    "5f931487-f2a7-4d6a-bafb-55467c2ee91b": {
+     "records": 6,
+     "ops": 16,
+     "v5Bytes": 23188,
+     "v6Bytes": 7148,
+     "v5Sha256": "4df046d7e6eea47b851e2b8f333d199275ff3f7641ef8f75838311322453f03d",
+     "v6Sha256": "d428255bc789ed971978a7d81cd909e64815290a7ac8709b557f6d4b8a7299e9"
+    }
+   },
+   "anchors": {
+    "predecessor": 68
+   },
+   "totalV5Bytes": 141221,
+   "totalV6Bytes": 39983
+  },
+  "installed": "2026.12.1",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097156",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "logMarkers": [
+   [
+    "TANDEMLOG_MAIN",
+    "TANDEMLOG_FIRST_FRAME_MS=19",
+    "TANDEMLOG_ROWS {\"query_ms\":0,\"decode_ms\":0,\"sort_ms\":0}",
+    "TANDEMLOG_STARTUP_CACHE {\"warmTaskProjectionReuses\":0,\"decodedCacheReuses\":0,\"strictDecodedRecords\":70}",
+    "TANDEMLOG_READY_MS=302 FILES_READ=4",
+    "TANDEMLOG_FIRST_LIST at=2026-12-26T07:51:53.243771 ms=303 process_ms=470 phases={\"settings\":41,\"folderList\":47,\"history\":191,\"tasks\":198,\"food\":199,\"media\":201,\"migration\":202,\"bound\":202} stall_ms=84 stalls=[[219,84]]",
+    "TANDEMLOG_FOOD {\"activeContainers\":16,\"groups\":14,\"products\":8,\"purchases\":8}",
+    "TANDEMLOG_MEDIA {\"readAtFirstList\":false,\"actionsAtFirstList\":0,\"unreadAtFirstList\":0,\"ms\":303,\"operations\":0,\"entries\":0,\"lists\":0}"
+   ],
+   [
+    "TANDEMLOG_MAIN",
+    "TANDEMLOG_FIRST_FRAME_MS=19",
+    "TANDEMLOG_ROWS {\"query_ms\":0,\"decode_ms\":0,\"sort_ms\":0}",
+    "TANDEMLOG_STARTUP_CACHE {\"warmTaskProjectionReuses\":1,\"decodedCacheReuses\":70,\"strictDecodedRecords\":0}",
+    "TANDEMLOG_READY_MS=217 FILES_READ=2",
+    "TANDEMLOG_FIRST_LIST at=2026-12-26T07:52:05.334073 ms=217 process_ms=400 phases={\"settings\":39,\"folderList\":45,\"history\":95,\"tasks\":114,\"food\":117,\"media\":119,\"migration\":127,\"bound\":127} stall_ms=84 stalls=[[133,84]]",
+    "TANDEMLOG_FOOD {\"activeContainers\":16,\"groups\":14,\"products\":8,\"purchases\":8}",
+    "TANDEMLOG_MEDIA {\"readAtFirstList\":false,\"actionsAtFirstList\":0,\"unreadAtFirstList\":0,\"ms\":218,\"operations\":0,\"entries\":0,\"lists\":0}"
+   ]
+  ],
+  "openUnchangedCanonical": true,
+  "adoption": {
+   "before": {
+    "workspaces": [
+     {
+      "space": "47f1f9c4-af86-4109-b329-8d97970b1e91",
+      "epoch": "7a7ee6da-82ba-4ced-ba73-f99b2d4defd3",
+      "v": 5,
+      "conversions": 0
+     }
+    ],
+    "taskPrefixes": [
+     "286bd19704265f1009c483eb2e73944e813b9b35adfa8e51a9c34e71ee2dea3b",
+     "67f2d5eaa9022f5d1a3c4e8b66414b67602df557ffe0ea8c1d9c990684dba16f",
+     "ae7be76221dace21482626374843b2932f842b4e66b7ffa4925b827c7fc3bd8e",
+     "d2b1ee6f8a14cac25e74b115cba2722ca42eb4393b14323a4a0f3e92ebdb20f7",
+     "f176217bd77e35f721461a9a59ed638a10f95ac1ebc60fe6edc00ce5ba6c7413"
+    ],
+    "historyStores": [
+     "7213bc2ca66c9678d55c5bdf20bcc7d01456f4660e75e16966abfe9b8dec8a26",
+     "f8fb96ac020d37f4dfcb40577cb5a599c4a397efb41e90158a561d777518f711"
+    ]
+   },
+   "after": {
+    "workspaces": [
+     {
+      "space": "47f1f9c4-af86-4109-b329-8d97970b1e91",
+      "epoch": "5ad8083c-545b-4979-a379-2c4883889c81",
+      "v": 6,
+      "conversions": 1
+     }
+    ],
+    "taskPrefixes": [
+     "286bd19704265f1009c483eb2e73944e813b9b35adfa8e51a9c34e71ee2dea3b",
+     "67f2d5eaa9022f5d1a3c4e8b66414b67602df557ffe0ea8c1d9c990684dba16f",
+     "d2b1ee6f8a14cac25e74b115cba2722ca42eb4393b14323a4a0f3e92ebdb20f7",
+     "ed3d8a3c9a28a78932513959fdd6b598eb3c554b73946928f6ea175461373414",
+     "f176217bd77e35f721461a9a59ed638a10f95ac1ebc60fe6edc00ce5ba6c7413"
+    ],
+    "historyStores": [
+     "7213bc2ca66c9678d55c5bdf20bcc7d01456f4660e75e16966abfe9b8dec8a26",
+     "f8fb96ac020d37f4dfcb40577cb5a599c4a397efb41e90158a561d777518f711"
+    ]
+   },
+   "oldTaskCacheDropped": false,
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    40,
+    40
+   ]
+  },
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "finished": "2026-12-26T07:52:17-0600"
+ },
+ "notCovered": [
+  "Windows GUI (the hosted install, replace and portable checks passed)",
+  "Linux with a real-size history",
+  "the agent CLI inside this Flatpak (ran in rc.26)"
+ ]
+}

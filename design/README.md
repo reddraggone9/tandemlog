@@ -31,8 +31,7 @@ Each subject below has one source of truth; link to it rather than repeating it.
 - [food-import-contract.md](food-import-contract.md): Food import contract v1.
 - [food-tags.md](food-tags.md): tags on foods, from 2026.12.1-rc.17.
 - [media.md](media.md): Media tracker (third module: games, shows, books;
-  lists, slots, playthroughs). Core and UI on branch
-  `vex/media-tracker`, unreleased.
+  lists, slots, playthroughs); 2026.12.1.
 
 - [editor-spacing.md](editor-spacing.md): shared button minimum and accessible editor gutters.
 

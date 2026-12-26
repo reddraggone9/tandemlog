@@ -1,6 +1,6 @@
 # ADR 0039: History format v6 (slim records)
 
-Status: approved direction (owner, 2026-12-18); implemented on branch `vex/slim-history-v6`, unreleased. The live conversion needs the owner's separate approval, after an RC.
+Status: accepted (owner, 2026-12-18); released in stable 2026.12.1 (build 158, 2026-12-26). The live workspace was converted that day, with the owner's separate approval.
 
 ## Owner decisions (2026-12-18, 2026-12-19)
 

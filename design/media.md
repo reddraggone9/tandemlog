@@ -1,11 +1,8 @@
 # Media tracker
 
-Status: **format r2 on branch `vex/media-rework` (unreleased)**: format,
-projection, store, import plan v2, agent CLI/MCP, fixtures, tests, and an
-interim Media page. The reworked Media screens are a separate step with their
-own UX brief and review (AGENTS.md); §8 describes the r1 screens and is
-superseded by that work. Nothing here is released; the format is frozen only
-when the release that carries it is accepted.
+Status: **released in stable 2026.12.1** (build 158, 2026-12-26), format r2.
+The format is frozen since then: changes need a new required revision that older
+versions refuse ([schema.md](schema.md)).
 
 ## 1. Goal (request, 2026-12-09)
 

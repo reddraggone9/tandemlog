@@ -630,7 +630,7 @@ Code: `lib/agent/` (registry, CLI, MCP, commands), `bin/tandemlog_cli.dart`,
 
 ## Media
 
-Unreleased (branch `vex/media-rework`, format r2, [media.md](media.md)). An
+Released in stable 2026.12.1 (format r2, [media.md](media.md)). An
 agent's use: read a person's In progress, Ongoing, Backlog and Finished,
 list and run progress, HowLongToBeat, goals, verdicts and notes for picks;
 write imports, outside-source facts and edits. Command names may have three
