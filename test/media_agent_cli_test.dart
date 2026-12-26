@@ -378,6 +378,14 @@ void main() {
       'title': 'Heron Map Pack',
       'owned': 'owned on Lumen Station (Kim)',
     });
+    // One Undo takes back the entry and its copy together.
+    final gull = await json([
+      'media', 'owned', tide, '--addon', 'Gull Map Pack', //
+      '--platform-text', 'Lumen Station', '--owner', 'Kim',
+    ]);
+    await json(['media', 'undo', '${(gull['actions'] as List).single}']);
+    shown = await json(['media', 'show', tide]);
+    expect((shown['addonEntries'] as List).single['id'], heron);
     // An entry with a catalogue id gets the entry Include would make; no
     // queue row unless asked.
     final glass = await add('The Glass Trials', [
