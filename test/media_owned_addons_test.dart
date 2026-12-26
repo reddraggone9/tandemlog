@@ -123,6 +123,80 @@ void main() {
     ], unorderedEquals([tide, old]));
   });
 
+  void offer(String game, String id, String name) => ops.apply(
+    (s) => [
+      ?autoEntryChange(
+        s,
+        game,
+        source: 'igdb',
+        auto: {
+          'addons': [
+            {'id': id, 'name': name, 'released': '2017-06-30', 'ratings': 300},
+          ],
+        },
+      ),
+    ],
+  );
+
+  test('typed by hand, offered by the catalogue later: one entry', () {
+    own('Heron Map Pack', 1);
+    offer(tide, '5209', 'Tidecaller: The Heron Map-Pack');
+    var s = ops.state;
+    final item = s.entries[tide]!.addons.single;
+    expect(s.addonEntry(s.entries[tide]!, item)?.id, uid(901));
+    // A second copy and Include both go to it, and link it.
+    own('5209', 2);
+    ops.apply((s) => addonDecisionChanges(s, tide, {'5209': 'included'}));
+    s = ops.state;
+    final a = s.addonsOf[tide]!.single;
+    expect(a.id, uid(901));
+    expect(a.ids['igdb'], '5209');
+    expect(a.owned, hasLength(2));
+    final list = _series(ops, [tide]);
+    expect(
+      [for (final m in ops.state.list(list)!.members) m.entry.id],
+      [tide, uid(901)],
+    );
+  });
+
+  test('offered by two games: it stays under the first, both show it', () {
+    final again = ops.add('Tidecaller Remastered');
+    offer(again, '5201', 'Tidecaller: The Glass Trials');
+    ops.apply((s) => addonDecisionChanges(s, tide, {'5201': 'included'}));
+    ops.apply(
+      (s) => ownedAddonChanges(s, again, '5201', _copy(uid(1)), newId: uid(2)),
+    );
+    ops.apply((s) => addonDecisionChanges(s, again, {'5201': 'included'}));
+    final s = ops.state;
+    final a = s.addonsOf[tide]!.single;
+    expect(s.addonsOf[again], isNull);
+    expect(a.owned, hasLength(1));
+    for (final g in [tide, again]) {
+      final game = s.entries[g]!;
+      expect(s.addonEntry(game, game.addons.single)?.id, a.id);
+    }
+  });
+
+  test('an add-on that offers one itself: owned, but nothing typed', () {
+    own('Heron Map Pack', 1);
+    offer(uid(901), '5300', 'Heron Egg');
+    ops.apply(
+      (s) =>
+          ownedAddonChanges(s, uid(901), '5300', _copy(uid(2)), newId: uid(3)),
+    );
+    expect(ops.state.addonsOf[uid(901)]!.single.owned, hasLength(1));
+    expect(
+      () => ownedAddonChanges(
+        ops.state,
+        uid(901),
+        'Heron Nest',
+        _copy(uid(4)),
+        newId: uid(5),
+      ),
+      throwsA(isA<MediaInputFailure>()),
+    );
+  });
+
   test('a finished add-on is decided', () {
     own('The Glass Trials', 1);
     final id = mediaCatalogEntryId('igdb', '5201');

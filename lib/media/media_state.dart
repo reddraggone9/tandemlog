@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'media_platforms.dart';
 import 'media_record.dart';
+import 'member_titles.dart' show mediaSameAddonTitle;
 import 'search_text.dart';
 
 /// The Media projection (design/media.md §3): a pure fold of admitted Media
@@ -2719,10 +2720,29 @@ class MediaState {
           : '$provider:$id'];
 
   /// The entry of the add-on [item] that [game] offers, when there is one:
-  /// made by Include, by an owned copy, or written by hand and linked to the
-  /// same catalogue id.
-  MediaEntry? addonEntry(MediaEntry game, MediaCatalogItem item) =>
-      addonsOf[game.id]?.where((a) => a.ids['igdb'] == item.id).firstOrNull;
+  /// under the game with the same catalogue id, or without one and with the
+  /// same name (typed before the catalogue offered it); else the entry
+  /// Include or Add made for that id, on its own or under another game that
+  /// offers it too.
+  MediaEntry? addonEntry(MediaEntry game, MediaCatalogItem item) {
+    final under = addonsOf[game.id] ?? const <MediaEntry>[];
+    for (final a in under) {
+      if (a.ids['igdb'] == item.id) return a;
+    }
+    for (final a in under) {
+      if (a.ids['igdb'] == null &&
+          mediaSameAddonTitle(game.title, a.title, item.name)) {
+        return a;
+      }
+    }
+    final made = entries[mediaCatalogEntryId('igdb', item.id)];
+    return made == null ||
+            made.deleted ||
+            made.id == game.id ||
+            made.ids['igdb'] != item.id
+        ? null
+        : made;
+  }
 
   /// "N add-ons not decided" of [game]: offered, no decision, and nobody has
   /// played or planned them (a run of it is the decision). Owning one decides

@@ -1,8 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import 'media_record.dart';
-import 'member_titles.dart' show memberRowTitles;
-import 'search_text.dart';
+import 'member_titles.dart' show mediaSameAddonTitle;
 import 'media_state.dart';
 
 /// One Media effect to append: family, subject and value. A list of changes
@@ -2072,8 +2071,9 @@ MediaChange ownedChange(
 
 /// The entry of the add-on [item] that [game] offers, and what makes it when
 /// there is none: an entry under the game with the ID derived from the
-/// catalogue's, so devices converge. An entry that already carries the
-/// catalogue's id is used as it is, placed under the game when it wasn't.
+/// catalogue's, so devices converge. An entry that is already this add-on is
+/// used as it is: linked when it was typed by hand, and placed under the game
+/// when it is under none (one of another game's stays there).
 (String, List<MediaChange>) _addonFor(
   MediaState state,
   MediaEntry game,
@@ -2082,22 +2082,33 @@ MediaChange ownedChange(
   final source = game.sourcesOf('addons').firstOrNull ?? 'igdb';
   final provider = mediaCatalogProviders.contains(source) ? source : 'igdb';
   final id = mediaCatalogEntryId(provider, item.id);
-  final under = state.addonEntry(game, item);
-  if (under != null) return (under.id, const []);
-  final derived = state.entries[id];
-  final existing = derived != null && !derived.deleted
-      ? derived
-      : state.byCatalog(provider, item.id) ?? derived;
+  final existing =
+      state.addonEntry(game, item) ??
+      state.byCatalog(provider, item.id) ??
+      state.entries[id];
   if (existing != null && existing.id != game.id) {
+    final place =
+        existing.deleted ||
+        state.gameOfAddon(existing) == null &&
+            !state.addonsOf.containsKey(existing.id);
     final values = {
       if (existing.deleted) 'deleted': false,
-      if (existing.addonOf != game.id) 'addonOf': game.id,
+      if (place && existing.addonOf != game.id) 'addonOf': game.id,
     };
     return (
       existing.id,
       [
         if (values.isNotEmpty)
           _change('entry.edit', existing.id, {'values': values}),
+        if (!existing.deleted && existing.ids['igdb'] == null)
+          ?autoEntryChange(
+            state,
+            existing.id,
+            source: source,
+            auto: {
+              'ids': {provider: item.id},
+            },
+          ),
       ],
     );
   }
@@ -2142,16 +2153,6 @@ List<MediaChange> addonDecisionChanges(
   return out;
 }
 
-/// Whether two add-on titles of the game [title] name the same one: compared
-/// as Search does, with or without the game's name in front.
-bool mediaSameAddonTitle(String game, String a, String b) {
-  Set<String> keys(String t) => {
-    searchText(t).trim(),
-    searchText(memberRowTitles(game, [t]).single).trim(),
-  };
-  return keys(a).intersection(keys(b)).isNotEmpty;
-}
-
 /// An owned copy of an add-on of [game], as one action (design/media.md §3
 /// "Add-ons"). [title] names the add-on: one the catalogue lists for the
 /// game (its name or catalogue id), one that is already under it, else a new
@@ -2165,13 +2166,15 @@ List<MediaChange> ownedAddonChanges(
   required String newId,
 }) {
   final e = requireEntry(state, game);
-  if (e.addonOf != null) {
-    throw const MediaInputFailure('An add-on has no add-ons of its own.');
-  }
   final name = title.trim();
   final item = e.addons
       .where((a) => a.id == name || mediaSameAddonTitle(e.title, a.name, name))
       .firstOrNull;
+  // What the page offers can be owned as it can be included; a typed name
+  // makes nothing two levels deep.
+  if (item == null && e.addonOf != null) {
+    throw const MediaInputFailure('An add-on has no add-ons of its own.');
+  }
   final under = item != null
       ? null
       : state.addonsOf[game]

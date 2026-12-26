@@ -1,4 +1,6 @@
+import 'catalog/catalog_rules.dart' show catalogNorm, catalogSameTitle;
 import 'media_state.dart';
+import 'search_text.dart';
 
 /// Member rows of a list without the list's own name in front, where what
 /// follows is a real subtitle (requests 2026-12-19: "That sounds like a good
@@ -32,6 +34,23 @@ List<String> memberRowTitles(String listName, List<String> titles) {
   }
 
   return [for (final t in titles) shorten(t)];
+}
+
+/// Whether two add-on titles of the game [title] name the same one, with or
+/// without the game's name in front: as Search compares them, or as the
+/// catalogue does (punctuation and a leading "The" don't count).
+bool mediaSameAddonTitle(String game, String a, String b) {
+  Set<String> keys(String t) => {
+    searchText(t).trim(),
+    searchText(memberRowTitles(game, [t]).single).trim(),
+  };
+  final x = keys(a), y = keys(b);
+  // A title without Latin letters has no catalogue form to compare.
+  return x.any(
+    (p) => y.any(
+      (q) => p == q || catalogNorm(p).isNotEmpty && catalogSameTitle(p, q),
+    ),
+  );
 }
 
 /// Trademark signs a title carries and a list name usually doesn't
