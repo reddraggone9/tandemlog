@@ -98,7 +98,9 @@ watch), `with` (free text: people outside the household), `goal` (Credits,
 `platform`, `slots` (slot IDs), and optional `platformReason` and
 `platformIgdb` (§13). A planned playthrough holds the details of the next
 playthrough (company, goal, platform and why, slots) and decides no count
-(rc.12, §3 "Counting from a date").
+(rc.12, §3 "Counting from a date"). Of a show or season its `started` is the
+day it was planned (§3 "The day of planning"); shown as `Planned` in the
+editor, `plannedOn` in the CLI.
 
 **Notes** (request 2026-12-13, 19:40: "I don't *do* these [journal notes], do
 I? I was imagining more of a single, undated notes field"; at 19:36: dates
@@ -501,12 +503,13 @@ regenerated once a stable release writes Media).
     last seen all of it start it: that is an older one, and would make the
     viewing begin before the finish it follows, or use the plan up.
   - A plan of P alone starts the same way, from a season's page too.
-  - *Recorded by a source first*: a source writes watches, never a viewing. When
-    the plan's people have a backlog row that counts all of it from a day (planning again
+  - *Recorded by a source first*: a source writes watches, never a viewing. What
+    they watched since the day they planned it counts ("The day of planning",
+    below). Without that day, when the plan's people have a backlog row that counts all of it from a day (planning again
     what a row there has done sets it), the page counts their evenings by that,
     and the viewing begins on the first of them, not on the day of the first mark
     in the app (`MediaState.plannedSince`): what the page counted before the tap
-    stays counted. With no such row nothing says since
+    stays counted. With no such row either nothing says since
     when they planned it, and it begins with the mark.
     Evenings up to the last day one of them finished or dropped it aren't
     counted: that viewing is over. When no finish has a known day, a mark older
@@ -519,6 +522,39 @@ regenerated once a stable release writes Media).
     has the button too; the other seasons' pages don't. Who goes on alone while
     the plan waits has the button of their own next episode under Watching now,
     and none under Next viewing.
+- **The day of planning** (2026-12-26; until then evenings a source recorded
+  before the first mark in the app were missing from a planned viewing without
+  a dated backlog row). Goal: two people plan a show and watch it; what they
+  watch is of that viewing, whether or not anybody marks an episode.
+  - *Stored* as the plan's own `started`, by Plan and by whatever else makes a
+    viewing of a show or season a planned one. No format change: apps from before
+    read such a plan, ignore the day, and begin the viewing on the day of the
+    first mark. In memory it is `MediaPlaythrough.plannedOn` and `started` stays
+    empty, so nothing takes a plan for something that has started. Planning again
+    keeps the day; the viewing's editor shows and changes it (`Planned`).
+  - Only a `started` written with the state `planned` or after it is a day of
+    planning. An app from before that says of a viewing going that it is planned
+    after all leaves the day it had started. In this one that is planning it
+    today, from tomorrow when one of them watched some of it today.
+  - *Begun without a mark*: once its people have watched an episode of it
+    together since that day, the plan is shown as going since the first such
+    evening (`MediaEntry._begunPlans`), with all that means: In progress, count,
+    next episode, whom a mark counts for, finished by its last episode. Worked
+    out, never stored: take the evening back and it is a plan again. The first
+    mark for its people, or any change to the viewing, stores it
+    (`playthroughChange`).
+  - *Together*: the same episode for each of them, at most a day apart, since a
+    source can have it past midnight for one. One who goes on alone doesn't
+    begin it. A rewatch planned alone begins with what nobody else watched that
+    evening; a first viewing planned alone needs none of this, everything
+    watched counts.
+  - *Not*: while one of them has a viewing of it going, as for a mark; days up to
+    one on which one of them finished or dropped it, or had by a source seen all
+    of it when they planned it. Days are all a source gives, so a first episode
+    watched later on the evening of that finish isn't counted by itself.
+  - *The first mark*, when it hasn't begun: from the first day since the plan
+    that has an episode all of them have seen since, however far apart
+    (`MediaEntry.plannedBeginning`), or their row's (above), if that is earlier.
 - **Watching again in a list** (request 2026-12-24: seasons joined into
   shows, one of them again "from season 6", another "from the beginning").
   Goal: a person who watches a show again finds the episode they are on where

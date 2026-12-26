@@ -2122,7 +2122,7 @@ List<AgentCommand> _playCommands() => [
   ),
   AgentCommand(
     'media plan',
-    'Plan the next playthrough (its company, goal, platform, slots); planning again edits it. It changes no count: see media run edit --since/--replay and media queue add.',
+    'Plan the next playthrough (its company, goal, platform, slots); planning again edits it. Of a show or season it keeps today as the day it was planned: what they watch from then on counts for it. It changes no other count: see media run edit --since/--replay and media queue add.',
     CommandKind.write,
     [
       _entryArg,
