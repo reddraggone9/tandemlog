@@ -457,7 +457,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         _stopForSharedSafety(next.health.sharedFailure!);
         return;
       }
-      if (tasksChanged) _taskProjectionDirty = true;
+      if (tasksChanged) {
+        _taskProjectionDirty = true;
+        if (startupReported) _sealWhenIdle();
+      }
       if (healthChanged ||
           policyChanged ||
           (foodVisible
@@ -541,6 +544,14 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           );
         }
       }
+      if (store case final tasks?) {
+        // This start's proof holds for the next one too, however this one ends.
+        unawaited(
+          tasks.keepWarmProof().then((kept) {
+            if (!kept && identical(store, tasks)) _sealWhenIdle();
+          }),
+        );
+      }
       // Nothing Media-specific ran before this frame; bring it in now, on
       // another isolate, so it is there when someone switches to it. A
       // failure shows, and can be tried again, where Media is used.
@@ -600,6 +611,27 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       setState(() => taskViewport = GlobalKey());
     }
     _listed = now;
+  }
+
+  Timer? _sealTimer;
+
+  /// Android may stop the app at any moment, also in front. A second after the
+  /// last change, bring the next start's proof up to date.
+  void _sealWhenIdle([int retries = 10]) {
+    _sealTimer?.cancel();
+    if (!mounted || _exitQuiescing) return;
+    late final Timer timer;
+    timer = _sealTimer = Timer(const Duration(seconds: 1), () async {
+      final origin = store;
+      if (origin == null) return;
+      final sealed = !busy && await origin.sealWarmCachesInSteps();
+      if (!sealed &&
+          retries > 0 &&
+          identical(store, origin) &&
+          identical(_sealTimer, timer)) {
+        _sealWhenIdle(retries - 1);
+      }
+    });
   }
 
   void _invalidateView() {
@@ -5593,6 +5625,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     }
     mediaCatalog?.dispose();
     mediaCatalog = null;
+    _sealTimer?.cancel();
     startupTrace.dispose();
     // Capture route/native completion before disposing controllers. Normal
     // desktop exit already owns this same future even without an unmount.

@@ -44,6 +44,9 @@ class MainActivity : FlutterActivity() {
         outState.putInt("tandemlog.folderPicker.nextRequest", nextFolderRequestCode)
         super.onSaveInstanceState(outState)
     }
+    // Back with nothing left to close leaves like Home. Finishing the activity
+    // would end the app's open workspace while Android keeps the process.
+    override fun popSystemNavigator(): Boolean = isTaskRoot && moveTaskToBack(false)
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
