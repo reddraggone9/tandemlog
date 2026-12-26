@@ -6615,12 +6615,8 @@ class TaskSemanticValidator {
 
   /// [TaskStore.distrustStoredRows], and an open that failed on such rows.
   void dropReusedProof() {
-    if (!reusedStoredRows ||
-        _distrusted ||
-        profile == null ||
-        profile!.scratch) {
-      return;
-    }
+    // Asked again, it deletes again: the first attempt may have failed.
+    if (!reusedStoredRows || profile == null || profile!.scratch) return;
     _distrusted = true;
     profile!.transaction(
       () => profile!.database.execute(

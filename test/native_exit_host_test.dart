@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/main.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
 import 'package:tandemlog/storage/task_store.dart';
+import 'package:tandemlog/storage/workspace_state.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:tandemlog/presentation/section_menu.dart';
@@ -23,6 +24,11 @@ class CountedEngine extends host.ObservedNativeEngine {
     super.dispose();
     if (failAfterClose) throw StateError('Synthetic post-dispose failure');
   }
+}
+
+class _Unshowable implements WorkspaceState {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw StateError('synthetic');
 }
 
 void main() {
@@ -398,6 +404,76 @@ void main() {
       expect(failed.viewError, contains('Cannot update the task view'));
       expect((failed.store as TaskStore).warmProjectionReuses, 1);
       await leave(failed);
+      for (final warm in [0, 1]) {
+        final next = await open();
+        expect(next.viewError, isNull);
+        expect((next.store as TaskStore).warmProjectionReuses, warm);
+        await leave(next);
+      }
+      expect(tester.takeException(), isNull);
+    } finally {
+      await unmount(tester);
+      if (resources != null) {
+        await host.waitForHostShutdown(tester, resources!);
+      }
+      await tester.runAsync(() => data.root.delete(recursive: true));
+    }
+  });
+
+  testWidgets('a list that fails after a good one also drops the proof', (
+    tester,
+  ) async {
+    final data = (await tester.runAsync(host.fixture))!;
+    host.HostResources? resources;
+    late void Function() refresh;
+    Future<dynamic> open() async {
+      await tester.pumpWidget(
+        TandemlogApp(
+          textEngineFactory: host.ObservedNativeEngine.new,
+          timeSourceFactory: (onChanged) {
+            refresh = onChanged;
+            return host.createHostTimeSource(onChanged);
+          },
+          profilePath: data.profile,
+        ),
+      );
+      final state = tester.state(find.byType(TasksPage)) as dynamic;
+      await host.ready(
+        tester,
+        () => state.settingsLoaded == true && state.busy == false,
+        settle: false,
+      );
+      await tester.pump();
+      resources = host.hostResources(tester);
+      return state;
+    }
+
+    Future<void> leave(dynamic state) async {
+      expect(await exit(tester, state), AppExitResponse.exit);
+      await unmount(tester);
+      await host.waitForHostShutdown(tester, resources!);
+      resources = null;
+    }
+
+    try {
+      await leave(await open());
+      final state = await open();
+      final tasks = state.store as TaskStore;
+      expect(tasks.warmProjectionReuses, 1);
+      expect(state.viewError, isNull);
+      bool proved() => tasks.db
+          .select(
+            "SELECT 1 FROM profile_metadata WHERE key LIKE 'app5.task.cache.%'",
+          )
+          .isNotEmpty;
+      expect(proved(), isTrue);
+      final rows = state.workspaceState;
+      state.workspaceState = _Unshowable();
+      refresh();
+      expect(state.viewError, contains('Cannot update the task view'));
+      state.workspaceState = rows;
+      await host.ready(tester, () => !proved(), settle: false);
+      await leave(state);
       for (final warm in [0, 1]) {
         final next = await open();
         expect(next.viewError, isNull);
