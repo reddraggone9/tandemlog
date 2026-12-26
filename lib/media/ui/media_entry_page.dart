@@ -1494,13 +1494,14 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   }) {
     final released = entry?.released ?? offer?.released;
     final line2 = [
-      if (entry != null) ...[..._ownedOn(entry), ?_playedLine(entry)],
+      if (entry != null) ..._ownedOn(entry),
       if (released != null)
         mediaReleased(released, today)
             ? released.substring(0, 4)
             : mediaDate(released),
       _typeLabel(entry?.gameType ?? offer?.gameType) ?? 'DLC',
-      if (undecided) 'not decided',
+      if (entry != null) ?_playedLine(entry),
+      if (undecided) 'not\u00A0decided',
     ].join(' · ');
     return Builder(
       builder: (context) {

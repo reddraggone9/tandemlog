@@ -261,7 +261,7 @@ void registerMediaOwnedAddonsUiTests() {
       await tap(tester, 'media-owned-save');
       expect(
         line(tester, 'media-addon-5201'),
-        'Owned on Switch · 2017 · DLC · not decided',
+        'Owned on Switch · 2017 · DLC · not\u00A0decided',
       );
       expect(lib.state.entries[lib.fourth]!.addonDecisions, isEmpty);
       await captureUx(tester, 'owned-addon-offered');
@@ -282,6 +282,21 @@ void registerMediaOwnedAddonsUiTests() {
       expect(
         line(tester, 'media-addon-${uid(901)}'),
         "Dana's on Lumen Station · DLC",
+      );
+      lib.ops.apply(
+        (s) => [
+          playthroughChange(s, uid(901), {
+            'id': uid(51),
+            'state': 'finished',
+            'who': [kim],
+            'finished': '2018-02-01',
+          }),
+        ],
+      );
+      await page(tester, lib, lib.first);
+      expect(
+        line(tester, 'media-addon-${uid(901)}'),
+        "Dana's on Lumen Station · DLC · Finished 2018",
       );
     });
   });

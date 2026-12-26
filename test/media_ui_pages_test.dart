@@ -833,7 +833,7 @@ void main() {
         expect(find.text('Play log · automatic'), findsNWidgets(2));
         expect(find.text('Add-ons · 1 not decided'), findsOneWidget);
         expect(find.text('Leave off'), findsOneWidget);
-        expect(find.text('2024 · DLC · not decided'), findsOneWidget);
+        expect(find.text('2024 · DLC · not\u00A0decided'), findsOneWidget);
         expect(find.text('Earlier playthroughs'), findsOneWidget);
         expect(find.text('Credits · Glad I played it · 45 h'), findsOneWidget);
         expect(find.text('Synced from'), findsOneWidget);
