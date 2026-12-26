@@ -518,11 +518,11 @@ void main() {
     await page();
     await captureUx(tester, 'plan-day-going');
     expect(find.text('Next viewing'), findsNothing);
-    expect(find.text('2 of 8 episodes'), findsOneWidget);
+    expect(find.text('2 of 8'), findsOneWidget);
     await tester.ensureVisible(find.text('Watched S1E3'));
     await tester.tap(find.text('Watched S1E3'));
     await tester.pumpAndSettle();
-    expect(find.text('3 of 8 episodes'), findsOneWidget);
+    expect(find.text('3 of 8'), findsOneWidget);
     expect(x.stored['started'], '2026-12-04');
   });
 }
