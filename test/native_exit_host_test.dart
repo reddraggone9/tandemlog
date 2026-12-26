@@ -11,6 +11,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:tandemlog/presentation/section_menu.dart';
 import 'package:tandemlog/presentation/task_editor.dart';
+import 'package:uuid/uuid.dart';
 import 'section_navigation_host_test.dart' as host;
 
 class CountedEngine extends host.ObservedNativeEngine {
@@ -199,6 +200,62 @@ void main() {
         await unmount(tester);
         await host.waitForHostShutdown(tester, resources);
         expect(engines.map((value) => value.closes), [1, 1]);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await unmount(tester);
+        if (resources != null) {
+          await host.waitForHostShutdown(tester, resources);
+        }
+        resetView(tester);
+        await tester.runAsync(() => data.root.delete(recursive: true));
+      }
+    },
+  );
+
+  testWidgets(
+    'an app in use holds a valid proof for the next start: after its first list, and again soon after a change',
+    (tester) async {
+      final data = (await tester.runAsync(host.fixture))!;
+      host.HostResources? resources;
+      try {
+        // What a process killed at this moment would leave in the profile.
+        String? proof(TaskStore tasks) =>
+            tasks.db
+                    .select(
+                      "SELECT value FROM profile_metadata WHERE key LIKE 'app5.task.cache.%'",
+                    )
+                    .firstOrNull?['value']
+                as String?;
+        Future<void> sealed(TaskStore tasks) => host.ready(
+          tester,
+          () => proof(tasks)?.startsWith('{') ?? false,
+          settle: false,
+        );
+        for (final warm in [false, true]) {
+          await start(tester, data.profile);
+          final state = tester.state(find.byType(TasksPage)) as dynamic;
+          resources = host.hostResources(tester);
+          final tasks = state.store as TaskStore;
+          expect(tasks.warmProjectionReuses, warm ? 1 : 0);
+          await sealed(tasks);
+          final before = proof(tasks);
+          var saved = false;
+          unawaited(
+            tasks
+                .createTasks({
+                  const Uuid().v4(): 'Synthetic change, warm $warm',
+                }, state.user as String)
+                .then((_) => saved = true),
+          );
+          await host.ready(tester, () => saved, settle: false);
+          await tester.pump();
+          expect(proof(tasks), isNot(startsWith('{')));
+          await sealed(tasks);
+          expect(proof(tasks), isNot(before));
+          expect(await exit(tester, state), AppExitResponse.exit);
+          await unmount(tester);
+          await host.waitForHostShutdown(tester, resources);
+        }
         expect(tester.takeException(), isNull);
       } finally {
         await unmount(tester);
