@@ -289,6 +289,10 @@ Android no longer makes the next start replay all Tasks. History store generatio
 4: the first start after the update reads the logs once. The history format is
 unchanged. [Evidence](../evidence/prerelease-2026.12.1-rc.26/README.md).
 
+2026.12.1 (build 158, in preparation, not published): the rc.26 app with only
+version, metainfo and notes changed. Builds 155 and 156 were never published. The
+first stable with history format v6 and Media.
+
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
 optional playthrough field, `platformReason` (why a platform; records that
