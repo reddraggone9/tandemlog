@@ -11,6 +11,7 @@ import 'package:tandemlog/agent/agent_workspace.dart';
 import 'package:tandemlog/agent/cli.dart';
 import 'package:tandemlog/agent/mcp_server.dart';
 import 'package:tandemlog/application/activity_log.dart';
+import 'package:tandemlog/media/media_record.dart' show mediaCatalogEntryId;
 import 'package:tandemlog/text/native_text_engine.dart';
 
 /// In-process `tandemlog-cli media …` against private invented workspaces
@@ -358,6 +359,50 @@ void main() {
       expect(titles(await together('Dana')), titles(await together('Kim')));
     },
   );
+
+  test('owned add-ons: under their game, in no queue', () async {
+    await people();
+    final tide = await add('Tidecaller', ['--for', 'Kim']);
+    final r = await json([
+      'media', 'owned', tide, '--addon', 'Heron Map Pack', //
+      '--platform-text', 'Lumen Station', '--owner', 'Kim',
+    ]);
+    expect(r['actions'], hasLength(1), reason: '$r');
+    final heron = (r['affected'] as List).last['id'] as String;
+    var shown = await json(['media', 'show', heron]);
+    expect(shown['addonOf'], tide);
+    expect(shown['owned'], hasLength(1));
+    shown = await json(['media', 'show', tide]);
+    expect((shown['addonEntries'] as List).single, {
+      'id': heron,
+      'title': 'Heron Map Pack',
+      'owned': 'owned on Lumen Station (Kim)',
+    });
+    // An entry with a catalogue id gets the entry Include would make; no
+    // queue row unless asked.
+    final glass = await add('The Glass Trials', [
+      '--addon-of', tide, '--set', 'ids.igdb=5201', //
+    ]);
+    expect(glass, mediaCatalogEntryId('igdb', '5201'));
+    final again = await json([
+      'media', 'add', 'Glass Trials', '--addon-of', tide, //
+      '--set', 'ids.igdb=5201',
+    ]);
+    expect(again['exit'], isNot(0));
+    final backlog = await json(['media', 'backlog', '--for', 'Kim']);
+    expect(
+      [for (final r in backlog['rows'] as List) r['entry']['title']],
+      ['Tidecaller'],
+    );
+    // Placing an entry that was there, and taking it out again.
+    final old = await add('Moonlit Extra', ['--queue', 'none']);
+    await json(['media', 'edit', old, '--addon-of', 'Tidecaller']);
+    expect((await json(['media', 'show', old]))['addonOf'], tide);
+    final deep = await json(['media', 'edit', tide, '--addon-of', old]);
+    expect(deep['exit'], isNot(0));
+    await json(['media', 'edit', old, '--addon-of', '']);
+    expect((await json(['media', 'show', old]))['addonOf'], isNull);
+  });
 
   test('playthrough edit: --hours sets hours, unknown clears them', () async {
     await people();

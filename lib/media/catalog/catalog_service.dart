@@ -3,6 +3,7 @@
 /// [IgdbClient]; every rule is in catalog_rules.dart.
 library;
 
+import '../member_titles.dart' show memberRowTitles;
 import 'catalog_facts.dart';
 import 'catalog_game.dart';
 import 'catalog_http.dart';
@@ -187,6 +188,53 @@ class CatalogService {
     }
     return out;
   }
+
+  /// Links for add-ons by title, only among the add-ons, expansions and
+  /// packs the catalogue files under their game ([parent], its link): the
+  /// add-on's id to the one with its name (with or without the game's in
+  /// front), or null when there is none or more than one. An add-on not
+  /// asked about when [keepGoing] stops it is absent.
+  Future<Map<String, int?>> matchAddons(
+    List<({String id, String title, String game, int parent})> addons, {
+    bool Function()? keepGoing,
+  }) async {
+    final out = <String, int?>{};
+    final parents = {for (final a in addons) a.parent}.toList()..sort();
+    for (var i = 0; i < parents.length; i += 20) {
+      if (keepGoing != null && !keepGoing()) return out;
+      final chunk = parents.sublist(
+        i,
+        i + 20 > parents.length ? parents.length : i + 20,
+      );
+      final rows = await igdb.query(
+        'games',
+        'fields $catalogBriefFields; where parent_game = (${chunk.join(',')}) '
+            '& game_type = (${_addonTypes.join(',')}); limit 500;',
+      );
+      final games = [for (final r in rows) ?CatalogGame.parse(r)];
+      for (final a in addons) {
+        if (!chunk.contains(a.parent)) continue;
+        final want = memberRowTitles(a.game, [a.title]).single;
+        final same = {
+          for (final g in games)
+            if (g.parentGame == a.parent &&
+                !g.cancelled &&
+                (catalogSameTitle(g.name, a.title) ||
+                    catalogSameTitle(
+                      memberRowTitles(a.game, [g.name]).single,
+                      want,
+                    )))
+              g.id,
+        };
+        out[a.id] = same.length == 1 ? same.single : null;
+      }
+    }
+    return out;
+  }
+
+  /// IGDB game types an add-on can have: DLC, expansion, standalone
+  /// expansion, pack.
+  static const _addonTypes = [1, 2, 4, 13];
 
   /// Facts for linked games: details, then their versions, add-ons,
   /// edition children and remake originals. About four requests per 500.

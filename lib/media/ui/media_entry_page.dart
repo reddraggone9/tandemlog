@@ -11,6 +11,7 @@ import '../media_platforms.dart';
 import '../media_record.dart';
 import '../media_rows.dart' show mediaEntryNotesName, mediaRunNotesName;
 import '../media_state.dart';
+import '../member_titles.dart' show memberRowTitles;
 import 'media_edit_dialogs.dart';
 import 'media_menu.dart';
 import 'media_note_markdown.dart';
@@ -244,7 +245,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             if (planned != null &&
                 e.activeWith(me, planned.companyKey(me)!) == null)
               ..._next(e, planned),
-            if (offered.isNotEmpty) ..._addons(e, offered),
+            if (offered.isNotEmpty || s.addonsOf.containsKey(e.id))
+              ..._addons(e, offered),
             // The entry's own notes, under a name that says so: a run's are
             // in its section (requests 2026-12-14: one Notes button under the
             // run "seems a little confusing"; 2026-12-23: both).
@@ -369,6 +371,17 @@ class _MediaEntryPageState extends State<MediaEntryPage>
                 if (dev.isNotEmpty) Text(dev),
                 if (genres.isNotEmpty) Text(genres),
                 if (e.partOf != null) Text(e.partOf!),
+                if (s.gameOfAddon(e) case final game?)
+                  InkWell(
+                    key: const ValueKey('media-entry-addon-of'),
+                    onTap: widget.onOpenEntry == null
+                        ? null
+                        : () => widget.onOpenEntry!(game.id),
+                    child: Text(
+                      'Add-on of ${game.title}',
+                      style: TextStyle(color: theme.colorScheme.primary),
+                    ),
+                  ),
                 if (firstList != null)
                   InkWell(
                     onTap: () => widget.onOpenList(firstList.id),
@@ -1424,9 +1437,22 @@ class _MediaEntryPageState extends State<MediaEntryPage>
 
   // ------------------------------------------------------------ add-ons
 
+  /// Every add-on of the game: the offered ones with their switch (play it
+  /// with the game or not), then the others that have an entry of their own
+  /// (a map pack the catalogue never offers). Line 2 leads with who owns it
+  /// where; that and the switch are two separate facts.
   List<Widget> _addons(MediaEntry e, List<MediaCatalogItem> offered) {
-    final undecided = e.undecidedAddons(today);
-    final scheme = Theme.of(context).colorScheme;
+    final undecided = s.undecidedAddons(e);
+    final entries = {for (final a in offered) a.id: ?s.addonEntry(e, a)};
+    final under = {for (final a in entries.values) a.id};
+    final others = [
+      for (final a in s.addonsOf[e.id] ?? const <MediaEntry>[])
+        if (!under.contains(a.id)) a,
+    ];
+    final titles = memberRowTitles(e.title, [
+      for (final a in offered) a.name,
+      for (final a in others) a.title,
+    ]);
     return [
       _heading(
         undecided.isEmpty
@@ -1444,70 +1470,192 @@ class _MediaEntryPageState extends State<MediaEntryPage>
                 child: const Text('Leave off'),
               ),
       ),
-      for (final a in offered)
-        () {
-          // A decision can go back to "not decided" (as `media addon
-          // --decide <add-on>=undecided`).
-          final menu = e.addonDecisions.containsKey(a.id)
-              ? () => _addonMenu(e, a)
-              : null;
-          // One node: the add-on's name, the switch and the labelled long
-          // press (the detector would otherwise be a nameless parent).
-          return RowMenuKeys(
-            onMenu: menu,
-            child: MergeSemantics(
-              child: Semantics(
-                onLongPressHint: menu == null ? null : 'Mark not decided',
-                child: GestureDetector(
-                  onLongPress: menu,
-                  child: SwitchListTile(
-                    key: ValueKey('media-addon-${a.id}'),
-                    value: e.addonDecisions[a.id] == 'included',
-                    title: Text(a.name),
-                    subtitle: Text(
-                      [
-                        if (a.released != null)
-                          mediaReleased(a.released, today)
-                              ? a.released!.substring(0, 4)
-                              : mediaDate(a.released!),
-                        _typeLabel(a.gameType) ?? 'DLC',
-                        if (!e.addonDecisions.containsKey(a.id)) 'not decided',
-                      ].join(' · '),
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                    onChanged: (on) => _apply(
-                      '${on ? 'Include' : 'Leave off'} ${a.name}',
-                      (st) => addonDecisionChanges(st, e.id, {
-                        a.id: on ? 'included' : 'skipped',
-                      }),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }(),
+      for (final (i, a) in offered.indexed)
+        _addonRow(
+          e,
+          titles[i],
+          offer: a,
+          entry: entries[a.id],
+          undecided: undecided.contains(a),
+        ),
+      for (final (i, a) in others.indexed)
+        _addonRow(e, titles[offered.length + i], entry: a),
     ];
   }
 
-  Future<void> _addonMenu(MediaEntry e, MediaCatalogItem a) async {
-    final choice = await showMediaMenu<String>(
-      context,
-      items: const [
-        MediaMenuItem(
-          'undecide',
-          'Mark not decided',
-          icon: Icons.undo,
-          key: ValueKey('media-addon-undecide'),
-        ),
-      ],
-    );
-    if (choice != 'undecide') return;
-    await _apply(
-      'Not decided: ${a.name}',
-      (st) => addonDecisionChanges(st, e.id, {a.id: null}),
+  /// A tap opens the add-on's own page, or its menu while it has none
+  /// (ux-principles 46); the switch is a control of its own.
+  Widget _addonRow(
+    MediaEntry e,
+    String title, {
+    MediaCatalogItem? offer,
+    MediaEntry? entry,
+    bool undecided = false,
+  }) {
+    final released = entry?.released ?? offer?.released;
+    final line2 = [
+      if (entry != null) ...[..._ownedOn(entry), ?_playedLine(entry)],
+      if (released != null)
+        mediaReleased(released, today)
+            ? released.substring(0, 4)
+            : mediaDate(released),
+      _typeLabel(entry?.gameType ?? offer?.gameType) ?? 'DLC',
+      if (undecided) 'not decided',
+    ].join(' · ');
+    return Builder(
+      builder: (context) {
+        void menu() => _addonMenu(e, title, offer, entry);
+        final open = entry == null || widget.onOpenEntry == null
+            ? () {
+                MediaMenuAnchor.setWithin(context);
+                menu();
+              }
+            : () => widget.onOpenEntry!(entry.id);
+        return RowMenuKeys(
+          onMenu: () {
+            MediaMenuAnchor.setFrom(context);
+            menu();
+          },
+          child: ListTile(
+            key: ValueKey('media-addon-${offer?.id ?? entry!.id}'),
+            title: Text(title),
+            subtitle: Text(
+              line2,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            trailing: offer == null
+                ? null
+                : Semantics(
+                    label: 'Include $title',
+                    child: Switch(
+                      key: ValueKey('media-addon-switch-${offer.id}'),
+                      value: e.addonDecisions[offer.id] == 'included',
+                      onChanged: (on) => _apply(
+                        '${on ? 'Include' : 'Leave off'} ${offer.name}',
+                        (st) => addonDecisionChanges(st, e.id, {
+                          offer.id: on ? 'included' : 'skipped',
+                        }),
+                      ),
+                    ),
+                  ),
+            onTap: open,
+            onLongPress: menu,
+          ),
+        );
+      },
     );
   }
+
+  /// `Owned on Xbox 360, PC`, then whose the others are (`Dana's on Switch`).
+  List<String> _ownedOn(MediaEntry e) {
+    final mine = <String>{}, theirs = <String, Set<String>>{};
+    for (final o in e.ownedCopies) {
+      o.ownedBy(me)
+          ? mine.add(o.platformLabel)
+          : (theirs[o.person!] ??= {}).add(o.platformLabel);
+    }
+    return [
+      if (mine.isNotEmpty) 'Owned on ${mine.join(', ')}',
+      for (final t in theirs.entries)
+        "${_name(t.key)}'s on ${t.value.join(', ')}",
+    ];
+  }
+
+  /// Where the viewer stands with it (`Finished 2012`); null when nowhere.
+  String? _playedLine(MediaEntry e) {
+    if (e.activesOf(me).isNotEmpty) return 'In progress';
+    final last = [
+      for (final p in e.playthroughsOf(me))
+        if (p.state == 'finished' || p.state == 'dropped') p,
+    ].lastOrNull;
+    if (last == null) return null;
+    final word = last.state == 'finished' ? 'Finished' : 'Dropped';
+    return last.finished == null
+        ? word
+        : '$word ${last.finished!.substring(0, 4)}';
+  }
+
+  Future<void> _addonMenu(
+    MediaEntry e,
+    String title,
+    MediaCatalogItem? offer,
+    MediaEntry? entry,
+  ) async {
+    final decided = offer != null && e.addonDecisions.containsKey(offer.id);
+    final choice = await showMediaMenu<String>(
+      context,
+      items: [
+        const MediaMenuItem(
+          'owned',
+          'Add owned copy',
+          icon: Icons.add,
+          key: ValueKey('media-addon-owned'),
+        ),
+        // Back to "not decided" (as `media addon --decide X=undecided`).
+        if (decided)
+          const MediaMenuItem(
+            'undecide',
+            'Mark not decided',
+            icon: Icons.undo,
+            key: ValueKey('media-addon-undecide'),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'owned' when entry != null:
+        await _editOwned(entry, null, game: e);
+      case 'owned':
+        await _ownAddon(e, offer);
+      case 'undecide':
+        await _apply(
+          'Not decided: ${offer!.name}',
+          (st) => addonDecisionChanges(st, e.id, {offer.id: null}),
+        );
+    }
+  }
+
+  /// A new copy of an add-on of [e]: [offer], or the one named in the dialog.
+  Future<void> _ownAddon(MediaEntry e, [MediaCatalogItem? offer]) async {
+    final r = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (c) => MediaOwnedDialog(
+        title: offer?.name ?? e.title,
+        id: newMediaId(),
+        addons: offer != null
+            ? null
+            : {
+                ...memberRowTitles(e.title, [
+                  for (final a in e.addons) a.name,
+                  for (final a in s.addonsOf[e.id] ?? const <MediaEntry>[])
+                    a.title,
+                ]),
+              }.toList(),
+        platform: _ownedPlatform(e),
+        platforms: MediaPlatformOptions.of(s, e),
+        people: widget.people,
+        me: me,
+      ),
+    );
+    if (r == null) return;
+    final typed = r.remove('addon') as String?;
+    final name = typed ?? offer!.name;
+    final newId = newMediaId();
+    await _apply(
+      'Owned copy of $name',
+      (st) => ownedAddonChanges(st, e.id, name, r, newId: newId),
+    );
+  }
+
+  /// Where the viewer owns the game, when that is one platform: an add-on's
+  /// copy is on the same.
+  MediaPlatformChoice _ownedPlatform(MediaEntry game) =>
+      switch (s.copyPlatform(game, me)) {
+        final p? => MediaPlatformChoice(p.name, p.igdb),
+        null => const MediaPlatformChoice.none(),
+      };
 
   // ------------------------------------------------------------- owned
 
@@ -1727,6 +1875,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           : ('add-$q', 'Add to $q'),
     ('list', 'Add to list…'),
     ('owned', 'Add owned copy'),
+    if (e.type == 'Game' && e.addonOf == null)
+      ('owned-addon', 'Add owned add-on'),
     if (widget.searchCatalog != null)
       ('relink', mediaWatchType(e.type) ? 'Wrong title?' : 'Wrong game?'),
   ];
@@ -1739,6 +1889,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         await _addToList(e);
       case 'owned':
         await _editOwned(e, null);
+      case 'owned-addon':
+        await _ownAddon(e);
       case 'relink':
         await _wrongGame(e);
       case final v when v.startsWith('add-'):
@@ -1894,13 +2046,21 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     return null;
   }
 
-  Future<void> _editOwned(MediaEntry e, MediaOwned? o) async {
+  /// [game]: the game [e] is an add-on of, for the new copy's platform.
+  Future<void> _editOwned(
+    MediaEntry e,
+    MediaOwned? o, {
+    MediaEntry? game,
+  }) async {
     final r = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (c) => MediaOwnedDialog(
         title: e.title,
         id: o?.id ?? newMediaId(),
         owned: o,
+        platform: game == null
+            ? const MediaPlatformChoice.none()
+            : _ownedPlatform(game),
         platforms: MediaPlatformOptions.of(s, e),
         people: widget.people,
         me: me,

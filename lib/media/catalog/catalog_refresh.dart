@@ -33,6 +33,7 @@ class CatalogEntryView {
     required this.id,
     required this.title,
     this.type = 'Game',
+    this.addonOf,
     this.deleted = false,
     this.link,
     this.year,
@@ -46,6 +47,9 @@ class CatalogEntryView {
 
   /// Entry type (Game, Show, Movie…).
   final String type;
+
+  /// The entry this one is an add-on of.
+  final String? addonOf;
   final bool deleted;
   bool get isGame => type == 'Game';
 
@@ -445,18 +449,46 @@ class CatalogRefresh implements CatalogPass {
     CatalogRefreshResult r,
     bool Function() go,
   ) async {
-    final due = [
-      for (final e in _games(snap, scope))
-        if (e.link == null &&
-            !e.choosingMatch &&
-            _due('match:${e.id}', catalogRecheck, force: scope.force))
-          e,
-    ];
-    if (due.isEmpty) return;
-    final matches = await service.matchMany([
-      for (final e in due) (title: e.title, year: e.year),
-    ], keepGoing: go);
+    final due = <CatalogEntryView>[], addons = <CatalogEntryView>[];
+    for (final e in _games(snap, scope)) {
+      if (e.link == null &&
+          !e.choosingMatch &&
+          _due('match:${e.id}', catalogRecheck, force: scope.force)) {
+        (e.addonOf == null ? due : addons).add(e);
+      }
+    }
+    if (due.isEmpty && addons.isEmpty) return;
+    final matches = due.isEmpty
+        ? const <String, CatalogMatch>{}
+        : await service.matchMany([
+            for (final e in due) (title: e.title, year: e.year),
+          ], keepGoing: go);
     final changes = <CatalogChange>[];
+    // An add-on's bare name ("Cold Storage") is a game's too: it links only
+    // to what the catalogue files under its own game. An add-on of a game
+    // without a link waits for that.
+    final asked = [
+      for (final e in addons)
+        if (snap.byId[e.addonOf] case final game? when game.link != null)
+          (id: e.id, title: e.title, game: game.title, parent: game.link!),
+    ];
+    if (asked.isNotEmpty && go()) {
+      final found = await service.matchAddons(asked, keepGoing: go);
+      for (final a in asked) {
+        if (!found.containsKey(a.id)) continue;
+        _mark('match:${a.id}');
+        if (found[a.id] case final link?) {
+          r.matched++;
+          changes.add(
+            CatalogEntryAuto(a.id, {
+              'ids': {'igdb': '$link'},
+            }, {}),
+          );
+        } else {
+          r.unmatched++;
+        }
+      }
+    }
     for (final e in due) {
       final m = matches[e.title];
       if (m == null) continue;

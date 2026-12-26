@@ -711,11 +711,14 @@ list, and `person` (ID) with `owner` (name) when the copy is one person's.
 
 Writes (dry run, one action, result with `actions`, `affected` revs and
 `tandemlog-cli media undo <action>`):
-- `media add <title> [--type] [--part-of] [--added] [--for] [--queue
+- `media add <title> [--type] [--part-of] [--addon-of <game>] [--added] [--for] [--queue
   Solo|Together|none] [--bottom] [--list …] [--set field=JSON …]
   [--request-id UUID]`: lands at the top of the person's Solo queue unless
-  `--queue` says otherwise.
-- `media edit <entry> [--title] [--type] [--part-of] [--added] [--set …]
+  `--queue` says otherwise; with `--addon-of` (the game it is DLC of) in no
+  queue. With `--set ids.igdb=…` too it gets the entry `media addon` would
+  make, and is refused when an entry has that id.
+- `media edit <entry> [--title] [--type] [--part-of] [--addon-of <game>|'']
+  [--added] [--set …]
   [--use-auto field …] [--version <id>|none] [--counts-for true|false]
   [--delete] [--if-rev]`: manual layer; `--use-auto` removes a manual value
   (`ids.<key>`, `watches.<person>/<day>[/s1e3]` for one key).
@@ -773,7 +776,10 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   --shared] [--delete]`. `--owner` / `--shared` say whose copy it is
   (design/media.md §13 "Whose copy"); a new copy without either is the
   profile's person's (shared when the profile opens as no one); an edit
-  without either keeps it. Both at once is refused.
+  without either keeps it. Both at once is refused. `--addon <name or
+  catalogue id>` puts a new copy on that add-on of the game, making its entry
+  when it has none (any name; design/media.md §3 "Add-ons"); `media show`
+  lists a game's as `addonEntries`.
 - `media addon <entry> [--decide <add-on>=included|skipped|undecided …]
   [--leave-off]`: one action; including an add-on creates its entry.
 - Queue commands act on the person's Solo queue or on the household's one

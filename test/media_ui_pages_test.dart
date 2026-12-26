@@ -873,7 +873,7 @@ void main() {
         ),
       );
       expect(find.text('Add-ons · 2 not decided'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('media-addon-5201')));
+      await tester.tap(find.byKey(const ValueKey('media-addon-switch-5201')));
       await tester.pumpAndSettle();
       expect(lib.state.entries[lib.fourth]!.addonDecisions['5201'], 'included');
       await tester.tap(find.byKey(const ValueKey('media-addons-leave-off')));

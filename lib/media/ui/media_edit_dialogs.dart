@@ -1,3 +1,4 @@
+import '../../presentation/free_text_autocomplete.dart';
 import '../../presentation/tag_input.dart';
 import '../../presentation/tracking_links.dart';
 import 'package:flutter/material.dart';
@@ -730,7 +731,7 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
             controller: _partOf,
             decoration: const InputDecoration(
               labelText: 'Part of',
-              helperText: 'The game this is DLC or an add-on of',
+              helperText: 'Lists group it with others that say the same',
               helperMaxLines: 2,
             ),
           ),
@@ -771,13 +772,16 @@ class _MediaEntryEditDialogState extends State<MediaEntryEditDialog> {
 
 /// An owned copy: platform, physical/digital, store, whose. Pops the changed
 /// fields with `id` (all fields for a new copy), `{id, deleted: true}`, or
-/// null.
+/// null. With [addons] it also asks which add-on of [title] the new copy is
+/// of, and pops its name as `addon`.
 class MediaOwnedDialog extends StatefulWidget {
   const MediaOwnedDialog({
     super.key,
     required this.title,
     required this.id,
     this.owned,
+    this.platform = const MediaPlatformChoice.none(),
+    this.addons,
     this.platforms = const MediaPlatformOptions(),
     this.people = const {},
     this.me,
@@ -795,14 +799,27 @@ class MediaOwnedDialog extends StatefulWidget {
 
   /// Null for a new copy.
   final MediaOwned? owned;
+
+  /// A new copy's platform to start from.
+  final MediaPlatformChoice platform;
+
+  /// Names to suggest for the add-on; null when the copy is of [title].
+  final List<String>? addons;
   @override
   State<MediaOwnedDialog> createState() => _MediaOwnedDialogState();
 }
 
 class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
   late MediaPlatformChoice _platform = widget.owned == null
-      ? const MediaPlatformChoice.none()
+      ? widget.platform
       : MediaPlatformChoice(widget.owned!.platform, widget.owned!.platformIgdb);
+  final _addon = TextEditingController();
+  bool get _addonValid {
+    final name = _addon.text.trim();
+    return widget.addons == null ||
+        name.isNotEmpty && name.length <= maximumMediaTitle;
+  }
+
   late final _via = TextEditingController(text: widget.owned?.via ?? '');
   late String _format = widget.owned?.format ?? 'digital';
 
@@ -825,6 +842,7 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
 
   @override
   void dispose() {
+    _addon.dispose();
     _via.dispose();
     super.dispose();
   }
@@ -838,6 +856,7 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
         _platform.name != o.platform;
     return {
       'id': widget.id,
+      if (widget.addons != null) 'addon': _addon.text.trim(),
       // Platform and its id go together (design/media.md §2).
       if (changed) 'platform': _platform.name,
       if (changed && _platform.igdb != null) 'platformIgdb': _platform.igdb,
@@ -860,6 +879,16 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
+        if (widget.addons case final names?)
+          FreeTextAutocomplete(
+            key: const ValueKey('media-owned-addon'),
+            controller: _addon,
+            label: 'Add-on',
+            values: names,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            onSelected: (_) => setState(() {}),
+          ),
         MediaPlatformField(
           key: const ValueKey('media-owned-platform'),
           value: _platform,
@@ -912,7 +941,9 @@ class _MediaOwnedDialogState extends State<MediaOwnedDialog> {
           mediaButton('Cancel', () => Navigator.pop(context)),
           mediaButton(
             widget.owned == null ? 'Add' : 'Save',
-            _platform.isNone ? null : () => Navigator.pop(context, _result()),
+            _platform.isNone || !_addonValid
+                ? null
+                : () => Navigator.pop(context, _result()),
             key: const ValueKey('media-owned-save'),
             filled: true,
           ),

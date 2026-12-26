@@ -330,7 +330,7 @@ Map<String, Object?> entryJson(
     },
     'owns': e.owns,
     'lists': [for (final l in state.listsOf[e.id] ?? const []) l.name],
-    'undecidedAddons': [for (final a in e.undecidedAddons(state.today)) a.name],
+    'undecidedAddons': [for (final a in state.undecidedAddons(e)) a.name],
     'needsMatch': e.needsMatch,
     if (e.linkGone) 'linkGone': e.ids['tmdb'],
     if (full) ...{
@@ -349,6 +349,11 @@ Map<String, Object?> entryJson(
       'addons': [
         for (final a in e.offeredAddons(state.today))
           {...a.toJson(), 'decision': e.addonDecisions[a.id]},
+      ],
+      // Every add-on with an entry of its own, offered or not.
+      'addonEntries': [
+        for (final a in state.addonsOf[e.id] ?? const <MediaEntry>[])
+          {'id': a.id, 'title': a.title, 'owned': ?_ownedText(a, names)},
       ],
       'matches': [for (final m in e.matches) m.toJson()],
       'display': e.toJson()['display'],
@@ -1206,8 +1211,15 @@ List<AgentCommand> _readCommands() => [
             if (p.notes.isNotEmpty)
               '    notes: ${p.notes.replaceAll('\n', '\n    ')}',
           ],
+          if (state.gameOfAddon(e) case final game?)
+            '  add-on of ${game.title}',
           for (final a in e.offeredAddons(state.today))
-            '  add-on ${a.name}: ${e.addonDecisions[a.id] ?? 'not decided'}',
+            '  add-on ${a.name}: ${[e.addonDecisions[a.id] ?? 'not decided', ?_ownedText(state.addonEntry(e, a), names)].join(' · ')}',
+          for (final a in state.addonsOf[e.id] ?? const <MediaEntry>[])
+            if (!e
+                .offeredAddons(state.today)
+                .any((o) => state.addonEntry(e, o)?.id == a.id))
+              '  add-on ${[a.title, ?_ownedText(a, names)].join(' · ')}',
           if (e.notesText.isNotEmpty) 'Notes:\n${e.notesText}',
         ].join('\n'),
       );
@@ -1403,6 +1415,25 @@ List<AgentCommand> _readCommands() => [
   ),
 ];
 
+/// The entry ID `--addon-of` names; null when not given or empty (none).
+String? _addonOfArg(AgentCall call) {
+  final game = call.string('addon-of')?.trim() ?? '';
+  return game.isEmpty ? null : resolveEntry(call, game).id;
+}
+
+/// `owned on Xbox 360 (Dana)`; null without a copy.
+String? _ownedText(MediaEntry? e, Map<String, String> names) {
+  if (e == null || e.ownedCopies.isEmpty) return null;
+  final copies = {
+    for (final o in e.ownedCopies)
+      [
+        o.platformLabel,
+        if (o.person case final p?) '(${_name(names, p)})',
+      ].join(' '),
+  };
+  return 'owned on ${copies.join(', ')}';
+}
+
 List<AgentCommand> _entryCommands() => [
   AgentCommand(
     'media add',
@@ -1423,12 +1454,17 @@ List<AgentCommand> _entryCommands() => [
         choices: mediaTypes,
       ),
       const AgentArg('part-of', 'string', 'Groups consecutive list rows.'),
+      const AgentArg(
+        'addon-of',
+        'string',
+        'The game this is DLC or an add-on of (ID, prefix or exact title); it then gets no queue row unless --queue says so.',
+      ),
       const AgentArg('added', 'string', 'Date added (default today).'),
       _forArg,
       const AgentArg(
         'queue',
         'string',
-        'Queue to add it to (default Solo; none: no queue row).',
+        'Queue to add it to (default Solo, for an add-on none; none: no queue row).',
         choices: ['Solo', 'Together', 'none'],
       ),
       const AgentArg('bottom', 'boolean', 'Add at the bottom of the queue.'),
@@ -1445,27 +1481,55 @@ List<AgentCommand> _entryCommands() => [
       if (request != null && !Uuid.isValidUUID(fromString: request)) {
         throw _invalid('request-id', '--request-id must be a UUID.');
       }
-      final id = request == null
+      final manual = _layerSets(call, manual: true);
+      final game = _addonOfArg(call);
+      // An add-on with a catalogue id gets the entry the app's Include
+      // would make, so the two are one.
+      final link = game == null
+          ? null
+          : (manual['ids'] as Map?)?['igdb'] as String?;
+      if (link != null) {
+        final have = mediaState(call).byCatalog('igdb', link);
+        if (have != null) {
+          throw AgentFailure(
+            'validation',
+            '${have.title} (${have.id}) already has that IGDB id; use `media edit --addon-of`.',
+          );
+        }
+      }
+      final id = link != null
+          ? mediaCatalogEntryId('igdb', link)
+          : request == null
           ? newMediaId()
           : const Uuid().v5(request, 'media-entry');
-      final manual = _layerSets(call, manual: true);
       final lists = [
         for (final l in call.strings('list')) resolveList(call, l),
       ];
       final added = _date(call, 'added', todayDefault: true);
       final queueName = call.string('queue');
-      final queue = queueName == 'none' ? null : (_queueArg(call) ?? 'Solo');
+      final queue = queueName == 'none' || queueName == null && game != null
+          ? null
+          : (_queueArg(call) ?? 'Solo');
       final person = queue == null ? null : mediaPerson(call);
       final before = ownHead(call);
       await _apply(call, (state) {
-        if (state.entries.containsKey(id)) return const [];
+        if (state.entries[id] case final have?
+            when link == null || !have.deleted) {
+          return const [];
+        }
+        if (game != null) checkAddonOf(state, id, game);
         return [
+          if (state.entries.containsKey(id))
+            MediaChange('entry.edit', id, {
+              'values': {'deleted': false},
+            }),
           addEntryChange(
             id: id,
             title: call.require('title'),
             type: call.string('type') ?? 'Game',
             partOf: call.string('part-of'),
             added: added,
+            addonOf: game,
           ),
           if (manual.isNotEmpty)
             MediaChange('entry.edit', id, {'manual': manual}),
@@ -1504,6 +1568,11 @@ List<AgentCommand> _entryCommands() => [
       const AgentArg('title', 'string', 'New title.'),
       const AgentArg('type', 'string', 'Type.', choices: mediaTypes),
       const AgentArg('part-of', 'string', 'Part of (empty clears).'),
+      const AgentArg(
+        'addon-of',
+        'string',
+        'The game this is DLC or an add-on of (ID, prefix or exact title; empty: none).',
+      ),
       const AgentArg('added', 'string', 'Date added, YYYY-MM-DD or unknown.'),
       _setArg,
       const AgentArg(
@@ -1557,6 +1626,7 @@ List<AgentCommand> _entryCommands() => [
         if (call.string('title') != null) 'title': call.string('title')!.trim(),
         if (call.string('type') != null) 'type': call.string('type'),
         if (partOf != null) 'partOf': partOf.isEmpty ? null : partOf,
+        if (call.string('addon-of') != null) 'addonOf': _addonOfArg(call),
         if (call.string('added') != null) 'added': _date(call, 'added'),
         if (call.flag('delete')) 'deleted': true,
       };
@@ -1569,6 +1639,9 @@ List<AgentCommand> _entryCommands() => [
       }
       final before = ownHead(call);
       await _apply(call, (state) {
+        if (values['addonOf'] case final String game) {
+          checkAddonOf(state, e.id, game);
+        }
         final change = editEntryChange(
           state,
           e.id,
@@ -1636,8 +1709,8 @@ List<AgentCommand> _entryCommands() => [
       await _apply(call, (state) {
         final out = addonDecisionChanges(state, e.id, decisions);
         if (call.flag('leave-off')) {
-          final rest = e
-              .undecidedAddons(state.today)
+          final rest = state
+              .undecidedAddons(e)
               .where((a) => !decisions.containsKey(a.id));
           if (rest.isNotEmpty) {
             final skip = editEntryChange(
@@ -1759,7 +1832,7 @@ List<AgentCommand> _entryCommands() => [
   ),
   AgentCommand(
     'media owned',
-    'Add, change or delete an owned copy (platform, physical/digital, whose). '
+    'Add, change or delete an owned copy (platform, physical/digital, whose); with --addon a new copy of one of the game\'s add-ons, which gets its own entry when it has none. '
         'A new copy is the --owner\'s, else --shared, else the profile\'s '
         'person\'s (shared when the profile opens as no one).',
     CommandKind.write,
@@ -1794,6 +1867,11 @@ List<AgentCommand> _entryCommands() => [
         'The copy is the household\'s, no one person\'s.',
       ),
       const AgentArg('delete', 'boolean', 'Delete the copy.'),
+      const AgentArg(
+        'addon',
+        'string',
+        'A new copy of this add-on of the game instead: its catalogue id or name, any name for one the catalogue lacks.',
+      ),
       _ifRev,
     ],
     (call) async {
@@ -1844,17 +1922,27 @@ List<AgentCommand> _entryCommands() => [
         if (setOwner) 'person': owner,
         if (call.flag('delete')) 'deleted': true,
       };
+      final addon = call.string('addon')?.trim();
+      if (addon != null && (addon.isEmpty || existing != null)) {
+        throw const AgentFailure(
+          'validation',
+          '--addon names an add-on for a new copy.',
+        );
+      }
       final before = ownHead(call);
-      await _apply(
-        call,
-        (state) => [ownedChange(state, e.id, fields)],
-        guard: guard,
-      );
+      final newId = newMediaId();
+      var changed = e.id;
+      await _apply(call, (state) {
+        if (addon == null) return [ownedChange(state, e.id, fields)];
+        final out = ownedAddonChanges(state, e.id, addon, fields, newId: newId);
+        changed = out.last.subject;
+        return out;
+      }, guard: guard);
       return mediaWriteResult(
         call,
         before,
-        'Ownership changed on ${e.title}.',
-        [e.id],
+        'Ownership changed on ${addon ?? e.title}.',
+        [e.id, if (changed != e.id) changed],
         extra: {'owned': id},
       );
     },

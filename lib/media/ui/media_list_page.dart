@@ -1932,7 +1932,7 @@ class _MemberRow extends StatelessWidget {
     final shownTitle = title ?? ctx.titleOf(e);
     final undecided = indent || excluded
         ? const <MediaCatalogItem>[]
-        : e.undecidedAddons(today);
+        : ctx.state.undecidedAddons(e);
     // A show partly watched counts its episodes where a group counts its
     // rows.
     final part = excluded ? null : _partlyWatched(e);

@@ -1,6 +1,8 @@
 import 'package:uuid/uuid.dart';
 
 import 'media_record.dart';
+import 'member_titles.dart' show memberRowTitles;
+import 'search_text.dart';
 import 'media_state.dart';
 
 /// One Media effect to append: family, subject and value. A list of changes
@@ -2068,9 +2070,62 @@ MediaChange ownedChange(
 
 // ------------------------------------------------------------------ add-ons
 
+/// The entry of the add-on [item] that [game] offers, and what makes it when
+/// there is none: an entry under the game with the ID derived from the
+/// catalogue's, so devices converge. An entry that already carries the
+/// catalogue's id is used as it is, placed under the game when it wasn't.
+(String, List<MediaChange>) _addonFor(
+  MediaState state,
+  MediaEntry game,
+  MediaCatalogItem item,
+) {
+  final source = game.sourcesOf('addons').firstOrNull ?? 'igdb';
+  final provider = mediaCatalogProviders.contains(source) ? source : 'igdb';
+  final id = mediaCatalogEntryId(provider, item.id);
+  final under = state.addonEntry(game, item);
+  if (under != null) return (under.id, const []);
+  final derived = state.entries[id];
+  final existing = derived != null && !derived.deleted
+      ? derived
+      : state.byCatalog(provider, item.id) ?? derived;
+  if (existing != null && existing.id != game.id) {
+    final values = {
+      if (existing.deleted) 'deleted': false,
+      if (existing.addonOf != game.id) 'addonOf': game.id,
+    };
+    return (
+      existing.id,
+      [
+        if (values.isNotEmpty)
+          _change('entry.edit', existing.id, {'values': values}),
+      ],
+    );
+  }
+  return (
+    id,
+    [
+      addEntryChange(
+        id: id,
+        title: item.name,
+        type: game.type,
+        addonOf: game.id,
+      ),
+      _change('entry.auto', id, {
+        'source': source,
+        'auto': {
+          'ids': {provider: item.id},
+          'released': ?item.released,
+          'igdbRatings': ?item.ratings,
+          'gameType': 'dlc',
+        },
+      }),
+    ],
+  );
+}
+
 /// Add-on decisions for [entry] as one action. Including an add-on writes its
-/// own entry (derived from the catalogue id, so devices converge) when none
-/// exists; its row then shows under the game with its own state.
+/// own entry when none exists ([_addonFor]); its row then shows under the
+/// game with its own state.
 List<MediaChange> addonDecisionChanges(
   MediaState state,
   String entry,
@@ -2082,41 +2137,85 @@ List<MediaChange> addonDecisionChanges(
     if (d.value != 'included') continue;
     final item = e.addons.where((a) => a.id == d.key).firstOrNull;
     if (item == null) continue;
-    final source = e.sourcesOf('addons').firstOrNull ?? 'igdb';
-    final provider = mediaCatalogProviders.contains(source) ? source : 'igdb';
-    final id = mediaCatalogEntryId(provider, item.id);
-    final existing = state.entries[id];
-    if (existing != null && !existing.deleted) continue;
-    if (existing != null) {
-      out.add(
-        _change('entry.edit', id, {
-          'values': {'deleted': false, 'addonOf': entry},
-        }),
-      );
-      continue;
-    }
-    out.add(
-      addEntryChange(id: id, title: item.name, type: e.type, addonOf: entry),
-    );
-    out.add(
-      _change('entry.auto', id, {
-        'source': source,
-        'auto': {
-          'ids': {provider: item.id},
-          'released': ?item.released,
-          'igdbRatings': ?item.ratings,
-          'gameType': 'dlc',
-        },
-      }),
-    );
+    out.addAll(_addonFor(state, e, item).$2);
   }
   return out;
+}
+
+/// Whether two add-on titles of the game [title] name the same one: compared
+/// as Search does, with or without the game's name in front.
+bool mediaSameAddonTitle(String game, String a, String b) {
+  Set<String> keys(String t) => {
+    searchText(t).trim(),
+    searchText(memberRowTitles(game, [t]).single).trim(),
+  };
+  return keys(a).intersection(keys(b)).isNotEmpty;
+}
+
+/// An owned copy of an add-on of [game], as one action (design/media.md §3
+/// "Add-ons"). [title] names the add-on: one the catalogue lists for the
+/// game (its name or catalogue id), one that is already under it, else a new
+/// entry [newId]. The game's decision for it stays as it was: owning isn't
+/// wanting to play.
+List<MediaChange> ownedAddonChanges(
+  MediaState state,
+  String game,
+  String title,
+  Map<String, Object?> owned, {
+  required String newId,
+}) {
+  final e = requireEntry(state, game);
+  if (e.addonOf != null) {
+    throw const MediaInputFailure('An add-on has no add-ons of its own.');
+  }
+  final name = title.trim();
+  final item = e.addons
+      .where((a) => a.id == name || mediaSameAddonTitle(e.title, a.name, name))
+      .firstOrNull;
+  final under = item != null
+      ? null
+      : state.addonsOf[game]
+            ?.where((a) => mediaSameAddonTitle(e.title, a.title, name))
+            .firstOrNull;
+  final (id, changes) = item != null
+      ? _addonFor(state, e, item)
+      : under != null
+      ? (under.id, const <MediaChange>[])
+      : (
+          newId,
+          [
+            addEntryChange(
+              id: newId,
+              title: name,
+              type: e.type,
+              added: state.today,
+              addonOf: game,
+            ),
+          ],
+        );
+  return [
+    ...changes,
+    _change('owned.edit', id, {'owned': owned}),
+  ];
+}
+
+/// Checks [game] as the game [entry] is an add-on of: one level deep.
+void checkAddonOf(MediaState state, String? entry, String game) {
+  if (entry == game) {
+    throw const MediaInputFailure('A game is not its own add-on.');
+  }
+  if (requireEntry(state, game).addonOf != null) {
+    throw const MediaInputFailure('An add-on has no add-ons of its own.');
+  }
+  if (entry != null && (state.addonsOf[entry] ?? const []).isNotEmpty) {
+    throw const MediaInputFailure('A game with add-ons is no add-on itself.');
+  }
 }
 
 /// "Leave off": every still-undecided offered add-on is skipped.
 MediaChange? leaveAddonsOffChange(MediaState state, String entry) {
   final e = requireEntry(state, entry);
-  final undecided = e.undecidedAddons(state.today);
+  final undecided = state.undecidedAddons(e);
   if (undecided.isEmpty) return null;
   return editEntryChange(
     state,

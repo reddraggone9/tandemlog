@@ -826,7 +826,9 @@ class MediaEntry {
         a,
   ];
 
-  /// Offered add-ons with no decision ("N add-ons not decided").
+  /// Offered add-ons with no decision. What people see as "not decided"
+  /// leaves out the ones somebody already played or planned
+  /// ([MediaState.undecidedAddons]).
   List<MediaCatalogItem> undecidedAddons(String today) => [
     for (final a in offeredAddons(today))
       if (!addonDecisions.containsKey(a.id)) a,
@@ -2715,6 +2717,27 @@ class MediaState {
       _byCatalog[provider == 'tmdb'
           ? 'tmdb:${mediaTmdbKey(id) ?? id}'
           : '$provider:$id'];
+
+  /// The entry of the add-on [item] that [game] offers, when there is one:
+  /// made by Include, by an owned copy, or written by hand and linked to the
+  /// same catalogue id.
+  MediaEntry? addonEntry(MediaEntry game, MediaCatalogItem item) =>
+      addonsOf[game.id]?.where((a) => a.ids['igdb'] == item.id).firstOrNull;
+
+  /// "N add-ons not decided" of [game]: offered, no decision, and nobody has
+  /// played or planned them (a run of it is the decision). Owning one decides
+  /// nothing: it still counts.
+  List<MediaCatalogItem> undecidedAddons(MediaEntry game) => [
+    for (final a in game.undecidedAddons(today))
+      if (addonEntry(game, a)?.playthroughs.isNotEmpty != true) a,
+  ];
+
+  /// The game [addon] is an add-on of; null when it is none or the game was
+  /// deleted.
+  MediaEntry? gameOfAddon(MediaEntry addon) {
+    final game = entries[addon.addonOf];
+    return game == null || game.deleted ? null : game;
+  }
 
   /// Done by all of [people] (design/media.md §3 "Done"; decided
   /// 2026-12-21: one rule for shared lists, Together runs and Together
@@ -5321,7 +5344,10 @@ class MediaProjection {
     excluded.sort(compare);
     hidden.sort(compare);
     final ordered = _anchored([for (final k in shown) k.member]);
-    // Included add-ons follow their game, in release order.
+    // Included add-ons follow their game, in release order. One that is a
+    // member of its own (an entry older than its game's add-ons) keeps that
+    // place and isn't listed twice.
+    final placedIds = {for (final k in shown) k.member.entry.id};
     final withAddons = <MediaMember>[];
     for (final m in ordered) {
       withAddons.add(m);
@@ -5332,6 +5358,7 @@ class MediaProjection {
       final included = [
         for (final a in addons)
           if (!a.deleted &&
+              !placedIds.contains(a.id) &&
               m.entry.addonDecisions[a.ids['igdb'] ?? a.id] == 'included')
             a,
       ]..sort(_byRelease);

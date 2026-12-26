@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart'
-    show CustomSemanticsAction, SemanticsAction, SemanticsData;
+import 'package:flutter/rendering.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
@@ -227,9 +226,8 @@ void main() {
     expect(find.text('Remove from Starfall'), findsOneWidget);
   });
 
-  // A decided add-on is one node: its name, the switch and the labelled long
-  // press (Mark not decided) together.
-  testWidgets('a decided add-on carries its name and long press', (
+  // An add-on's row and its switch are two controls, each with its name.
+  testWidgets('an add-on row and its switch both carry its name', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
@@ -241,13 +239,12 @@ void main() {
     expect(d.label, contains('Ashes of the Spire'));
     expect(d.hasAction(SemanticsAction.tap), isTrue);
     expect(d.hasAction(SemanticsAction.longPress), isTrue);
-    expect(_longPressHint(d), 'Mark not decided');
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    // An undecided one has no long press.
-    final rising = tester
-        .getSemantics(find.text('The Rising Gale'))
+    final include = tester
+        .getSemantics(find.byKey(const ValueKey('media-addon-switch-5301')))
         .getSemanticsData();
-    expect(rising.hasAction(SemanticsAction.longPress), isFalse);
+    expect(include.label, 'Include Ashes of the Spire');
+    expect(include.hasAction(SemanticsAction.tap), isTrue);
     handle.dispose();
   });
 
@@ -759,11 +756,3 @@ void main() {
     );
   }
 }
-
-/// The hint a screen reader gives for the node's long press.
-String? _longPressHint(SemanticsData d) => [
-  for (final id in d.customSemanticsActionIds ?? const <int>[])
-    if (CustomSemanticsAction.getAction(id) case final a?
-        when a.action == SemanticsAction.longPress)
-      a.hint,
-].firstOrNull;

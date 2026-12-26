@@ -54,6 +54,7 @@ CatalogSnapshot catalogSnapshotOf(MediaState state) {
         id: e.id,
         title: e.title,
         type: e.type,
+        addonOf: e.addonOf,
         deleted: e.deleted,
         link: int.tryParse(e.ids['igdb'] ?? ''),
         year: released == null ? null : int.tryParse(released.split('-')[0]),

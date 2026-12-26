@@ -22,12 +22,14 @@ class FakeStore implements CatalogWriter {
     int? year,
     bool personal = false,
     String type = 'Game',
+    String? addonOf,
   }) => entries[id] = FakeEntry(
     title,
     manualLink: manualLink,
     year: year,
     personal: personal,
     type: type,
+    addonOf: addonOf,
   );
 
   void list(
@@ -78,6 +80,7 @@ class FakeStore implements CatalogWriter {
           id: id,
           title: e.title,
           type: e.type,
+          addonOf: e.addonOf,
           deleted: e.deleted,
           link:
               e.manualLink ??
@@ -109,8 +112,10 @@ class FakeEntry {
     this.year,
     this.personal = false,
     this.type = 'Game',
+    this.addonOf,
   });
   final String title, type;
+  final String? addonOf;
   int? manualLink;
   final int? year;
   final bool personal;
@@ -144,6 +149,33 @@ void main() {
     service = fakeService(http, time);
     ledger = MemoryCatalogLedger();
     store = FakeStore();
+  });
+
+  test('an add-on links only to one filed under its own game', () async {
+    for (final g in [
+      // A game of the same bare name, and add-ons of two games.
+      game(8801, 'Cold Harbour', released: 946684800, ratings: 90),
+      game(8802, 'Starfall: Heron Map Pack', type: 13, parent: 101),
+      game(8803, 'Heron Map Pack', type: 1, parent: 201),
+      game(8804, 'Cold Harbour', type: 5, parent: 101),
+    ]) {
+      http.games[g['id'] as int] = g;
+    }
+    store.add('base', 'Starfall', manualLink: 101);
+    store.add('loose', 'Never Made');
+    store.add('heron', 'Heron Map Pack', addonOf: 'base');
+    store.add('cold', 'Cold Harbour', addonOf: 'base');
+    store.add('waits', 'Heron Map Pack', addonOf: 'loose');
+    final r = await refresh().run(store.snapshot());
+    int? link(String id) =>
+        int.tryParse('${(store.entries[id]!.auto['ids'] as Map?)?['igdb']}');
+    expect(link('heron'), 8802);
+    expect(link('cold'), isNull, reason: 'a game and a mod have that name');
+    expect(link('waits'), isNull, reason: 'its game has no link yet');
+    expect(store.entries['cold']!.auto.containsKey('matches'), isFalse);
+    expect(r.matched, 1);
+    expect(ledger.checked('match:cold'), isNotNull);
+    expect(ledger.checked('match:waits'), isNull);
   });
 
   test(

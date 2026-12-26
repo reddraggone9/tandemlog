@@ -798,8 +798,23 @@ regenerated once a stable release writes Media).
   `last[]` (entry keys); CLI `media run edit --last/--in-order`.
 - **Add-ons.** Offered once released, when rated 10+ times or released
   within a year; a decided add-on always stays. "Undecided" = offered with no
-  decision. Including one writes its own entry (catalogue-derived ID) with
-  `addonOf`; Leave off skips every undecided one.
+  decision and nobody has played or planned it. Including one writes its own
+  entry (catalogue-derived ID) with `addonOf`; Leave off skips every undecided
+  one.
+  *Owning an add-on* (request 2026-12-26: "Seems a little weird to me make
+  ownership just part of an arbitrary text field") is a separate fact from
+  wanting to play it: an owned copy on the add-on's own entry, the same record
+  as a game's copy, and no decision. Any add-on can have an entry, also one the
+  catalogue never offers (a map pack) or doesn't know. `addonOf` alone puts an
+  entry in no list, queue or "Owned, unplanned"; only the game's decision
+  `included` lists it with its game. An entry that already carries the add-on's
+  catalogue id is used instead of making a second one, and one that is itself a
+  member of a list isn't listed there twice. One level deep: an add-on has no
+  add-ons. No new record shape: revision 2 had `addonOf` and `owned` on every
+  entry, so versions before this read these records, they just don't show an
+  add-on that isn't offered on its game's page. CLI: `media owned GAME --addon
+  NAME`, `media add --addon-of GAME`, `media edit --addon-of GAME` (empty takes
+  it out); import plan: `addonOf` on an entry.
 - **Slots** belong to a person. A slot is open when none of the person's
   active playthroughs carries it. An open `tags` slot suggests the first
   Solo row (an entry, or a run's Next) whose planned playthrough carries the
@@ -1221,7 +1236,11 @@ is matched once (exact name, year as a hint): one confident match links
 itself (automatic `ids.igdb`); several write `matches` ("Choose match");
 none is retried weekly. A person's pick (Add, Choose match, "Wrong game?")
 is a manual `ids.igdb`. A port, remaster or edition picked in Add links its
-original and records the pick as `version`.
+original and records the pick as `version`. An add-on's title is compared only
+with the DLC, expansions and packs IGDB files under its own game (with or
+without the game's name in front): by bare title "Cold Storage" would link to a
+game of that name. One match links; none or several leave it unlinked, retried
+weekly; an add-on of an unlinked game waits for the game.
 
 **What it writes.** Automatic values with source `igdb`, only on a real
 change: `ids.igdb`, `released`, `platforms`, `genres`, `developers`,
@@ -1817,11 +1836,28 @@ where do its facts come from?*
   makes the plan with the company asked like Start, so a platform can be
   kept before starting (rc.4; before, only a done game could be planned in
   the app).
-- **Add-ons** `· N not decided`, **Leave off** beside the title: one
-  switch per offered add-on, line 2 year · type · `not decided` while
-  undecided; a decided one long-presses to a sheet titled with the add-on:
-  Mark not decided (to a screen reader the switch's own long press, labelled
-  `Mark not decided`). No caption.
+- **Add-ons** `· N not decided`, **Leave off** beside the title: the offered
+  add-ons with a switch each (play it with the game or not), then every other
+  add-on that has an entry of its own. Line 2: `Owned on Xbox 360, PC` ·
+  `Finished 2012` · year · type · `not decided` while undecided; someone else's
+  copy says whose (`Dana's on Switch`). Titles leave out the game's name before
+  a subtitle, as in lists. A tap opens the add-on's page, or, while it has
+  none, its menu (also on long press): Add owned copy, Mark not decided. No
+  caption. An add-on's own page links to its game under the title
+  (`Add-on of …`).
+  UX brief (2026-12-26, before building). Questions: *what do I have for this
+  game, and where?* and *do I have this DLC, before I start?* Shown first on
+  line 2 because it is what the section is opened for, whether or not the
+  add-on is wanted. *I just bought one*: ⋮ → Add owned add-on, a dialog with
+  the add-on's name (suggests what the catalogue lists and what is there
+  already; any other name makes a new one), then the owned copy's own fields,
+  with the platform filled in when the game is owned on one. Undo takes back
+  the whole thing. The switch is a control of its own now: the whole row used
+  to flip it, which would have made "I own this" and "I'll play this" the same
+  tap (ux-principles 46). Left out: a switch on add-ons the catalogue doesn't
+  offer (Start and Add to Solo are on their page), an "owned" switch (a copy
+  has a platform), a count of owned add-ons, a filter. Next action: the
+  add-on's page, for its copies, Start or Delete.
 - **Playthrough notes** (§2; `Viewing notes` for films and shows). UX brief
   (2026-12-23, before building). Question: *where was this run, and what did I
   want to do next?* Seen without looking for it: line 3 of the run's In
@@ -1995,8 +2031,10 @@ dropdown cut its value at 200%). Radio and menu marks grow with text up to
   which stays finished (§3 "Watched out"): take back an episode instead.
   Delete removes the playthrough.
 - **Entry** (⋮ Edit): Title, Type, Released (a person's date over the
-  catalogue's; emptying it goes back to the catalogue's), Part of (the game
-  this is DLC or an add-on of); Delete deletes the entry and goes back
+  catalogue's; emptying it goes back to the catalogue's), Part of (text that
+  groups neighbours in lists; until 2026-12-26 its hint wrongly said "the game
+  this is DLC or an add-on of", which is `addonOf`); Delete deletes the entry
+  and goes back
   (Undo restores it).
 - **A person's value over a source**: tap Last played, Hours, HLTB main story,
   HLTB 100%, Critic score, Released, Developer, Publisher, Genres or Platforms;
