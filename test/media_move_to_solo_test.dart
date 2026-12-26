@@ -504,6 +504,7 @@ void main() {
       String person = kim,
       double scale = 1,
       _Show? of,
+      String? queue,
     }) async {
       tester.view.physicalSize = const Size(390, 700);
       tester.view.devicePixelRatio = 1;
@@ -557,6 +558,7 @@ void main() {
       }
 
       await pick('media-kind-shows');
+      if (queue != null) await pick('media-view-backlog-$queue');
       return x;
     }
 
@@ -580,6 +582,46 @@ void main() {
       await tester.pumpAndSettle();
       await open(tester, progress: true, person: dana, of: x);
       await captureUx(tester, 'move-4-dana');
+    });
+
+    testWidgets('Backlog: the row menu moves it to the Solo backlog', (
+      tester,
+    ) async {
+      final x = await open(tester, progress: false, queue: 'together');
+      await captureUx(tester, 'scene3-1-together');
+      await tester.longPress(find.text('Kelp Street'));
+      await tester.pumpAndSettle();
+      await captureUx(tester, 'scene3-2-menu');
+      x.ops.clockOn(_today);
+      await tester.tap(find.text('Move to Solo'));
+      await tester.pumpAndSettle();
+      expect(x.lists(), ['Solo Kelp Street']);
+      expect(x.lists(dana), isEmpty);
+      await open(tester, progress: false, of: x, queue: 'solo');
+      expect(find.text('Kelp Street'), findsOneWidget);
+      await captureUx(tester, 'scene3-3-solo');
+    });
+
+    testWidgets('dropped by one: in nobody\'s Solo backlog', (tester) async {
+      final x = _Show()
+        ..row('Solo')
+        ..start()
+        ..watch(_eps(3), '2026-12-10')
+        ..drop();
+      await open(tester, progress: false, person: dana, of: x, queue: 'solo');
+      expect(find.text('Kelp Street'), findsNothing);
+      await captureUx(tester, 'scene1-2-dana-solo');
+      final y = _Show()
+        ..start()
+        ..watch(_eps(3), '2026-12-10')
+        ..drop();
+      for (final (who, name) in [(kim, 'kim'), (dana, 'dana')]) {
+        await open(tester, progress: false, person: who, of: y, queue: 'solo');
+        expect(find.text('Kelp Street'), findsNothing);
+        await captureUx(tester, 'scene1-1-$name-solo');
+      }
+      await open(tester, progress: false, of: y, queue: 'together');
+      await captureUx(tester, 'scene1-3-together');
     });
 
     testWidgets('its menu at 200% text, and by keyboard', (tester) async {
