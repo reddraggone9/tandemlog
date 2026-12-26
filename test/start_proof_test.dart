@@ -424,7 +424,7 @@ void main() {
     test('an order that differs', () async {
       final positions = store.tables.positions;
       store.db.execute(
-        'CREATE TEMP TRIGGER fault AFTER INSERT ON main.$positions WHEN NEW.rank=1 '
+        'CREATE TEMP TRIGGER fault AFTER INSERT ON main.$positions WHEN NEW.rank>5 '
         'BEGIN UPDATE $positions SET rank=99 WHERE id=NEW.id; END',
       );
       await add(store, 'Synthetic reorder');
