@@ -46,6 +46,8 @@ A new section beside Tasks and Food for games, films and shows. Books can be on 
 - The buttons at the top sit in the same places in Tasks, Food and Media.
 - With enlarged text, those buttons turn into icons instead of running off the edge of the window.
 - Saving rarely pauses any more.
+- Tandemlog starts fast after your phone has closed it while it was open. With a long history, that start could take many seconds.
+- Opening a folder on a device for the first time is faster with a long history.
 - After the conversion, the history in your synced folder takes about a third of the space.
 - On Windows, a click sometimes selected a row instead of opening it after the Windows key had been used. It now opens the row.
 
