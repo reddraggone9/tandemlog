@@ -615,23 +615,26 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
 
   Timer? _sealTimer;
 
-  /// Android may stop the app at any moment, also in front. A second after the
-  /// last change, bring the next start's proof up to date.
-  void _sealWhenIdle([int retries = 10]) {
+  /// Android may stop the app at any moment, also in front. Soon after
+  /// the last change, bring the next start's proof up to date.
+  void _sealWhenIdle({int retries = 10, bool retry = false}) {
     _sealTimer?.cancel();
     if (!mounted || _exitQuiescing) return;
     late final Timer timer;
-    timer = _sealTimer = Timer(const Duration(seconds: 1), () async {
-      final origin = store;
-      if (origin == null) return;
-      final sealed = !busy && await origin.sealWarmCachesInSteps();
-      if (!sealed &&
-          retries > 0 &&
-          identical(store, origin) &&
-          identical(_sealTimer, timer)) {
-        _sealWhenIdle(retries - 1);
-      }
-    });
+    timer = _sealTimer = Timer(
+      Duration(milliseconds: retry ? 1000 : 300),
+      () async {
+        final origin = store;
+        if (origin == null) return;
+        final sealed = !busy && await origin.sealWarmCachesInSteps();
+        if (!sealed &&
+            retries > 0 &&
+            identical(store, origin) &&
+            identical(_sealTimer, timer)) {
+          _sealWhenIdle(retries: retries - 1, retry: true);
+        }
+      },
+    );
   }
 
   void _invalidateView() {

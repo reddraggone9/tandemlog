@@ -47,14 +47,13 @@ A long-lived agent process (the MCP server, [agent interface](agent-interface.md
 
 The Task projection witness (`app5.task.cache.<key>`) no longer carries a digest of the projection rows. Instead, SQLite triggers on the nine sealed projection tables delete the witness in the same statement as any row change (for the metadata table, only its two sealed keys). A witness present at open therefore proves the rows are unchanged since the seal, and the open checks the event/row bijection and canonical revision but does not re-hash the projection (request, 2026-11-05: no full re-verification at start). The open requires all 27 triggers to exist; an older witness generation takes the strict path once.
 
-**How it stays valid (2026-12-26).** A stopped process must not cost the next start its proof, whichever way the app was left. Until then every open deleted the witness it used and only a trip to the background or a normal close wrote a new one, so a kill in front, or Back (which destroyed the activity before the pause seal ran), made the next start replay all Tasks: 20 s on a Pixel 6a.
+**How it stays valid (2026-12-26).** A stopped process must not cost the next start its proof, whichever way the app was left. Until then every open deleted the witness it used and only a trip to the background or a normal close wrote a new one, so a kill in front, or Back where Android finishes the activity (it keeps an app that was started from the launcher), made the next start replay all Tasks: 20 s on a Pixel 6a.
 
 - An open marks the witness (`opening:` before the proof) in place of deleting it, and the app takes the mark off after its first list (`keepWarmProof`). Only an unmarked proof restores anything, so a start that dies on a restored state is followed by a strict one. A row change in between has deleted the marked witness, and then there is nothing to unmark.
-- A second after the last change to Tasks, the app seals again (`sealWarmCachesInSteps`): the same comparison as at close, 100 rows per step, each step its own turn in the queue. The witness row holds that run's token (`sealing:`) meanwhile, so the triggers that delete a witness on any row change also end the run.
+- Soon (0.3 s) after the last change to Tasks, the app seals again (`sealWarmCachesInSteps`): the same comparison as at close, 100 rows per step, each step its own turn in the queue. The witness row holds that run's token (`sealing:`) meanwhile, so the triggers that delete a witness on any row change also end the run.
 - Pause and close still seal in one go, and skip it when a valid witness is there.
-- On Android, Back with nothing left to close moves the app to the background, as Home does.
 
-What still takes the strict path: a kill within about a second of a change, a start that never reached its list, and the first open after an update that changes a generation.
+What still takes the strict path: a kill within about half a second of a change, a start that never reached its list, and the first open after an update that changes a generation.
 
 ## What each check catches and misses
 
