@@ -188,7 +188,8 @@ class WorkspaceSession {
       }
       return WorkspaceSession._(unified, tasks, food, media, migrationError);
     } catch (_) {
-      unified.dropReusedTaskProjectionProof(quiet: true);
+      // Food and Media don't read the Task rows; what follows them does.
+      if (media != null) unified.dropReusedTaskProjectionProof(quiet: true);
       await media?.close();
       await food?.close();
       await tasks.close(sealCache: false);

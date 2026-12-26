@@ -342,6 +342,78 @@ void main() {
     }
   });
 
+  testWidgets('stored rows that cannot be shown cost one failed start', (
+    tester,
+  ) async {
+    final data = (await tester.runAsync(host.fixture))!;
+    host.HostResources? resources;
+    Future<dynamic> open() async {
+      await tester.pumpWidget(
+        TandemlogApp(
+          textEngineFactory: host.ObservedNativeEngine.new,
+          timeSourceFactory: host.createHostTimeSource,
+          profilePath: data.profile,
+        ),
+      );
+      final state = tester.state(find.byType(TasksPage)) as dynamic;
+      await host.ready(
+        tester,
+        () => state.settingsLoaded == true && state.busy == false,
+        settle: false,
+      );
+      await tester.pump();
+      resources = host.hostResources(tester);
+      return state;
+    }
+
+    Future<void> leave(dynamic state) async {
+      expect(await exit(tester, state), AppExitResponse.exit);
+      await unmount(tester);
+      await host.waitForHostShutdown(tester, resources!);
+      resources = null;
+    }
+
+    try {
+      await leave(await open());
+      // A due date no code can read, with a proof that vouches for it.
+      await tester.runAsync(() async {
+        final profile = await LocalProfileDatabase.open(data.profile);
+        final db = profile.database;
+        final proof = db
+            .select(
+              "SELECT key,value FROM profile_metadata WHERE key LIKE 'app5.task.cache.%'",
+            )
+            .single;
+        final key = (proof['key'] as String).split('.').last;
+        db.execute(
+          "UPDATE tasks_${key}_views SET raw=json_set(raw,'\$.schedule',json('{\"dueDate\":\"nonsense\"}')) WHERE json_extract(raw,'\$.kind')='task'",
+        );
+        db.execute('INSERT INTO profile_metadata VALUES (?,?)', [
+          proof['key'],
+          proof['value'],
+        ]);
+        await profile.close();
+      });
+      final failed = await open();
+      expect(failed.viewError, contains('Cannot update the task view'));
+      expect((failed.store as TaskStore).warmProjectionReuses, 1);
+      await leave(failed);
+      for (final warm in [0, 1]) {
+        final next = await open();
+        expect(next.viewError, isNull);
+        expect((next.store as TaskStore).warmProjectionReuses, warm);
+        await leave(next);
+      }
+      expect(tester.takeException(), isNull);
+    } finally {
+      await unmount(tester);
+      if (resources != null) {
+        await host.waitForHostShutdown(tester, resources!);
+      }
+      await tester.runAsync(() => data.root.delete(recursive: true));
+    }
+  });
+
   testWidgets(
     'accepted concurrent exit and dispose wait for actual held importer work and close once',
     (tester) async {

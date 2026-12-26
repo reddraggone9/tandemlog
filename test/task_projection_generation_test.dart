@@ -80,9 +80,10 @@ void main() {
           row['rank'] as int?,
         ),
     ];
-    String key((Map<String, dynamic>, int?) v) =>
-        '${v.$2 ?? 99}'.padLeft(3, '0') +
-        '${v.$1['kind']} ${v.$1['title'] ?? v.$1['name']} ${v.$1['completed']} ${v.$1['order']}';
+    String key((Map<String, dynamic>, int?) v) => [
+      '${v.$2 ?? 99}'.padLeft(3, '0'),
+      for (final k in ['kind', 'title', 'name', 'completed', 'order']) v.$1[k],
+    ].join(' ');
     views.sort((a, b) => key(a).compareTo(key(b)));
     // Ids and what is derived from them are random: number them as they come.
     final seen = <String, String>{};

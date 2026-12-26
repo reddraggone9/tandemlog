@@ -5234,11 +5234,11 @@ class TaskStore {
   );
 
   /// The rows an open took over could not be shown: the next open rebuilds
-  /// them from the history. Nothing to do when this open built them itself.
+  /// them from the history, whatever else happens in this session. Nothing to
+  /// do when this open built them itself.
   Future<void> distrustStoredRows() async {
     final history = unified;
     if (_closed || profileDatabase == null || history == null) return;
-    if (warmProjectionReuses == 0) return;
     try {
       await _serialize(() async => history.dropReusedTaskProjectionProof());
     } catch (_) {
@@ -5654,6 +5654,10 @@ class TaskSemanticValidator {
 
   /// This open took over the stored rows instead of building them.
   bool reusedStoredRows = false;
+
+  /// They failed. The scratch rows were filled from them, so agreeing with
+  /// those proves nothing any more.
+  bool _distrusted = false;
   Set<String>? _ready;
   bool _attemptedWarm = false;
   String get _proofKey => 'app5.task.cache.$locationKey';
@@ -6462,7 +6466,8 @@ class TaskSemanticValidator {
   /// next open rebuilds. Returns what to do once the transaction is committed.
   void Function()? renewProof(TaskStore live, UnifiedSnapshot snapshot) {
     final store = _store, ready = _ready, source = live.db;
-    if (profile == null ||
+    if (_distrusted ||
+        profile == null ||
         profile!.scratch ||
         store == null ||
         ready == null ||
@@ -6596,8 +6601,13 @@ class TaskSemanticValidator {
 
   /// [TaskStore.distrustStoredRows], and an open that failed on such rows.
   void dropReusedProof() {
-    if (!reusedStoredRows || profile == null || profile!.scratch) return;
-    reusedStoredRows = false;
+    if (!reusedStoredRows ||
+        _distrusted ||
+        profile == null ||
+        profile!.scratch) {
+      return;
+    }
+    _distrusted = true;
     profile!.transaction(
       () => profile!.database.execute(
         'DELETE FROM profile_metadata WHERE key=?',
