@@ -1492,6 +1492,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     MediaEntry? entry,
     bool undecided = false,
   }) {
+    // The key of the game's decision. One the catalogue stopped offering
+    // keeps the switch of the decision made for it.
+    final key = offer?.id ?? entry!.ids['igdb'] ?? entry!.id;
+    final decision = e.addonDecisions[key];
     final released = entry?.released ?? offer?.released;
     final line2 = [
       if (entry != null) ..._ownedOn(entry),
@@ -1505,7 +1509,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     ].join(' · ');
     return Builder(
       builder: (context) {
-        void menu() => _addonMenu(e, title, offer, entry);
+        void menu() => _addonMenu(e, title, key, offer, entry);
         final open = entry == null || widget.onOpenEntry == null
             ? () {
                 MediaMenuAnchor.setWithin(context);
@@ -1526,17 +1530,17 @@ class _MediaEntryPageState extends State<MediaEntryPage>
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            trailing: offer == null
+            trailing: offer == null && decision == null
                 ? null
                 : Semantics(
                     label: 'Include $title',
                     child: Switch(
-                      key: ValueKey('media-addon-switch-${offer.id}'),
-                      value: e.addonDecisions[offer.id] == 'included',
+                      key: ValueKey('media-addon-switch-$key'),
+                      value: decision == 'included',
                       onChanged: (on) => _apply(
-                        '${on ? 'Include' : 'Leave off'} ${offer.name}',
+                        '${on ? 'Include' : 'Leave off'} ${offer?.name ?? entry!.title}',
                         (st) => addonDecisionChanges(st, e.id, {
-                          offer.id: on ? 'included' : 'skipped',
+                          key: on ? 'included' : 'skipped',
                         }),
                       ),
                     ),
@@ -1581,10 +1585,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   Future<void> _addonMenu(
     MediaEntry e,
     String title,
+    String key,
     MediaCatalogItem? offer,
     MediaEntry? entry,
   ) async {
-    final decided = offer != null && e.addonDecisions.containsKey(offer.id);
+    final decided = e.addonDecisions.containsKey(key);
     final choice = await showMediaMenu<String>(
       context,
       items: [
@@ -1612,8 +1617,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         await _ownAddon(e, offer);
       case 'undecide':
         await _apply(
-          'Not decided: ${offer!.name}',
-          (st) => addonDecisionChanges(st, e.id, {offer.id: null}),
+          'Not decided: ${offer?.name ?? entry!.title}',
+          (st) => addonDecisionChanges(st, e.id, {key: null}),
         );
     }
   }

@@ -1838,7 +1838,8 @@ where do its facts come from?*
   the app).
 - **Add-ons** `· N not decided`, **Leave off** beside the title: the offered
   add-ons with a switch each (play it with the game or not), then every other
-  add-on that has an entry of its own. Line 2: `Owned on Xbox 360, PC` · year ·
+  add-on that has an entry of its own (with a switch only when the game holds
+  a decision for it, from before the catalogue stopped offering it). Line 2: `Owned on Xbox 360, PC` · year ·
   type · how far (`Finished 2012`) or, while undecided, `not decided`; someone
   else's copy says whose (`Dana's on Switch`). Titles leave out the game's name before
   a subtitle, as in lists. A tap opens the add-on's page, or, while it has

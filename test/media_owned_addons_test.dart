@@ -270,6 +270,53 @@ void registerMediaOwnedAddonsUiTests() {
       expect(lib.state.entries[lib.fourth]!.addonDecisions['5201'], 'included');
     });
 
+    testWidgets('⋮ suggests what the catalogue lists', (tester) async {
+      final lib = Library();
+      await page(tester, lib, lib.fourth);
+      await tap(tester, 'media-entry-menu');
+      await tap(tester, 'media-entry-menu-owned-addon');
+      await captureUx(tester, 'owned-addon-suggestions');
+      await tester.tap(find.text('The Lantern Ballad').last);
+      await tester.pumpAndSettle();
+      await pickPlatform(
+        tester,
+        'media-owned-platform',
+        search: 'Nintendo Switch',
+        row: 'Nintendo Switch',
+      );
+      await tap(tester, 'media-owned-save');
+      expect(
+        lib.state.addonsOf[lib.fourth]!.single.id,
+        mediaCatalogEntryId('igdb', '5202'),
+      );
+      expect(
+        line(tester, 'media-addon-5202'),
+        'Owned on Switch · 2017 · DLC · not\u00A0decided',
+      );
+    });
+
+    testWidgets('one no longer offered keeps the switch of its decision', (
+      tester,
+    ) async {
+      final lib = Library();
+      lib.ops.apply(
+        (s) => [
+          ...addonDecisionChanges(s, lib.fourth, {'5201': 'included'}),
+          ?autoEntryChange(
+            s,
+            lib.fourth,
+            source: 'igdb',
+            auto: {'addons': null},
+          ),
+        ],
+      );
+      await page(tester, lib, lib.fourth);
+      expect(find.byKey(const ValueKey('media-addon-5201')), findsNothing);
+      expect(find.text('The Glass Trials'), findsOneWidget);
+      await tap(tester, 'media-addon-switch-5201');
+      expect(lib.state.entries[lib.fourth]!.addonDecisions['5201'], 'skipped');
+    });
+
     testWidgets("someone else's copy says whose", (tester) async {
       final lib = Library();
       lib.ops.apply(
