@@ -53,12 +53,12 @@ The rows of the Task projection stay in the profile between starts. The proof (`
 
 - *Two projections must agree.* The live rows and the validator's in-memory rows are projected apart. Both sides note, through temporary triggers, the primary keys they write; before the commit those rows (and all positions, when the order was rebuilt) are compared. A difference means no proof, now or after later changes, and the next open rebuilds. Everything is compared only when the rows were built whole. Only the order of keys within a JSON object may differ.
 - *Any other writer.* Permanent triggers on the nine tables (27, all required at open) delete the proof with any row change; only the step above writes a new one.
-- *Rows that fail.* If an open fails, or the task list cannot be built, after stored rows were taken over, the proof is deleted then and this session writes no other (`distrustStoredRows`), so the next open rebuilds. This replaces the mark every open used to write. A process that merely stops is no evidence against the rows; a crash of the process itself on them (none is known) would no longer lead to a rebuild.
+- *Rows that fail.* If an open fails before its Task part is done, or the task list cannot be built, after stored rows were taken over, the proof is deleted then and this session writes no other (`distrustStoredRows`), so the next open rebuilds. This replaces the mark every open used to write. A process that merely stops is no evidence against the rows; a crash of the process itself on them (none is known) would no longer lead to a rebuild.
 - *Other code.* Bump `TaskSemanticValidator._proofGeneration` when a change makes the same records project to different rows. Generation 6 (2026.12.1 and earlier) is still accepted, because it proves the same rows; drop that when no such device is left.
 
 Reading a task must not write its rows. Text checkpoints and views are written only when they differ, or opening an editor would delete the proof.
 
-Pause and close write a proof only if there is none. What still takes the strict path: the first open of a folder, a changed generation, a failed open, and a kill while an own action whose write to the log failed is still unconfirmed and other records arrived meanwhile. Not new, and not solved here: while a record refers to another device's file that has not arrived yet, every open rebuilds until it does, although a proof is there.
+Pause and close write a proof only if there is none. What still takes the strict path: the first open of a folder, a changed generation, an open whose Task part failed or whose task list could not be built, and a kill while an own action whose write to the log failed is still unconfirmed and other records arrived meanwhile. Not new, and not solved here: while a record refers to another device's file that has not arrived yet, every open rebuilds until it does, although a proof is there.
 
 ## What each check catches and misses
 
