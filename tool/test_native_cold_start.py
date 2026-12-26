@@ -16,12 +16,14 @@ MEDIA = {'operations': 9900, 'entries': 8800, 'lists': 200}
 MEDIA_RUN = {**MEDIA, 'actionsAtFirstList': 710, 'unreadAtFirstList': 710, 'readAtFirstList': False, 'ms': 900}
 
 
-def result(samples, clean=True, food=FOOD, media=MEDIA_RUN, **overrides):
+def result(samples, clean=True, food=FOOD, media=MEDIA_RUN, killed=(500, 500, 500), reused=True, **overrides):
     budget = gate.read_budget(REPO)
     value = {'case': gate.CASE, 'budgetMs': budget['medianMs'], 'shape': budget['shape'],
              'fixture': {'workload': 'mixed-v3', 'food': FOOD, 'media': MEDIA},
              'strictFirstLaunch': {'processMs': 2900, 'food': FOOD, 'media': MEDIA_RUN},
-             'warmStarts': [{'processMs': ms, 'cleanWitnessVerified': clean, 'food': food, 'media': media} for ms in samples]}
+             'warmStarts': [{'processMs': ms, 'cleanWitnessVerified': clean, 'food': food, 'media': media} for ms in samples],
+             'startsAfterKill': [{'processMs': ms, 'previousKilled': True, 'proofsReused': reused, 'food': FOOD,
+                                  'media': MEDIA_RUN} for ms in killed]}
     value.update(overrides)
     return budget, value
 
@@ -33,6 +35,17 @@ class NativeColdStartTest(unittest.TestCase):
         self.assertEqual(budget['shape']['tasks'], 2000)
         self.assertEqual(budget['shape']['warmStarts'], 5)
 
+    def test_a_start_after_a_kill_has_the_same_budget_and_needs_the_proofs(self):
+        self.assertTrue(gate.judge(*result([500] * 5))['passed'])
+        self.assertFalse(gate.judge(*result([500] * 5, killed=(500, 1100, 1200)))['passed'])
+        for bad in ({'reused': False}, {'killed': (500, 500)}, {'startsAfterKill': None}):
+            with self.assertRaises(gate.GateError):
+                gate.judge(*result([500] * 5, **bad))
+        budget, value = result([500] * 5)
+        value['startsAfterKill'][1]['previousKilled'] = False
+        with self.assertRaises(gate.GateError):
+            gate.judge(budget, value)
+
     def test_budget_shape_requires_mixed_food_history(self):
         budget = gate.read_budget(REPO)
         history = budget['shape']['history']
@@ -40,6 +53,7 @@ class NativeColdStartTest(unittest.TestCase):
         self.assertGreater(history['foodAdds'], 0)
         with tempfile.TemporaryDirectory() as tmp:
             for shape in ({'tasks': 2000, 'warmStarts': 5},
+                          {k: v for k, v in budget['shape'].items() if k != 'startsAfterKill'},
                           {**budget['shape'], 'history': {**history, 'foodAdds': 0}},
                           {**budget['shape'], 'history': {**history, 'peers': 0}},
                           {**budget['shape'], 'history': {**history, 'mediaEntries': 500}},

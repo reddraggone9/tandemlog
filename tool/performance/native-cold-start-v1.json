@@ -7,6 +7,7 @@
   "shape": {
     "tasks": 2000,
     "warmStarts": 5,
+    "startsAfterKill": 3,
     "history": {
       "peers": 3,
       "taskEdits": 220,
@@ -23,6 +24,6 @@
       "mediaUpdates": 700
     }
   },
-  "platform": "Linux x86_64 GTK release bundle built from a clean checkout, under Xvfb on the registered reference host (Farnsworth, ext4 measurement filesystem); synthetic fixture; each warm start follows a verified normal close that sealed the warm proofs; OS page cache not flushed.",
+  "platform": "Linux x86_64 GTK release bundle built from a clean checkout, under Xvfb on the registered reference host (Farnsworth, ext4 measurement filesystem); synthetic fixture; each warm start follows a verified normal close that sealed the warm proofs; each start after a kill follows a SIGKILL while the list was on screen, and has the same budget; OS page cache not flushed.",
   "workload": "Synthetic mixed-v3: 2,000 Tasks plus Task edits/completions, Food additions/edits/removals, product changes and purchase imports, and a Media library of a real one's size (8,800 entries, 200 lists, 700 later updates; about 8 MB), written through production stores one action per record by the measured installation and three peers. Only the owner may change the 1,000 ms budget; synthetic history may become more representative."
 }

@@ -168,6 +168,11 @@ def request_owned_window_close(proc, xdotool):
 def finish_process(proc, marker, close_mode, xdotool):
     result = {'requestedMode': close_mode, 'normalExitVerified': False}
     started = time.perf_counter()
+    if proc.poll() is None and marker and close_mode == 'kill':
+        # As Android ends an app: no signal it could answer, nothing saved now.
+        proc.kill()
+        proc.wait(timeout=5)
+        result.update(method='SIGKILL', killedInFront=True)
     if proc.poll() is None and marker and close_mode == 'normal':
         try:
             result.update(request_owned_window_close(proc, xdotool))
