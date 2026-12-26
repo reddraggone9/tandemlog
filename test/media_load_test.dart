@@ -383,7 +383,8 @@ void main() {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 5)),
         );
-        await tester.pump();
+        // With a duration: a long read yields through timers of this zone.
+        await tester.pump(const Duration(milliseconds: 5));
       }
       expect(done(), isTrue);
     }
