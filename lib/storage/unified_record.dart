@@ -184,15 +184,6 @@ class UnifiedEffect {
   Map<String, dynamic> toJson() => {'kind': kind, 'raw': raw};
 }
 
-/// A stored Media row that the open trusted can't be decoded: the local store
-/// is damaged. The history is not concerned.
-final class UnreadableStoredMedia implements Exception {
-  const UnreadableStoredMedia(this.reason);
-  final String reason;
-  @override
-  String toString() => 'The local copy of the history is damaged ($reason).';
-}
-
 /// The Media operations of one stored action (design/history-store.md "Media
 /// rows"). A start needs only that the action is there, not what it says, so
 /// a warm open keeps its line as bytes; the first reader of any of its
@@ -263,14 +254,6 @@ final class StoredMediaAction {
   /// Decodes the line without keeping the result here (pure data in and out,
   /// so it may run on another isolate).
   List<MediaRecord> decode() {
-    try {
-      return _decode();
-    } catch (error) {
-      throw UnreadableStoredMedia('$error');
-    }
-  }
-
-  List<MediaRecord> _decode() {
     final j = _jsonBytes.convert(line) as Map<String, dynamic>;
     final built = UnifiedRecord._buildOps(
       j['ops'] as List,

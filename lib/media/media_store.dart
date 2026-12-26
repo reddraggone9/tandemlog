@@ -129,9 +129,11 @@ class MediaStore {
         // Decoded below, on this isolate.
       } on UnsupportedError {
         // As above.
-      } on UnreadableStoredMedia {
-        // Damage in the local store, never in the history: read the logs
-        // again, which rewrites every row (what a strict open would do).
+      } catch (_) {
+        // Rows that don't decode or don't fold are damage in the local store,
+        // never in the history: read the logs again, which rewrites every row
+        // (what a strict open would do). No stored row is left then, so
+        // whatever still fails below is reported, not audited again.
         if (_loaded || _closed) return;
         await unified.profile.serialize(() async {
           if (_loaded || _closed) return;
@@ -161,9 +163,9 @@ class MediaStore {
     final void Function() publish;
     try {
       publish = _project(unified.snapshot);
-    } on UnreadableStoredMedia {
+    } on Object {
       // Can't wait for the audit [load] would run; the next refresh does it.
-      unified.distrustStore();
+      if (unified.snapshot.storedMedia.isNotEmpty) unified.distrustStore();
       rethrow;
     }
     _loaded = true;

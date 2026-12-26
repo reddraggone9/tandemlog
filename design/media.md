@@ -818,8 +818,8 @@ are never mixed with Task or Food effects in one action.
 workspace reads no Media operation: the history store hands each live Media
 action over as bytes with its identities
 ([history-store.md](history-store.md) "Media rows"). `MediaStore.load()`
-decodes and projects them on another isolate (several brought nothing on a
-Pixel 6a); the app calls it after the first
+decodes and projects them on another isolate (three in parallel were
+0.14 s faster on a Pixel 6a, not worth their code); the app calls it after the first
 list has shown, or during the open when Media is the section it opens in, and
 an open screen shows `MediaLoadingPage` until then. `state`, `records` and
 writes work before that too: the first of them reads everything on the spot,

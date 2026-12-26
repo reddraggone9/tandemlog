@@ -751,6 +751,9 @@ final class UnifiedHistory {
     Map<String, Map<int, ({int start, int length})>> offsets,
     Map<String, Uint8List> observed,
   ) {
+    // Dropped as damaged while this refresh ran: its records still hold the
+    // bad row, so only the audit that is owed may write a store again.
+    if (_auditNext) return;
     try {
       var seals = _storeSeals;
       if (seals == null) {
@@ -1044,8 +1047,15 @@ final class UnifiedHistory {
       }
       // Any refresh after the open reads every writer up to its end.
       final catchingUp = _attemptedStoreRestore;
-      await _refresh(forceFullAudit: forceFullAudit || _auditNext);
+      // Taken before the wait: a reader may ask for one while this runs.
+      final owed = _auditNext;
       _auditNext = false;
+      try {
+        await _refresh(forceFullAudit: forceFullAudit || owed);
+      } catch (_) {
+        if (owed) _auditNext = true;
+        rethrow;
+      }
       if (catchingUp) _catchUpPending = false;
       if (!_joiningHeader &&
           !manifest.owners.containsKey(writer) &&

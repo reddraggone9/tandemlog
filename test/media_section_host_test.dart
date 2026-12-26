@@ -165,6 +165,59 @@ void main() {
     }
   });
 
+  // A start shows its tasks without reading Media (design/media.md §4
+  // "Loading"); Media then loads by itself, in another folder too.
+  testWidgets('Media loads after the task list, also in another folder', (
+    tester,
+  ) async {
+    final data = (await tester.runAsync(host.fixture))!;
+    final other = (await tester.runAsync(host.fixture))!;
+    final picker = host.HeldPicker();
+    try {
+      await tester.pumpWidget(
+        TandemlogApp(
+          textEngineFactory: host.createHostTextEngine,
+          timeSourceFactory: host.createHostTimeSource,
+          profilePath: data.profile,
+          folderActions: picker,
+          sectionNavigation: AndroidSectionNavigation(channel: channel),
+        ),
+      );
+      await host.ready(
+        tester,
+        () => find.text('Synthetic section task').evaluate().isNotEmpty,
+      );
+      final app = tester.state(find.byType(TasksPage)) as dynamic;
+      final first = app.mediaStore as MediaStore;
+      await host.ready(tester, () => first.loaded);
+      expect(app.tasksVisible, isTrue);
+      await tester.tap(find.byKey(const ValueKey('identity-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await host.ready(
+        tester,
+        () => find.text('Use a different folder').evaluate().isNotEmpty,
+      );
+      await tester.ensureVisible(find.text('Use a different folder'));
+      await tester.tap(find.text('Use a different folder'));
+      await host.ready(tester, () => picker.started);
+      picker.picked.complete(other.folder.location);
+      await host.ready(tester, () => !identical(app.mediaStore, first));
+      final second = app.mediaStore as MediaStore;
+      await host.ready(tester, () => second.loaded);
+      expect(app.mediaVisible, isFalse);
+      expect(find.byType(MediaStoreBuilder), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      final resources = host.hostResources(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await host.waitForHostShutdown(tester, resources);
+      await tester.runAsync(() => data.root.delete(recursive: true));
+      await tester.runAsync(() => other.root.delete(recursive: true));
+    }
+  });
+
   // Leaving Media by the launcher shortcut closes whatever Media has open over
   // the section: an entry page's dialog, a row's sheet in the Together queue,
   // the Media page's own dialogs (q:media-ui:dialog-outlives-media-route).

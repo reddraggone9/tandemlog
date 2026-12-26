@@ -287,7 +287,7 @@ void main() {
       'a reader failed on it', () async {
     tamper('p', damageLine);
     final o = await open('p');
-    expect(() => o.media.state, throwsA(isA<UnreadableStoredMedia>()));
+    expect(() => o.media.state, throwsA(anything));
     final peer = await open('peer', writer: peerDevice);
     await peer.media.apply(
       (s) => [addEntryChange(id: uid(0xc1), title: 'Gamma')],
@@ -335,6 +335,51 @@ void main() {
       'Kim first.\nFirst.\nSecond ☃.\nDana last.',
     );
     await warm.close();
+  });
+
+  test('a line that decodes but makes no sense is damage too', () async {
+    final expected = await strict((o) => snap(o.media.state));
+    void nonsense(Database db, String t) {
+      db.execute(
+        "UPDATE $t SET raw=replace(raw,'\"members\":[]','\"members\":11') WHERE seq=(SELECT min(seq) FROM $t WHERE substr(typed,1,1)='M')",
+      );
+      expect(db.updatedRows, 1);
+      expect(
+        db.select("SELECT 1 FROM $t WHERE instr(raw,'\"members\":11')"),
+        isNotEmpty,
+      );
+    }
+
+    tamper('p', nonsense);
+    final o = await open('p');
+    await o.media.load();
+    expect(snap(o.media.state), expected);
+    await o.close();
+    tamper('p', nonsense);
+    final sync = await open('p');
+    expect(() => sync.media.state, throwsA(anything));
+    await sync.close();
+    final again = await open('p');
+    expect(snap(again.media.state), expected);
+    await again.close();
+  });
+
+  test('a reader fails on a damaged line while a refresh runs', () async {
+    tamper('p', damageLine);
+    final o = await open('p');
+    final peer = await open('peer', writer: peerDevice);
+    await peer.media.apply(
+      (s) => [addEntryChange(id: uid(0xc1), title: 'Gamma')],
+    );
+    await peer.close();
+    final refreshing = o.tasks.refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(() => o.media.state, throwsA(anything));
+    await refreshing;
+    await o.close();
+    final again = await open('p');
+    expect(again.media.state.entries, hasLength(3));
+    await again.close();
   });
 
   test('a damaged header is never trusted: the open is strict', () async {
