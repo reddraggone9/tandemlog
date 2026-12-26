@@ -2548,23 +2548,21 @@ class TaskStore {
           ),
         );
     final ordered = projectOrder(ids, actions);
-    // Write only the ranks that changed: every row written is journaled by SQLite.
-    final stored = <Object?, Object?>{
-      for (final row in db.select('SELECT id,rank FROM ${tables.positions}'))
-        row['id']: row['rank'],
-    };
-    final put = db.prepare(
-      'INSERT INTO ${tables.positions} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET rank=excluded.rank',
+    // In one statement, and only the ranks that changed.
+    final ranks = jsonEncode(ordered);
+    db.execute(
+      'INSERT INTO ${tables.positions} SELECT value,key FROM json_each(?) WHERE true '
+      'ON CONFLICT(id) DO UPDATE SET rank=excluded.rank WHERE rank<>excluded.rank',
+      [ranks],
     );
-    try {
-      for (var i = 0; i < ordered.length; i++) {
-        if (stored.remove(ordered[i]) != i) put.execute([ordered[i], i]);
-      }
-    } finally {
-      put.close();
-    }
-    for (final id in stored.keys) {
-      db.execute('DELETE FROM ${tables.positions} WHERE id=?', [id]);
+    if (db
+            .select('SELECT COUNT(*) AS n FROM ${tables.positions}')
+            .single['n'] !=
+        ordered.length) {
+      db.execute(
+        'DELETE FROM ${tables.positions} WHERE id NOT IN (SELECT value FROM json_each(?))',
+        [ranks],
+      );
     }
     db.execute(
       "INSERT OR REPLACE INTO ${tables.metadata} VALUES ('order_projection','3')",
