@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import '../domain/event_clock.dart';
 import 'media_platforms.dart';
 import 'media_record.dart';
 import 'member_titles.dart' show mediaSameAddonTitle;
@@ -2114,13 +2115,13 @@ class MediaQueue {
   int? positionOf(String target) =>
       rows.where((r) => r.target == target).firstOrNull?.position;
 
-  /// Targets a person removed from this queue (not in [rows]).
-  final Set<String> _removed;
+  /// Targets a person removed from this queue (not in [rows]), with the day.
+  final Map<String, String> _removed;
 
   /// Whether [target] has a row here, shown or removed: an import retry
   /// leaves either as it is.
   bool hasRow(String target) =>
-      _removed.contains(target) || positionOf(target) != null;
+      _removed.containsKey(target) || positionOf(target) != null;
 }
 
 class MediaSlot {
@@ -2204,12 +2205,20 @@ class _RunBuilder {
   final memberSince = <String, String>{};
 }
 
+/// The day of [clock] (nanoseconds) here.
+String _dayOf(EventClock clock) => DateTime.fromMicrosecondsSinceEpoch(
+  (clock.value ~/ BigInt.from(1000)).toInt(),
+).toIso8601String().substring(0, 10);
+
 class _QueueBuilder {
   _QueueBuilder(this.id);
   final String id;
   String queue = 'Solo';
   List<String> people = const [];
   final rows = <String, Map<String, Object?>>{};
+
+  /// The day each removed row was last taken out, by the change's own clock.
+  final removedOn = <String, String>{};
 }
 
 class _SlotBuilder {
@@ -3888,8 +3897,9 @@ class MediaState {
 
   /// Whether [person] watched an episode of [e] in the last three months.
   /// Alone ([solo]), what waits in the Together backlog, itself or in a list's
-  /// run there, only counts by an episode they watched without the others; so
-  /// does what was taken out of it ([takenOut]) and is in no viewing of theirs.
+  /// run there, only counts by an episode they watched without the others; what
+  /// was taken out of it ([takenOut]) and is in no viewing of theirs, by one
+  /// since.
   bool _lately(MediaEntry e, String person, {required bool solo}) =>
       _latelySeen.putIfAbsent((e.id, person, solo), () {
         final lately = [
@@ -3905,11 +3915,12 @@ class MediaState {
           for (final x in queue(person, 'Together')?.people ?? const <String>[])
             if (x != person) x,
         };
-        if (!solo ||
-            others.isEmpty ||
-            !waitsIn(e, person, 'Together') &&
-                (e.activesOf(person).isNotEmpty || !takenOut(e, person))) {
-          return true;
+        if (!solo || others.isEmpty) return true;
+        if (!waitsIn(e, person, 'Together')) {
+          final out = takenOut(e, person);
+          return out == null ||
+              e.activesOf(person).isNotEmpty ||
+              _watchedOnOwn(e, person, out);
         }
         final together = {
           for (final w in lately)
@@ -3919,31 +3930,39 @@ class MediaState {
       });
   final _latelySeen = <(String, String, bool), bool>{};
 
-  /// Whether show or season [e], or its show, was taken out of the Together
-  /// backlog of [person], by Remove or because one of them goes on alone
-  /// (Move to Solo): the evenings they shared don't make it anyone's own.
-  bool takenOut(MediaEntry e, String person) {
+  /// The day show or season [e], or its show, was taken out of the Together
+  /// backlog of [person], by Remove or because one of them goes on alone (Move
+  /// to Solo); null: it wasn't, or it is there again.
+  String? takenOut(MediaEntry e, String person) {
     final q = queue(person, 'Together');
-    return q != null &&
-        [
-          e,
-          if (e.type == 'Season') ?_showOf(e),
-        ].any((x) => q.hasRow(x.id) && q.positionOf(x.id) == null);
+    if (q == null) return null;
+    String? last;
+    for (final x in [e, if (e.type == 'Season') ?_showOf(e)]) {
+      final day = q._removed[x.id];
+      if (day != null && (last == null || day.compareTo(last) > 0)) last = day;
+    }
+    return last;
   }
 
-  /// Whether [person] watched every episode of [e] they have seen with one of
-  /// the others who share their Together backlog.
-  bool _onlyShared(MediaEntry e, String person) {
-    final people = queue(person, 'Together')?.people ?? const <String>[];
-    final others = {
-      for (final w in e.watches)
-        if (w.person != person && people.contains(w.person)) (w.day, w.episode),
-    };
-    return e.watches.every(
+  /// Whether [person] has watched on of [e] since it was taken out of Together
+  /// on [day]: what they saw until then is no viewing of their own. On that
+  /// day itself only what none of the others has too.
+  bool _watchedOnOwn(MediaEntry e, String person, String day) {
+    final people = queue(person, 'Together')!.people;
+    return e.watches.any(
       (w) =>
-          w.person != person ||
-          w.episode == null ||
-          others.contains((w.day, w.episode)),
+          w.person == person &&
+          w.episode != null &&
+          w.day != null &&
+          (w.day!.compareTo(day) > 0 ||
+              w.day == day &&
+                  !e.watches.any(
+                    (o) =>
+                        o.person != person &&
+                        people.contains(o.person) &&
+                        o.day == day &&
+                        o.episode == w.episode,
+                  )),
     );
   }
 
@@ -4541,8 +4560,8 @@ class MediaPersonView {
   /// The shows and seasons this person watched partway, without a run, and
   /// stopped ([MediaState.watchingNow]) that nothing keeps a place for: no
   /// row of theirs (shown or taken out), and none of their runs or the
-  /// Together backlog waits for them. One taken out of Together that they only
-  /// watched with the others isn't theirs to go on with ([MediaState.takenOut]). Rows at the end of their Solo backlog,
+  /// Together backlog waits for them. One taken out of Together that they
+  /// haven't watched since isn't theirs to go on with ([MediaState.takenOut]). Rows at the end of their Solo backlog,
   /// the last watched first; worked out, never stored, until one is moved. A
   /// season stands under its show while the show itself is somewhere.
   late final List<MediaQueueRow> stopped = () {
@@ -4564,7 +4583,12 @@ class MediaPersonView {
           for (final e in state.visible)
             if (state.stoppedWatching(e, person) &&
                 q?.hasRow(e.id) != true &&
-                !(state.takenOut(e, person) && state._onlyShared(e, person)) &&
+                (state.takenOut(e, person) == null ||
+                    state._watchedOnOwn(
+                      e,
+                      person,
+                      state.takenOut(e, person)!,
+                    )) &&
                 !(e.type == 'Season' &&
                     state
                         .showEntriesOf(e)
@@ -5255,7 +5279,11 @@ class MediaProjection {
             : [v['person'] as String];
         for (final r in v['rows'] as List) {
           final row = r as Map;
-          _put(q.rows[row['target'] as String] ??= {}, row, except: 'target');
+          final target = row['target'] as String;
+          _put(q.rows[target] ??= {}, row, except: 'target');
+          if (row['removed'] == true) {
+            q.removedOn[target] = _dayOf(op.clock);
+          }
         }
       case 'slot.edit':
         final s = _slots[op.subject] ??= _SlotBuilder(op.subject);
@@ -5534,7 +5562,7 @@ class MediaProjection {
         List.unmodifiable(rows),
         {
           for (final r in q.rows.entries)
-            if (r.value['removed'] == true) r.key,
+            if (r.value['removed'] == true) r.key: q.removedOn[r.key]!,
         },
       );
     }

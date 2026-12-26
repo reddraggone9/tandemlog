@@ -2493,7 +2493,8 @@ List<MediaChange> moveToQueueChanges(
 /// What [person] can move to Solo from the row or page of [entry]
 /// ([moveToSoloChanges]): the viewing or playthrough they share, going, or the
 /// row it has in the Together backlog. On a season's page that can be its
-/// show's. Null: nothing shared, or they have one of their own going already.
+/// show's. Null: nothing shared, or they have one of their own going already or
+/// have seen all of it.
 ({MediaEntry entry, MediaPlaythrough? going})? sharedToMove(
   MediaState state,
   String entry,
@@ -2520,6 +2521,19 @@ List<MediaChange> moveToQueueChanges(
     final going = all
         .where((p) => mediaCompany(p, person) == MediaCompany.together)
         .firstOrNull;
+    // They have seen all of it: nothing of it is left to go on with.
+    if (going != null &&
+        !going.derived &&
+        _isShow(x) &&
+        x.endsByItself(
+              who: [person],
+              started: going.started,
+              id: going.id,
+              recorded: going.recorded,
+            ) !=
+            null) {
+      continue;
+    }
     if (going != null ||
         state
             .view(person)
@@ -2602,7 +2616,7 @@ List<MediaChange> moveToSoloChanges(
     if (row != null)
       queueRemoveChange(state, person, 'Together', e.id)
     else if (_isShow(e))
-      // Said there too, or the evenings they shared would put it among the
+      // Said there too, or the evenings they shared would make it one of the
       // others' own ([MediaState.takenOut]).
       queueChange(
         queuePeople(state, person, 'Together', household: household),
@@ -2611,16 +2625,12 @@ List<MediaChange> moveToSoloChanges(
           {'target': e.id, 'kind': 'entry', 'position': 0, 'removed': true},
         ],
       ),
+    // Finished by them already, it waits for them to do it again.
     if (!now)
-      queueAddChange(
-        state,
-        person,
-        'Solo',
-        e.id,
-        kind: 'entry',
-        since: row?.since,
-        household: household,
-      ),
+      if (row?.since case final since?)
+        queueAddChange(state, person, 'Solo', e.id, kind: 'entry', since: since)
+      else
+        ...queueEntryChanges(state, person, 'Solo', e.id),
   ];
 }
 

@@ -79,6 +79,10 @@ class MediaOps {
     return record;
   }
 
+  /// What is written from now on is written on [day] ("today"), by its clock.
+  void clockOn(String day) =>
+      _clock = DateTime.parse('$day 12:00').microsecondsSinceEpoch * 1000;
+
   MediaState get state => MediaState.fold(
     all,
     today: today,

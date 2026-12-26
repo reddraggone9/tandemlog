@@ -389,21 +389,26 @@ regenerated once a stable release writes Media).
     them do becomes a viewing of theirs from that day.
   - *Backlog*: the row goes to the top of the person's Solo backlog; one that
     counts from a day still does there (either way between the queues; before,
-    the day was lost and a title seen before vanished). What they had planned
+    the day was lost and a title seen before vanished), and one the person has
+    finished already, which waited for the other only, counts from today. What they had planned
     with the other is the person's plan.
   - *The others* get no row and no end they didn't choose: no `Dropped`, no
     `Finished`. What they watched stays on the show's page with its days. The
-    show is in none of their lists until they watch an episode without the
-    person: then it is In progress for them as any show they watch
-    (`MediaState.takenOut`). A game leaves no such trace: its playthrough is the
+    show is in none of their lists until they watch an episode after that day:
+    then it is theirs as any show they watch, In progress and later, stopped, at
+    the end of their Solo backlog (`MediaState.takenOut`). By the day, because the
+    episodes don't tell: two sources can have one evening on two days, and what
+    they had seen alone years ago is no reason either (tried on real lists
+    first, by comparing the evenings: six shows came up in the other's Solo
+    backlog). A game leaves no such trace: its playthrough is the
     person's now.
   - *How it is stored*: ordinary edits, no new field. The Together queue has the
-    show's row as removed, also when it had none, and that is what tells the
-    evenings they shared from watching of one's own. So Remove from Together does
-    the same for a show they only watched together: before, it came up in the
-    Solo lists of both.
-  - *Offered* when the person shares a running viewing or playthrough, or its row
-    shows in the Together backlog, and they have no run of their own going. On a
+    show's row as removed, also when it had none; the change's own clock says
+    when. So Remove from Together does the same for a show they had begun: before,
+    it came up in the Solo lists of both.
+  - *Offered* when the person shares a running viewing or playthrough they
+    haven't seen to its end, or its row shows in the Together backlog, and they
+    have no run of their own going. On a
     season's page it can be its show (`Move show to Solo`). A title that stands in
     a Together list's run stays in that list. Of three or more people the others
     leave the viewing too.

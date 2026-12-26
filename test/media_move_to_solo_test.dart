@@ -93,9 +93,12 @@ class _Show {
       household: _both,
     ),
   );
-  List<MediaRecord> move([String? entry]) => ops.apply(
-    (s) => moveToSoloChanges(s, entry ?? show, person: kim, household: _both),
-  );
+  List<MediaRecord> move([String? entry]) {
+    ops.clockOn(_today);
+    return ops.apply(
+      (s) => moveToSoloChanges(s, entry ?? show, person: kim, household: _both),
+    );
+  }
 
   /// All a person's lists show of it.
   List<String> lists([String person = kim]) => [
@@ -236,6 +239,42 @@ void main() {
       expect(own.lists(dana), ['Solo Kelp Street']);
     });
 
+    test('an evening two sources have on different days was shared too', () {
+      final x = _Show()
+        ..start()
+        ..watch(_eps(2), '2026-12-10')
+        ..source(['s1e3'], '2026-12-12', kim)
+        ..source(['s1e3'], '2026-12-13', dana)
+        ..move();
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      expect(x.lists(dana), isEmpty);
+    });
+
+    test('what the other had seen on her own before doesn\'t bring it to her '
+        'lists', () {
+      final x = _Show()
+        ..source(_eps(2), '2024-05-01', dana)
+        ..row();
+      expect(x.lists(dana), ['Together Kelp Street']);
+      x.move();
+      expect(x.lists(), ['Solo Kelp Street']);
+      expect(x.lists(dana), isEmpty);
+    });
+
+    test('seen to its end by the one who taps: nothing to go on with', () {
+      final x = _Show()
+        ..start()
+        ..watch(_eps(3), '2026-12-10')
+        ..source(
+          [..._eps(6, from: 4), ..._eps(6, season: 2)],
+          '2026-12-11',
+          kim,
+        );
+      expect(x.lists(), ['In progress together Kelp Street']);
+      expect(sharedToMove(x.s, x.show, kim), isNull);
+      expect(sharedToMove(x.s, x.show, dana), isNotNull);
+    });
+
     test('evenings a source has for the other only are theirs too', () {
       final x = _Show()
         ..start()
@@ -304,6 +343,35 @@ void main() {
       );
       expect(x.lists(), ['Together Kelp Street']);
     });
+
+    test(
+      'waiting there for the other only: it waits for them to do it again',
+      () {
+        final ops = MediaOps(today: _today);
+        final id = ops.add('Copper Isles');
+        ops.apply((s) => finishChanges(s, id, person: kim, date: '2020-05-01'));
+        ops.apply(
+          (s) => queueEntryChanges(s, kim, 'Together', id, household: _both),
+        );
+        List<String> solo(String person) => [
+          for (final r in ops.state.view(person).backlog('Solo'))
+            r.entry!.title,
+        ];
+        ops.apply(
+          (s) => moveToQueueChanges(
+            s,
+            kim,
+            'Together',
+            'Solo',
+            id,
+            household: _both,
+          ),
+        );
+        expect(solo(kim), ['Copper Isles']);
+        expect(solo(dana), isEmpty);
+        expect(ops.state.view(kim).backlog('Together'), isEmpty);
+      },
+    );
 
     test('a rewatch by a dated row, in progress: from its day on, alone', () {
       final x = _Show()
@@ -419,10 +487,12 @@ void main() {
           x.e.watches.length,
         ];
         final before = all();
+        expect(x.s.queue(kim, 'Together')?.rows.length ?? 0, row ? 1 : 0);
         final done = x.move();
         expect(all(), isNot(before));
         x.ops.apply((s) => undoChanges(mediaSpace, done));
         expect(all(), before);
+        expect(x.s.queue(kim, 'Together')?.rows.length ?? 0, row ? 1 : 0);
       }
     });
   });
