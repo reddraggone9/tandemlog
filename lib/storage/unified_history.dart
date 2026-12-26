@@ -387,6 +387,22 @@ final class UnifiedHistory {
     });
   }
 
+  /// [TaskStore.keepWarmProof] on this history's profile.
+  bool keepTaskProjectionProof() {
+    var kept = false;
+    profile.transaction(
+      () =>
+          kept = _semanticValidator?.keepOpenedProof(profile.database) ?? false,
+    );
+    return kept;
+  }
+
+  /// [TaskSemanticValidator.sealSteps] for the state admitted now.
+  Iterator<bool> taskProjectionSealSteps(TaskStore store) =>
+      (_semanticValidator?.sealSteps(store.db, store.tables, snapshot.tasks) ??
+              const <bool>[])
+          .iterator;
+
   /// Records restored from the history store at open (none on a strict open).
   int decodedCacheReuses = 0;
 

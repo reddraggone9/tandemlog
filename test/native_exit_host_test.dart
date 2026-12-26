@@ -11,6 +11,7 @@ import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:tandemlog/presentation/section_menu.dart';
 import 'package:tandemlog/presentation/task_editor.dart';
+import 'package:uuid/uuid.dart';
 import 'section_navigation_host_test.dart' as host;
 
 class CountedEngine extends host.ObservedNativeEngine {
@@ -210,6 +211,118 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'an app in use holds a valid proof for the next start: after its first list, and again soon after a change',
+    (tester) async {
+      final data = (await tester.runAsync(host.fixture))!;
+      host.HostResources? resources;
+      try {
+        // What a process killed at this moment would leave in the profile.
+        String? proof(TaskStore tasks) =>
+            tasks.db
+                    .select(
+                      "SELECT value FROM profile_metadata WHERE key LIKE 'app5.task.cache.%'",
+                    )
+                    .firstOrNull?['value']
+                as String?;
+        Future<void> sealed(TaskStore tasks) => host.ready(
+          tester,
+          () => proof(tasks)?.startsWith('{') ?? false,
+          settle: false,
+        );
+        for (final warm in [false, true]) {
+          await start(tester, data.profile);
+          final state = tester.state(find.byType(TasksPage)) as dynamic;
+          resources = host.hostResources(tester);
+          final tasks = state.store as TaskStore;
+          expect(tasks.warmProjectionReuses, warm ? 1 : 0);
+          await sealed(tasks);
+          final before = proof(tasks);
+          var saved = false;
+          unawaited(
+            tasks
+                .createTasks({
+                  const Uuid().v4(): 'Synthetic change, warm $warm',
+                }, state.user as String)
+                .then((_) => saved = true),
+          );
+          await host.ready(tester, () => saved, settle: false);
+          await tester.pump();
+          expect(proof(tasks), isNot(startsWith('{')));
+          await sealed(tasks);
+          expect(proof(tasks), isNot(before));
+          expect(await exit(tester, state), AppExitResponse.exit);
+          await unmount(tester);
+          await host.waitForHostShutdown(tester, resources);
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        await unmount(tester);
+        if (resources != null) {
+          await host.waitForHostShutdown(tester, resources);
+        }
+        resetView(tester);
+        await tester.runAsync(() => data.root.delete(recursive: true));
+      }
+    },
+  );
+
+  testWidgets('a folder opened later gets its proof without any change', (
+    tester,
+  ) async {
+    final data = (await tester.runAsync(host.fixture))!;
+    final other = (await tester.runAsync(host.fixture))!;
+    final picker = host.HeldPicker();
+    host.HostResources? resources;
+    try {
+      await tester.pumpWidget(
+        TandemlogApp(
+          textEngineFactory: engine,
+          timeSourceFactory: host.createHostTimeSource,
+          profilePath: data.profile,
+          folderActions: picker,
+        ),
+      );
+      await host.ready(
+        tester,
+        () => find.text('Synthetic section task').evaluate().isNotEmpty,
+      );
+      final app = tester.state(find.byType(TasksPage)) as dynamic;
+      Future<void> sealed(TaskStore tasks) => host.ready(tester, () {
+        final key = tasks.tables.events.split('_')[1];
+        final proof = tasks.db.select(
+          'SELECT value FROM profile_metadata WHERE key=?',
+          ['app5.task.cache.$key'],
+        ).firstOrNull?['value'];
+        return proof is String && proof.startsWith('{');
+      }, settle: false);
+      final first = app.store as TaskStore;
+      await sealed(first); // Its own timer has ended before the switch.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.byKey(const ValueKey('identity-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      final change = find.text('Use a different folder');
+      await host.ready(tester, () => change.evaluate().isNotEmpty);
+      await tester.ensureVisible(change);
+      await tester.tap(change);
+      await host.ready(tester, () => picker.started);
+      picker.picked.complete(other.folder.location);
+      await host.ready(tester, () => !identical(app.store, first));
+      resources = host.hostResources(tester);
+      final tasks = app.store as TaskStore;
+      await sealed(tasks);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await unmount(tester);
+      if (resources != null) {
+        await host.waitForHostShutdown(tester, resources);
+      }
+      await tester.runAsync(() => data.root.delete(recursive: true));
+      await tester.runAsync(() => other.root.delete(recursive: true));
+    }
+  });
 
   testWidgets(
     'accepted concurrent exit and dispose wait for actual held importer work and close once',

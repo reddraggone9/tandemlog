@@ -105,6 +105,8 @@ const excluded = {
   'load',
   'renameDevice',
   'sealWarmCaches',
+  'sealWarmCachesInSteps',
+  'keepWarmProof',
 };
 
 void main() {

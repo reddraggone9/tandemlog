@@ -569,7 +569,11 @@ Subtract adjacent checkpoints for their intervals; do not sum them.
 
 Each series starts one new **uncached/strict** process (reported, not budgeted),
 then five new **cold processes with warm persisted caches**, following verified
-normal close and seal reuse. OS page cache is not flushed. Thus "cold process"
+normal close and seal reuse, then three that each follow a SIGKILL while the
+list was on screen, as Android ends an app. Both kinds must reuse the proofs, and
+both medians have the same budget: a gate that always closed the app normally
+stayed green while being killed in front made the next start on a phone take 20 s
+(2026-12-26). OS page cache is not flushed. Thus "cold process"
 is not "uncached history" and neither is a phone measurement.
 `native_cold_start.py measure` builds a clean, source-bound GTK release under
 Xvfb on the registered reference host (Bender, registered as `farnsworth`; ext4). The result retains the

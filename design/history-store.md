@@ -45,7 +45,15 @@ A long-lived agent process (the MCP server, [agent interface](agent-interface.md
 
 ## Task projection proof
 
-The Task projection witness (`app5.task.cache.<key>`) is still sealed at pause/close and consumed on open, but it no longer carries a digest of the projection rows. Instead, SQLite triggers on the nine sealed projection tables delete the witness in the same statement as any row change (for the metadata table, only its two sealed keys). A witness present at open therefore proves the rows are unchanged since the seal, and the open checks the event/row bijection and canonical revision but does not re-hash the projection (request, 2026-11-05: no full re-verification at start). The open requires all 27 triggers to exist; an older witness generation takes the strict path once.
+The Task projection witness (`app5.task.cache.<key>`) no longer carries a digest of the projection rows. Instead, SQLite triggers on the nine sealed projection tables delete the witness in the same statement as any row change (for the metadata table, only its two sealed keys). A witness present at open therefore proves the rows are unchanged since the seal, and the open checks the event/row bijection and canonical revision but does not re-hash the projection (request, 2026-11-05: no full re-verification at start). The open requires all 27 triggers to exist; an older witness generation takes the strict path once.
+
+**How it stays valid (2026-12-26).** A stopped process must not cost the next start its proof, whichever way the app was left. Until then every open deleted the witness it used and only a trip to the background or a normal close wrote a new one, so a kill in front, or Back where Android finishes the activity (it keeps an app that was started from the launcher), made the next start replay all Tasks: 20 s on a Pixel 6a.
+
+- An open marks the witness (`opening:` before the proof) in place of deleting it, and the app takes the mark off after its first list (`keepWarmProof`). Only an unmarked proof restores anything, so a start that dies on a restored state is followed by a strict one. A row change in between has deleted the marked witness, and then there is nothing to unmark.
+- Soon (0.3 s) after the last change to Tasks, the app seals again (`sealWarmCachesInSteps`): the same comparison as at close, 100 rows per step, each step its own turn in the queue. The witness row holds that run's token (`sealing:`) meanwhile, so the triggers that delete a witness on any row change also end the run.
+- Pause and close still seal in one go, and skip it when a valid witness is there.
+
+What still takes the strict path: a kill within about half a second of a change, a start that never reached its list, and the first open after an update that changes a generation.
 
 ## What each check catches and misses
 
@@ -66,4 +74,4 @@ The Task projection witness (`app5.task.cache.<key>`) is still sealed at pause/c
 - Bump `HistoryStore.generation` whenever record decoding, the typed layout or admission rules change so that stored rows are no longer equivalent to a strict decode.
 - A strict open or rebuild inserts every row in one synchronous transaction on the UI isolate (about 100 ms more than the old strict open on a real 2,055-record household history). The profile grows by roughly 1-2x the log bytes, and agent read and dry-run commands, which copy the profile, copy that too.
 - Each distinct folder location spelling keeps its own store, like the Task projection tables. Stores for locations that are no longer used are not cleaned up yet.
-- A crash in the foreground (no pause seal) still reopens the history from the store, but the Task projection is rebuilt strictly (about 1.1 s on the desktop harness).
+- Without a valid Task proof the history still comes from the store, but the Task projection is rebuilt strictly. That must stay close to linear in the history: by 2026-12 it took 16 s on a real 3,800-record history (Bender), because every old recurring task read all records again through a decode memo that had become too small for them. With an indexed lookup it takes 5.5 s; most of the rest is checking each recurring task's text against its whole causal prefix.

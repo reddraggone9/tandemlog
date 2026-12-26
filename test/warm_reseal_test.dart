@@ -10,9 +10,11 @@ import 'package:uuid/uuid.dart';
 import '../integration_test/native_text_fixtures.dart';
 
 /// Android stops backgrounded apps without a clean close. The history store
-/// is current after every commit; the Task projection witness is sealed when
-/// the app is backgrounded. A write after that seal invalidates only the
-/// witness: the history still reopens from the store, the Task rows strictly.
+/// is current after every commit; the Task projection witness is kept by a
+/// start that got its lists on screen, and sealed again when the app is idle
+/// after a change, when it is backgrounded and when it closes. A write
+/// invalidates only the witness: until the next seal the history still reopens
+/// from the store, the Task rows strictly.
 void main() {
   late Directory root;
   setUp(() async {
@@ -162,4 +164,144 @@ void main() {
     await stale.close(sealCache: false);
     await store.close();
   }, timeout: const Timeout(Duration(minutes: 6)));
+
+  group('an app stopped in front', () {
+    late LocalLogFolder folder;
+    late TaskStore store;
+    late String person;
+    Future<void> add(String title) => store.createNativeFixtureTask(
+      const Uuid().v4(),
+      {'title': title, 'description': '', 'assignee': person},
+    );
+    var copies = 0;
+    Future<TaskStore> killed() async => reopen(
+      folder,
+      await killedCopy('${root.path}/profile', 'killed${copies++}'),
+    );
+
+    setUp(() async {
+      folder = LocalLogFolder(
+        (await Directory('${root.path}/data').create()).path,
+      );
+      person = const Uuid().v4();
+      final first = store = await openNativeFixtureStore(
+        folder,
+        '${root.path}/profile',
+        nativeLibraryPath: Platform.environment['TANDEMLOG_TEXT_LIBRARY'],
+      );
+      await store.command(person, 'user.created', {'name': 'Synthetic Kim'});
+      for (var i = 0; i < 5; i++) {
+        await add('Synthetic chore $i');
+      }
+      await first.close();
+      store = await reopen(folder, '${root.path}/profile');
+      expect(store.warmProjectionReuses, 1);
+      addTearDown(() => store.close());
+    });
+
+    test('before its lists are shown: the next start is strict', () async {
+      final next = await killed();
+      expect(next.warmProjectionReuses, 0);
+      expect(jsonEncode(next.rows), jsonEncode(store.rows));
+      await next.close(sealCache: false);
+    });
+
+    test(
+      'after that: the next start is warm, and so is the one after',
+      () async {
+        expect(await store.keepWarmProof(), isTrue);
+        for (var i = 0; i < 2; i++) {
+          final next = await killed();
+          expect(next.warmProjectionReuses, 1);
+          expect(jsonEncode(next.rows), jsonEncode(store.rows));
+          await next.close(sealCache: false);
+        }
+        // Kept once; there is nothing left to unmark.
+        expect(await store.keepWarmProof(), isFalse);
+      },
+    );
+
+    test('a change before the proof is kept leaves none to keep', () async {
+      await add('Synthetic early change');
+      expect(await store.keepWarmProof(), isFalse);
+      final next = await killed();
+      expect(next.warmProjectionReuses, 0);
+      expect(jsonEncode(next.rows), jsonEncode(store.rows));
+      await next.close(sealCache: false);
+    });
+
+    test('a change after it is strict until sealed again', () async {
+      expect(await store.keepWarmProof(), isTrue);
+      await add('Synthetic change');
+      final stale = await killed();
+      expect(stale.warmProjectionReuses, 0);
+      expect(jsonEncode(stale.rows), jsonEncode(store.rows));
+      await stale.close(sealCache: false);
+      expect(await store.sealWarmCachesInSteps(), isTrue);
+      final next = await killed();
+      expect(next.warmProjectionReuses, 1);
+      expect(jsonEncode(next.rows), jsonEncode(store.rows));
+      await next.close(sealCache: false);
+    });
+
+    test('a change while sealing in steps ends that seal', () async {
+      await add('Synthetic change');
+      final sealing = store.sealWarmCachesInSteps();
+      await add('Synthetic change meanwhile');
+      expect(await sealing, isFalse);
+      final stale = await killed();
+      expect(stale.warmProjectionReuses, 0);
+      expect(jsonEncode(stale.rows), jsonEncode(store.rows));
+      await stale.close(sealCache: false);
+      expect(await store.sealWarmCachesInSteps(), isTrue);
+      expect(await store.sealWarmCachesInSteps(), isTrue); // Already sealed.
+    });
+
+    test('stopped between two steps, the half-done seal is no proof', () async {
+      await add('Synthetic change');
+      final steps = store.unified!.taskProjectionSealSteps(store);
+      var more = steps.moveNext();
+      while (more && steps.current) {
+        final next = await killed();
+        expect(next.warmProjectionReuses, 0);
+        await next.close(sealCache: false);
+        more = steps.moveNext();
+      }
+      expect(more, isTrue, reason: 'ends with the seal');
+      final next = await killed();
+      expect(next.warmProjectionReuses, 1);
+      await next.close(sealCache: false);
+    });
+
+    test('a row changed after any one step ends that seal', () async {
+      await add('Synthetic change');
+      final views = store.tables.views;
+      for (var cut = 1; ; cut++) {
+        final steps = store.unified!.taskProjectionSealSteps(store);
+        var done = 0, sealed = false;
+        while (steps.moveNext()) {
+          if (sealed = !steps.current) break;
+          if (++done == cut) store.db.execute("UPDATE $views SET raw=raw||' '");
+        }
+        if (done < cut) {
+          expect(sealed, isTrue, reason: 'undisturbed it seals');
+          expect(cut, greaterThan(9), reason: 'a step per guarded table');
+          break;
+        }
+        expect(sealed, isFalse, reason: 'changed after step $cut');
+        store.db.execute('UPDATE $views SET raw=rtrim(raw)');
+      }
+    });
+
+    test('rows changed behind the app are never sealed in steps', () async {
+      await add('Synthetic change');
+      store.db.execute(
+        "UPDATE ${store.tables.views} SET raw=json_set(raw,'\$.title','x') WHERE rowid IN (SELECT rowid FROM ${store.tables.views} LIMIT 1)",
+      );
+      expect(await store.sealWarmCachesInSteps(), isFalse);
+      final next = await killed();
+      expect(next.warmProjectionReuses, 0);
+      await next.close(sealCache: false);
+    });
+  });
 }

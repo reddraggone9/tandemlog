@@ -6,7 +6,9 @@ source and runs it under the caller's X display on a fresh synthetic workspace
 must load exactly the fixture's Food and Media, checked from the app's
 TANDEMLOG_FOOD and TANDEMLOG_MEDIA lines, which are printed after the measured
 frame, and warm start must reach its first list with every Media action unread), on the registered reference host (its environment must match the registration): one strict first launch (reported, not budgeted), then warm
-repeat starts, each after a verified normal close that sealed the warm proofs.
+repeat starts, each after a verified normal close that sealed the warm proofs,
+then starts that each follow a SIGKILL while the list was on screen (how Android
+ends an app). Both kinds must reuse the proofs and meet the same budget.
 A sample is `process_ms` from the app's own `TANDEMLOG_FIRST_LIST` line: process
 start to the first frame that shows the task list. The result binds the relevant
 source identity and the host registration, so a source or host change needs a
@@ -58,6 +60,10 @@ def read_budget(repo):
     shape = budget.get('shape', {})
     need(type(shape.get('tasks')) is int and type(shape.get('warmStarts')) is int and shape['warmStarts'] >= 3,
          'Native cold-start shape is malformed')
+    # A start after anything but Home once took 20 s on a phone while a gate that
+    # always closed the app normally stayed green (2026-12-26).
+    need(type(shape.get('startsAfterKill')) is int and shape['startsAfterKill'] >= 3,
+         'Native cold-start shape needs starts after a kill')
     # The workload is mixed Task and Food history from several devices: a
     # Task-only fixture would leave Food's share of the open unmeasured.
     history = shape.get('history')
@@ -106,27 +112,34 @@ def judge(budget, result):
          'Result was measured under another budget or shape')
     warm = result.get('warmStarts')
     need(isinstance(warm, list) and len(warm) == budget['shape']['warmStarts'], 'Warm start count differs')
+    killed = result.get('startsAfterKill')
+    need(isinstance(killed, list) and len(killed) == budget['shape']['startsAfterKill'], 'Count of starts after a kill differs')
     expected = (result.get('fixture') or {}).get('food') or {}
     media = (result.get('fixture') or {}).get('media') or {}
     need(all(type(media.get(k)) is int and media[k] > 0 for k in MEDIA_COUNTS), 'Result fixture has no Media workload')
     need(result['fixture'].get('workload') == 'mixed-v3' and all(type(expected.get(k)) is int and expected[k] > 0
                                                                   for k in FOOD_COUNTS),
          'Result fixture has no Food workload')
-    for run in [result.get('strictFirstLaunch') or {}, *warm]:
+    for run in [result.get('strictFirstLaunch') or {}, *warm, *killed]:
         need(run.get('food') == expected, 'A measured start did not load the fixture\'s Food')
         got = run.get('media') or {}
         need({k: got.get(k) for k in MEDIA_COUNTS} == media, 'A measured start did not load the fixture\'s Media')
-    for run in warm:
+    for run in [*warm, *killed]:
         # Not judged for the strict first launch, which decodes everything.
         got = run['media']
         need(got.get('readAtFirstList') is False and got.get('unreadAtFirstList') == got.get('actionsAtFirstList') and
              (got.get('actionsAtFirstList') or 0) > 0, 'A warm start read Media before its first list')
         need(type(run.get('processMs')) is int and run['processMs'] > 0, 'Warm sample is missing')
-        need(run.get('cleanWitnessVerified') is True, 'A warm start did not reuse the sealed warm proofs')
+    need(all(run.get('cleanWitnessVerified') is True for run in warm), 'A warm start did not reuse the sealed warm proofs')
+    need(all(run.get('previousKilled') is True and run.get('proofsReused') is True for run in killed),
+         'A start after a kill did not reuse the warm proofs')
     median = statistics.median(run['processMs'] for run in warm)
+    after_kill = statistics.median(run['processMs'] for run in killed)
     return {'case': CASE, 'medianMs': median, 'budgetMs': budget['medianMs'],
-            'passed': median <= budget['medianMs'],
+            'afterKillMedianMs': after_kill,
+            'passed': median <= budget['medianMs'] and after_kill <= budget['medianMs'],
             'samplesMs': [run['processMs'] for run in warm],
+            'afterKillSamplesMs': [run['processMs'] for run in killed],
             'strictFirstLaunchMs': (result.get('strictFirstLaunch') or {}).get('processMs')}
 
 
@@ -144,8 +157,8 @@ def verify(repo, path=None):
          'Native cold-start result is not from the registered reference host')
     check_environment(result.get('host'), profile(repo))
     decision = judge(read_budget(repo), result)
-    need(decision['passed'], f"{CASE}: median {decision['medianMs']} ms over the {decision['budgetMs']} ms budget "
-                             f"(samples {decision['samplesMs']})")
+    need(decision['passed'], f"{CASE}: median {decision['medianMs']} ms, after a kill {decision['afterKillMedianMs']} ms, budget "
+                             f"{decision['budgetMs']} ms (samples {decision['samplesMs']}, {decision['afterKillSamplesMs']})")
     return decision
 
 
@@ -175,10 +188,13 @@ def measure(repo, workspace, output, xdotool):
     library = str(Path(binary).resolve().parent / 'lib/libtandemlog_text.so')
     folder, profile_dir, receipt = seed_fixture(root, tasks, library, budget['shape']['history'])
     load_before = os.getloadavg()
+    after_kill = budget['shape']['startsAfterKill']
     runs, previous = [], None
-    for i in range(warm_starts + 1):
+    for i in range(warm_starts + 1 + after_kill):
         before = inspect_stopped_witness(profile_dir, folder)
-        status = launch(binary, profile_dir, diagnostics, i + 1, xdotool=xdotool, follow='TANDEMLOG_MEDIA ')
+        status = launch(binary, profile_dir, diagnostics, i + 1, xdotool=xdotool, follow='TANDEMLOG_MEDIA ',
+                        # The last warm start is killed, and so is every one after it but the last.
+                        close_mode='kill' if warm_starts <= i < warm_starts + after_kill else 'normal')
         status['witnessBeforeLaunch'] = before
         status['previousNormalExitVerified'] = bool(previous and previous['shutdown']['normalExitVerified'])
         verify_loaded(profile_dir, folder, tasks, status, i > 0)
@@ -189,7 +205,10 @@ def measure(repo, workspace, output, xdotool):
         runs.append({'run': i + 1, 'processMs': process_ms, 'appMs': app_ms, 'food': food,
                      'media': media_loaded(log),
                      'externalMs': status.get('external_ms'),
-                     'cleanWitnessVerified': status.get('cleanWitnessVerified', False)})
+                     'cleanWitnessVerified': status.get('cleanWitnessVerified', False),
+                     'previousKilled': bool(previous and previous['shutdown'].get('killedInFront')),
+                     'proofsReused': all((status.get('startupCacheCounters') or {}).get(k, 0) > 0
+                                         for k in ('warmTaskProjectionReuses', 'decodedCacheReuses'))})
         previous = status
     result = {'schemaVersion': 1, 'case': CASE, 'budgetMs': budget['medianMs'], 'shape': budget['shape'],
               'sourceRevision': subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip(),
@@ -199,7 +218,8 @@ def measure(repo, workspace, output, xdotool):
               'platform': budget['platform'], 'fixture': receipt,
               # No quiet-host controller here: the 1-minute load is recorded, not judged.
               'loadAverage1m': {'before': load_before[0], 'after': os.getloadavg()[0]},
-              'strictFirstLaunch': runs[0], 'warmStarts': runs[1:]}
+              'strictFirstLaunch': runs[0], 'warmStarts': runs[1:warm_starts + 1],
+              'startsAfterKill': runs[warm_starts + 1:]}
     result['decision'] = judge(budget, result)
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     Path(output).write_text(json.dumps(result, indent=2) + '\n')

@@ -4157,14 +4157,10 @@ class TaskStore {
             protected:
                 own.isNotEmpty ||
                 anchors ||
+                // Indexed rows only. A scan of every record per recurring
+                // task made a rebuild quadratic in history size.
                 hasDurableChecklistActivity(
-                  db
-                      .select('SELECT raw FROM ${tables.events}')
-                      .map(
-                        (row) => _recurringTextMemo.decodeCanonical(
-                          row['raw'] as String,
-                        ),
-                      )
+                  _checklistHistory(entity)
                       .where((event) => _baselineIncludes(event, baseline))
                       .toList(),
                   entity,
@@ -5231,6 +5227,51 @@ class TaskStore {
     onPrepared: onPrepared,
   );
 
+  /// The open's Task projection proof stays valid after it was used, once the
+  /// lists built from it are on screen. Until then a stopped process leaves it
+  /// marked, so a start that dies on a restored state is followed by a strict
+  /// one. False: nothing to keep (a strict open, or rows changed since).
+  Future<bool> keepWarmProof() async {
+    final history = unified;
+    if (_closed || profileDatabase == null || history == null) return false;
+    try {
+      return await _serialize(
+        () async => !_closed && history.keepTaskProjectionProof(),
+      );
+    } catch (_) {
+      return false; // Optional: the next open rebuilds strictly.
+    }
+  }
+
+  /// [sealWarmCaches] for an app in use: the rows are compared a few at a
+  /// time, each step its own turn in the queue, so neither a frame nor a save
+  /// waits for the whole. False: something changed meanwhile, or the state
+  /// cannot be sealed now; try again later.
+  Future<bool> sealWarmCachesInSteps() async {
+    final history = unified;
+    if (_closed || profileDatabase == null || history == null) return false;
+    try {
+      Iterator<bool>? steps;
+      while (true) {
+        final more = await _serialize(() async {
+          if (_closed ||
+              history.safetyFailure != null ||
+              history.hasPending ||
+              history.snapshot.pendingEffects) {
+            return null;
+          }
+          final running = steps ??= history.taskProjectionSealSteps(this);
+          return running.moveNext() ? running.current : null;
+        });
+        if (more == null) return false;
+        if (!more) return true;
+        await Future<void>.delayed(Duration.zero); // Input and frames first.
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Seals the warm-start proofs (decoded history and Task projection) at a
   /// quiescent point without closing, so a process the OS later stops
   /// without a clean close (Android) still opens warm. A later write makes
@@ -5385,15 +5426,17 @@ List<String> _taskCacheTables(TaskTables t) => [
   t.metadata,
 ];
 
-List<List<List<Object?>>> _taskCacheRows(Database db, TaskTables t) => [
+List<String> _taskCacheQueries(TaskTables t) => [
   for (final entry in _taskCacheTables(t).indexed)
     // Deterministic primary-key order; checkpoint bytes remain byte arrays.
-    db
-        .select(
-          "SELECT * FROM ${entry.$2} ${entry.$1 == 8 ? "WHERE key IN ('order_projection','text_baseline_verified') " : ''}ORDER BY ${const [1, 1, 1, 2, 2, 2, 1, 1, 1][entry.$1] == 2 ? '1,2' : '1'}",
-        )
-        .map((r) => r.values.toList())
-        .toList(),
+    "SELECT * FROM ${entry.$2} ${entry.$1 == 8 ? "WHERE key IN ('order_projection','text_baseline_verified') " : ''}ORDER BY ${const [1, 1, 1, 2, 2, 2, 1, 1, 1][entry.$1] == 2 ? '1,2' : '1'}",
+];
+
+List<List<Object?>> _rowValues(Database db, String query) =>
+    db.select(query).map((r) => r.values.toList()).toList();
+
+List<List<List<Object?>>> _taskCacheRows(Database db, TaskTables t) => [
+  for (final query in _taskCacheQueries(t)) _rowValues(db, query),
 ];
 
 // The schema/row inventory is fixed by _taskCacheTables. Reuse each table's
@@ -5557,6 +5600,12 @@ class TaskSemanticValidator {
   int settledTextReadinessRuns = 0;
   int warmCacheProofMicroseconds = 0;
   int warmCacheRestoreMicroseconds = 0;
+
+  // The witness value is the proof itself (JSON), or the proof or a token
+  // behind one of these marks. A marked value never restores anything.
+  static const _openingMark = 'opening:', _sealingMark = 'sealing:';
+  static int _sealings = 0;
+  String? _openedProof;
 
   String? _validatedInputKey;
   _TaskTextRelations _textRelations = _TaskTextRelations();
@@ -6210,15 +6259,19 @@ class TaskSemanticValidator {
       [_proofKey],
     );
     if (proofRows.isEmpty) return;
-    // Consume the witness durably before any restored state can be exposed.
-    // A later crash then requires canonical rebuild, never retry of a Save.
+    final sealed = proofRows.single['value'] as String;
+    if (!sealed.startsWith('{')) return; // Marked: an unfinished open or seal.
+    // Mark the witness durably before any restored state can be exposed. A
+    // crash before [keepOpenedProof] then requires a canonical rebuild, never
+    // retry of a Save. Later row changes delete it (see [taskProofGuards]).
     profile!.transaction(
-      () => source.execute('DELETE FROM profile_metadata WHERE key=?', [
+      () => source.execute('UPDATE profile_metadata SET value=? WHERE key=?', [
+        '$_openingMark$sealed',
         _proofKey,
       ]),
     );
     try {
-      final proof = jsonDecode(proofRows.single['value'] as String) as Map;
+      final proof = jsonDecode(sealed) as Map;
       if (proof['generation'] != 6 ||
           proof['manifest'] != manifestDigest ||
           proof['native'] != (textEngine != null) ||
@@ -6283,6 +6336,7 @@ class TaskSemanticValidator {
         }
       }
       reusedProjectionRevision = proof['revision'] as String;
+      _openedProof = sealed;
       warmCacheRestoreMicroseconds =
           watch.elapsedMicroseconds - warmCacheProofMicroseconds;
     } on FormatException {
@@ -6317,6 +6371,107 @@ class TaskSemanticValidator {
     return true;
   }
 
+  /// Unmarks the proof the open used, if no guarded row changed since: a
+  /// change has deleted the marked witness, and then nothing matches here.
+  bool keepOpenedProof(Database source) {
+    final sealed = _openedProof;
+    _openedProof = null;
+    if (sealed == null) return false;
+    source.execute(
+      'UPDATE profile_metadata SET value=? WHERE key=? AND value=?',
+      [sealed, _proofKey, '$_openingMark$sealed'],
+    );
+    return source.updatedRows == 1;
+  }
+
+  /// A valid witness in the profile speaks for the rows as they are now.
+  bool _isSealed(Database source) => source.select(
+    "SELECT 1 FROM profile_metadata WHERE key=? AND substr(value,1,1)='{'",
+    [_proofKey],
+  ).isNotEmpty;
+
+  bool _holdsExactly(Iterable<LogEvent> events) {
+    final canonical = {for (final e in events) e.id: e.canonicalRaw!};
+    return canonical.length == _raws.length &&
+        !canonical.entries.any((e) => _raws[e.key] != e.value);
+  }
+
+  String _proofOf(Iterable<LogEvent> events) => jsonEncode({
+    'generation': 6,
+    'manifest': manifestDigest,
+    'native': textEngine != null,
+    'revision': _taskProjectionRevision(events),
+    'ready': _ready!.toList()..sort(),
+  });
+
+  /// [sealCleanCache] in small steps: yields true while there is more to do
+  /// and false once sealed; ends without false when it cannot seal. Every step
+  /// is synchronous and anything may run between two of them. The witness row
+  /// holds this run's token meanwhile, so the guards that delete a witness on
+  /// any row change also end this run: its last statement then matches nothing.
+  Iterable<bool> sealSteps(
+    Database source,
+    TaskTables tables,
+    Iterable<LogEvent> events,
+  ) sync* {
+    if (profile == null ||
+        _store == null ||
+        _ready == null ||
+        locationKey == null ||
+        manifestDigest == null) {
+      return;
+    }
+    if (_isSealed(source)) {
+      yield false;
+      return;
+    }
+    if (!_holdsExactly(events)) return;
+    final store = _store!, ready = _ready!, held = _raws.length;
+    bool unchanged() =>
+        identical(_store, store) &&
+        identical(_ready, ready) &&
+        _raws.length == held;
+    final token = '$_sealingMark${identityHashCode(this)}:${++_sealings}';
+    profile!.transaction(
+      () => source.execute(
+        'INSERT OR REPLACE INTO profile_metadata VALUES (?,?)',
+        [_proofKey, token],
+      ),
+    );
+    yield true;
+    final live = _taskCacheQueries(tables);
+    final expected = _taskCacheQueries(store.tables);
+    const size = 100;
+    for (var i = 0; i < live.length; i++) {
+      for (var at = 0; ; at += size) {
+        if (!unchanged()) return;
+        final page = 'LIMIT $size OFFSET $at';
+        final rows = [_rowValues(source, '${live[i]} $page')];
+        if (!sameTaskCacheRows(rows, [
+          _rowValues(store.db, '${expected[i]} $page'),
+        ])) {
+          return;
+        }
+        if (rows.single.length < size) break;
+        yield true;
+      }
+      yield true;
+    }
+    if (!unchanged()) return;
+    final proof = _proofOf(events);
+    yield true;
+    if (!unchanged()) return;
+    var sealed = false;
+    profile!.transaction(() {
+      source.execute(
+        'UPDATE profile_metadata SET value=? WHERE key=? AND value=?',
+        [proof, _proofKey, token],
+      );
+      sealed = source.updatedRows == 1;
+    });
+    if (sealed) yield false;
+  }
+
   void sealCleanCache(
     Database source,
     TaskTables tables,
@@ -6326,15 +6481,11 @@ class TaskSemanticValidator {
         _store == null ||
         _ready == null ||
         locationKey == null ||
-        manifestDigest == null) {
+        manifestDigest == null ||
+        _isSealed(source) ||
+        !_holdsExactly(events)) {
       return;
     }
-    final canonical = {for (final e in events) e.id: e.canonicalRaw!};
-    if (canonical.length != _raws.length ||
-        canonical.entries.any((e) => _raws[e.key] != e.value)) {
-      return;
-    }
-    final ready = _ready!.toList()..sort();
     final rows = _taskCacheRows(source, tables);
     final expected = _taskCacheRows(_store!.db, _store!.tables);
     // Do not bless an unobserved change to the live disposable cache at close.
@@ -6342,13 +6493,7 @@ class TaskSemanticValidator {
     if (!sameTaskCacheRows(rows, expected)) return;
     source.execute('INSERT OR REPLACE INTO profile_metadata VALUES (?,?)', [
       _proofKey,
-      jsonEncode({
-        'generation': 6,
-        'manifest': manifestDigest,
-        'native': textEngine != null,
-        'revision': _taskProjectionRevision(events),
-        'ready': ready,
-      }),
+      _proofOf(events),
     ]);
   }
 
