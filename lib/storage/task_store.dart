@@ -1653,6 +1653,7 @@ class TaskStore {
           if (unified!.copyValidatedTaskProjection(this, snapshot, revision)) {
             _validateTextBaseline();
             semanticProjectionReuses++;
+            unified!.taskProjectionTakenOver();
           } else {
             _replaySemanticEvents(events);
           }
@@ -2547,14 +2548,23 @@ class TaskStore {
           ),
         );
     final ordered = projectOrder(ids, actions);
-    db.execute('DELETE FROM ${tables.positions}');
-    final insert = db.prepare('INSERT INTO ${tables.positions} VALUES (?,?)');
+    // Write only the ranks that changed: every row written is journaled by SQLite.
+    final stored = <Object?, Object?>{
+      for (final row in db.select('SELECT id,rank FROM ${tables.positions}'))
+        row['id']: row['rank'],
+    };
+    final put = db.prepare(
+      'INSERT INTO ${tables.positions} VALUES (?,?) ON CONFLICT(id) DO UPDATE SET rank=excluded.rank',
+    );
     try {
       for (var i = 0; i < ordered.length; i++) {
-        insert.execute([ordered[i], i]);
+        if (stored.remove(ordered[i]) != i) put.execute([ordered[i], i]);
       }
     } finally {
-      insert.close();
+      put.close();
+    }
+    for (final id in stored.keys) {
+      db.execute('DELETE FROM ${tables.positions} WHERE id=?', [id]);
     }
     db.execute(
       "INSERT OR REPLACE INTO ${tables.metadata} VALUES ('order_projection','3')",
@@ -5429,8 +5439,8 @@ const _taskCacheKeys = [
 /// Notes which projection rows this connection writes, by primary key, until
 /// they are compared ([TaskSemanticValidator.renewProof]). Temporary, so it
 /// never reaches the database file, and it rolls back with the rows. Positions
-/// are not noted: they are only ever written all together
-/// ([TaskStore._rebuildOrder]), and then compared all together.
+/// are not noted: one move can change hundreds, all written in one place
+/// ([TaskStore._rebuildOrder]), and then every position is compared.
 class _TouchedRows {
   _TouchedRows(this.db, this.tables)
     : _name = 'touched_${tables.events.replaceAll('_events', '')}';
@@ -6475,19 +6485,20 @@ class TaskSemanticValidator {
         manifestDigest == null) {
       return null;
     }
-    if (_isSealed(source)) {
-      if (!_takenOver) return null;
-      _takenOver = false;
-      return () => _noteTouchedRows(live);
-    }
+    final takenOver = _takenOver;
     _takenOver = false;
+    if (_isSealed(source)) {
+      return takenOver ? () => _noteTouchedRows(live) : null;
+    }
     final key = owningHistory?.validatedTaskRevision(snapshot);
     if ((key == null || key != _validatedInputKey) &&
         !_holdsExactly(snapshot.tasks)) {
       return null;
     }
     final touched = _touched;
-    if (touched == null) {
+    if (touched == null && takenOver) {
+      // Copied row for row from the scratch projection in this transaction.
+    } else if (touched == null) {
       wholeProjectionComparisons++;
       // Exact row equality implies equal digests, so no digest is needed.
       if (!sameTaskCacheRows(
@@ -6504,10 +6515,8 @@ class TaskSemanticValidator {
           store.globalOrderRebuilds != touched.scratchOrder;
       if (!_sameRows(source, live.tables, store.db, store.tables, rows) ||
           reordered &&
-              !sameTaskCacheRows(
-                [_rowValues(source, _taskCacheQueries(live.tables)[7])],
-                [_rowValues(store.db, _taskCacheQueries(store.tables)[7])],
-              )) {
+              _positions(source, live.tables) !=
+                  _positions(store.db, store.tables)) {
         return null;
       }
       touched.live.clear();
@@ -6542,6 +6551,15 @@ class TaskSemanticValidator {
     };
   }
 
+  /// Every position as one text, put together by SQLite.
+  static String? _positions(Database db, TaskTables tables) =>
+      db
+              .select(
+                "SELECT group_concat(id||' '||rank) AS a FROM (SELECT id,rank FROM ${tables.positions} ORDER BY rank,id)",
+              )
+              .single['a']
+          as String?;
+
   /// From a moment where both projections hold the same rows.
   void _noteTouchedRows(TaskStore live) {
     final store = _store!;
@@ -6553,8 +6571,8 @@ class TaskSemanticValidator {
     );
   }
 
-  /// The live projection starts from the very rows the scratch one was filled
-  /// with, so both are equal now.
+  /// One projection was filled with the other's rows in this very stage, so
+  /// both are equal now.
   void takenOver() => _takenOver = true;
   bool _takenOver = false;
 
