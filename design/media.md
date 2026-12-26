@@ -535,7 +535,9 @@ regenerated once a stable release writes Media).
   - Only a `started` written with the state `planned` or after it is a day of
     planning. An app from before that says of a viewing going that it is planned
     after all leaves the day it had started. In this one that is planning it
-    today, from tomorrow when one of them watched some of it today.
+    today, from tomorrow when one of them watched some of it today. Plan too is
+    from tomorrow when one of them saw the last of it today, and from the first
+    evening their dated row already counts, when there is one.
   - *Begun without a mark*: once its people have watched an episode of it
     together since that day, the plan is shown as going since the first such
     evening (`MediaEntry._begunPlans`), with all that means: In progress, count,
@@ -550,7 +552,7 @@ regenerated once a stable release writes Media).
     watched counts.
   - *Not*: while one of them has a viewing of it going, as for a mark; days up to
     one on which one of them finished or dropped it, or had by a source seen all
-    of it when they planned it. Days are all a source gives, so a first episode
+    of it before the day they planned it. Days are all a source gives, so a first episode
     watched later on the evening of that finish isn't counted by itself.
   - *The first mark*, when it hasn't begun: from the first day since the plan
     that has an episode all of them have seen since, however far apart
