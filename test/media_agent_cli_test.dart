@@ -83,10 +83,11 @@ void main() {
     final id = await add('Lantern Road', ['--for', 'Kim']);
     // Never the newest row: an open compares that one with the log.
     await add('Glass Harbor', ['--for', 'Kim']);
-    final file = Directory('${root.path}/data')
+    // The profile's folder and path separator differ per system.
+    final file = root
         .listSync(recursive: true)
         .whereType<File>()
-        .singleWhere((f) => f.path.endsWith('/local.sqlite'));
+        .singleWhere((f) => f.uri.pathSegments.last == 'local.sqlite');
     final db = sqlite3.open(file.path);
     final table = db
         .select(
