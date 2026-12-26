@@ -4357,7 +4357,12 @@ class TaskStore {
   }) => _serialize(() async {
     await _refresh();
     List<(String, String, Map<String, dynamic>)> freshCompletion() {
-      final state = _projectEntity(entity);
+      // One reading of the task's shared text for the whole synchronous build:
+      // its row, the successor's proof and the check of that proof.
+      final resolution = textEngine != null && _hasInheritedText(entity)
+          ? _textResolution(entities: [entity])
+          : null;
+      final state = _projectEntity(entity, resolution: resolution);
       if (state == null ||
           state['kind'] != 'task' ||
           state['deleted'] == true) {
@@ -4414,13 +4419,15 @@ class TaskStore {
         };
       }
       var type = 'task.completed';
+      final resolved = <String, Map<String, ResolvedTextField>>{};
       if (data['successor'] != null &&
           textEngine != null &&
           db.select(
             'SELECT 1 FROM ${tables.textFields} WHERE entity=? LIMIT 1',
             [entity],
           ).isNotEmpty) {
-        final fields = _resolvedText(entity);
+        final fields = resolution?.resolve(entity) ?? _resolvedText(entity);
+        resolved[entity] = fields;
         data['inheritance'] = {
           'codec': 'yrs-v1',
           'adapter': 2,
@@ -4462,7 +4469,13 @@ class TaskStore {
         );
         type = 'task.completedWithChecklist';
       }
-      return [(entity, type, _derivedSuccessorForm(entity, type, data, state))];
+      return [
+        (
+          entity,
+          type,
+          _derivedSuccessorForm(entity, type, data, state, resolved),
+        ),
+      ];
     }
 
     final receipts = await _appendUnifiedCommands(
@@ -4510,6 +4523,7 @@ class TaskStore {
     String type,
     Map<String, dynamic> data,
     Map<String, dynamic> state,
+    Map<String, Map<String, ResolvedTextField>> resolved,
   ) {
     final successor = data['successor'];
     if (successor is! Map<String, dynamic> ||
@@ -4549,7 +4563,7 @@ class TaskStore {
           'id': successor['id'],
           'digest': successorDigest(rebuilt),
         };
-        return _leanProofForm(entity, slim) ?? slim;
+        return _leanProofForm(entity, slim, resolved) ?? slim;
       }
     } on FormatFailure {
       // Not derivable from what this writer saw: keep the snapshot.
@@ -4564,6 +4578,7 @@ class TaskStore {
   Map<String, dynamic>? _leanProofForm(
     String entity,
     Map<String, dynamic> data,
+    Map<String, Map<String, ResolvedTextField>> resolved,
   ) {
     final lean = Map<String, dynamic>.of(data);
     try {
@@ -4588,7 +4603,9 @@ class TaskStore {
                 (throw FormatFailure('Frontier head has no hash.'));
           },
           contextOf: (source, field) {
-            final context = _resolvedText(source)[field]!.context;
+            final context = (resolved[source] ??= _resolvedText(
+              source,
+            ))[field]!.context;
             return (context.hash, context.seedHash);
           },
         );

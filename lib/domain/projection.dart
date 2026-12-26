@@ -158,23 +158,23 @@ List<String> projectOrder(
   Iterable<OrderAction> actions,
 ) {
   final available = availableInCreationOrder.toSet();
-  final ordered = <String>[];
-  // Every placed ID remains in the order: moves only remove it temporarily.
-  // Keep membership separately so creation/fallback do not scan the growing
-  // list for every ID. Deferred moves and insertion order stay unchanged.
-  final placed = <String>{};
+  // Every placed ID remains in the order: moves only relink it. Every repeat
+  // of a task and every drag is one move, so none may search the whole list.
+  final placed = <String, _OrderPlace>{};
+  final ends = _OrderPlace('');
+  void append(String entity) =>
+      (placed[entity] = _OrderPlace(entity)).linkBefore(ends);
   final pending = <(String, String?)>[];
   final seeded = <String>{};
   bool move(String entity, String? before) {
-    if (!placed.contains(entity) ||
-        (before != null && !placed.contains(before))) {
-      return false;
+    final place = placed[entity];
+    final next = before == null ? ends : placed[before];
+    if (place == null || next == null) return false;
+    if (!identical(place, next)) {
+      place
+        ..unlink()
+        ..linkBefore(next);
     }
-    ordered.remove(entity);
-    ordered.insert(
-      before == null ? ordered.length : ordered.indexOf(before),
-      entity,
-    );
     return true;
   }
 
@@ -186,7 +186,7 @@ List<String> projectOrder(
       if (next == null || !seeded.add(next) || !available.contains(next)) {
         continue;
       }
-      if (placed.add(next)) ordered.add(next);
+      if (!placed.containsKey(next)) append(next);
       if (!move(next, action.entity)) pending.add((next, action.entity));
       settlePending();
     } else if (action.type == 'task.moved') {
@@ -197,17 +197,36 @@ List<String> projectOrder(
             action.type == 'task.createdWithText' ||
             action.type == 'user.created') &&
         available.contains(action.entity) &&
-        !placed.contains(action.entity)) {
-      ordered.add(action.entity);
-      placed.add(action.entity);
+        !placed.containsKey(action.entity)) {
+      append(action.entity);
       settlePending();
     }
   }
   for (final id in available) {
-    if (placed.add(id)) ordered.add(id);
+    if (!placed.containsKey(id)) append(id);
   }
   settlePending();
-  return ordered;
+  return [
+    for (var at = ends.next; !identical(at, ends); at = at.next) at.entity,
+  ];
+}
+
+/// One ID in the circular list [projectOrder] keeps; its end marker is both
+/// the place before the first and after the last.
+class _OrderPlace {
+  _OrderPlace(this.entity);
+  final String entity;
+  late _OrderPlace previous = this, next = this;
+
+  void unlink() {
+    previous.next = next;
+    next.previous = previous;
+  }
+
+  void linkBefore(_OrderPlace other) {
+    previous = other.previous..next = this;
+    next = other..previous = this;
+  }
 }
 
 /// Cleanup only retracts an untouched proposal. Any independent history or
