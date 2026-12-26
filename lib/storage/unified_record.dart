@@ -244,14 +244,16 @@ final class StoredMediaAction {
     return _records = decode();
   }
 
-  /// Takes operations another isolate decoded from this action.
+  /// Takes operations another isolate decoded from this action. They replace
+  /// ones decoded here before, so that a projection and the history share one
+  /// copy.
   void adopt(List<MediaRecord> records) {
     if (records.length != length ||
         records.first.writer != writer ||
         records.first.sequence != firstId) {
       throw StateError('Decoded Media operations are of another action.');
     }
-    _records ??= records;
+    _records = records;
   }
 
   /// Decodes the line without keeping the result here (pure data in and out,
@@ -1097,7 +1099,7 @@ class UnifiedDecodedCache {
   /// it as a [StoredMediaAction] without reading what it says.
   static String typedFields(UnifiedRecord record) => _isMediaAction(record)
       ? '$_mediaMark${jsonEncode({
-          for (final MapEntry(:key, :value) in record._header.entries) key: value,
+          ...record._header,
           'media': [record.effects.first.sequence, record.effects.length],
         })}\n${[for (final e in record.effects) e.integrityHash].join()}'
       : _typedFields(record);
@@ -1159,7 +1161,11 @@ class UnifiedDecodedCache {
     final header =
         jsonDecode(utf8.decode(Uint8List.sublistView(typed, 1, end)))
             as Map<String, dynamic>;
-    final [first as int, count as int] = header.remove('media') as List;
+    final media = header.remove('media');
+    if (media is! List || media.length != 2) {
+      throw const FormatException('Invalid stored Media row.');
+    }
+    final first = media[0] as int, count = media[1] as int;
     // A copy, so a view into the whole row (and its batch) isn't kept.
     final hashes = typed.sublist(end + 1);
     final clock = EventClock.fromJson(header['clock']);

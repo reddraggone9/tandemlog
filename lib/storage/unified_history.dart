@@ -635,10 +635,22 @@ final class UnifiedHistory {
       return null;
     } on FolderAccessFailure {
       return null;
-    } on TypeError {
+    } on Error {
+      // Damaged rows, or a failed worker (RemoteError): nothing here can
+      // authorize a restore, and the strict open always can.
       return null;
-    } on RemoteError {
-      return null; // A failed worker decode cannot authorize a restore.
+    }
+  }
+
+  /// A stored row turned out unreadable after the open trusted it: drop the
+  /// store, so that the next strict read or open rebuilds it from the logs.
+  void distrustStore() {
+    _storeSeals = null;
+    _storeMemo?.forget();
+    try {
+      profile.transaction(_store.drop);
+    } on SqliteException {
+      // Kept: the next reader finds the same row unreadable and tries again.
     }
   }
 

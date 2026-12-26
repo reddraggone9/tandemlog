@@ -299,4 +299,9 @@ final class StoreDecodeMemo {
     _key = key;
     _writers = Map.unmodifiable(writers);
   }
+
+  void forget() {
+    _key = null;
+    _writers = const {};
+  }
 }

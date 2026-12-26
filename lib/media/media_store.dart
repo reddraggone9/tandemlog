@@ -107,10 +107,9 @@ class MediaStore {
       : _loading ??= _loadAside().whenComplete(() => _loading = null);
 
   Future<void> _loadAside() async {
-    final actions = [
-      for (final a in unified.snapshot.storedMedia)
-        if (!a.isDecoded) a,
-    ];
+    // Also those someone decoded already (Undo, a reopened workspace): the
+    // projection is built aside too, and only stored lines cross cheaply.
+    final actions = unified.snapshot.storedMedia;
     if (actions.isNotEmpty) {
       try {
         final (records, projection) = await _projectAside(actions, today());
@@ -132,9 +131,11 @@ class MediaStore {
         // in the history: read the logs again, which rewrites every row
         // (what a strict open would have done).
         if (_loaded || _closed) return;
-        await unified.profile.serialize(
-          () => unified.refreshInProfileQueue(forceFullAudit: true),
-        );
+        await unified.profile.serialize(() async {
+          if (_loaded || _closed) return;
+          unified.distrustStore();
+          await unified.refreshInProfileQueue(forceFullAudit: true);
+        });
       }
     }
     _loadNow();
@@ -190,7 +191,14 @@ class MediaStore {
   /// projected is recognised, so only newer operations are applied.
   void _loadNow() {
     if (_loaded || _closed) return;
-    final publish = _project(unified.snapshot);
+    final void Function() publish;
+    try {
+      publish = _project(unified.snapshot);
+    } on Object {
+      // Can't wait for the audit [load] would run; the next open does it.
+      unified.distrustStore();
+      rethrow;
+    }
     _loaded = true;
     publish();
   }
@@ -267,6 +275,7 @@ class MediaStore {
   }) async {
     List<UnifiedEffectBuilder> build() {
       if (canCommit != null && !canCommit()) throw const StaleMediaState();
+      _loadNow(); // A write right after the open still sees everything.
       final changes = settleWatchedOut(_state, plan(_state));
       if (changes.isEmpty) throw const _EmptyMediaPlan();
       _checkBounds(changes);

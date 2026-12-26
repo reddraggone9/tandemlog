@@ -3301,12 +3301,23 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     return null;
   }
 
+  /// The Media store once it has loaded; null when it can't be read, which
+  /// shows where Media is used and stops nothing else.
+  Future<MediaStore?> _loadMedia() async {
+    try {
+      await mediaStore?.load();
+    } catch (_) {
+      return null;
+    }
+    return mediaStore;
+  }
+
   /// Activity log Open: shows the item's section, clears search and the
   /// filters that would hide it, and opens it as a tap would.
   Future<void> _openFromActivity(String id) async {
-    await mediaStore?.load();
+    final loaded = await _loadMedia();
     if (!mounted) return;
-    final media = mediaStore?.state.entries[id];
+    final media = loaded?.state.entries[id];
     if (media != null && !media.deleted) {
       if (!mediaVisible) await _switchModule(AppSection.media);
       if (!mounted || !mediaVisible) return;
@@ -6560,6 +6571,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         if (value == 'activity') {
           final history = store?.unified;
           if (history != null) {
+            // The log names what every Media action did; right after the
+            // start, let the load bring that instead of decoding it here.
+            await _loadMedia();
+            if (!mounted || !identical(store?.unified, history)) return;
             final open = await showDialog<String>(
               context: context,
               builder: (_) => ActivityLogDialog(
