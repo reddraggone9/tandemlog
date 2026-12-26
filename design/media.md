@@ -1258,7 +1258,7 @@ when there is no entry for the original: it takes the original's place
 instead of a second entry being created beside it (imported entries can
 link a re-release). Old, rarely rated games
 are members too: the projection files them under "Hidden by filter".
-Crossovers (franchise-only, 3+ franchises), sub-games and phone games that
+Crossovers (below), sub-games and phone games that
 are gone (below) are left out, and so are types the app never shows
 (bundles, packs, mods, updates, forks) even when someone has an entry for
 one (rc.6: such a member was hidden by the projection and written again on
@@ -1323,6 +1323,32 @@ list that has the original. A deletion that arrives after another device filled
 the edition in doesn't take it out, nor does a late word on an edition that has
 itself been replaced since; removing the row that is there does. Leaving a game out of one run is about that run
 only: the edition that comes later counts in it.
+
+*Crossovers* (request 2026-12-26: Persona 3 left the Megami Tensei list). Only
+a list that follows an IGDB franchise can get them; a collection holds the
+series itself. IGDB tags a game with every name of its family and equally with
+every series that makes an appearance in it, so counting tags (three or more,
+until 2026.12.2) also threw out a series' own games. `catalogIsCrossover` goes
+by what IGDB's franchises have in common:
+
+- A game whose title carries the followed name is the series' own, however many
+  tags it has (LEGO Dimensions).
+- Another franchise is *family* when a third or more of its other games, and at
+  least three, carry the followed franchise too, or the other way round. If it
+  shares more with a third franchise of the same game, it belongs there: Wonder
+  Woman in a Justice League game is DC's, not Batman's.
+- Two franchises that aren't family make a crossover (Jump Force). One alone is
+  a joint game and belongs to both, unless the game is named after that other
+  series and hardly any of its other games (under 1 in 20) are in this one:
+  SoulCalibur IV has Star Wars guests.
+
+A crossover someone has stays out too, unless they put it in that list by hand.
+The franchises' game lists cost one request per followed franchise.
+
+Limits: it is only as good as IGDB's tags. A guest appearance with one other
+tag in a game named after neither series counts as a joint game. An app from
+before this rule still follows the old one, so until every device is updated
+the two can take turns in adding and dropping such a game.
 
 **When.** Only while Media is open: shortly after it opens or after a
 change, then hourly while it stays open. Never at startup, never with Media

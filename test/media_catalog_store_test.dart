@@ -231,6 +231,81 @@ void main() {
     }
   });
 
+  test('a followed franchise and its crossovers', () async {
+    const force = CatalogScope(force: true);
+    String id(int igdb) => mediaCatalogEntryId('igdb', '$igdb');
+    bool has() =>
+        store.state.list(list)!.members.any((m) => m.entry.id == id(110));
+    Future<void> pass() =>
+        refresh().run(catalogSnapshotOf(store.state), scope: force);
+    store.write([
+      createListChange(id: list, name: 'Starfall', kind: 'Series'),
+      listChange(
+        list,
+        values: {
+          'catalog': {'provider': 'igdb', 'kind': 'franchise', 'id': '9101'},
+        },
+      ),
+      // Theirs, but not in this list.
+      addEntryChange(id: id(110), title: 'Lumen All-Stars Brawl'),
+    ]);
+    store.write([
+      editEntryChange(
+        store.state,
+        id(110),
+        manual: {
+          'ids': {'igdb': '110'},
+        },
+      )!,
+    ]);
+    await pass();
+    expect(has(), isFalse);
+
+    // IGDB's franchises turn out to be one family: it comes by itself.
+    http.franchises.setAll(0, [
+      {
+        'id': 9101,
+        'name': 'Starfall',
+        'games': [101, 102, 103, 104, 110],
+      },
+      for (final (i, name) in [(9102, 'Lumen'), (9103, 'Brawlers')])
+        {
+          'id': i,
+          'name': name,
+          'games': [101, 102, 103, 110],
+        },
+    ]);
+    await pass();
+    expect(has(), isTrue);
+
+    // Taken out by hand, it stays out.
+    store.write([
+      listChange(
+        list,
+        members: [
+          {'entry': id(110), 'in': false},
+        ],
+      ),
+    ]);
+    await pass();
+    expect(has(), isFalse);
+
+    // Put in by hand, it stays in, also as a crossover.
+    store.write([
+      listChange(
+        list,
+        members: [
+          {'entry': id(110), 'in': true},
+        ],
+      ),
+    ]);
+    http.franchises
+      ..[1] = {'id': 9102, 'name': 'Lumen'}
+      ..[2] = {'id': 9103, 'name': 'Brawlers'};
+    await pass();
+    expect(has(), isTrue);
+  });
+
   test('a series fill lands as automatic members in release order', () async {
     store.write([
       createListChange(id: list, name: 'Starfall', kind: 'Series'),
