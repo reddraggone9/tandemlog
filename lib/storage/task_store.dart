@@ -4384,7 +4384,11 @@ class TaskStore {
           expectedChecklistSnapshot != jsonEncode(state['checklist'] ?? [])) {
         throw StaleTaskSnapshot();
       }
-      if (requireIncomplete && state['completed'] == true) {
+      // Completed or, by an Undo of the completion before it, cancelled on
+      // another device: the caller's row is out of date.
+      if (requireIncomplete &&
+          (state['completed'] == true ||
+              state['successorSuppressed'] == true)) {
         throw StaleTaskSnapshot();
       }
       final schedule = TaskSchedule.fromJson(

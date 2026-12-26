@@ -62,8 +62,10 @@ class ChecklistCompletionCommand {
         fresh = true;
         continue;
       } on FormatFailure {
-        // Deleted on another device, seen by the store's own refresh.
-        if (store.currentTextRow(entity) == null) return null;
+        // Deleted or completed on another device, seen by the store's own
+        // refresh: nothing left to save, so nothing to report either.
+        final row = store.currentTextRow(entity);
+        if (row == null || row['completed'] == true) return null;
         rethrow;
       }
     }

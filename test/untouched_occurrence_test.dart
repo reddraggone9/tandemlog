@@ -266,6 +266,79 @@ void main() {
     }
   }, skip: library == null);
 
+  for (final during in [false, true]) {
+    test(
+      'a tick of an occurrence another device cancelled '
+      '${during ? 'during the question' : 'before it'} saves nothing',
+      () async {
+        final store = await open('a'), other = await open('b');
+        try {
+          await store.command(user, 'user.created', {'name': 'Synthetic Kim'});
+          final parent = await repeating(
+            store,
+            'Synthetic',
+            items: during ? 1 : 0,
+          );
+          final first = await tick(store, parent, 10);
+          await other.refresh();
+          Future<void> cancel() async =>
+              expect((await other.undoOperations([first.id])).error, isNull);
+          if (!during) await cancel();
+          expect(store.visibleTaskRow(next(parent)), isNotNull);
+          var asked = 0;
+          final saved = await ChecklistCompletionCommand(store).complete(
+            next(parent),
+            completionInstant: DateTime.utc(2030, 5, 11),
+            localZoneId: 'UTC',
+            confirmUnfinished: (_) async {
+              asked++;
+              await cancel();
+              return true;
+            },
+            onPrepared: (_) => fail('Nothing to save.'),
+          );
+          expect(saved, isNull);
+          expect(asked, during ? 1 : 0);
+          expect(store.visibleTaskRow(next(parent)), isNull);
+          expect(store.visibleTaskRow(parent)!['completed'], isFalse);
+          expectRight(store);
+        } finally {
+          await other.close();
+          await store.close();
+        }
+      },
+      skip: library == null,
+    );
+  }
+
+  test('the order follows when an item changes the seed', () async {
+    final store = await open('a');
+    try {
+      await store.command(user, 'user.created', {'name': 'Synthetic Kim'});
+      final parent = await repeating(store, 'Synthetic', items: 1);
+      final other = await repeating(store, 'Synthetic other');
+      final first = await tick(store, parent, 10);
+      expect((await store.undoOperations([first.id])).error, isNull);
+      await store.moveBefore(other, parent);
+      await tick(store, parent, 12);
+      final child = next(parent);
+      List<Object?> order() => [
+        for (final row in store.rows)
+          if (row['id'] == child || row['id'] == other) row['id'],
+      ];
+      expect(order(), [other, child]);
+      await store.setChecklistCompleted(
+        store.checklistItems(child).single['id'] as String,
+        true,
+      );
+      // The first completion counts again, and its place was before the move.
+      expect(order(), [child, other]);
+      expectRight(store);
+    } finally {
+      await store.close();
+    }
+  }, skip: library == null);
+
   final seeds = int.parse(Platform.environment['UNTOUCHED_SEEDS'] ?? '6');
   for (var seed = 1; seed <= seeds; seed++) {
     test(
