@@ -171,8 +171,8 @@ void main() {
       expect(jsonEncode(warm.rows), jsonEncode(store.rows));
       expect(warm.unified!.decodedCacheReuses, records);
       expect(warm.unified!.decodedRecords, 0);
-      // The Task projection witness was invalidated by the write.
-      expect(warm.warmProjectionReuses, 0);
+      // The write renewed the Task projection proof with it.
+      expect(warm.warmProjectionReuses, 1);
       // And writes keep appending after this reopen.
       await addTask(warm, 'Synthetic after the reopen');
       final again = await open(await killedCopy(warm.unified!.profile.root));

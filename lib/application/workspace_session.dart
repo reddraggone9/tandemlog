@@ -136,7 +136,9 @@ class WorkspaceSession {
         await tasks.initializeSharedText();
       }
     } catch (_) {
-      await tasks?.close();
+      // Whatever failed may lie in the stored rows this open took over.
+      unified?.dropReusedTaskProjectionProof(quiet: true);
+      await tasks?.close(sealCache: false);
       await unified?.close();
       rethrow;
     }
@@ -186,9 +188,10 @@ class WorkspaceSession {
       }
       return WorkspaceSession._(unified, tasks, food, media, migrationError);
     } catch (_) {
+      unified.dropReusedTaskProjectionProof(quiet: true);
       await media?.close();
       await food?.close();
-      await tasks.close();
+      await tasks.close(sealCache: false);
       await unified.close();
       rethrow;
     }

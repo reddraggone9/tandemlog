@@ -201,7 +201,7 @@ class StartupDiagnostics(unittest.TestCase):
             profile.mkdir(); shared.mkdir(); epoch='22222222-2222-4222-8222-222222222222'
             (shared/'tandemlog-space.json').write_text(json.dumps({'epoch': epoch}))
             key=hashlib.sha256(f'{shared}#app5:{epoch}'.encode()).hexdigest()
-            task=json.dumps({'generation':6,'native':True,'manifest':'a'*64,'revision':'b'*64})
+            task=json.dumps({'generation':7,'native':True,'manifest':'a'*64,'events':3,'waiting':[]})
             with closing(sqlite3.connect(profile/'local.sqlite')) as db, db:
                 db.execute('CREATE TABLE profile_metadata(key TEXT PRIMARY KEY,value TEXT)')
                 binding=_synthetic_store(db,str(shared),epoch)
@@ -222,7 +222,7 @@ class StartupDiagnostics(unittest.TestCase):
             location=r'R:\synthetic\shared/data'
             self.assertNotEqual(str(PureWindowsPath(location)),location)
             key=hashlib.sha256(f'{location}#app5:{epoch}'.encode()).hexdigest()
-            task=json.dumps({'generation':6,'native':True,'manifest':'a'*64,'revision':'b'*64})
+            task=json.dumps({'generation':7,'native':True,'manifest':'a'*64,'events':3,'waiting':[]})
             with closing(sqlite3.connect(profile/'local.sqlite')) as db,db:
                 db.execute('CREATE TABLE profile_metadata(key TEXT PRIMARY KEY,value TEXT)')
                 db.executemany('INSERT INTO profile_metadata VALUES (?,?)',[

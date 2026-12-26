@@ -236,9 +236,10 @@ def inspect_stopped_witness(profile, folder, *, folder_location=None):
         result['taskProofSHA256'] = hashlib.sha256(task.encode()).hexdigest()
         try:
             value = json.loads(task)
-            result['taskProofShapeValid'] = (value.get('generation') == 6 and
-                value.get('native') is True and all(isinstance(value.get(field), str) and
-                re.fullmatch('[0-9a-f]{64}', value[field]) for field in ('manifest','revision')))
+            result['taskProofShapeValid'] = (value.get('generation') == 7 and
+                value.get('native') is True and isinstance(value.get('manifest'), str) and
+                bool(re.fullmatch('[0-9a-f]{64}', value['manifest'])) and
+                type(value.get('events')) is int and isinstance(value.get('waiting'), list))
         except (ValueError, AttributeError):
             pass
     return result

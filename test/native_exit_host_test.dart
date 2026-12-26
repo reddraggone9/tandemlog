@@ -144,7 +144,7 @@ void main() {
                 )['value']
                 as String,
           )['generation'],
-          6,
+          7,
         );
         // Probe the actual production-created keys in the stopped database,
         // rather than a Python fake fixture repeating the helper's key formula.
@@ -213,7 +213,7 @@ void main() {
   );
 
   testWidgets(
-    'an app in use holds a valid proof for the next start: after its first list, and again soon after a change',
+    'an app in use holds the proof for the next start with every change, and a start with nothing new writes nothing',
     (tester) async {
       final data = (await tester.runAsync(host.fixture))!;
       host.HostResources? resources;
@@ -231,12 +231,31 @@ void main() {
           () => proof(tasks)?.startsWith('{') ?? false,
           settle: false,
         );
+        // The database and its log. (An empty log is no write.)
+        Map<String, String> files() => {
+          for (final name in ['local.sqlite', 'local.sqlite-wal'])
+            if (File('${data.profile}/$name') case final file
+                when file.existsSync() && file.lengthSync() > 0)
+              name: base64.encode(file.readAsBytesSync()),
+        };
         for (final warm in [false, true]) {
+          final stored = files();
           await start(tester, data.profile);
           final state = tester.state(find.byType(TasksPage)) as dynamic;
           resources = host.hostResources(tester);
           final tasks = state.store as TaskStore;
           expect(tasks.warmProjectionReuses, warm ? 1 : 0);
+          if (warm) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(seconds: 1)),
+            );
+            await tester.pump();
+            final now = files();
+            expect(now.keys, stored.keys);
+            for (final name in stored.keys) {
+              expect(now[name] == stored[name], isTrue, reason: name);
+            }
+          }
           await sealed(tasks);
           final before = proof(tasks);
           var saved = false;
@@ -249,8 +268,7 @@ void main() {
           );
           await host.ready(tester, () => saved, settle: false);
           await tester.pump();
-          expect(proof(tasks), isNot(startsWith('{')));
-          await sealed(tasks);
+          expect(proof(tasks), startsWith('{'));
           expect(proof(tasks), isNot(before));
           expect(await exit(tester, state), AppExitResponse.exit);
           await unmount(tester);
