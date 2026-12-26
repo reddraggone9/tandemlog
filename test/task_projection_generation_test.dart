@@ -21,6 +21,9 @@ void main() {
     final folder = LocalLogFolder(
       (await Directory('${root.path}/data').create()).path,
     );
+    // Moves at every look at the clock, so an action that looks once less
+    // changes the hash below without changing how rows are computed: compare
+    // the rows with the stamps left out before bumping the generation.
     var tick = DateTime.utc(2030, 5, 1);
     final store = await openNativeFixtureStore(
       folder,
@@ -109,7 +112,7 @@ void main() {
     );
     expect(
       sha256.convert(utf8.encode(rows)).toString(),
-      '6496d32666115962e3f0881bb3469140b764cfbf84618951bba904ff9e200dbb',
+      '887ddc932cb2182c96dc9daebc2f5a94dee4363cdc1c7610f5e6204c3703094c',
       reason: 'Projected rows changed; see the top of this file.\n$rows',
     );
   });

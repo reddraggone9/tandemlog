@@ -1209,7 +1209,7 @@ class TaskStore {
         // the first-activity proof.
       } else if (delta.length == 1 &&
           _retractedSuccessor(event, ready) != null) {
-        // Its successor's new seed is checked after the replay.
+        // Its successor's text is checked after the replay.
       } else if (itemChange(event)) {
         kind = 'checklistItem';
       } else if ((event.type == 'task.operationUndone' &&
@@ -6387,26 +6387,10 @@ class TaskSemanticValidator {
           if (copies.isEmpty || copies.first.$1.id != selected) return null;
         }
       }
-      if (retracted.contains(entity)) {
-        final selected = store._successorSelection(
-          entity,
-          store.db.select(
-            "SELECT raw FROM ${store.tables.events} WHERE json_extract(semantic,'\$.data.successor.id')=? ORDER BY clock,writer,seq",
-            [entity],
-          ),
-          store.db
-              .select('SELECT raw FROM ${store.tables.events} WHERE entity=?', [
-                entity,
-              ])
-              .map(
-                (row) => store._recurringTextMemo.decodeCanonical(
-                  row['raw'] as String,
-                ),
-              )
-              .toList(),
-        );
-        if (!_ready!.contains(selected.seed.id)) return null;
-      } else if (birth == null &&
+      // An undone completion's successor needs no birth check: all its seeds
+      // are in the prior graph, which is ready as a whole.
+      if (birth == null &&
+          !retracted.contains(entity) &&
           !explicit &&
           firstActivity == null &&
           !store._hasReadyDerivedIdentity(

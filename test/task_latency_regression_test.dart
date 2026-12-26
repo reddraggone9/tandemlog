@@ -1190,6 +1190,14 @@ void main() {
           readyOracle.validate(store.unified!.snapshot.tasks.toList()),
           store.unified!.snapshot.readyTaskIds,
         );
+        // The marker isn't activity of the child, so Undo may rebind it too.
+        final beforeUndo = store.unified!.fullTaskReadinessRuns;
+        expect((await store.undoOperations([accepted.id])).error, isNull);
+        expect(store.unified!.fullTaskReadinessRuns, greaterThan(beforeUndo));
+        expect(
+          readyOracle.validate(store.unified!.snapshot.tasks.toList()),
+          store.unified!.snapshot.readyTaskIds,
+        );
       } finally {
         readyOracle.close();
       }

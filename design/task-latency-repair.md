@@ -427,6 +427,32 @@ one redundant preparation scan; it does not claim all history-scaled work is gon
 Owner-log byte concatenation remains a separate representation issue requiring
 its own correctness/growth gates, not an integrity-guarantee exception.
 
+## First action on an untouched next occurrence (2026-12-26)
+
+A tick is safe once its record is in the log file; until then an app that
+Android ends has lost it. The usual repeating task is a next occurrence nobody
+has touched, so it has no record of its own. The point check took that for an
+unproven birth, and every such tick checked the whole history first: on a
+Pixel 6a with 5,200 records the record reached the file 1.4 s after the tap,
+0.7 s of that in this check. The benchmark's recurring family completes a task
+it has just created, which has a birth record, and never showed it.
+
+- Completing, deleting or moving such an occurrence (or moving a task before
+  it) carries a proof of the seed it already had, as first edits did. Its first
+  activity protects the earliest seed, so nothing older changes. An occurrence
+  that stems from a later completion still takes the whole check.
+- Undo of a repeating completion may change the seed of its successor. Nothing
+  older depends on that unless the seed is protected (then it stays) or a
+  retained marker names it (then the whole check runs).
+- One completion reads the folder once before it is reserved, not four times:
+  the store refreshes, then builds from that state. The user's question about
+  unfinished items is asked on a fresh reading and its answer compared again.
+- The text history of a completed task is resolved once per completion.
+- `projectOrder` relinks places instead of searching the whole list per move.
+- The manual order follows whenever a row's creation stamp changes. Before,
+  activity on an occurrence's checklist could change its seed and leave the
+  order as it was until the next completion or move.
+
 ## Opt-in cost accounting and snapshot representation reuse
 
 The cloud handoff's proposed native SQLite statement hook could not run against
