@@ -48,7 +48,18 @@ void main() {
   var copies = 0;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('start-proof-');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() async {
+      // Windows refuses to delete an open file; notice it on Linux as well.
+      final left = <String>[
+        if (Platform.isLinux)
+          await for (final fd in Directory('/proc/self/fd').list())
+            if (await fd.resolveSymbolicLinks().catchError((_) => '')
+                case final file when file.startsWith(root.path))
+              file,
+      ];
+      await root.delete(recursive: true);
+      expect(left, isEmpty, reason: 'still open');
+    });
     folder = _Folder((await Directory('${root.path}/data').create()).path);
     person = const Uuid().v4();
   });
@@ -367,8 +378,11 @@ void main() {
 
   group('a wrong copy is not used:', () {
     late TaskStore store;
-    setUp(() async => store = await withTasks());
-    tearDown(() => store.close());
+    setUp(() async {
+      store = await withTasks();
+      // Not tearDown: that runs after the folder is deleted.
+      addTearDown(() => store.close());
+    });
     void forge() => store.db.execute(
       "UPDATE ${store.tables.views} SET raw=json_set(raw,'\$.title','Forged') WHERE rowid IN (SELECT max(rowid) FROM ${store.tables.views})",
     );
