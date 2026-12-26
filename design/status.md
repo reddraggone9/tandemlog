@@ -64,7 +64,10 @@ anonymous public checks passed. [Evidence](../evidence/stable-2026.12.1/README.m
 a drop is In progress again; a planned show counts what its people watched from
 the day they planned it ([media.md](media.md) "The day of planning"); when one drops
 a show shared with someone, it waits in the other's Solo backlog too; a save no
-longer copies the large Food indexes or walks this installation's whole chain. The
+longer copies the large Food indexes or walks this installation's whole chain; the proof
+that stored Task rows are right is written with each change instead of after it, so
+a start without new records writes nothing and a kill right after a change costs no
+rebuild ([history-store.md](history-store.md) "Task projection proof"). The
 history format is unchanged.
 
 ## Commands
