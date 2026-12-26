@@ -671,8 +671,9 @@ class TaskStore {
   // cannot rebind an old ready dependency; ambiguous/protected cases fall back.
   Map<String, String>? _recurringActionSeeds(
     List<LogEvent> delta,
-    Set<String> ready,
-  ) {
+    Set<String> ready, {
+    Map<String, _FirstDerivedTextSeed> firstActivitySeeds = const {},
+  }) {
     if (delta.length != 1) return null;
     final event = delta.single;
     if (!const {
@@ -687,7 +688,8 @@ class TaskStore {
       [event.entity],
     );
     if (!parentBirths.any((row) => ready.contains(row['id'])) &&
-        !_hasReadyDerivedIdentity(event.entity, 'task', ready)) {
+        !_hasReadyDerivedIdentity(event.entity, 'task', ready) &&
+        firstActivitySeeds[event.entity]?.kind != 'task') {
       return null;
     }
     final parent = db.select('SELECT raw FROM ${tables.views} WHERE id=?', [
@@ -784,6 +786,7 @@ class TaskStore {
     String kind,
     Set<String> ready, {
     bool allowExplicit = false,
+    bool allowDeleted = false,
   }) {
     final rows = db.select('SELECT raw FROM ${tables.views} WHERE id=?', [
       entity,
@@ -793,7 +796,7 @@ class TaskStore {
     final parent = state['parent'];
     if (state['kind'] != kind ||
         parent != null && parent is! String ||
-        state['deleted'] == true ||
+        state['deleted'] == true && !allowDeleted ||
         state['successorSuppressed'] == true ||
         state['textUnavailable'] != null ||
         state['textInheritancePending'] == true) {
@@ -902,6 +905,11 @@ class TaskStore {
   ) {
     if (delta.length != 1) return null;
     final event = delta.single;
+    if (_firstWholeTaskActionSeeds(event, ready) case final proof?) {
+      return _settledActionTargets(delta, ready, firstActivitySeeds: proof)
+          ? proof
+          : null;
+    }
     final pureText =
         event.type == 'task.textEdited' &&
         event.data.length == 1 &&
@@ -964,12 +972,77 @@ class TaskStore {
         : null;
   }
 
+  /// Completing, deleting or moving a task, where the task (or the task it is
+  /// put before) is a next occurrence nobody has touched yet: the usual state
+  /// of a repeating task. The action protects the occurrence's earliest seed,
+  /// which is the seed it already had, so no older action's birth changes.
+  Map<String, _FirstDerivedTextSeed>? _firstWholeTaskActionSeeds(
+    LogEvent event,
+    Set<String> ready,
+  ) {
+    if (!isTaskCompletion(event.type) &&
+        event.type != 'task.deleted' &&
+        event.type != 'task.moved') {
+      return null;
+    }
+    final before = event.type == 'task.moved' ? event.data['before'] : null;
+    final proof = <String, _FirstDerivedTextSeed>{};
+    for (final target in {event.entity, if (before is String) before}) {
+      // Own activity decides by itself: see _hasReadyDerivedIdentity.
+      if (db.select('SELECT 1 FROM ${tables.events} WHERE entity=? LIMIT 1', [
+        target,
+      ]).isNotEmpty) {
+        continue;
+      }
+      final seed = _firstDerivedTextSeed(target, 'task', ready);
+      if (seed == null) return null;
+      proof[target] = seed;
+    }
+    return proof.isEmpty ? null : Map.unmodifiable(proof);
+  }
+
+  /// The next occurrence whose seed an Undo of a repeating task's completion
+  /// may change, when nothing older depends on which seed that is: activity
+  /// of its own, on its checklist or a move before it protects the earliest
+  /// seed whatever is undone; a retained marker doesn't, so it is excluded.
+  String? _retractedSuccessor(LogEvent event, Set<String> ready) {
+    final completion = event.data['completion'];
+    if (event.type != 'task.recurringCompletionUndone' ||
+        event.data.length != 1 ||
+        !ready.contains(completion)) {
+      return null;
+    }
+    final rows = db.select('SELECT raw FROM ${tables.events} WHERE id=?', [
+      completion,
+    ]);
+    if (rows.length != 1) return null;
+    final target = _recurringTextMemo.decodeCanonical(
+      rows.single['raw'] as String,
+    );
+    final successor = (target.data['successor'] as Map?)?['id'];
+    if (target.entity != event.entity || successor is! String) return null;
+    return db.select(
+          "SELECT 1 FROM ${tables.events} WHERE json_extract(semantic,'\$.data.retainedSuccessor.id')=? LIMIT 1",
+          [successor],
+        ).isEmpty
+        ? successor
+        : null;
+  }
+
   bool _settledActionTargets(
     List<LogEvent> delta,
     Set<String> ready, {
     Map<String, _FirstDerivedTextSeed> firstActivitySeeds = const {},
   }) {
-    if (_recurringActionSeeds(delta, ready) != null) return true;
+    final recurring = _recurringActionSeeds(
+      delta,
+      ready,
+      firstActivitySeeds: firstActivitySeeds,
+    );
+    // An untouched task was never completed, so its successor has no seed yet.
+    if (recurring != null) {
+      return firstActivitySeeds.isEmpty || recurring.isEmpty;
+    }
     if (delta.isEmpty) return false;
     final groups = <String, List<LogEvent>>{};
     for (final event in delta) {
@@ -1120,7 +1193,11 @@ class TaskStore {
       } else if (simpleCompletion(event) ||
           event.type == 'task.deleted' && event.data.isEmpty ||
           taskMove(event)) {
-        // Explicit ready Task birth below excludes first derived activity.
+        // The birth check below needs a ready birth, own ready activity or
+        // the first-activity proof.
+      } else if (delta.length == 1 &&
+          _retractedSuccessor(event, ready) != null) {
+        // Its successor's new seed is checked after the replay.
       } else if (itemChange(event)) {
         kind = 'checklistItem';
       } else if ((event.type == 'task.operationUndone' &&
@@ -6228,10 +6305,14 @@ class TaskSemanticValidator {
         }
       }
     }
+    final retracted = {
+      for (final event in delta) ?store._retractedSuccessor(event, _ready!),
+    };
     for (final entity in {
       ...delta.map((e) => e.entity),
       ...derived.keys,
       ...firstActivitySeeds.keys,
+      ...retracted,
     }) {
       final rows = store.db.select(
         'SELECT raw FROM ${store.tables.views} WHERE id=?',
@@ -6253,6 +6334,7 @@ class TaskSemanticValidator {
                 firstActivity.kind,
                 _ready!,
                 allowExplicit: firstActivity.explicit,
+                allowDeleted: true,
               ) !=
               firstActivity) {
         return null;
@@ -6276,7 +6358,26 @@ class TaskSemanticValidator {
           if (copies.isEmpty || copies.first.$1.id != selected) return null;
         }
       }
-      if (birth == null &&
+      if (retracted.contains(entity)) {
+        final selected = store._successorSelection(
+          entity,
+          store.db.select(
+            "SELECT raw FROM ${store.tables.events} WHERE json_extract(semantic,'\$.data.successor.id')=? ORDER BY clock,writer,seq",
+            [entity],
+          ),
+          store.db
+              .select('SELECT raw FROM ${store.tables.events} WHERE entity=?', [
+                entity,
+              ])
+              .map(
+                (row) => store._recurringTextMemo.decodeCanonical(
+                  row['raw'] as String,
+                ),
+              )
+              .toList(),
+        );
+        if (!_ready!.contains(selected.seed.id)) return null;
+      } else if (birth == null &&
           !explicit &&
           firstActivity == null &&
           !store._hasReadyDerivedIdentity(
