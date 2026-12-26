@@ -1108,6 +1108,13 @@ class MediaPageState extends State<MediaPage> {
         if (s.person == person && r.playthrough.slots.contains(s.id))
           s: ?v.nextInSlot(s),
     };
+    final moves =
+        mediaCompany(r.playthrough, person) == MediaCompany.together &&
+        sharedToMove(widget.state, e.id, person) != null;
+    final others = joinValues([
+      for (final p in r.playthrough.everyone)
+        if (p != person) _name(p),
+    ]);
     final choice = await showMediaMenu<String>(
       context,
       items: [
@@ -1118,6 +1125,14 @@ class MediaPageState extends State<MediaPage> {
           key: const ValueKey('media-menu-played'),
         ),
         const MediaMenuItem('open', 'Open', icon: Icons.open_in_new),
+        if (moves)
+          MediaMenuItem(
+            'solo',
+            'Move to Solo',
+            icon: Icons.swap_horiz,
+            subtitle: others.isEmpty ? null : 'You go on without $others',
+            key: const ValueKey('media-menu-solo'),
+          ),
         for (final MapEntry(key: s, value: n) in after.entries)
           MediaMenuItem(
             s.id,
@@ -1134,6 +1149,17 @@ class MediaPageState extends State<MediaPage> {
     }
     if (choice == 'played') await _playedToday(e);
     if (choice == 'open') _open(e);
+    if (choice == 'solo') {
+      await _apply(
+        'Move ${e.title} to Solo',
+        (s) => moveToSoloChanges(
+          s,
+          e.id,
+          person: person,
+          household: widget.people.keys,
+        ),
+      );
+    }
   }
 
   String _rowTitle(MediaBacklogRow r) => r.entry?.title ?? r.run!.list.name;

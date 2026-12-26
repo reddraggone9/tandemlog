@@ -806,7 +806,7 @@ List<MediaChange> dropChanges(
         state,
         e,
         person,
-        'Solo',
+        who.length > 1 ? 'Together' : 'Solo',
         ending: who,
         household: household,
       ),
@@ -816,7 +816,14 @@ List<MediaChange> dropChanges(
       ? _onlyActive(e, person)
       : e.playthroughs.where((x) => x.id == playthroughId).firstOrNull;
   if (p == null) throw const MediaInputFailure('Nothing to drop.');
-  final waits = [
+  return [
+    ..._dropped(
+      state,
+      e,
+      p,
+      person: person,
+      date: _dropDay(e, p.everyone, date),
+    ),
     if (p.who.contains(person))
       ..._rowAfterDrop(
         state,
@@ -828,46 +835,7 @@ List<MediaChange> dropChanges(
         alone: _ownViewing(e, p),
       ),
   ];
-  return [
-    ..._dropped(
-      state,
-      e,
-      p,
-      person: person,
-      date: _dropDay(e, p.everyone, date),
-    ),
-    ...waits,
-    ..._othersAfterDrop(state, e, p, person, waits, p.who),
-  ];
 }
-
-/// The Solo rows of the others in shared viewing [p] of show or season [e] that
-/// [person] drops, who would have it nowhere: it waits for [person] in a row
-/// that isn't theirs. [waits]: what the drop does to rows already; [who]: whose
-/// viewing it is as dropped (an edit can take someone out of it).
-List<MediaChange> _othersAfterDrop(
-  MediaState state,
-  MediaEntry e,
-  MediaPlaythrough p,
-  String person,
-  List<MediaChange> waits,
-  Iterable<String> who,
-) => [
-  if (_isShow(e) &&
-      !waits.any(
-        (c) => c.family == 'queue.edit' && c.value['queue'] == 'Together',
-      ))
-    for (final x in who)
-      if (x != person &&
-          !e.watchedAllBy(x) &&
-          !e.activesOf(x).any((q) => q.id != p.id) &&
-          !mediaQueues.any(
-            (q) =>
-                state.queue(x, q)?.positionOf(e.id) != null ||
-                state.waitsIn(e, x, q),
-          ))
-        queueAddChange(state, x, 'Solo', e.id, kind: 'entry'),
-];
 
 /// The day a Drop on [date] is stored with: never before the last episode
 /// [people] watched of show or season [e], which a source in another time zone
@@ -886,9 +854,8 @@ String? _dropDay(MediaEntry e, Iterable<String> people, String? date) {
 bool _ownViewing(MediaEntry e, MediaPlaythrough p) =>
     _isShow(e) && !p.cameBack && p.started != null && p.everyone.length == 1;
 
-/// [person] drops [show] on the page of its [season]. While a viewing of the
-/// show is stored this is theirs alone, though a mark there counts for all of
-/// its people: someone else in it goes on with it, or has finished it.
+/// [person] drops [show] on the page of its [season]: as on the show's own
+/// page, for everyone in the viewing.
 List<MediaChange> _dropShowOf(
   MediaState state,
   MediaEntry season,
@@ -902,19 +869,6 @@ List<MediaChange> _dropShowOf(
   final p = state.watchingOf(show, person) != null
       ? null
       : going.where((p) => p.everyone.length == 1).firstOrNull ?? going.first;
-  final goesOn =
-      p != null &&
-      p.everyone.any(
-        (x) =>
-            x != person &&
-            show.endsByItself(
-                  who: [x],
-                  started: p.started,
-                  id: p.id,
-                  recorded: p.recorded,
-                ) ==
-                null,
-      );
   return [
     // The season's own finish, brought back by new episodes, stays one.
     ..._keptFinishes(state, season, [person]),
@@ -922,48 +876,14 @@ List<MediaChange> _dropShowOf(
     if (state.stoppedWatching(show, person) &&
         state.queue(person, 'Solo')?.positionOf(season.id) != null)
       queueRemoveChange(state, person, 'Solo', season.id),
-    if (!goesOn)
-      ...dropChanges(
-        state,
-        show.id,
-        person: person,
-        date: date,
-        playthroughId: p?.id,
-        household: household,
-      )
-    else ...[
-      if (p.cameBack)
-        ..._keptFinishes(state, show, [person])
-      else
-        playthroughChange(state, show.id, _without(p, {person})),
-      playthroughChange(state, show.id, {
-        // No start: one of theirs alone would pass for a rewatch.
-        ..._ended(
-          'dropped',
-          who: [person],
-          like: p,
-          finished: _dropDay(show, [person], date),
-          level: 'unknown',
-        ),
-        'watchers': <String>[],
-      }),
-      if (p.who.contains(person))
-        ..._rowAfterDrop(
-          state,
-          show,
-          person,
-          'Solo',
-          // The show's shared row is hidden while the other one goes on in a
-          // viewing somebody started; a list there isn't.
-          places:
-              !p.recorded &&
-                  state.queue(person, 'Together')?.positionOf(show.id) != null
-              ? const ['Solo']
-              : mediaQueues,
-          ending: p.cameBack ? [person] : const [],
-          household: household,
-        ),
-    ],
+    ...dropChanges(
+      state,
+      show.id,
+      person: person,
+      date: date,
+      playthroughId: p?.id,
+      household: household,
+    ),
   ];
 }
 
@@ -1047,9 +967,10 @@ List<MediaChange> _dropped(
 
 /// Where [e] waits once [person] dropped it: the row it has, or a list with it
 /// left to watch, else a new row in [queue]. [ending]: whose earlier finishes
-/// the same action stores; [places]: the queues it can wait in. One they had
-/// stopped watching is in the backlog already: Drop takes its Solo row out
-/// (request 2026-12-23). [alone]: what is dropped was a viewing of their own,
+/// the same action stores. One they had stopped watching is in the backlog
+/// already: Drop takes its Solo row out (request 2026-12-23). What was shared
+/// gets no Solo row, for anyone (request 2026-12-26: "Let's not do that"): that
+/// is [moveToSoloChanges]. [alone]: what is dropped was a viewing of their own,
 /// which a Together row that is done doesn't wait for ([MediaState.rowDone]).
 List<MediaChange> _rowAfterDrop(
   MediaState state,
@@ -1057,7 +978,6 @@ List<MediaChange> _rowAfterDrop(
   String person,
   String queue, {
   Iterable<String> ending = const [],
-  Iterable<String> places = mediaQueues,
   Iterable<String> household = const [],
   bool alone = false,
 }) {
@@ -1088,7 +1008,7 @@ List<MediaChange> _rowAfterDrop(
   // A row that counts from a day no longer waits once such a finish is of that
   // day or later: what was dropped does, so the row goes on without the day.
   final undated = [
-    for (final q in places)
+    for (final q in mediaQueues)
       if (!(alone && q == 'Together'))
         if (state.queue(person, q) case final queue?)
           for (final r in queue.rows)
@@ -1115,7 +1035,7 @@ List<MediaChange> _rowAfterDrop(
     ];
   }
   if (undated.isNotEmpty) return undated;
-  if (places.any(
+  if (mediaQueues.any(
     (q) => waits(q) || _isShow(e) && state.waitsIn(e, person, q, kept: kept),
   )) {
     return const [];
@@ -1147,7 +1067,7 @@ List<MediaChange> editPlaythroughChanges(
   if (p != null && to == 'dropped' && fields['finished'] == state.today) {
     fields = {...fields, 'finished': _dropDay(e, p.everyone, state.today)};
   }
-  // It waits where Drop would have it wait, for each of them.
+  // It waits where Drop would have it wait.
   final waits = <MediaChange>[];
   if (p != null &&
       _isShow(e) &&
@@ -1170,10 +1090,6 @@ List<MediaChange> editPlaythroughChanges(
         alone: _ownViewing(e, p),
       ),
     );
-    final who = (fields['who'] as List?)?.cast<String>() ?? p.who;
-    waits.addAll([
-      ..._othersAfterDrop(state, e, p, first, waits, who.where(p.who.contains)),
-    ]);
   }
   if (p == null || !_isShow(e) || !p.cameBack || to != 'dropped') {
     return [
@@ -2532,7 +2448,9 @@ MediaChange queueAddChange(
 }
 
 /// Move a row from [person]'s [from] queue to the top of their [to] queue
-/// as one action; a run also moves (its queue and owner change with it).
+/// as one action; a run also moves (its queue and owner change with it). A row
+/// that counts from a day still does there. Out of Together a title takes along
+/// what they share of it ([moveToSoloChanges]).
 List<MediaChange> moveToQueueChanges(
   MediaState state,
   String person,
@@ -2542,17 +2460,166 @@ List<MediaChange> moveToQueueChanges(
   Iterable<String> household = const [],
 }) {
   final remove = queueRemoveChange(state, person, from, target);
-  final kind = state
+  final row = state
       .queueRows(person, from)
-      .firstWhere((r) => r.target == target)
-      .kind;
+      .firstWhere((r) => r.target == target);
+  if (to == 'Solo' && sharedToMove(state, target, person) != null) {
+    return moveToSoloChanges(
+      state,
+      target,
+      person: person,
+      household: household,
+    );
+  }
   return [
     remove,
-    queueAddChange(state, person, to, target, kind: kind, household: household),
-    if (kind == 'run' && state.run(target) != null)
+    queueAddChange(
+      state,
+      person,
+      to,
+      target,
+      kind: row.kind,
+      since: row.since,
+      household: household,
+    ),
+    if (row.kind == 'run' && state.run(target) != null)
       runChange(
         target,
         values: runOwnerValues(state, person, to, household: household),
+      ),
+  ];
+}
+
+/// What [person] can move to Solo from the row or page of [entry]
+/// ([moveToSoloChanges]): the viewing or playthrough they share, going, or the
+/// row it has in the Together backlog. On a season's page that can be its
+/// show's. Null: nothing shared, or they have one of their own going already.
+({MediaEntry entry, MediaPlaythrough? going})? sharedToMove(
+  MediaState state,
+  String entry,
+  String person,
+) {
+  final e = state.entries[entry];
+  if (e == null || e.deleted) return null;
+  for (final x in [
+    e,
+    if (e.type == 'Season') ?state.watchedAsPartOf(e, person),
+  ]) {
+    if (x
+        .activesOf(person)
+        .any(
+          (p) => !p.recorded && mediaCompany(p, person) == MediaCompany.solo,
+        )) {
+      continue;
+    }
+    final all = [
+      ...x.activesOf(person),
+      for (final p in state.goingOf(x, person))
+        if (p.derived) p,
+    ];
+    final going = all
+        .where((p) => mediaCompany(p, person) == MediaCompany.together)
+        .firstOrNull;
+    if (going != null ||
+        state
+            .view(person)
+            .backlog('Together')
+            .any((r) => r.row.target == x.id)) {
+      return (entry: x, going: going);
+    }
+  }
+  return null;
+}
+
+/// [person] goes on with [entry] alone (request 2026-12-26; design/media.md §3
+/// "Move to Solo"): the viewing or playthrough they share, going or planned,
+/// becomes theirs, and what waits in the Together backlog waits in their Solo
+/// backlog. Nothing is said for the others: what they watched stays theirs, and
+/// they get no row and no end they didn't choose.
+List<MediaChange> moveToSoloChanges(
+  MediaState state,
+  String entry, {
+  required String person,
+  Iterable<String> household = const [],
+}) {
+  final shared = sharedToMove(state, entry, person);
+  if (shared == null) {
+    throw const MediaInputFailure('Nothing shared to move to Solo.');
+  }
+  final e = shared.entry, going = shared.going;
+  // In progress, not one that new episodes brought back and they left there.
+  final now =
+      going != null && state.goingOf(e, person).any((p) => p.id == going.id);
+  final queue = state.queue(person, 'Together');
+  final row = queue?.rows.where((r) => r.target == e.id).firstOrNull;
+  final alone = {
+    'who': [person],
+    'watchers': <String>[],
+    'with': null,
+  };
+  final plan = e.plannedOf(person);
+  final lent = going == null
+      ? const <String, String>{}
+      : state.viewingOf(e, person, run: going, itself: true)?.lentTo(person) ??
+            const <String, String>{};
+  return [
+    // Where they are, it is by the others' watches too: theirs from now on.
+    if (lent.isNotEmpty)
+      ?editEntryChange(
+        state,
+        e.id,
+        manual: {
+          'watches': {
+            for (final MapEntry(key: x, value: day) in lent.entries)
+              mediaWatchKey(person, day, x): true,
+          },
+        },
+      ),
+    if (going != null && going.derived)
+      // A row or a list had them watch it again: from its day on, alone.
+      playthroughChange(
+        state,
+        e.id,
+        _ended(
+          'inProgress',
+          who: [person],
+          started: state.passOf(e, person)?.since,
+          finished: null,
+          level: 'unknown',
+        ),
+      )
+    else if (going != null) ...[
+      // Finished together before new episodes came: that stays, for each.
+      if (_isShow(e) && going.cameBack)
+        if (going.everyone.difference({person}) case final others
+            when others.isNotEmpty)
+          playthroughChange(state, e.id, _finishOf(going, others)),
+      playthroughChange(state, e.id, {'id': going.id, ...alone}),
+      ..._twinsOf(state, e, going, person),
+    ],
+    if (plan != null && mediaCompany(plan, person) == MediaCompany.together)
+      playthroughChange(state, e.id, {'id': plan.id, ...alone}),
+    if (row != null)
+      queueRemoveChange(state, person, 'Together', e.id)
+    else if (_isShow(e))
+      // Said there too, or the evenings they shared would put it among the
+      // others' own ([MediaState.takenOut]).
+      queueChange(
+        queuePeople(state, person, 'Together', household: household),
+        'Together',
+        [
+          {'target': e.id, 'kind': 'entry', 'position': 0, 'removed': true},
+        ],
+      ),
+    if (!now)
+      queueAddChange(
+        state,
+        person,
+        'Solo',
+        e.id,
+        kind: 'entry',
+        since: row?.since,
+        household: household,
       ),
   ];
 }

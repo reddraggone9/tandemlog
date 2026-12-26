@@ -2020,6 +2020,18 @@ class MediaViewing {
   Set<String> seenBy(String person) =>
       _counted.containsKey(person) ? _inSeason(together) : of(person);
 
+  /// The episodes that count for [person] by someone else's watch since its
+  /// start, whose may be the only one recorded, with the day of that.
+  Map<String, String> lentTo(String person) {
+    final own = of(person);
+    return {
+      for (final x in seenBy(person))
+        if (!own.contains(x))
+          for (final MapEntry(key: p, value: q) in _people.entries)
+            if (p != person) x: ?q.since[x],
+    };
+  }
+
   /// Everyone has watched all [total] episodes.
   bool _whole(int total) {
     bool full(Set<String> x) =>
@@ -3876,7 +3888,8 @@ class MediaState {
 
   /// Whether [person] watched an episode of [e] in the last three months.
   /// Alone ([solo]), what waits in the Together backlog, itself or in a list's
-  /// run there, only counts by an episode they watched without the others.
+  /// run there, only counts by an episode they watched without the others; so
+  /// does what was taken out of it ([takenOut]) and is in no viewing of theirs.
   bool _lately(MediaEntry e, String person, {required bool solo}) =>
       _latelySeen.putIfAbsent((e.id, person, solo), () {
         final lately = [
@@ -3892,7 +3905,10 @@ class MediaState {
           for (final x in queue(person, 'Together')?.people ?? const <String>[])
             if (x != person) x,
         };
-        if (!solo || others.isEmpty || !waitsIn(e, person, 'Together')) {
+        if (!solo ||
+            others.isEmpty ||
+            !waitsIn(e, person, 'Together') &&
+                (e.activesOf(person).isNotEmpty || !takenOut(e, person))) {
           return true;
         }
         final together = {
@@ -3902,6 +3918,34 @@ class MediaState {
         return !mine.every((w) => together.contains((w.day, w.episode)));
       });
   final _latelySeen = <(String, String, bool), bool>{};
+
+  /// Whether show or season [e], or its show, was taken out of the Together
+  /// backlog of [person], by Remove or because one of them goes on alone
+  /// (Move to Solo): the evenings they shared don't make it anyone's own.
+  bool takenOut(MediaEntry e, String person) {
+    final q = queue(person, 'Together');
+    return q != null &&
+        [
+          e,
+          if (e.type == 'Season') ?_showOf(e),
+        ].any((x) => q.hasRow(x.id) && q.positionOf(x.id) == null);
+  }
+
+  /// Whether [person] watched every episode of [e] they have seen with one of
+  /// the others who share their Together backlog.
+  bool _onlyShared(MediaEntry e, String person) {
+    final people = queue(person, 'Together')?.people ?? const <String>[];
+    final others = {
+      for (final w in e.watches)
+        if (w.person != person && people.contains(w.person)) (w.day, w.episode),
+    };
+    return e.watches.every(
+      (w) =>
+          w.person != person ||
+          w.episode == null ||
+          others.contains((w.day, w.episode)),
+    );
+  }
 
   /// Whether show or season [e] waits in [person]'s [queue]: a row of it, or a
   /// run there with it left to watch; a season or an episode counts for its
@@ -4497,7 +4541,8 @@ class MediaPersonView {
   /// The shows and seasons this person watched partway, without a run, and
   /// stopped ([MediaState.watchingNow]) that nothing keeps a place for: no
   /// row of theirs (shown or taken out), and none of their runs or the
-  /// Together backlog waits for them. Rows at the end of their Solo backlog,
+  /// Together backlog waits for them. One taken out of Together that they only
+  /// watched with the others isn't theirs to go on with ([MediaState.takenOut]). Rows at the end of their Solo backlog,
   /// the last watched first; worked out, never stored, until one is moved. A
   /// season stands under its show while the show itself is somewhere.
   late final List<MediaQueueRow> stopped = () {
@@ -4519,6 +4564,7 @@ class MediaPersonView {
           for (final e in state.visible)
             if (state.stoppedWatching(e, person) &&
                 q?.hasRow(e.id) != true &&
+                !(state.takenOut(e, person) && state._onlyShared(e, person)) &&
                 !(e.type == 'Season' &&
                     state
                         .showEntriesOf(e)

@@ -1,0 +1,614 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tandemlog/media/media_changes.dart';
+import 'package:tandemlog/media/media_episode_guide.dart';
+import 'package:tandemlog/media/media_page.dart';
+import 'package:tandemlog/media/media_record.dart';
+import 'package:tandemlog/media/media_state.dart';
+import 'package:tandemlog/media/ui/media_entry_page.dart';
+import 'package:tandemlog/presentation/tandemlog_theme.dart';
+
+import 'food_expiry_guidance_test.dart' show loadSdkRoboto;
+import 'support/media_ops.dart';
+import 'support/ux_capture.dart';
+
+// Dropping what two people share leaves nobody a Solo row; Move to Solo is the
+// deliberate way to go on alone (design/media.md §3 "Move to Solo"). Invented
+// household (Kim, Dana) and titles.
+
+const _both = [kim, dana];
+const _today = '2026-12-16';
+
+List<String> _eps(int to, {int season = 1, int from = 1}) => [
+  for (var n = from; n <= to; n++) 's${season}e$n',
+];
+
+/// Kelp Street, two seasons of 6, on 2026-12-16.
+class _Show {
+  _Show() {
+    show = ops.add(
+      'Kelp Street',
+      type: 'Show',
+      auto: {
+        'episodes': 12,
+        'released': '2020-01-01',
+        'ids': {'tmdb': 'tv:41'},
+      },
+    );
+    season = ops.add(
+      'Kelp Street: Season 1',
+      type: 'Season',
+      auto: {
+        'episodes': 6,
+        'released': '2020-01-01',
+        'ids': {'tmdb': 'tv/41/season/1'},
+      },
+    );
+  }
+  final ops = MediaOps(today: _today);
+  late final String show, season;
+
+  MediaState get s => ops.state;
+  MediaEntry get e => s.entries[show]!;
+
+  void start([String day = '2026-12-01']) => ops.apply(
+    (s) => startChanges(s, show, person: kim, who: _both, started: day),
+  );
+  void row([String queue = 'Together', String person = kim]) => ops.apply(
+    (s) => queueEntryChanges(s, person, queue, show, household: _both),
+  );
+  void watch(List<String> episodes, String day, [List<String> who = _both]) =>
+      ops.apply(
+        (s) => watchChanges(
+          s,
+          show,
+          person: who.first,
+          who: who,
+          episodes: episodes,
+          day: day,
+        ),
+      );
+
+  /// As a source records it: on [person]'s account only.
+  void source(List<String> episodes, String day, String person) => ops.apply(
+    (s) => [
+      ?editEntryChange(
+        s,
+        show,
+        manual: {
+          'watches': {
+            for (final x in episodes) mediaWatchKey(person, day, x): true,
+          },
+        },
+      ),
+    ],
+  );
+  void drop([String? entry]) => ops.apply(
+    (s) => dropChanges(
+      s,
+      entry ?? show,
+      person: kim,
+      date: _today,
+      household: _both,
+    ),
+  );
+  List<MediaRecord> move([String? entry]) => ops.apply(
+    (s) => moveToSoloChanges(s, entry ?? show, person: kim, household: _both),
+  );
+
+  /// All a person's lists show of it.
+  List<String> lists([String person = kim]) => [
+    for (final g in s.view(person).inProgress)
+      for (final r in g.rows) 'In progress ${g.company.name} ${r.entry.title}',
+    for (final q in mediaQueues)
+      for (final r in s.view(person).backlog(q))
+        '$q ${r.run?.list.name ?? r.entry!.title}',
+  ];
+  int? count([String person = kim]) => s.watchedNow(e, person)?.watched;
+}
+
+class _Guide implements MediaEpisodeSource {
+  @override
+  bool get canLoad => true;
+  @override
+  Future<List<MediaGuideSeason>?> seasons(int show) async => const [
+    MediaGuideSeason(1, 6),
+    MediaGuideSeason(2, 6),
+  ];
+  @override
+  Future<List<MediaGuideEpisode>?> episodes(int show, int season) async => [
+    for (var n = 1; n <= 6; n++) MediaGuideEpisode(n),
+  ];
+}
+
+void main() {
+  setUpAll(() async {
+    await loadSdkRoboto();
+    await loadUxIcons();
+  });
+
+  group('dropping what is shared', () {
+    test('a Solo row of the one who drops it is no reason for another', () {
+      for (final who in _both) {
+        for (final edited in [false, true]) {
+          final x = _Show()
+            ..row('Solo', who)
+            ..start()
+            ..watch(_eps(2), '2026-12-10');
+          if (edited) {
+            x.ops.apply(
+              (s) => editPlaythroughChanges(s, x.show, {
+                'id': x.e.playthroughs.single.id,
+                'state': 'dropped',
+                'finished': _today,
+              }),
+            );
+          } else {
+            x.drop();
+          }
+          final other = who == kim ? dana : kim;
+          expect(x.lists(who), contains('Solo Kelp Street'));
+          expect(
+            x.lists(other).where((r) => !r.startsWith('Together')),
+            isEmpty,
+            reason: '$who, edited: $edited',
+          );
+          for (final p in _both) {
+            expect(x.s.view(p).dropped, hasLength(1));
+            expect(x.s.view(p).inProgress, isEmpty);
+          }
+        }
+      }
+    });
+
+    test('on the page of a season too: dropped for both, Solo for nobody', () {
+      for (final row in [false, true]) {
+        final x = _Show();
+        if (row) x.row();
+        x
+          ..start()
+          ..watch(_eps(2), '2026-12-10')
+          ..drop(x.season);
+        for (final p in _both) {
+          expect(x.lists(p), ['Together Kelp Street']);
+          expect(x.s.view(p).dropped, hasLength(1));
+        }
+      }
+    });
+
+    test('a viewing of their own still goes back to their Solo backlog', () {
+      final x = _Show();
+      x.ops.apply(
+        (s) =>
+            startChanges(s, x.show, person: kim, who: [kim], started: _today),
+      );
+      x.drop();
+      expect(x.lists(), ['Solo Kelp Street']);
+      expect(x.lists(dana), isEmpty);
+    });
+  });
+
+  group('Move to Solo', () {
+    test('in progress: theirs from the episode they are at, alone from now '
+        'on; the other keeps what she watched and gets nothing', () {
+      for (final row in [false, true]) {
+        final x = _Show();
+        if (row) x.row();
+        x
+          ..start()
+          ..watch(_eps(3), '2026-12-10');
+        expect(x.lists(), ['In progress together Kelp Street']);
+        x.move();
+        expect(x.lists(), ['In progress solo Kelp Street']);
+        expect(x.count(), 3);
+        expect(x.s.marksFor(x.e, kim), [kim]);
+        expect(x.lists(dana), isEmpty, reason: 'row: $row');
+        expect(x.s.view(dana).dropped, isEmpty);
+        expect(x.count(dana), 3);
+        expect(x.e.playthroughs.single.started, '2026-12-01');
+        // A later evening is Kim's.
+        x.watch(['s1e4'], _today, x.s.marksFor(x.e, kim));
+        expect(x.e.episodesWatched(dana), _eps(3).toSet());
+        expect(x.lists(dana), isEmpty);
+        // An episode she watches without Kim brings it back for her alone.
+        x.watch(['s1e4', 's1e5'], _today, [dana]);
+        expect(x.lists(dana), ['In progress solo Kelp Street']);
+        expect(x.lists(), ['In progress solo Kelp Street']);
+      }
+    });
+
+    test('three months on, the other still has it nowhere', () {
+      final x = _Show()
+        ..start()
+        ..watch(_eps(3), '2026-12-10')
+        ..move();
+      x.ops.today = '2027-06-01';
+      expect(x.lists(dana), isEmpty);
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      // Of her own watching it is a row, as ever.
+      final own = _Show()
+        ..start()
+        ..watch(_eps(3), '2026-12-10')
+        ..move()
+        ..watch(['s1e4'], _today, [dana]);
+      own.ops.today = '2027-06-01';
+      expect(own.lists(dana), ['Solo Kelp Street']);
+    });
+
+    test('evenings a source has for the other only are theirs too', () {
+      final x = _Show()
+        ..start()
+        ..watch(_eps(1), '2026-12-02')
+        ..source(['s1e2', 's1e3'], '2026-12-05', dana)
+        ..watch(['s1e4'], '2026-12-10');
+      expect(x.count(), 4);
+      x.move();
+      expect(x.count(), 4);
+      expect(x.lists(dana), isEmpty);
+    });
+
+    test('from the Together backlog to the Solo one, and what they planned '
+        'with it', () {
+      for (final planned in [false, true]) {
+        final x = _Show()..row();
+        if (planned) {
+          x.ops.apply((s) => [planChange(s, x.show, person: kim, who: _both)]);
+        }
+        expect(x.lists(), ['Together Kelp Street']);
+        x.move();
+        expect(x.lists(), ['Solo Kelp Street']);
+        expect(x.lists(dana), isEmpty);
+        expect(x.s.marksFor(x.e, kim), [kim]);
+        expect(x.s.marksFor(x.e, dana), [dana]);
+        x.watch(['s1e1'], _today, x.s.marksFor(x.e, kim));
+        expect(x.lists(), ['In progress solo Kelp Street']);
+        expect(x.lists(dana), isEmpty);
+      }
+    });
+
+    test('from the Together backlog, seen partway together: it waits in Solo, '
+        'and for the other nowhere', () {
+      final x = _Show()
+        ..row()
+        ..source(_eps(3), '2026-12-10', kim)
+        ..source(_eps(3), '2026-12-10', dana);
+      expect(x.lists(), ['Together Kelp Street']);
+      x.move();
+      expect(x.lists(), ['Solo Kelp Street']);
+      expect(x.lists(dana), isEmpty);
+      x.watch(['s1e4'], _today, x.s.marksFor(x.e, kim));
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      expect(x.count(), 4);
+      expect(x.lists(dana), isEmpty);
+    });
+
+    test('a row that counts from a day still does, either way', () {
+      final x = _Show();
+      for (final day in ['2024-01-01']) {
+        x.watch([..._eps(6), ..._eps(6, season: 2)], day);
+      }
+      x.row();
+      expect(x.lists(), ['Together Kelp Street']);
+      x.move();
+      expect(x.lists(), ['Solo Kelp Street']);
+      x.ops.apply(
+        (s) => moveToQueueChanges(
+          s,
+          kim,
+          'Solo',
+          'Together',
+          x.show,
+          household: _both,
+        ),
+      );
+      expect(x.lists(), ['Together Kelp Street']);
+    });
+
+    test('a rewatch by a dated row, in progress: from its day on, alone', () {
+      final x = _Show()
+        ..watch([..._eps(6), ..._eps(6, season: 2)], '2024-01-01');
+      x.ops.today = '2026-12-10';
+      x
+        ..row()
+        ..watch(_eps(2), '2026-12-11');
+      x.ops.today = _today;
+      final before = x.lists();
+      expect(before, ['In progress together Kelp Street']);
+      final count = x.count();
+      x.move();
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      expect(x.count(), count);
+      expect(x.lists(dana), isEmpty);
+    });
+
+    test('one that new episodes brought back: both keep the finish', () {
+      for (final row in [false, true]) {
+        final x = _Show()
+          ..watch(_eps(6), '2026-11-01')
+          ..watch(_eps(6, season: 2), '2026-11-20');
+        if (row) x.row();
+        x.ops.apply(
+          (s) => [
+            ?autoEntryChange(
+              s,
+              x.show,
+              source: 'example',
+              auto: {'episodes': 18},
+            ),
+          ],
+        );
+        x.watch(['s3e1'], '2026-12-10');
+        expect(x.lists(), ['In progress together Kelp Street']);
+        x.move();
+        expect(x.lists(), ['In progress solo Kelp Street']);
+        expect(x.count(), 13);
+        expect(x.lists(dana), isEmpty);
+        // Its next finish is Kim's; the one they had stays theirs.
+        x.ops.apply((s) => finishChanges(s, x.show, person: kim, date: _today));
+        expect(x.s.view(kim).finished.map((r) => r.playthrough.finished), [
+          _today,
+          '2026-11-20',
+        ]);
+        expect(x.s.view(dana).finished, hasLength(1));
+        for (final p in _both) {
+          expect(x.s.view(p).finished.last.playthrough.finished, '2026-11-20');
+        }
+      }
+    });
+
+    test('from the page of a season of it', () {
+      final x = _Show()
+        ..start()
+        ..watch(_eps(3), '2026-12-10');
+      expect(sharedToMove(x.s, x.season, kim)!.entry.id, x.show);
+      x.move(x.season);
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      expect(x.lists(dana), isEmpty);
+    });
+
+    test('a game they play together; the platform and goal go along', () {
+      final ops = MediaOps(today: _today);
+      final id = ops.add('Copper Isles');
+      ops.apply(
+        (s) => startChanges(
+          s,
+          id,
+          person: kim,
+          who: _both,
+          started: '2026-12-01',
+          goal: 'Credits',
+          platform: 'Switch',
+        ),
+      );
+      ops.apply((s) => moveToSoloChanges(s, id, person: kim, household: _both));
+      final p = ops.state.entries[id]!.playthroughs.single;
+      expect(p.who, [kim]);
+      expect((p.goal, p.platform), ('Credits', 'Switch'));
+      expect(ops.state.view(dana).inProgress, isEmpty);
+      expect(ops.state.queue(kim, 'Together'), isNull);
+    });
+
+    test('offered only for what is shared and has no run of their own', () {
+      final x = _Show();
+      bool offered() => sharedToMove(x.s, x.show, kim) != null;
+      expect(offered(), isFalse);
+      x.row('Solo');
+      expect(offered(), isFalse);
+      x.start();
+      expect(offered(), isTrue);
+      x.ops.apply(
+        (s) =>
+            startChanges(s, x.show, person: kim, who: [kim], started: _today),
+      );
+      expect(offered(), isFalse);
+      expect(x.move, throwsA(isA<MediaInputFailure>()));
+    });
+
+    test('one Undo takes all of it back', () {
+      for (final row in [false, true]) {
+        final x = _Show();
+        if (row) x.row();
+        x
+          ..start()
+          ..source(['s1e1'], '2026-12-02', dana)
+          ..watch(['s1e2'], '2026-12-10');
+        List<Object?> all() => [
+          for (final p in _both) ...[x.lists(p), x.count(p)],
+          x.s.marksFor(x.e, kim),
+          x.e.watches.length,
+        ];
+        final before = all();
+        final done = x.move();
+        expect(all(), isNot(before));
+        x.ops.apply((s) => undoChanges(mediaSpace, done));
+        expect(all(), before);
+      }
+    });
+  });
+
+  group('in the app', () {
+    Future<_Show> open(
+      WidgetTester tester, {
+      required bool progress,
+      String person = kim,
+      double scale = 1,
+      _Show? of,
+    }) async {
+      tester.view.physicalSize = const Size(390, 700);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(() {
+        tester.view.reset();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      final x = of ?? _Show();
+      if (of == null && progress) {
+        x
+          ..start()
+          ..watch(_eps(3), '2026-12-10');
+      } else if (of == null) {
+        x.row();
+      }
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: const ValueKey('ux-root'),
+          child: MaterialApp(
+            key: UniqueKey(),
+            debugShowCheckedModeBanner: false,
+            theme: tandemlogTheme(uxBrightness),
+            builder: uxBuilder,
+            home: StatefulBuilder(
+              builder: (context, setState) => Scaffold(
+                body: MediaPage(
+                  state: x.s,
+                  today: () => x.ops.today,
+                  person: person,
+                  people: const {kim: 'Kim', dana: 'Dana'},
+                  userName: person == kim ? 'Kim' : 'Dana',
+                  onApply: (label, plan) async {
+                    x.ops.apply(plan);
+                    setState(() {});
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> pick(String key) async {
+        await tester.tap(find.byKey(const ValueKey('media-filter')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+      }
+
+      await pick('media-kind-shows');
+      return x;
+    }
+
+    testWidgets('In progress: the row menu moves it', (tester) async {
+      final x = await open(tester, progress: true);
+      await captureUx(tester, 'move-1-together');
+      await tester.longPress(find.text('Kelp Street'));
+      await tester.pumpAndSettle();
+      expect(find.text('Move to Solo'), findsOneWidget);
+      expect(find.text('You go on without Dana'), findsOneWidget);
+      await captureUx(tester, 'move-2-menu');
+      await tester.tap(find.text('Move to Solo'));
+      await tester.pumpAndSettle();
+      expect(x.lists(), ['In progress solo Kelp Street']);
+      await captureUx(tester, 'move-3-solo');
+      // Solo already: nothing to move.
+      await tester.longPress(find.text('Kelp Street'));
+      await tester.pumpAndSettle();
+      expect(find.text('Move to Solo'), findsNothing);
+      await tester.tapAt(const Offset(380, 690));
+      await tester.pumpAndSettle();
+      await open(tester, progress: true, person: dana, of: x);
+      await captureUx(tester, 'move-4-dana');
+    });
+
+    testWidgets('its menu at 200% text, and by keyboard', (tester) async {
+      final x = await open(tester, progress: true, scale: 2);
+      await tester.longPress(find.text('Kelp Street'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await captureUx(tester, 'move-menu-200');
+      final semantics = tester.ensureSemantics();
+      expect(
+        find.bySemanticsLabel(RegExp('Move to Solo[\\s\\S]*without Dana')),
+        findsOneWidget,
+      );
+      semantics.dispose();
+      for (var i = 0; i < 6; i++) {
+        final label = FocusManager.instance.primaryFocus?.context;
+        if (label != null &&
+            find
+                .descendant(
+                  of: find.byElementPredicate((e) => e == label),
+                  matching: find.text('Move to Solo'),
+                )
+                .evaluate()
+                .isNotEmpty &&
+            find
+                .descendant(
+                  of: find.byElementPredicate((e) => e == label),
+                  matching: find.text('Open'),
+                )
+                .evaluate()
+                .isEmpty) {
+          break;
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(x.lists(), ['In progress solo Kelp Street']);
+    });
+
+    testWidgets('its page: the menu moves it, with Undo offered', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final waiting in [false, true]) {
+        final x = _Show();
+        if (waiting) {
+          x.row();
+        } else {
+          x
+            ..start()
+            ..watch(_eps(3), '2026-12-10');
+        }
+        final notices = <String>[];
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: const ValueKey('ux-root'),
+            child: MaterialApp(
+              key: UniqueKey(),
+              theme: tandemlogTheme(uxBrightness),
+              debugShowCheckedModeBanner: false,
+              builder: uxBuilder,
+              home: StatefulBuilder(
+                builder: (context, setState) => MediaEntryPage(
+                  state: x.s,
+                  entryId: x.show,
+                  person: kim,
+                  people: const {kim: 'Kim', dana: 'Dana'},
+                  onApply: (label, plan) async =>
+                      setState(() => x.ops.apply(plan)),
+                  onOpenList: (_, {runId}) {},
+                  offerUndo: notices.add,
+                  episodes: _Guide(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final name = waiting ? 'backlog' : 'progress';
+        await tester.tap(find.byKey(const ValueKey('media-entry-menu')));
+        await tester.pumpAndSettle();
+        await captureUx(tester, 'move-page-$name-menu');
+        await tester.tap(find.text('Move to Solo'));
+        await tester.pumpAndSettle();
+        expect(notices, ['Moved Kelp Street to Solo']);
+        expect(x.lists(), [
+          waiting ? 'Solo Kelp Street' : 'In progress solo Kelp Street',
+        ]);
+        await captureUx(tester, 'move-page-$name-after');
+        // Where they are: the next episode is the same one.
+        expect(find.text(waiting ? 'Watched S1E1' : 'Watched S1E4'), findsOne);
+        await tester.tap(find.byKey(const ValueKey('media-entry-menu')));
+        await tester.pumpAndSettle();
+        expect(find.text('Move to Solo'), findsNothing);
+      }
+    });
+  });
+}

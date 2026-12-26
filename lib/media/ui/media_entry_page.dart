@@ -1872,9 +1872,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
 
   bool _inQueue(MediaEntry e, String queue) => s.inQueue(me, queue, e.id);
 
-  /// The ⋮ menu: Edit, the queues, Add to list…, Add owned copy, Wrong game?
+  /// The ⋮ menu: Edit, Move to Solo for what is shared, the queues, Add to list…, Add owned copy, Wrong game?
   List<(String, String)> _menuItems(MediaEntry e) => [
     ('edit', 'Edit'),
+    if (sharedToMove(s, e.id, me) case final shared?)
+      ('solo', shared.entry.id == e.id ? 'Move to Solo' : 'Move show to Solo'),
     for (final q in mediaQueues)
       _inQueue(e, q)
           ? ('remove-$q', 'Remove from $q')
@@ -1891,6 +1893,18 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     switch (value) {
       case 'edit':
         await _editEntry(e);
+      case 'solo':
+        final moved = sharedToMove(s, e.id, me)?.entry ?? e;
+        await _apply(
+          'Moved ${moved.title} to Solo',
+          (st) => moveToSoloChanges(
+            st,
+            moved.id,
+            person: me,
+            household: _household,
+          ),
+          offer: true,
+        );
       case 'list':
         await _addToList(e);
       case 'owned':
