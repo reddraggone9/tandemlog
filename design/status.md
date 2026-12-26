@@ -60,7 +60,12 @@ anonymous public checks passed. [Evidence](../evidence/stable-2026.12.1/README.m
 
 ## Unreleased since 2026.12.1
 
-Nothing yet.
+2026.12.2-rc.1 (build 159, in preparation, not published): a show watched on after
+a drop is In progress again; a planned show counts what its people watched from
+the day they planned it ([media.md](media.md) "The day of planning"); when one drops
+a show shared with someone, it waits in the other's Solo backlog too; a save no
+longer copies the large Food indexes or walks this installation's whole chain. The
+history format is unchanged.
 
 ## Commands
 
