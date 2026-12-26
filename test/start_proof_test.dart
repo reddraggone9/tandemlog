@@ -6,8 +6,11 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:tandemlog/domain/event_chain.dart';
+import 'package:tandemlog/storage/local_profile_database.dart';
+import 'package:tandemlog/storage/local_settings.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
+import 'package:tandemlog/storage/unified_history.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:uuid/uuid.dart';
 
@@ -420,6 +423,52 @@ void main() {
       store.db.execute('DROP TRIGGER temp.fault');
       await expectRebuiltAndRight('${root.path}/profile');
     });
+
+    test('a position changed by anything else, then an edit', () async {
+      store.db.execute(
+        'UPDATE ${store.tables.positions} SET rank=99 WHERE rank=1',
+      );
+      final task = store.rows.lastWhere((r) => r['kind'] == 'task')['id'];
+      await store.editNativeFixtureTask(task as String, {
+        'title': 'Synthetic edit',
+      });
+      expect(proof(store), isNull);
+      await expectRebuiltAndRight('${root.path}/profile');
+    });
+
+    for (final (what, sql) in [
+      ('a title', "UPDATE @views SET raw=json_set(raw,'\$.title','Forged')"),
+      ('a position', 'UPDATE @positions SET rank=99 WHERE rank=1'),
+      (
+        'a missing row',
+        'DELETE FROM @views WHERE rowid IN (SELECT max(rowid) FROM @views)',
+      ),
+    ]) {
+      test('$what changed after an open read it', () async {
+        final copy = await killedCopy('${root.path}/profile');
+        final folderHere = LocalLogFolder(folder.location);
+        final profile = await LocalProfileDatabase.open(copy);
+        final history = await UnifiedHistory.open(
+          folderHere,
+          profile: profile,
+          writer: LocalSettings.protectedValues(profile)['writer'] as String,
+          textEngine: NativeTextEngine(libraryPath: library),
+        );
+        profile.database.execute(
+          sql
+              .replaceAll('@views', store.tables.views)
+              .replaceAll('@positions', store.tables.positions),
+        );
+        final tasks = await TaskStore.openUnified(history);
+        await tasks.close();
+        await history.close();
+        await profile.close();
+        final next = await open(copy);
+        expect(next.warmProjectionReuses, 0);
+        expect(projection(next), projection(store));
+        await next.close(sealCache: false);
+      });
+    }
 
     test('an order that differs', () async {
       final positions = store.tables.positions;

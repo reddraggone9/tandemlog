@@ -412,7 +412,8 @@ final class UnifiedHistory {
       _semanticValidator?.touchedRowComparisons ?? 0;
   int get fullTaskProjectionRebuilds => _semanticValidator?.fullRebuilds ?? 0;
 
-  void taskProjectionTakenOver() => _semanticValidator?.takenOver();
+  void taskProjectionTakenOver({bool copied = false}) =>
+      _semanticValidator?.takenOver(copied: copied);
 
   /// Records restored from the history store at open (none on a strict open).
   int decodedCacheReuses = 0;

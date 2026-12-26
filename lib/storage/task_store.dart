@@ -1653,7 +1653,7 @@ class TaskStore {
           if (unified!.copyValidatedTaskProjection(this, snapshot, revision)) {
             _validateTextBaseline();
             semanticProjectionReuses++;
-            unified!.taskProjectionTakenOver();
+            unified!.taskProjectionTakenOver(copied: true);
           } else {
             _replaySemanticEvents(events);
           }
@@ -5423,6 +5423,8 @@ List<List<Object?>> _rowValues(
   List<Object?> parameters = const [],
 ]) => db.select(query, parameters).map((r) => r.values.toList()).toList();
 
+const _positionsTable = 7;
+
 /// Primary keys of [_taskCacheTables], in its order.
 const _taskCacheKeys = [
   ['id'],
@@ -5438,9 +5440,9 @@ const _taskCacheKeys = [
 
 /// Notes which projection rows this connection writes, by primary key, until
 /// they are compared ([TaskSemanticValidator.renewProof]). Temporary, so it
-/// never reaches the database file, and it rolls back with the rows. Positions
-/// are not noted: one move can change hundreds, all written in one place
-/// ([TaskStore._rebuildOrder]), and then every position is compared.
+/// never reaches the database file, and it rolls back with the rows. One move
+/// can change hundreds of positions: all of them share one note, and then every
+/// position is compared.
 class _TouchedRows {
   _TouchedRows(this.db, this.tables)
     : _name = 'touched_${tables.events.replaceAll('_events', '')}';
@@ -5455,16 +5457,15 @@ class _TouchedRows {
       [
         'CREATE TEMP TABLE $_name (t INTEGER, a, b, PRIMARY KEY(t,a,b)) WITHOUT ROWID',
         for (var i = 0; i < all.length; i++)
-          if (all[i] != tables.positions)
-            for (final (event, rows) in const [
-              ('INSERT', ['NEW']),
-              ('UPDATE', ['OLD', 'NEW']),
-              ('DELETE', ['OLD']),
-            ])
-              'CREATE TEMP TRIGGER ${_name}_${i}_${event.toLowerCase()} '
-                  'AFTER $event ON main.${all[i]} BEGIN '
-                  '${[for (final row in rows) _note(i, row)].join(' ')} '
-                  'END',
+          for (final (event, rows) in const [
+            ('INSERT', ['NEW']),
+            ('UPDATE', ['OLD', 'NEW']),
+            ('DELETE', ['OLD']),
+          ])
+            'CREATE TEMP TRIGGER ${_name}_${i}_${event.toLowerCase()} '
+                'AFTER $event ON main.${all[i]} BEGIN '
+                '${[for (final row in rows) _note(i, row)].join(' ')} '
+                'END',
       ].join(';\n'),
     );
   }
@@ -5473,7 +5474,8 @@ class _TouchedRows {
   /// that fired it applies, and a second note of a row would fail its change.
   String _note(int table, String row) {
     final keys = _taskCacheKeys[table];
-    final a = '$row.${keys[0]}', b = keys.length > 1 ? '$row.${keys[1]}' : "''";
+    final a = table == _positionsTable ? "''" : '$row.${keys[0]}',
+        b = keys.length > 1 ? '$row.${keys[1]}' : "''";
     return 'INSERT INTO $_name SELECT $table,$a,$b '
         'WHERE NOT EXISTS (SELECT 1 FROM $_name WHERE t=$table AND a=$a AND b=$b);';
   }
@@ -5684,8 +5686,7 @@ class TaskSemanticValidator {
 
   /// Rows written since the live and the scratch projection were last known
   /// equal, noted on both sides. Null: not known, so compare every row.
-  ({_TouchedRows live, _TouchedRows scratch, int liveOrder, int scratchOrder})?
-  _touched;
+  ({_TouchedRows live, _TouchedRows scratch})? _touched;
   int wholeProjectionComparisons = 0, touchedRowComparisons = 0;
 
   String? _validatedInputKey;
@@ -6485,8 +6486,8 @@ class TaskSemanticValidator {
         manifestDigest == null) {
       return null;
     }
-    final takenOver = _takenOver;
-    _takenOver = false;
+    final takenOver = _takenOver, copied = _copied;
+    _takenOver = _copied = false;
     if (_isSealed(source)) {
       return takenOver ? () => _noteTouchedRows(live) : null;
     }
@@ -6496,7 +6497,7 @@ class TaskSemanticValidator {
       return null;
     }
     final touched = _touched;
-    if (touched == null && takenOver) {
+    if (touched == null && copied) {
       // Copied row for row from the scratch projection in this transaction.
     } else if (touched == null) {
       wholeProjectionComparisons++;
@@ -6510,11 +6511,8 @@ class TaskSemanticValidator {
     } else {
       final rows = {...touched.live.read(), ...touched.scratch.read()};
       touchedRowComparisons += rows.length;
-      final reordered =
-          live.globalOrderRebuilds != touched.liveOrder ||
-          store.globalOrderRebuilds != touched.scratchOrder;
       if (!_sameRows(source, live.tables, store.db, store.tables, rows) ||
-          reordered &&
+          rows.any((row) => row.$1 == _positionsTable) &&
               _positions(source, live.tables) !=
                   _positions(store.db, store.tables)) {
         return null;
@@ -6541,12 +6539,6 @@ class TaskSemanticValidator {
         _noteTouchedRows(live);
       } else {
         touched.scratch.clear();
-        _touched = (
-          live: touched.live,
-          scratch: touched.scratch,
-          liveOrder: live.globalOrderRebuilds,
-          scratchOrder: store.globalOrderRebuilds,
-        );
       }
     };
   }
@@ -6566,19 +6558,24 @@ class TaskSemanticValidator {
     _touched = (
       live: _TouchedRows(live.db, live.tables)..start(),
       scratch: _TouchedRows(store.db, store.tables)..start(),
-      liveOrder: live.globalOrderRebuilds,
-      scratchOrder: store.globalOrderRebuilds,
     );
   }
 
-  /// One projection was filled with the other's rows in this very stage, so
-  /// both are equal now.
-  void takenOver() => _takenOver = true;
-  bool _takenOver = false;
+  /// This stage took the stored rows over, which the scratch projection was
+  /// filled from when the history opened: equal, as long as the proof of then
+  /// is still there. [copied]: it wrote the scratch rows to the live tables,
+  /// so they are equal whatever was there.
+  void takenOver({bool copied = false}) {
+    _takenOver = true;
+    _copied = copied;
+  }
+
+  bool _takenOver = false, _copied = false;
 
   /// The live rows are about to be written as a whole.
   void compareWhole(TaskStore live) {
     _touched = null;
+    _takenOver = _copied = false;
     if (!(profile?.scratch ?? true)) _TouchedRows(live.db, live.tables).stop();
   }
 
@@ -6592,6 +6589,7 @@ class TaskSemanticValidator {
     final names = _taskCacheTables(liveTables);
     final expected = _taskCacheTables(scratchTables);
     for (final (table, a, b) in touched) {
+      if (table == _positionsTable) continue; // [_positions]
       final keys = _taskCacheKeys[table];
       // The other metadata (which checklists are open) is this device's own.
       if (keys.first == 'key' &&
