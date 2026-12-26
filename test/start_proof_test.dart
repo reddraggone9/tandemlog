@@ -506,16 +506,72 @@ void main() {
       await next.close(sealCache: false);
     });
 
-    test('stored rows that could not be shown', () async {
+    /// A profile that proves a wrong row, as a code fault might leave one.
+    Future<String> wrongButProved() async {
+      final good = proof(store)!;
+      final key = store.db
+          .select(
+            "SELECT key FROM profile_metadata WHERE key LIKE 'app5.task.cache.%'",
+          )
+          .single['key'];
       final copy = await killedCopy('${root.path}/profile');
       final first = await open(copy);
-      await first.distrustStoredRows();
+      first.db.execute(
+        "UPDATE ${first.tables.views} SET raw=json_set(raw,'\$.title','Forged') WHERE rowid IN (SELECT max(rowid) FROM ${first.tables.views})",
+      );
+      first.db.execute('INSERT INTO profile_metadata VALUES (?,?)', [
+        key,
+        good,
+      ]);
       await first.close(sealCache: false);
+      return copy;
+    }
+
+    for (final (how, leave)
+        in <(String, Future<void> Function(TaskStore, String))>[
+          ('killed', (s, _) => s.close(sealCache: false)),
+          (
+            'Home, then killed',
+            (s, _) async {
+              await s.sealWarmCaches();
+              await s.close(sealCache: false);
+            },
+          ),
+          ('closed', (s, _) => s.close()),
+          (
+            'another change, then closed',
+            (s, _) async {
+              await add(s, 'Synthetic later');
+              await s.close();
+            },
+          ),
+        ]) {
+      test('stored rows that could not be shown; $how', () async {
+        final copy = await wrongButProved();
+        final first = await open(copy);
+        expect(first.rows.map((r) => r['title']), contains('Forged'));
+        await first.distrustStoredRows();
+        await leave(first, copy);
+        final next = await open(copy);
+        expect(next.warmProjectionReuses, 0);
+        expect(next.rows.map((r) => r['title']), isNot(contains('Forged')));
+        // It built these rows itself: there is nothing to distrust.
+        await next.distrustStoredRows();
+        expect(proof(next), isNotNull);
+        await next.close(sealCache: false);
+      });
+    }
+
+    test('the same when the log was ahead of the database', () async {
+      final copy = await wrongButProved();
+      await add(store, 'Synthetic in the log only');
+      final first = await open(copy);
+      expect(first.warmProjectionReuses, 0);
+      expect(first.rows.map((r) => r['title']), contains('Forged'));
+      await first.distrustStoredRows();
+      await first.close();
       final next = await open(copy);
-      expect(next.warmProjectionReuses, 0);
-      // It built these rows itself: there is nothing to distrust.
-      await next.distrustStoredRows();
-      expect(proof(next), isNotNull);
+      expect(next.rows.map((r) => r['title']), isNot(contains('Forged')));
       await next.close(sealCache: false);
     });
   });

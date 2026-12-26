@@ -623,9 +623,6 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     } catch (failure) {
       viewClock.stop();
       setState(() => viewError = 'Cannot update the task view: $failure');
-      // If it was the rows as stored that failed, the next start reads the
-      // history instead of failing on them again.
-      if (!startupReported) unawaited(store?.distrustStoredRows());
     }
   }
 
@@ -687,6 +684,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           return projected;
         } catch (failure) {
           viewError = 'Cannot update the task view: $failure';
+          // The rows as they were stored may be what cannot be shown.
+          unawaited(store?.distrustStoredRows());
           return TimedView(taskView ?? TaskView([], []));
         }
       },
