@@ -287,8 +287,7 @@ backlog; a row counts only for whom it still waits. No format change.
 2026.12.1-rc.26 (build 157): Media no longer slows the start, and being closed by
 Android no longer makes the next start replay all Tasks. History store generation
 4: the first start after the update reads the logs once. The history format is
-unchanged. An earlier 2026.12.1 build 156 was prepared from rc.25 and never
-published; the stable follows from this RC under a new build number.
+unchanged. [Evidence](../evidence/prerelease-2026.12.1-rc.26/README.md).
 
 2026.12.1-rc.4 (build 133, branch `vex/media-rc4-fixes`; not published, its
 changes ship in rc.5): Media r2 with one
