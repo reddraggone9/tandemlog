@@ -273,6 +273,26 @@ void main() {
       await next.close(sealCache: false);
     });
 
+    test('a row changed after any one step ends that seal', () async {
+      await add('Synthetic change');
+      final views = store.tables.views;
+      for (var cut = 1; ; cut++) {
+        final steps = store.unified!.taskProjectionSealSteps(store);
+        var done = 0, sealed = false;
+        while (steps.moveNext()) {
+          if (sealed = !steps.current) break;
+          if (++done == cut) store.db.execute("UPDATE $views SET raw=raw||' '");
+        }
+        if (done < cut) {
+          expect(sealed, isTrue, reason: 'undisturbed it seals');
+          expect(cut, greaterThan(9), reason: 'a step per guarded table');
+          break;
+        }
+        expect(sealed, isFalse, reason: 'changed after step $cut');
+        store.db.execute('UPDATE $views SET raw=rtrim(raw)');
+      }
+    });
+
     test('rows changed behind the app are never sealed in steps', () async {
       await add('Synthetic change');
       store.db.execute(

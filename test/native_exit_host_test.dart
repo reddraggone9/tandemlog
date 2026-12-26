@@ -268,6 +268,62 @@ void main() {
     },
   );
 
+  testWidgets('a folder opened later gets its proof without any change', (
+    tester,
+  ) async {
+    final data = (await tester.runAsync(host.fixture))!;
+    final other = (await tester.runAsync(host.fixture))!;
+    final picker = host.HeldPicker();
+    host.HostResources? resources;
+    try {
+      await tester.pumpWidget(
+        TandemlogApp(
+          textEngineFactory: engine,
+          timeSourceFactory: host.createHostTimeSource,
+          profilePath: data.profile,
+          folderActions: picker,
+        ),
+      );
+      await host.ready(
+        tester,
+        () => find.text('Synthetic section task').evaluate().isNotEmpty,
+      );
+      final app = tester.state(find.byType(TasksPage)) as dynamic;
+      Future<void> sealed(TaskStore tasks) => host.ready(tester, () {
+        final key = tasks.tables.events.split('_')[1];
+        final proof = tasks.db.select(
+          'SELECT value FROM profile_metadata WHERE key=?',
+          ['app5.task.cache.$key'],
+        ).firstOrNull?['value'];
+        return proof is String && proof.startsWith('{');
+      }, settle: false);
+      final first = app.store as TaskStore;
+      await sealed(first); // Its own timer has ended before the switch.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.byKey(const ValueKey('identity-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      final change = find.text('Use a different folder');
+      await host.ready(tester, () => change.evaluate().isNotEmpty);
+      await tester.ensureVisible(change);
+      await tester.tap(change);
+      await host.ready(tester, () => picker.started);
+      picker.picked.complete(other.folder.location);
+      await host.ready(tester, () => !identical(app.store, first));
+      resources = host.hostResources(tester);
+      final tasks = app.store as TaskStore;
+      await sealed(tasks);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await unmount(tester);
+      if (resources != null) {
+        await host.waitForHostShutdown(tester, resources);
+      }
+      await tester.runAsync(() => data.root.delete(recursive: true));
+      await tester.runAsync(() => other.root.delete(recursive: true));
+    }
+  });
+
   testWidgets(
     'accepted concurrent exit and dispose wait for actual held importer work and close once',
     (tester) async {

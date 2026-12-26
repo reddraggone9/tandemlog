@@ -544,14 +544,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           );
         }
       }
-      if (store case final tasks?) {
-        // This start's proof holds for the next one too, however this one ends.
-        unawaited(
-          tasks.keepWarmProof().then((kept) {
-            if (!kept && identical(store, tasks)) _sealWhenIdle();
-          }),
-        );
-      }
+      _keepProof();
       // Nothing Media-specific ran before this frame; bring it in now, on
       // another isolate, so it is there when someone switches to it. A
       // failure shows, and can be tried again, where Media is used.
@@ -634,6 +627,18 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
           _sealWhenIdle(retries: retries - 1, retry: true);
         }
       },
+    );
+  }
+
+  /// The lists of an opened folder are shown: its proof holds for the next
+  /// start too, however this one ends.
+  void _keepProof() {
+    final tasks = store;
+    if (tasks == null) return;
+    unawaited(
+      tasks.keepWarmProof().then((kept) {
+        if (!kept && identical(store, tasks)) _sealWhenIdle();
+      }),
     );
   }
 
@@ -861,6 +866,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         session.media.load().ignore();
       });
+    }
+    if (startupReported) {
+      // Opened after the start's own first list: another folder, or the setup.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _keepProof());
     }
     foodError = null;
     expandedChecklists = expanded;
