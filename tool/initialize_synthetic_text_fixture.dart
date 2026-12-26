@@ -8,12 +8,15 @@ import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/food/food_purchase_import.dart';
 import 'package:tandemlog/food/food_store.dart';
 import 'package:tandemlog/food/inventory.dart';
+import 'package:tandemlog/media/media_store.dart';
 import 'package:tandemlog/storage/local_profile_database.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/storage/unified_record.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
 import 'package:uuid/uuid.dart';
+
+import 'synthetic_media.dart';
 
 Future<void> main(List<String> arguments) async {
   if (arguments.length != 3) {
@@ -197,8 +200,8 @@ Future<void> _writeSettings(
   }
 }
 
-/// Version 2: mixed Task and Food history, one user action per record, from
-/// several devices, in the proportions of a real household copy
+/// Version 2: mixed Task and Food history, one user action per record, and a
+/// Media library, from several devices, in the proportions of a real household copy
 /// (design/performance-gate.md, native cold start). Every action goes through
 /// the production stores; each device has its own private seed cache. The
 /// measured installation is `writer`; the others are its peers.
@@ -233,7 +236,14 @@ Future<Map<String, dynamic>> _seedMixed(
       foodEdits = count('foodEdits'),
       productEdits = count('productEdits'),
       purchaseImports = count('purchaseImports'),
-      purchaseLines = count('purchaseLines');
+      purchaseLines = count('purchaseLines'),
+      mediaLists = count('mediaLists'),
+      mediaUpdates = count('mediaUpdates');
+  // More than one count's bound: a real library has thousands of entries.
+  final mediaEntries = shape['mediaEntries'];
+  if (mediaEntries is! int || mediaEntries < 1000 || mediaEntries > 20000) {
+    throw StateError('Invalid synthetic history count mediaEntries.');
+  }
   if (taskCompletions > tasks.length ||
       foodRemovals + foodEdits > foodAdds ||
       productEdits > foodAdds ||
@@ -379,6 +389,29 @@ Future<Map<String, dynamic>> _seedMixed(
   if (done != steps.length || linesWritten != purchaseLines) {
     throw StateError('Synthetic history plan was not completed.');
   }
+  // Media comes from one peer, as an import and its later updates do.
+  final mediaTasks = await TaskStore.open(
+    folder,
+    '${private.path}/${peers.first}',
+    writerIdentity: peers.first,
+    textEngine: engine,
+  );
+  MediaStore? media;
+  final Map<String, int> mediaCounts;
+  try {
+    media = await MediaStore.openUnified(mediaTasks.unified!);
+    await seedSyntheticMedia(
+      media,
+      entries: mediaEntries,
+      lists: mediaLists,
+      updates: mediaUpdates,
+      people: (name) => name == 'A' ? user : _uuid('person:$name'),
+    );
+    mediaCounts = syntheticMediaCounts(media);
+  } finally {
+    await media?.close();
+    await mediaTasks.close();
+  }
   // Read back through the production read-only open on a fresh profile: the
   // receipt states what an installation admits, not what the writers believed
   // they wrote, and the check itself writes nothing to the folder.
@@ -437,6 +470,10 @@ Future<Map<String, dynamic>> _seedMixed(
       if (rows != tasks.length + 1 ||
           state.active.length != expectedAdded - foodRemovals ||
           state.catalog.purchases.length != purchaseLines ||
+          jsonEncode(syntheticMediaCounts(session.media)) !=
+              jsonEncode(mediaCounts) ||
+          mediaCounts['entries'] != mediaEntries ||
+          mediaCounts['lists'] != mediaLists ||
           expectedFamilies.entries.any(
             (e) => (families[e.key] ?? 0) != e.value,
           ) ||
@@ -448,7 +485,7 @@ Future<Map<String, dynamic>> _seedMixed(
         'synthetic': true,
         'initialized': true,
         'format': 'app-action-v5',
-        'workload': 'mixed-v2',
+        'workload': 'mixed-v3',
         'writer': writer,
         'user': user,
         'rows': rows,
@@ -462,6 +499,7 @@ Future<Map<String, dynamic>> _seedMixed(
           'products': state.products.length,
           'purchases': state.catalog.purchases.length,
         },
+        'media': mediaCounts,
         'files': bytes.length,
         'historyBytes': bytes.values.fold<int>(0, (a, b) => a + b),
       };

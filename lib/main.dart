@@ -69,6 +69,7 @@ import 'storage/local_profile_database.dart';
 import 'storage/task_store.dart';
 import 'storage/workspace_state.dart';
 import 'storage/checklist_expansion_store.dart';
+import 'storage/unified_record.dart' show StoredMediaAction;
 import 'food/food_page.dart';
 import 'food/food_store.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -511,7 +512,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     if (busy || !settingsLoaded || error != null) return null;
     if (store == null || user == null) return 'TANDEMLOG_ONBOARDING_READY_MS';
     if (!timeSource.ready || viewError != null || taskView == null) return null;
-    return 'TANDEMLOG_READY_MS';
+    return _listMarker;
   }
 
   void _reportStartupAfterFrame() {
@@ -529,7 +530,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
         '$marker=${startup.elapsedMilliseconds} FILES_READ=${store?.readFiles ?? 0}',
       );
       // Timestamped first list render, for cold-start measurement.
-      if (marker == 'TANDEMLOG_READY_MS') {
+      if (marker == _listMarker) {
         debugPrint(startupTrace.line('TANDEMLOG_FIRST_LIST'));
 
         // What the same open loaded for Food, after the measured frame, so a
@@ -544,11 +545,36 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       // Nothing Media-specific ran before this frame; bring it in now, on
       // another isolate, so it is there when someone switches to it. A
       // failure shows, and can be tried again, where Media is used.
-      mediaStore?.load().ignore();
+      if (mediaStore case final media?) {
+        unawaited(_loadMediaAfterStart(media, list: marker == _listMarker));
+      }
       // Lists came from the stored state; apply other devices' newer records
       // now (request, 11-05: usable during catch-up).
       if (store?.unified?.catchUpPending ?? false) importer?.request();
     });
+  }
+
+  static const _listMarker = 'TANDEMLOG_READY_MS';
+
+  /// [list]: a task list was shown, so say what Media the start had read by
+  /// then (nothing, or the start pays for it) and what loaded after it.
+  Future<void> _loadMediaAfterStart(
+    MediaStore media, {
+    required bool list,
+  }) async {
+    final before = {
+      'loadedAtFirstList': media.loaded,
+      'decodedAtFirstList': StoredMediaAction.decoded,
+    };
+    try {
+      await media.load();
+    } catch (_) {
+      return; // Shown where Media is used.
+    }
+    if (!list || !media.loaded) return;
+    debugPrint(
+      'TANDEMLOG_MEDIA ${jsonEncode({...before, 'ms': startup.elapsedMilliseconds, 'operations': media.records.length, 'entries': media.state.entries.length, 'lists': media.state.lists.length})}',
+    );
   }
 
   /// The search and filters the list showed last.

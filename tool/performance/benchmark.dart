@@ -3753,10 +3753,12 @@ Future<void> mediaTracker(Audit a) async {
       'Media fixture shape differs',
     );
 
-    // Opening a workspace attaches the Media projection: a whole fold.
+    // A whole fold, as the first reader of Media after an open pays it (the
+    // app does it on another isolate: MediaStore.load).
     await media.close();
     await a.measure('media.projection.rebuild', rep, () async {
       media = await MediaStore.openUnified(a.history);
+      media.state;
     }, readOnly: true);
     require(snapshot(media.state) == imported, 'Media rebuild differs');
 

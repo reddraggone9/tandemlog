@@ -25,7 +25,7 @@ STARTUP_DEADLINE_SECONDS = 45
 
 
 def seed_fixture(root, tasks, library, history=None):
-    """Task-only (version 1), or with `history` the mixed Task and Food
+    """Task-only (version 1), or with `history` the mixed Task, Food and Media
     workload (version 2), written by `history['peers']` peer devices plus the
     measured installation. See tool/initialize_synthetic_text_fixture.dart."""
     root.mkdir(exist_ok=True)
@@ -46,9 +46,10 @@ def seed_fixture(root, tasks, library, history=None):
                     history=history)
     (root/'synthetic-workload.json').write_text(json.dumps(spec))
     receipt = initialize_fixture(folder, root, library, timeout=None if history is None else 1800)
-    if history is not None and (receipt.get('workload') != 'mixed-v2' or receipt.get('rows') != tasks + 1 or
-                                not all(receipt['food'][k] > 0 for k in ('activeContainers', 'groups', 'products', 'purchases'))):
-        raise RuntimeError('Mixed workload receipt lacks its Tasks or Food')
+    if history is not None and (receipt.get('workload') != 'mixed-v3' or receipt.get('rows') != tasks + 1 or
+                                not all(receipt['food'][k] > 0 for k in ('activeContainers', 'groups', 'products', 'purchases')) or
+                                not all(receipt['media'][k] > 0 for k in ('operations', 'entries', 'lists'))):
+        raise RuntimeError('Mixed workload receipt lacks its Tasks, Food or Media')
     return folder, profile, receipt
 
 
@@ -238,11 +239,14 @@ def inspect_stopped_witness(profile, folder, *, folder_location=None):
     return result
 
 
-def launch(binary, profile, diagnostics, run, *, close_mode="normal", xdotool="xdotool"):
-    """Retain combined application stdout/stderr even without a ready marker."""
+def launch(binary, profile, diagnostics, run, *, close_mode="normal", xdotool="xdotool", follow=None):
+    """Retain combined application stdout/stderr even without a ready marker.
+    `follow`: also wait for a line that starts so before closing; the measured
+    times stay those of the ready marker."""
     start = time.perf_counter()
     proc = None
     marker, marks, lines, pending = None, {}, [], b''
+    elapsed, followed = None, follow is None
     output_path = diagnostics/f'run-{run}.stdout-stderr.log'
     status_path = diagnostics/f'run-{run}.json'
     status = {'run': run, 'passed': False, 'cleanWitnessVerified': False, 'closeMode': close_mode}
@@ -287,9 +291,13 @@ def launch(binary, profile, diagnostics, run, *, close_mode="normal", xdotool="x
                                 marks['external_first_frame_ms'] = round((time.perf_counter()-start)*1000)
                         if 'TANDEMLOG_READY_MS=' in line:
                             marker = line
-                    if marker:
+                            elapsed = round((time.perf_counter()-start)*1000)
+                        if follow and line.startswith(follow):
+                            followed = True
+                    if marker and followed:
                         break
-                elapsed = round((time.perf_counter()-start)*1000)
+                if elapsed is None:
+                    elapsed = round((time.perf_counter()-start)*1000)
                 status.update(external_ms=elapsed, marker=marker, phases=lines, **marks)
             finally:
                 status['shutdown'] = finish_process(proc, marker, close_mode, xdotool)
@@ -299,6 +307,8 @@ def launch(binary, profile, diagnostics, run, *, close_mode="normal", xdotool="x
                 status['process_exit'] = proc.returncode
         if not marker:
             raise RuntimeError('No loaded-frame marker; see retained application stdout/stderr')
+        if not followed:
+            raise RuntimeError(f'No {follow.strip()} line after the first list; see retained application stdout/stderr')
         if close_mode == 'normal' and not status['shutdown']['normalExitVerified']:
             raise RuntimeError('Normal owned window close was not verified; forced cleanup is not a clean-close benchmark')
         return status
