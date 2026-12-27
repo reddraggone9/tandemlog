@@ -666,7 +666,7 @@ void main() {
       ),
     );
     expect(x.inProgress(), isEmpty, reason: 'over three months ago');
-    expect(x.backlog(), ['Solo Kelp Street: Season 1']);
+    expect(x.backlog(), ['Solo Kelp Street']);
   });
 
   test('an old episode entered after a drop leaves it dropped', () {

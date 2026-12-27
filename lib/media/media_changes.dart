@@ -298,12 +298,30 @@ MediaChange playthroughChange(
   final p = e.playthroughs.where((x) => x.id == fields['id']).firstOrNull;
   return _change('playthrough.edit', entry, {
     'playthrough': {
+      if (p?.unwritten == true && fields['deleted'] != true)
+        ..._unwrittenFields(p!),
       ...?_settledFields(p?.watchedOut == true ? p : null, fields),
       ...fields,
       ...?_plannedFields(state, e, p, fields),
     },
   });
 }
+
+/// Everything of finish [p] that nothing has stored yet
+/// ([MediaPlaythrough.unwritten]), as marking its last episode in the app
+/// records one.
+Map<String, Object?> _unwrittenFields(MediaPlaythrough p) => {
+  ..._ended(
+    'inProgress',
+    who: p.who,
+    started: p.started,
+    finished: p.finished,
+    level: p.level,
+    platform: p.platform,
+    platformIgdb: p.platformIgdb,
+  ),
+  'id': p.id,
+};
 
 /// What an edit that plans, begins or changes viewing [p] of a show or season
 /// has to store with [fields] about its day (design/media.md §3 "The day of
@@ -1840,6 +1858,8 @@ Iterable<MediaChange> _unfinishedBy(
           (x) => x.order > p.order && x.everyone.any(p.involves),
         );
     if (!p.watchedOut && !p.cameBack && !settled) continue;
+    // Nothing stored it: it goes with the watch.
+    if (p.unwritten) continue;
     final out = p.everyone.where(people.contains).toSet();
     final mine = gone.where((w) => out.contains(w.person));
     if (mine.isEmpty) continue;

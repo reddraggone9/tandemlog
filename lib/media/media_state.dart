@@ -57,6 +57,7 @@ class MediaPlaythrough {
     this.notes = '',
     this.derived = false,
     this.watchedOut = false,
+    this.unwritten = false,
     this.plannedOn,
     this.begun = false,
   });
@@ -81,6 +82,10 @@ class MediaPlaythrough {
   /// Written as In progress, finished by its last episode
   /// ([MediaEntry._watchedOut]).
   final bool watchedOut;
+
+  /// A finish nothing has stored ([MediaEntry._afterDrops]): an edit of it
+  /// writes the whole viewing first ([playthroughChange]).
+  final bool unwritten;
   final String id, state, level;
   final List<String> who, watchers;
   final String? withText, goal, started, finished, verdict, platform;
@@ -170,6 +175,7 @@ class MediaPlaythrough {
     platformIgdb: platformIgdb,
     notes: notes,
     watchedOut: true,
+    unwritten: unwritten,
     plannedOn: plannedOn,
     begun: begun,
   );
@@ -453,6 +459,10 @@ class MediaEntry {
   /// going ([_begunPlans]) and one whose last episode was watched as finished
   /// ([_watchedOut]).
   late final List<MediaPlaythrough> playthroughs = _watchedOut();
+
+  /// By the ID of a finish after a drop ([_afterDrops]) that somebody deleted
+  /// or wrote notes for: its notes, null when it was deleted.
+  Map<String, String?> _afterDropSaid = const {};
 
   /// The notes field (design/media.md §2 "Notes").
   String notesText = '';
@@ -1125,7 +1135,121 @@ class MediaEntry {
   /// episodes. Worked out, never stored, so more episodes bring it back to
   /// In progress, and so does taking back a watch. Ongoing is a person's
   /// choice and stays.
-  List<MediaPlaythrough> _watchedOut() => _begunPlans(_finished(written));
+  List<MediaPlaythrough> _watchedOut() =>
+      _afterDrops(_begunPlans(_finished(written)));
+
+  /// The ID of the finish of [people] after they dropped viewing [play].
+  static String _afterDropId(
+    String entry,
+    String play,
+    Iterable<String> people,
+  ) => mediaDerivedId(
+    'media-playthrough',
+    '$entry\nwatched out after a drop\n$play\n${([...people]..sort()).join(' ')}',
+  );
+
+  /// Whose finishes [_afterDrops] can say after a drop by [people]: everyone's
+  /// together, or each one's.
+  static Iterable<List<String>> _afterDropGroups(Set<String> people) => [
+    if (people.length > 1) [...people]..sort(),
+    for (final x in people) [x],
+  ];
+
+  /// [plays] with a finish of each person who dropped it last and has watched
+  /// on to its last episode since (design/media.md §3 "Watched out"): marking
+  /// that episode in the app records one, a source only records the episode.
+  /// The drop stays what it was. Worked out, never stored, until somebody
+  /// changes it or new episodes come ([settleWatchedOut]).
+  List<MediaPlaythrough> _afterDrops(List<MediaPlaythrough> plays) {
+    if ((type != 'Show' && type != 'Season') ||
+        !plays.any((p) => p.state == 'dropped' && p.finished != null)) {
+      return plays;
+    }
+    final out = <MediaPlaythrough>[];
+    for (final p in plays) {
+      final dropped = p.finished;
+      if (p.state != 'dropped' || dropped == null) continue;
+      final ends = <String, (MediaPlaythrough, String)>{};
+      for (final x in p.everyone) {
+        final last = plays
+            .where((q) => q.state != 'planned' && q.involves(x))
+            .lastOrNull;
+        if (last?.id != p.id || !watchedAllBy(x)) continue;
+        // From where they were in it; a rewatch counts from its start.
+        final again = _viewing(p, plays, watches).rewatch.contains(x);
+        final going = _afterDrop(p, [x], started: again ? p.started : null);
+        final day = _seenThrough(going, plays, watches)?.day;
+        if (day == null ||
+            day.startsWith(dropped) ||
+            day.compareTo(dropped) <= 0) {
+          continue;
+        }
+        ends[x] = (going, day);
+      }
+      if (ends.isEmpty) continue;
+      final days = [for (final (_, day) in ends.values) day]..sort();
+      // Together, a day apart at most: a source can have one past midnight.
+      final together =
+          ends.length > 1 &&
+          ends.length == p.everyone.length &&
+          {for (final (going, _) in ends.values) going.started}.length == 1 &&
+          mediaDaysSince(days.first, days.last).abs() <= 1;
+      for (final (going, day) in [
+        if (together)
+          (
+            _afterDrop(p, ends.keys, started: ends.values.first.$1.started),
+            days.last,
+          )
+        else
+          ...ends.values,
+      ]) {
+        if (_afterDropSaid.containsKey(going.id) &&
+            _afterDropSaid[going.id] == null) {
+          continue;
+        }
+        _begun[going.id] = going;
+        out.add(going._finishedOn(day));
+      }
+    }
+    return out.isEmpty
+        ? plays
+        : List.unmodifiable(
+            <MediaPlaythrough>[...plays, ...out]..sort(_byPlaythroughDate),
+          );
+  }
+
+  /// The viewing [people] went on with after they dropped [p].
+  MediaPlaythrough _afterDrop(
+    MediaPlaythrough p,
+    Iterable<String> people, {
+    required String? started,
+  }) {
+    final id = _afterDropId(this.id, p.id, people);
+    return MediaPlaythrough._(
+      id,
+      'inProgress',
+      [...people]..sort(),
+      const [],
+      null,
+      null,
+      started,
+      null,
+      // Nobody started it ([MediaPlaythrough.recorded]).
+      'Watched',
+      null,
+      null,
+      p.platform,
+      null,
+      const {},
+      // After the drop, which can be of the same start.
+      _afterEverything,
+      platformIgdb: p.platformIgdb,
+      notes: _afterDropSaid[id] ?? '',
+      unwritten: true,
+    );
+  }
+
+  static const _afterEverything = 0x1fffffffffffff;
 
   /// [plays] with the planned viewings going whose people have watched of it
   /// together since the day they planned it ([MediaPlaythrough.plannedOn]):
@@ -2203,6 +2327,7 @@ class MediaQueue {
     this.rows,
     this._removed,
     this._movedOut,
+    this._removedOn,
   );
   final String id, queue;
 
@@ -2222,6 +2347,15 @@ class MediaQueue {
   /// Those of [_removed] that one of [people] took out of Together to go on with
   /// alone (Move to Solo), with the day.
   final Map<String, String> _movedOut;
+
+  /// The day each of [_removed] was taken out.
+  final Map<String, String> _removedOn;
+
+  /// Whether [e]'s row was taken out of [person]'s queue and they have watched
+  /// nothing of it on a later day: what they went on with since is no longer
+  /// what they took out.
+  bool _outFor(MediaEntry e, String person) =>
+      _removed.contains(e.id) && !e.watchedOnAfter(person, _removedOn[e.id]);
 
   /// Whether [target] has a row here, shown or removed: an import retry
   /// leaves either as it is.
@@ -2325,7 +2459,7 @@ class _QueueBuilder {
   /// The rows of Together that Move to Solo took out, with the day by the
   /// change's own clock. Its removal names a position, which Remove's never
   /// does (moveToSoloChanges): the same fields, so every version reads it.
-  final movedOut = <String, String>{};
+  final movedOut = <String, String>{}, removedOn = <String, String>{};
 }
 
 class _SlotBuilder {
@@ -4723,11 +4857,10 @@ class MediaPersonView {
   late final List<MediaQueueRow> stopped = () {
     final q = state.queue(person, 'Solo');
     // Watched partway, it is going, stopped or waiting; or they dropped it.
-    // Not a show that is nowhere itself: Drop took its row out while it was
-    // stopped, and they watched on after that and stopped again.
+    // Not a show that is nowhere itself: its row was taken out, and they have
+    // watched nothing of it on a day after that.
     bool rowDropped(MediaEntry show) =>
-        q?.hasRow(show.id) == true &&
-        q!.positionOf(show.id) == null &&
+        q?._outFor(show, person) == true &&
         show.playthroughsOf(person).any((p) => p.state == 'dropped');
     // Nor one that isn't in their lists because another went on with a season of
     // it alone: what they left of another season is still theirs.
@@ -4742,7 +4875,8 @@ class MediaPersonView {
         <(MediaEntry, String)>[
           for (final e in state.visible)
             if (state.stoppedWatching(e, person) &&
-                q?.hasRow(e.id) != true &&
+                q?.positionOf(e.id) == null &&
+                q?._outFor(e, person) != true &&
                 !state.leftToOther(e, person) &&
                 !(e.type == 'Season' &&
                     state
@@ -5437,6 +5571,7 @@ class MediaProjection {
           final target = row['target'] as String;
           _put(q.rows[target] ??= {}, row, except: 'target');
           if (row['removed'] == true) {
+            q.removedOn[target] = _dayOf(op.clock);
             if (q.queue == 'Together' && row['position'] != null) {
               q.movedOut[target] = _dayOf(op.clock);
             } else {
@@ -5519,6 +5654,19 @@ class MediaProjection {
     if (plays.isNotEmpty) {
       plays.sort(_byPlaythroughDate);
       e.written = List.unmodifiable(plays);
+      if (e.type == 'Show' || e.type == 'Season') {
+        e._afterDropSaid = {
+          for (final p in plays)
+            if (p.state == 'dropped')
+              for (final people in MediaEntry._afterDropGroups(p.everyone))
+                if (MediaEntry._afterDropId(b.id, p.id, people) case final id)
+                  if (b.playthroughs[id]?['deleted'] == true)
+                    id: null
+                  else if (_notesField(mediaPlaythroughNotesField(b.id, id))
+                      case final notes when notes.isNotEmpty)
+                    id: notes,
+        };
+      }
     }
     e.notesText = _notesField(b.id);
     if (b.owned.isEmpty) return e;
@@ -5725,6 +5873,10 @@ class MediaProjection {
         },
         {
           for (final m in q.movedOut.entries)
+            if (q.rows[m.key]?['removed'] == true) m.key: m.value,
+        },
+        {
+          for (final m in q.removedOn.entries)
             if (q.rows[m.key]?['removed'] == true) m.key: m.value,
         },
       );

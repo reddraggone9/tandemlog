@@ -251,6 +251,7 @@ void registerMediaWatchingTests() {
       );
       // Taken out by hand, it stays out.
       final salt = ops.state.visible.firstWhere((e) => e.title == 'Salt Radio');
+      ops.clockOn(_today);
       ops.apply((s) => [queueRemoveChange(s, kim, 'Solo', salt.id)]);
       expect(_backlog(ops), isNot(contains('Salt Radio')));
     });

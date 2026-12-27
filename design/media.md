@@ -384,7 +384,12 @@ regenerated once a stable release writes Media).
     at the **end of the Solo backlog**, the last watched first
     (`MediaPersonView.stopped`), so a show never disappears. That row is
     worked out until someone moves it or marks it saved; Remove is stored and
-    keeps it out. An episode watched puts the show back in progress.
+    keeps it out. An episode watched puts the show back in progress. A row taken
+    out, by Remove or by Drop, stays out while P watches nothing of the show on a
+    day after the removal's own (its clock): what P went on with since and
+    stopped again is a stopped show like any other (2026-12-27; until then it was
+    in no list, and only a season of it, if it had an entry, stood there). Nothing
+    new is stored for it.
   - *In the Together backlog*, itself or through a list's run (a season or an
     episode there counts for its show), a show is Solo In progress only by an
     episode P watched without the others (none of them has that episode on
@@ -763,6 +768,18 @@ regenerated once a stable release writes Media).
     its own when they went on from an earlier finish (it would pass for a
     rewatch of theirs alone). Dropped in the editor when everyone in it has
     seen it all, it is dropped for all of them.
+  - *Its last episode after a drop* (2026-12-27; until then a show dropped at 10
+    of 12 whose rest a source recorded stood in Solo at 12 of 12, last viewing
+    Dropped): each person whose last viewing is that drop, and who has watched on
+    to the last episode on a day after it, has finished it on that day, as when
+    the episode is marked in the app. The drop stays what it was, and stays
+    theirs who didn't go on. One finish for everyone in it when they got there
+    within a day of each other. A dropped rewatch counts from its start. Worked
+    out (`MediaEntry._afterDrops`), never stored, until somebody edits it or new
+    episodes come; then it is written as marking it would have
+    (`MediaPlaythrough.unwritten`). Its ID follows from the drop's and the
+    people's, so two devices write the same one, and one deleted by hand stays
+    deleted. Older apps go on showing the drop.
   - *Not watched* (`_unfinishedBy`; the show and its seasons): a finish goes
     when it needs an episode that isn't watched any more. One from before new
     episodes goes only with the watch of its own day. When the episode was also
