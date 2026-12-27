@@ -2088,20 +2088,26 @@ List<MediaChange> addonDecisionChanges(
 /// An owned copy of an add-on of [game], as one action (design/media.md §3
 /// "Add-ons"). [title] names the add-on: one the catalogue lists for the
 /// game (its name or catalogue id), one that is already under it, else a new
-/// entry [newId]. The game's decision for it stays as it was: owning isn't
-/// wanting to play.
+/// entry [newId]. [offer]: the catalogue id of the one that was tapped, as a
+/// game can offer two of one name. The game's decision for it stays as it was:
+/// owning isn't wanting to play.
 List<MediaChange> ownedAddonChanges(
   MediaState state,
   String game,
   String title,
   Map<String, Object?> owned, {
   required String newId,
+  String? offer,
 }) {
   final e = requireEntry(state, game);
   final name = title.trim();
-  final item = e.addons
-      .where((a) => a.id == name || mediaSameAddonTitle(e.title, a.name, name))
-      .firstOrNull;
+  final item =
+      e.addons.where((a) => a.id == offer).firstOrNull ??
+      e.addons
+          .where(
+            (a) => a.id == name || mediaSameAddonTitle(e.title, a.name, name),
+          )
+          .firstOrNull;
   // What the page offers can be owned as it can be included; a typed name
   // makes nothing two levels deep.
   if (item == null && e.addonOf != null) {
@@ -2511,7 +2517,7 @@ List<MediaChange> moveToQueueChanges(
 /// row it has in the Together backlog. On a season's page that can be its
 /// show's. Null: nothing shared, or they have one of their own going already or
 /// have seen all of it. [playthrough]: the one of the row that was held, when
-/// they share several.
+/// they share several; null too when that one is no longer shared.
 ({MediaEntry entry, MediaPlaythrough? going})? sharedToMove(
   MediaState state,
   String entry,
@@ -2540,9 +2546,11 @@ List<MediaChange> moveToQueueChanges(
       for (final p in all)
         if (mediaCompany(p, person) == MediaCompany.together) p,
     ];
-    final going =
-        shared.where((p) => p.id == playthrough).firstOrNull ??
-        shared.firstOrNull;
+    final held = shared.where((p) => p.id == playthrough).firstOrNull;
+    if (held == null && x.playthroughs.any((p) => p.id == playthrough)) {
+      continue;
+    }
+    final going = held ?? shared.firstOrNull;
     // They have seen all of it: nothing of it is left to go on with.
     if (going != null &&
         !going.derived &&
@@ -2588,13 +2596,23 @@ List<MediaChange> moveToSoloChanges(
   final now =
       going != null && state.goingOf(e, person).any((p) => p.id == going.id);
   final queue = state.queue(person, 'Together');
-  final row = queue?.rows.where((r) => r.target == e.id).firstOrNull;
+  // What they play with someone outside takes nothing from those here: the row
+  // and the plan are what they share with them.
+  final here = {...?queue?.people}..remove(person);
+  final apart =
+      going != null &&
+      !going.derived &&
+      here.isNotEmpty &&
+      going.everyone.intersection(here).isEmpty;
+  final row = apart
+      ? null
+      : queue?.rows.where((r) => r.target == e.id).firstOrNull;
   final alone = {
     'who': [person],
     'watchers': <String>[],
     'with': null,
   };
-  final plan = e.plannedOf(person);
+  final plan = apart ? null : e.plannedOf(person);
   final lent = going == null
       ? const <String, String>{}
       : state.viewingOf(e, person, run: going, itself: true)?.lentTo(person) ??

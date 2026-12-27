@@ -3950,21 +3950,24 @@ class MediaState {
   bool leftToOther(MediaEntry e, String person) =>
       _left.putIfAbsent((e.id, person), () {
         final q = queue(person, 'Together');
-        final day = q == null
+        String? moved(Iterable<MediaEntry> of) => q == null
             ? null
-            : [
-                // A season moved leaves nothing of its show either.
-                for (final x
-                    in e.type == 'Show'
-                        ? showEntriesOf(e)
-                        : [e, if (e.type == 'Season') ?_showOf(e)])
-                  q._movedOut[x.id],
-              ].nonNulls.fold<String?>(
+            : [for (final x in of) q._movedOut[x.id]].nonNulls.fold<String?>(
                 null,
                 (a, b) => a == null || b.compareTo(a) > 0 ? b : a,
               );
+        // A season moved leaves nothing of its show either.
+        final itself = moved(
+          e.type == 'Show'
+              ? showEntriesOf(e)
+              : [e, if (e.type == 'Season') ?_showOf(e)],
+        );
+        // Nor of its other seasons, but what they ever watched of one alone.
+        final day =
+            itself ?? (e.type == 'Season' ? moved(showEntriesOf(e)) : null);
         if (day == null) return false;
-        final from = _threeMonthsBefore(day), next = _nextDay(day);
+        final from = itself == null ? '' : _threeMonthsBefore(day),
+            next = _nextDay(day);
         return !e.watches.any((w) {
           final on = w.day;
           return w.person == person &&

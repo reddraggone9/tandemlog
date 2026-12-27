@@ -373,7 +373,7 @@ regenerated once a stable release writes Media).
     Scenes: one of two loses interest in a show in progress, the other goes on;
     a title waits in the Together backlog and one of them decides to take it
     alone; a wrong tap. Where: `Move to Solo` in the menu of the Together row (In
-    progress and Backlog) and in the page's ⋮, the words the Backlog row had
+    progress and Backlog; of several shared runs the one of that row) and in the page's ⋮, the words the Backlog row had
     already. In In progress a line under it says what it means: `You go on
     without Dana`. No dialog: one action, one Undo, and on the page the notice
     `Moved Kelp Street to Solo · Undo`. Left out: a choice of whose Solo (it is
@@ -399,7 +399,9 @@ regenerated once a stable release writes Media).
     the three months before that none of the others has within a day of it (two
     sources can have one evening on two days): In progress, and later, stopped, at
     the end of their Solo backlog, as any show (`MediaState.leftToOther`). What
-    they saw alone years ago is no reason. Who has seen a shared viewing to its
+    they saw alone years ago is no reason, except for another season than the one
+    that moved: what they ever watched of it on their own stays in their Solo
+    backlog. Who has seen a shared viewing to its
     end keeps that as a finish of their own, as when it is dropped. A game leaves no such trace: its playthrough is the
     person's now.
   - *How it is stored*: ordinary edits, no new field. The Together queue has the

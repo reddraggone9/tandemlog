@@ -628,6 +628,93 @@ void main() {
     expect(x.lists(dana), ['Solo Kelp Street: Season 1']);
   });
 
+  for (final day in ['2025-05-02', '2026-11-20']) {
+    test(
+      'a season moved: one half seen together on $day is nobody else\'s',
+      () {
+        final x = _Show()..watch(_eps(2), day);
+        final second = x.ops.add(
+          'Kelp Street: Season 2',
+          type: 'Season',
+          auto: {
+            'episodes': 6,
+            'released': '2021-01-01',
+            'ids': {'tmdb': 'tv/41/season/2'},
+          },
+        );
+        x.ops.apply(
+          (s) =>
+              queueEntryChanges(s, kim, 'Together', second, household: _both),
+        );
+        x.ops.clockOn(_today);
+        x.ops.apply(
+          (s) => moveToSoloChanges(s, second, person: kim, household: _both),
+        );
+        expect(x.lists(dana), isEmpty);
+      },
+    );
+  }
+
+  group('a game played with someone outside and with Dana', () {
+    late MediaOps ops;
+    late String game;
+    String going(String? with_) => ops.state.entries[game]!.playthroughs
+        .firstWhere((p) => p.withText == with_)
+        .id;
+    setUp(() {
+      ops = MediaOps(today: _today);
+      game = ops.add('Copper Isles');
+      ops.apply(
+        (s) => startChanges(
+          s,
+          game,
+          person: kim,
+          who: [kim],
+          withText: 'Lou',
+          started: '2026-12-02',
+        ),
+      );
+    });
+
+    test('it waits in Together: moving the one with Lou leaves that row', () {
+      ops.apply(
+        (s) => queueEntryChanges(s, kim, 'Together', game, household: _both),
+      );
+      final lou = going('Lou');
+      ops.apply(
+        (s) => moveToSoloChanges(
+          s,
+          game,
+          person: kim,
+          playthrough: lou,
+          household: _both,
+        ),
+      );
+      expect(ops.state.queue(dana, 'Together')!.positionOf(game), isNotNull);
+      expect(ops.state.view(kim).inProgress.single.company, MediaCompany.solo);
+    });
+
+    test('the one that was held is dropped meanwhile: nothing moves', () {
+      ops.apply(
+        (s) => startChanges(
+          s,
+          game,
+          person: kim,
+          who: _both,
+          started: '2026-12-01',
+        ),
+      );
+      final both = going(null);
+      ops.apply(
+        (s) => [
+          playthroughChange(s, game, {'id': both, 'state': 'dropped'}),
+        ],
+      );
+      expect(sharedToMove(ops.state, game, kim), isNotNull);
+      expect(sharedToMove(ops.state, game, kim, playthrough: both), isNull);
+    });
+  });
+
   test('a season moved while they watch the show together: no second row', () {
     final x = _Show()
       ..start('2025-05-01')
