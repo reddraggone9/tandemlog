@@ -75,7 +75,14 @@ row, and Move to Solo is a menu entry ([media.md](media.md) "Move to Solo"); own
 DLC has entries of its own, shown on the game's page; a followed series keeps its own
 games and leaves out guest appearances ([media.md](media.md) "Crossovers"); the first
 action on an untouched repeating occurrence no longer checks the whole history
-([task-latency-repair.md](task-latency-repair.md)). The history format is unchanged.
+([task-latency-repair.md](task-latency-repair.md)).
+
+Prepared as 2026.12.2-rc.3 / build 161: hours and Last played of a game are each
+person's own ([media.md](media.md) "Whose play"); Move to Solo moves only what was
+held, and a show only the other had begun stays in their Solo backlog
+([media.md](media.md) "Move to Solo"). One new optional key, `personMinutes`: once
+somebody sets hours by hand, an older install stops with the update message. No
+conversion.
 
 ## Commands
 
