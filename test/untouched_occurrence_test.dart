@@ -7,6 +7,7 @@ import 'package:tandemlog/domain/event.dart';
 import 'package:tandemlog/storage/log_folder.dart';
 import 'package:tandemlog/storage/task_store.dart';
 import 'package:tandemlog/text/native_text_engine.dart';
+import 'package:tandemlog/text/recurring_text.dart';
 import 'package:uuid/uuid.dart';
 
 /// Counts the readings of the folder, each a wait for Android's provider.
@@ -406,4 +407,37 @@ void main() {
       timeout: const Timeout(Duration(minutes: 4)),
     );
   }
+
+  test('a tick after many reads its history once, and ends the same', () async {
+    final store = await open('a');
+    try {
+      await store.command(user, 'user.created', {'name': 'Synthetic Kim'});
+      var id = await repeating(store, 'Water the ferns', items: 1);
+      Future<int> indexedBy(Future<void> Function() action) async {
+        final before = RecurringTextInput.indexedRecords;
+        await action();
+        return RecurringTextInput.indexedRecords - before;
+      }
+
+      final counts = <int>[];
+      for (var i = 0; i < 60; i++) {
+        counts.add(
+          await indexedBy(
+            () => store.complete(
+              id,
+              localZoneId: 'UTC',
+              completionInstant: DateTime.utc(2030, 5, 10 + i),
+            ),
+          ),
+        );
+        id = next(id);
+        if (i % 20 == 19) expectRight(store, reason: 'after ${i + 1}');
+      }
+      final records = store.unified!.snapshot.tasks.length;
+      expect(counts.last, lessThan(records * 8), reason: '$counts');
+      expect(store.visibleTaskRow(id)!['title'], 'Water the ferns');
+    } finally {
+      await store.close();
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

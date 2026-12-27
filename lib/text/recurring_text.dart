@@ -258,6 +258,19 @@ class RecurringTextMemo {
     return actor;
   }
 
+  static const _maxContexts = 8192;
+  final _contexts = <(String, String), TextFieldContext>{};
+
+  /// [TextFieldContext.successor], whose hash says everything of it: each tick
+  /// of a repeating task asks for those of every occurrence before.
+  TextFieldContext successorContext(TextFieldContext parent, String child) {
+    final key = (parent.hash, child);
+    final remembered = _contexts[key];
+    if (remembered != null) return remembered;
+    if (_contexts.length >= _maxContexts) _contexts.clear();
+    return _contexts[key] = TextFieldContext.successor(parent, child);
+  }
+
   /// An exact canonical string is decoded and deeply frozen once. Changed raw
   /// bytes always undergo full validation; callers cannot mutate a cached event.
   LogEvent decodeCanonical(String raw) => recordDecodeMemo.decode(raw);
@@ -271,6 +284,7 @@ class RecurringTextMemo {
     _entries.clear();
     recordDecodeMemo.clear();
     _actors.clear();
+    _contexts.clear();
     _sharedPackets.clear();
     _packetUses.clear();
     _eventUses.clear();
@@ -372,7 +386,8 @@ class RecurringTextMemo {
     TextResolutionCut? verification,
   }) {
     final value = _entries[key];
-    if (value == null || value.prefix.length != observedPrefix.length) {
+    if (value == null ||
+        !value.selectedCut && value.prefix.length != observedPrefix.length) {
       misses++;
       return null;
     }
@@ -449,9 +464,14 @@ class RecurringTextMemo {
       }
     }
     final frozen = Map<String, ResolvedTextField>.unmodifiable(fields);
+    // A selected cut is only known again by its own receipt ([_get]), so its
+    // records would be kept for nothing: for a chore ticked for a year, each of
+    // the 365 cuts with all the records before it.
+    final selected = verification is SelectedTextInheritanceCut;
+    final compared = selected ? const <LogEvent>[] : observedPrefix;
     // Charge both 64-character hash strings, tuple/list references and
     // conservative metadata per record. No full input event/raw is retained.
-    var bytes = key.length * 2 + observedPrefix.length * 320 + 64;
+    var bytes = key.length * 2 + compared.length * 320 + 64;
     final packets = Set<LineageTextOperation>.identity();
     final events = Set<LogEvent>.identity();
     for (final field in frozen.values) {
@@ -495,7 +515,7 @@ class RecurringTextMemo {
         events.fold(0, (n, event) => n + _eventBytes(event));
     if (alone > maxPayloadBytes) return;
     final prefix = List<(String, String)>.unmodifiable([
-      for (final event in observedPrefix)
+      for (final event in compared)
         (
           event.hash ??
               (throw StateError('Observed reference hash is required.')),
@@ -524,7 +544,7 @@ class RecurringTextMemo {
       events,
       prefix,
       verification == null ? null : WeakReference(verification),
-      verification is SelectedTextInheritanceCut,
+      selected,
     );
   }
 }
@@ -579,7 +599,14 @@ LogEvent _freezeEvent(LogEvent event) => LogEvent(
 /// subresolvers build their own lookup; no candidate or proof crosses a prefix.
 /// The extra references scale with input records and declared copied items.
 class _RecurringHistoryLookup {
-  _RecurringHistoryLookup(List<LogEvent> history) {
+  _RecurringHistoryLookup(List<LogEvent> history)
+    : _within = null,
+      own = {},
+      contributionCandidates = {},
+      scalarSuccessors = {},
+      checklistParents = {},
+      retractions = {} {
+    indexed += history.length;
     for (final event in history) {
       (own[event.entity] ??= []).add(event);
       if (event.type == 'checklist.itemCreated') {
@@ -613,7 +640,7 @@ class _RecurringHistoryLookup {
       }
       if (isScalarSuccessorInitialization(event)) {
         final child = (event.data['successor'] as Map?)?['id'];
-        if (child is String) scalarSuccessors.add(child);
+        if (child is String) (scalarSuccessors[child] ??= []).add(event);
       }
     }
   }
@@ -621,7 +648,12 @@ class _RecurringHistoryLookup {
   _RecurringHistoryLookup.appended(
     _RecurringHistoryLookup prior,
     List<LogEvent> added,
-  ) {
+  ) : _within = null,
+      own = {},
+      contributionCandidates = {},
+      scalarSuccessors = {},
+      checklistParents = {},
+      retractions = {} {
     own.addAll(prior.own);
     contributionCandidates.addAll(prior.contributionCandidates);
     scalarSuccessors.addAll(prior.scalarSuccessors);
@@ -637,7 +669,12 @@ class _RecurringHistoryLookup {
         ...entry.value,
       ]);
     }
-    scalarSuccessors.addAll(delta.scalarSuccessors);
+    for (final entry in delta.scalarSuccessors.entries) {
+      scalarSuccessors[entry.key] = List.unmodifiable([
+        ...?scalarSuccessors[entry.key],
+        ...entry.value,
+      ]);
+    }
     for (final entry in delta.checklistParents.entries) {
       checklistParents[entry.key] = List.unmodifiable([
         ...?checklistParents[entry.key],
@@ -652,13 +689,49 @@ class _RecurringHistoryLookup {
     }
   }
 
+  /// What [first] finds of the records in one cut of its history: the same
+  /// lists as a lookup made from those records alone, without making one.
+  _RecurringHistoryLookup.cut(
+    _RecurringHistoryLookup first,
+    bool Function(LogEvent) this._within,
+  ) : _first = first,
+      assert(first._within == null),
+      own = first.own,
+      contributionCandidates = first.contributionCandidates,
+      scalarSuccessors = first.scalarSuccessors,
+      checklistParents = first.checklistParents,
+      retractions = first.retractions;
+
+  /// The lookup this is a cut of; null: none, it is one itself.
+  _RecurringHistoryLookup? _first;
+  _RecurringHistoryLookup get first => _first ?? this;
+
+  /// Records indexed so far, for a test: a tick must not index a task's history
+  /// again for each of its earlier occurrences.
+  static int indexed = 0;
+
+  /// Null: every record counts.
+  final bool Function(LogEvent)? _within;
+
+  /// The records under [key] in [index] that count here, in order.
+  List<LogEvent> of(Map<String, List<LogEvent>> index, String key) {
+    final all = index[key], within = _within;
+    if (all == null) return const [];
+    return within == null
+        ? all
+        : [
+            for (final event in all)
+              if (within(event)) event,
+          ];
+  }
+
   // Membership uses the same pure domain projector, with every relevant own
   // record, copy seed and retraction (including malformed cross-entity Undo).
   // Unrelated Tasks and their Notes cannot affect this parent's checklist.
   List<LogEvent> checklistHistory(String parent) {
     final selected = <String, LogEvent>{};
     final ids = <String>{};
-    for (final event in checklistParents[parent] ?? const <LogEvent>[]) {
+    for (final event in of(checklistParents, parent)) {
       selected[event.id] = event;
       if (event.type == 'checklist.itemCreated') {
         ids.add(event.entity);
@@ -669,23 +742,48 @@ class _RecurringHistoryLookup {
       }
     }
     for (final id in ids) {
-      for (final event in own[id] ?? const <LogEvent>[]) {
+      for (final event in of(own, id)) {
         selected[event.id] = event;
       }
     }
     for (final id in selected.keys.toList()) {
-      for (final event in retractions[id] ?? const <LogEvent>[]) {
+      for (final event in of(retractions, id)) {
         selected[event.id] = event;
       }
     }
     return selected.values.toList();
   }
 
-  final checklistParents = <String, List<LogEvent>>{};
-  final retractions = <String, List<LogEvent>>{};
-  final own = <String, List<LogEvent>>{};
-  final contributionCandidates = <String, List<LogEvent>>{};
-  final scalarSuccessors = <String>{};
+  final Map<String, List<LogEvent>> checklistParents;
+  final Map<String, List<LogEvent>> retractions;
+  final Map<String, List<LogEvent>> own;
+  final Map<String, List<LogEvent>> contributionCandidates;
+  final Map<String, List<LogEvent>> scalarSuccessors;
+}
+
+/// What one input's records come to, besides their order.
+final class _InputRecords {
+  _InputRecords._(this.records, this.heads, this.inheritance, this.cost);
+  factory _InputRecords(List<LogEvent> events) {
+    final records = <String, LogEvent>{}, heads = <String, int>{};
+    var cost = 0;
+    for (final event in events) {
+      records[event.id] = event;
+      final writer = '${event.space}:${event.writer}';
+      if (event.sequence > (heads[writer] ?? 0)) heads[writer] = event.sequence;
+      cost += event.canonicalRaw!.length * 4;
+    }
+    return _InputRecords._(
+      Map.unmodifiable(records),
+      Map.unmodifiable(heads),
+      TextInheritanceIndex(events),
+      cost,
+    );
+  }
+  final Map<String, LogEvent> records;
+  final Map<String, int> heads;
+  final TextInheritanceIndex inheritance;
+  final int cost;
 }
 
 /// Pure immutable canonical input, shared by resolvers without sharing native
@@ -693,10 +791,7 @@ class _RecurringHistoryLookup {
 final class RecurringTextInput {
   RecurringTextInput._(
     this.history,
-    this._records,
-    this._heads,
-    this._inheritanceIndex,
-    this.rawCost, [
+    this._known, [
     this._lookupCache,
     this._previous,
     this._selectedIndex,
@@ -739,27 +834,17 @@ final class RecurringTextInput {
     final ordered = records.values.toList()..sort(compareEvents);
     return RecurringTextInput._fromEvents(List.unmodifiable(ordered));
   }
-  factory RecurringTextInput._fromEvents(List<LogEvent> events) {
-    final records = <String, LogEvent>{}, heads = <String, int>{};
-    var cost = 0;
-    for (final event in events) {
-      records[event.id] = event;
-      final writer = '${event.space}:${event.writer}';
-      if (event.sequence > (heads[writer] ?? 0)) heads[writer] = event.sequence;
-      cost += event.canonicalRaw!.length * 4;
-    }
-    return RecurringTextInput._(
-      events,
-      Map.unmodifiable(records),
-      Map.unmodifiable(heads),
-      TextInheritanceIndex(events),
-      cost,
-    );
-  }
+  factory RecurringTextInput._fromEvents(List<LogEvent> events) =>
+      RecurringTextInput._(events, null);
   final List<LogEvent> history;
-  final Map<String, LogEvent> _records;
-  final Map<String, int> _heads;
-  final TextInheritanceIndex _inheritanceIndex;
+
+  /// Worked out when first asked for: a cut in a cut, one for every earlier
+  /// occurrence of a repeating task, is asked for none of it.
+  _InputRecords? _known;
+  _InputRecords get _all => _known ??= _InputRecords(history);
+  Map<String, LogEvent> get _records => _all.records;
+  Map<String, int> get _heads => _all.heads;
+  TextInheritanceIndex get _inheritanceIndex => _all.inheritance;
   final SelectedTextInheritanceIndex? _selectedIndex;
 
   /// A dependency selection has distinct cut semantics. This never supplies a
@@ -779,30 +864,21 @@ final class RecurringTextInput {
   );
 
   factory RecurringTextInput._fromSelectedIndex(
-    SelectedTextInheritanceIndex index,
-  ) {
-    final input = RecurringTextInput._fromEvents(index.records);
-    return RecurringTextInput._(
-      input.history,
-      input._records,
-      input._heads,
-      input._inheritanceIndex,
-      input.rawCost,
-      null,
-      null,
-      index,
-    );
-  }
+    SelectedTextInheritanceIndex index, [
+    _RecurringHistoryLookup? lookup,
+  ]) => RecurringTextInput._(index.records, null, lookup, null, index);
   bool get isSelected => _selectedIndex != null;
+  static int get indexedRecords => _RecurringHistoryLookup.indexed;
   int get selectedDecodedRecordCount => _selectedIndex?.decodedRecordCount ?? 0;
 
   RecurringTextInput _forVerifiedCut(TextResolutionCut cut) => switch (cut) {
     TextInheritanceVerification() => _forPrefix(cut.observedPrefix),
     SelectedTextInheritanceCut() => RecurringTextInput._fromSelectedIndex(
       _selectedIndex!.forCut(cut),
+      _RecurringHistoryLookup.cut(_lookup.first, cut.contains),
     ),
   };
-  final int rawCost;
+  int get rawCost => _all.cost;
   final RecurringTextInput? _previous;
   _RecurringHistoryLookup? _lookupCache;
   _RecurringHistoryLookup get _lookup =>
@@ -854,20 +930,15 @@ final class RecurringTextInput {
     }
     // Keep only one detached previous input for newly observed complete cuts.
     // It has no backlink; old generations cannot form a retained chain.
-    final previous = RecurringTextInput._(
-      history,
-      _records,
-      _heads,
-      _inheritanceIndex,
-      rawCost,
-      _lookupCache,
-    );
+    final previous = RecurringTextInput._(history, _all, _lookupCache);
     return RecurringTextInput._(
       List.unmodifiable([...history, ...added]),
-      Map.unmodifiable({..._records, for (final e in added) e.id: e}),
-      Map.unmodifiable(heads),
-      TextInheritanceIndex.appended(_inheritanceIndex, added),
-      cost,
+      _InputRecords._(
+        Map.unmodifiable({..._records, for (final e in added) e.id: e}),
+        Map.unmodifiable(heads),
+        TextInheritanceIndex.appended(_inheritanceIndex, added),
+        cost,
+      ),
       _lookupCache == null
           ? null
           : _RecurringHistoryLookup.appended(_lookupCache!, added),
@@ -1060,12 +1131,12 @@ class RecurringTextResolver {
     if (ancestors.contains(entity)) {
       throw FormatFailure('Cyclic recurring text lineage.');
     }
-    final own = _lookup.own[entity] ?? const <LogEvent>[];
+    final own = _lookup.of(_lookup.own, entity);
     final creations = own
         .where((event) => isNativeTextCreation(event.type))
         .toList();
     final contributions = textContributions(
-      _lookup.contributionCandidates[entity] ?? const <LogEvent>[],
+      _lookup.of(_lookup.contributionCandidates, entity),
       entity,
     ).toList();
     final roots = <String, TextFieldSeed>{};
@@ -1089,7 +1160,7 @@ class RecurringTextResolver {
           'Recurring text identity collides with a creation.',
         );
       }
-      if (_lookup.scalarSuccessors.contains(entity)) {
+      if (_lookup.of(_lookup.scalarSuccessors, entity).isNotEmpty) {
         throw FormatFailure(
           'Mixed successor text initialization; history retained.',
         );
@@ -1180,7 +1251,9 @@ class RecurringTextResolver {
               'Observed parent text proof differs in ${completion.id}.',
             );
           }
-          final context = TextFieldContext.successor(parent.context, entity);
+          final context =
+              memo?.successorContext(parent.context, entity) ??
+              TextFieldContext.successor(parent.context, entity);
           final prior = roots[field];
           if (prior != null &&
               (prior.context.hash != context.hash ||

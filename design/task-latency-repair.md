@@ -681,3 +681,22 @@ a bucket, and exact byte equality decides reuse, including same-sized changed
 histories. Full Food validation on misses and all dependency/Undo/replay rules
 are unchanged. [RC120 diagnostic evidence](../evidence/rc120-purchase-import/README.md)
 is not reference qualification; original q23 remains failed and unsealed.
+
+## A repeating task ticked many times (2026-12-27)
+
+A successor's text rests on its parent's, so a tick works out the text of every
+earlier occurrence. Each of those levels copied and indexed all the records
+before it: ticking one daily task took 57 ms after 100 ticks, 155 after 200 and
+387 after 400 on a desktop, against 25 for a new one in the same folder; a phone
+takes several times that, and a tick that isn't saved yet is lost when Android
+ends the app.
+
+A nested cut is the first selection's records up to its own frontiers, so it now
+reads that one index through `SelectedTextInheritanceCut.contains` instead of
+making another. Every declared proof is still checked at every level, and a
+selected cut still never stands in for another one in the memo; the memo no
+longer keeps the record hashes of a selected cut, which nothing compared. The
+context of a successor, a hash of its parent's and its own ID, is remembered like
+actor allocations are. After 400 ticks it is about 100 ms on the same, busier
+machine. What is left grows by a fixed amount for each earlier occurrence.
+`test/untouched_occurrence_test.dart` counts the records indexed by one tick.

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'event.dart';
 export 'event.dart' show validateTextInheritance;
@@ -223,13 +224,22 @@ class _VerifiedInheritanceCut {
 final class SelectedTextInheritanceCut extends TextResolutionCut {
   SelectedTextInheritanceCut._(
     this.index,
+    this.space,
     this.frontiers,
     Iterable<String> missing,
-    Iterable<LogEvent> selected,
+    List<LogEvent> selected,
   ) : missingFrontiers = Set.unmodifiable(missing),
-      recordsForResolution = List.unmodifiable(selected);
+      // Nobody else has it.
+      recordsForResolution = UnmodifiableListView(selected);
   final SelectedTextInheritanceIndex index;
+  final String space;
   final Map<String, int> frontiers;
+
+  /// Whether [event], one of the records of the index this was cut from or of
+  /// any index that one was cut from, is in this cut. A cut that isn't pending
+  /// has no frontier beyond what its own index has, so the last one decides.
+  bool contains(LogEvent event) =>
+      event.space == space && event.sequence <= (frontiers[event.writer] ?? -1);
   final Set<String> missingFrontiers;
   @override
   final List<LogEvent> recordsForResolution;
@@ -331,31 +341,42 @@ final class SelectedTextInheritanceIndex {
     }
     final ordered = records.values.toList()..sort(compareEvents);
     return SelectedTextInheritanceIndex._(
-      ordered,
-      headRaws,
-      availableSequences,
-      _SelectedDecodeCounter(decoded),
+      List.unmodifiable(ordered),
+      Map.unmodifiable(records),
       null,
+      Map.unmodifiable(headRaws),
+      Map.unmodifiable(availableSequences),
+      _SelectedDecodeCounter(decoded),
+      <String, LogEvent>{},
       decodeMemo,
     );
   }
+
+  /// The collections given are immutable, or this index's own.
   SelectedTextInheritanceIndex._(
-    Iterable<LogEvent> selected,
-    Map<String, String> headRaws,
-    Map<String, int> availableSequences, [
-    _SelectedDecodeCounter? counter,
-    Map<String, LogEvent>? decodedHeads,
+    this.records,
+    this._byId,
+    this._cut,
+    this.headRaws,
+    this.availableSequences,
+    this._decodeCounter,
+    this._heads,
     this._decodeMemo,
-  ]) : _decodeCounter = counter ?? _SelectedDecodeCounter(0),
-       _heads = decodedHeads ?? <String, LogEvent>{},
-       records = List.unmodifiable(selected),
-       headRaws = Map.unmodifiable(headRaws),
-       availableSequences = Map.unmodifiable(availableSequences),
-       _byId = Map.unmodifiable({
-         for (final event in selected) event.id: event,
-       });
+  );
   final List<LogEvent> records;
+
+  /// The records of the first index by ID, shared by every cut of it: a chore
+  /// ticked for a year is a cut in a cut 365 times, and a copy for each made
+  /// every tick slower than the last. Read through [_record].
   final Map<String, LogEvent> _byId;
+
+  /// What this index was cut to; null: the first one.
+  final SelectedTextInheritanceCut? _cut;
+  LogEvent? _record(String id) {
+    final event = _byId[id];
+    return event == null || _cut?.contains(event) == false ? null : event;
+  }
+
   final Map<String, String> headRaws;
   final Map<String, int> availableSequences;
   final Map<String, LogEvent> _heads;
@@ -372,13 +393,15 @@ final class SelectedTextInheritanceIndex {
     }
     return SelectedTextInheritanceIndex._(
       cut.recordsForResolution,
+      _byId,
+      cut,
       headRaws,
-      {
+      Map.unmodifiable({
         for (final entry in cut.frontiers.entries)
           entry.key: entry.value < (availableSequences[entry.key] ?? 0)
               ? entry.value
               : (availableSequences[entry.key] ?? 0),
-      },
+      }),
       _decodeCounter,
       _heads,
       _decodeMemo,
@@ -434,7 +457,8 @@ final class SelectedTextInheritanceIndex {
             : _decodeMemo.decodes - before;
         return result;
       });
-      if (_byId[id] != null && _byId[id]!.canonicalRaw != raw) {
+      final selected = _record(id);
+      if (selected != null && selected.canonicalRaw != raw) {
         throw FormatFailure(
           'Selected frontier record differs from selected history.',
         );
@@ -450,20 +474,22 @@ final class SelectedTextInheritanceIndex {
         );
       }
     }
-    final prefix = records
-        .where(
-          (event) =>
-              event.space == completion.space &&
-              event.sequence <= (bounds[event.writer] ?? -1),
-        )
-        .toList();
-    if (prefix.any((event) => event.clock >= completion.clock)) {
-      throw FormatFailure(
-        'Text inheritance observed prefix has a forward clock.',
-      );
+    final prefix = <LogEvent>[];
+    for (final event in records) {
+      if (event.space != completion.space ||
+          event.sequence > (bounds[event.writer] ?? -1)) {
+        continue;
+      }
+      if (event.clock >= completion.clock) {
+        throw FormatFailure(
+          'Text inheritance observed prefix has a forward clock.',
+        );
+      }
+      prefix.add(event);
     }
     final result = SelectedTextInheritanceCut._(
       this,
+      completion.space,
       Map.unmodifiable(bounds),
       missing,
       prefix,
