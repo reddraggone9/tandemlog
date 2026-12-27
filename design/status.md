@@ -47,7 +47,7 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-**2026.12.2-rc.3 / build 161**, published 2026-12-27 from `24a5777f`. [Evidence](../evidence/prerelease-2026.12.2-rc.3/README.md).
+**2026.12.2-rc.4 / build 162**, published 2026-12-27 from `5d693281`. [Evidence](../evidence/prerelease-2026.12.2-rc.4/README.md).
 
 ## Current release line
 
@@ -84,7 +84,7 @@ held, and a show only the other had begun stays in their Solo backlog
 somebody sets hours by hand, an older install stops with the update message. No
 conversion.
 
-Prepared as 2026.12.2-rc.4 / build 162: the last episode after a drop finishes the
+In the prerelease 2026.12.2-rc.4: the last episode after a drop finishes the
 show for whoever watched it, also when only a source recorded it, and a show gone on
 with after its Solo row was taken out is in the backlog again once it is stopped,
 and a shared list's show is In progress also for the one who sees it for the first time
