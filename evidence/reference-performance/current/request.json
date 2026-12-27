@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "73b74f057c31bba2b7696f21fbd87224",
-  "issuedAtUTC": "2026-12-27T01:00:14.795746+00:00",
-  "sourceRevision": "cbff204de1782257b5926c18b681d40f7a8a21e9",
+  "requestId": "86fbe645bd6b3a7d9fc6c10990a51b51",
+  "issuedAtUTC": "2026-12-27T05:59:20.596801+00:00",
+  "sourceRevision": "7934b09ff91921728e8783ea4f0886d5f06227bb",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "731b6299cb3a3c9535f681c6629e5caa7f0061da00a9bb5cd62e1d49ba918246",
+    "sha256": "17c9f1c7afc0e7e3399e795abc80d656a804adb29cfb0c13460ef5997ef9cefa",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -25,7 +25,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "5a5052229cabeff2b1ea7c40c6f427d44b66cbf2af267b93bc17055b4ee86a41",
+        "sha256": "e951b8db048360dc721b9a1c4fc0f4044f99b2a6c5e698879e691377133c090f",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -293,11 +293,11 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "1491ee392d6fd0e5721d49ffa64a44232e54561c3a2b62d8ad83e802ec0164f3",
+        "sha256": "c3d07178ecdd34341ec4eb016f2a06b9802e61b8e36a42f71ca53754f417686b",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
-        "sha256": "1cf541ed88f48ebf759bde9afc39ea1e70c04f8df02c4bf9e143c11bfc0388cb",
+        "sha256": "c33ed01b1e4bff1dfcfd257257c2186dba4a6f6ba6429b91f0b4872b4444aca3",
         "mode": "100644"
       },
       "lib/media/media_notes.dart": {
@@ -313,11 +313,11 @@
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
-        "sha256": "8d91399229d6da1daf6ac66f51024a55c03012d0b7d4941734f0a31bc0fe7fcc",
+        "sha256": "4d07da388d500969f1d4431d86491d453f6129f23c78cb69f64a2594665ae376",
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "482aaa36a2ed72c19cee41ad5c1291a15f6c5bd542bccfa9f9a9ab55c0fc1cce",
+        "sha256": "5bd49643f25079bc3242e6ee34e7dc84ecc5fc7bde495e8f647e66dffe060f83",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {

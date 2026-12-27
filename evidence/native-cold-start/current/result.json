@@ -22,10 +22,10 @@
       "mediaUpdates": 700
     }
   },
-  "sourceRevision": "cbff204de1782257b5926c18b681d40f7a8a21e9",
+  "sourceRevision": "7934b09ff91921728e8783ea4f0886d5f06227bb",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "731b6299cb3a3c9535f681c6629e5caa7f0061da00a9bb5cd62e1d49ba918246",
+    "sha256": "17c9f1c7afc0e7e3399e795abc80d656a804adb29cfb0c13460ef5997ef9cefa",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -44,7 +44,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "5a5052229cabeff2b1ea7c40c6f427d44b66cbf2af267b93bc17055b4ee86a41",
+        "sha256": "e951b8db048360dc721b9a1c4fc0f4044f99b2a6c5e698879e691377133c090f",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -312,11 +312,11 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "1491ee392d6fd0e5721d49ffa64a44232e54561c3a2b62d8ad83e802ec0164f3",
+        "sha256": "c3d07178ecdd34341ec4eb016f2a06b9802e61b8e36a42f71ca53754f417686b",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
-        "sha256": "1cf541ed88f48ebf759bde9afc39ea1e70c04f8df02c4bf9e143c11bfc0388cb",
+        "sha256": "c33ed01b1e4bff1dfcfd257257c2186dba4a6f6ba6429b91f0b4872b4444aca3",
         "mode": "100644"
       },
       "lib/media/media_notes.dart": {
@@ -332,11 +332,11 @@
         "mode": "100644"
       },
       "lib/media/media_record.dart": {
-        "sha256": "8d91399229d6da1daf6ac66f51024a55c03012d0b7d4941734f0a31bc0fe7fcc",
+        "sha256": "4d07da388d500969f1d4431d86491d453f6129f23c78cb69f64a2594665ae376",
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "482aaa36a2ed72c19cee41ad5c1291a15f6c5bd542bccfa9f9a9ab55c0fc1cce",
+        "sha256": "5bd49643f25079bc3242e6ee34e7dc84ecc5fc7bde495e8f647e66dffe060f83",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
@@ -822,7 +822,7 @@
     }
   },
   "binarySHA256": "05aa879317d6da74348dc0d6e5e2e57c3bdbd73465e4d8483cac1b014eba6089",
-  "appSHA256": "74eb3990db1d702e29ef7f3e2a97d9f52913ff5e51eb02b67914784a5c57d175",
+  "appSHA256": "5e44103c8918098b6268ba9ffcf59881429eb9f2f2032dd595d453f9a47a7e70",
   "hostProfileSHA256": "1f23e70a38629fba0a19c4ab6d55404f4a90c146af979735cdc68e9087c999e0",
   "host": {
     "architecture": "x86_64",
@@ -838,8 +838,8 @@
     "initialized": true,
     "format": "app-action-v5",
     "workload": "mixed-v3",
-    "writer": "37e271c1-7d98-462e-86ea-c0653869b7c4",
-    "user": "a687aec9-1be3-489b-b00a-1e91b234a5f7",
+    "writer": "8b72c7bd-d6b7-4cb0-b3bc-0233b8fdbd75",
+    "user": "0a81ff0d-20b8-4c9a-a400-a15896ccb374",
     "rows": 2001,
     "records": 4377,
     "effectFamilies": {
@@ -868,18 +868,18 @@
       "lists": 200
     },
     "files": 4,
-    "historyBytes": 8038392,
-    "settings_sha256": "cf83f7760d5216b05947154c57d2682d534fdad6351ef239e8ccd9d8a376c52e",
+    "historyBytes": 8038631,
+    "settings_sha256": "9d03500be2d1eb136f869fd67138f598261c87e8fe2e60c9e0ed89912d8fa432",
     "native_sha256": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201"
   },
   "loadAverage1m": {
-    "before": 1.47900390625,
-    "after": 3.79638671875
+    "before": 1.56640625,
+    "after": 1.55322265625
   },
   "strictFirstLaunch": {
     "run": 1,
-    "processMs": 3250,
-    "appMs": 2890,
+    "processMs": 3110,
+    "appMs": 2856,
     "food": {
       "activeContainers": 522,
       "groups": 480,
@@ -890,12 +890,12 @@
       "readAtFirstList": false,
       "actionsAtFirstList": 710,
       "unreadAtFirstList": 0,
-      "ms": 2990,
+      "ms": 2964,
       "operations": 10070,
       "entries": 8800,
       "lists": 200
     },
-    "externalMs": 3250,
+    "externalMs": 3105,
     "cleanWitnessVerified": false,
     "previousKilled": false,
     "proofsReused": false
@@ -903,128 +903,6 @@
   "warmStarts": [
     {
       "run": 2,
-      "processMs": 490,
-      "appMs": 374,
-      "food": {
-        "activeContainers": 522,
-        "groups": 480,
-        "products": 550,
-        "purchases": 34
-      },
-      "media": {
-        "readAtFirstList": false,
-        "actionsAtFirstList": 710,
-        "unreadAtFirstList": 710,
-        "ms": 836,
-        "operations": 10070,
-        "entries": 8800,
-        "lists": 200
-      },
-      "externalMs": 494,
-      "cleanWitnessVerified": true,
-      "previousKilled": false,
-      "proofsReused": true
-    },
-    {
-      "run": 3,
-      "processMs": 520,
-      "appMs": 396,
-      "food": {
-        "activeContainers": 522,
-        "groups": 480,
-        "products": 550,
-        "purchases": 34
-      },
-      "media": {
-        "readAtFirstList": false,
-        "actionsAtFirstList": 710,
-        "unreadAtFirstList": 710,
-        "ms": 827,
-        "operations": 10070,
-        "entries": 8800,
-        "lists": 200
-      },
-      "externalMs": 524,
-      "cleanWitnessVerified": true,
-      "previousKilled": false,
-      "proofsReused": true
-    },
-    {
-      "run": 4,
-      "processMs": 500,
-      "appMs": 372,
-      "food": {
-        "activeContainers": 522,
-        "groups": 480,
-        "products": 550,
-        "purchases": 34
-      },
-      "media": {
-        "readAtFirstList": false,
-        "actionsAtFirstList": 710,
-        "unreadAtFirstList": 710,
-        "ms": 820,
-        "operations": 10070,
-        "entries": 8800,
-        "lists": 200
-      },
-      "externalMs": 496,
-      "cleanWitnessVerified": true,
-      "previousKilled": false,
-      "proofsReused": true
-    },
-    {
-      "run": 5,
-      "processMs": 510,
-      "appMs": 381,
-      "food": {
-        "activeContainers": 522,
-        "groups": 480,
-        "products": 550,
-        "purchases": 34
-      },
-      "media": {
-        "readAtFirstList": false,
-        "actionsAtFirstList": 710,
-        "unreadAtFirstList": 710,
-        "ms": 804,
-        "operations": 10070,
-        "entries": 8800,
-        "lists": 200
-      },
-      "externalMs": 501,
-      "cleanWitnessVerified": true,
-      "previousKilled": false,
-      "proofsReused": true
-    },
-    {
-      "run": 6,
-      "processMs": 500,
-      "appMs": 379,
-      "food": {
-        "activeContainers": 522,
-        "groups": 480,
-        "products": 550,
-        "purchases": 34
-      },
-      "media": {
-        "readAtFirstList": false,
-        "actionsAtFirstList": 710,
-        "unreadAtFirstList": 710,
-        "ms": 829,
-        "operations": 10070,
-        "entries": 8800,
-        "lists": 200
-      },
-      "externalMs": 498,
-      "cleanWitnessVerified": true,
-      "previousKilled": false,
-      "proofsReused": true
-    }
-  ],
-  "startsAfterKill": [
-    {
-      "run": 7,
       "processMs": 500,
       "appMs": 386,
       "food": {
@@ -1037,18 +915,42 @@
         "readAtFirstList": false,
         "actionsAtFirstList": 710,
         "unreadAtFirstList": 710,
-        "ms": 869,
+        "ms": 788,
         "operations": 10070,
         "entries": 8800,
         "lists": 200
       },
-      "externalMs": 501,
-      "cleanWitnessVerified": false,
-      "previousKilled": true,
+      "externalMs": 506,
+      "cleanWitnessVerified": true,
+      "previousKilled": false,
       "proofsReused": true
     },
     {
-      "run": 8,
+      "run": 3,
+      "processMs": 530,
+      "appMs": 400,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 550,
+        "purchases": 34
+      },
+      "media": {
+        "readAtFirstList": false,
+        "actionsAtFirstList": 710,
+        "unreadAtFirstList": 710,
+        "ms": 858,
+        "operations": 10070,
+        "entries": 8800,
+        "lists": 200
+      },
+      "externalMs": 528,
+      "cleanWitnessVerified": true,
+      "previousKilled": false,
+      "proofsReused": true
+    },
+    {
+      "run": 4,
       "processMs": 510,
       "appMs": 385,
       "food": {
@@ -1061,20 +963,20 @@
         "readAtFirstList": false,
         "actionsAtFirstList": 710,
         "unreadAtFirstList": 710,
-        "ms": 841,
+        "ms": 802,
         "operations": 10070,
         "entries": 8800,
         "lists": 200
       },
-      "externalMs": 509,
-      "cleanWitnessVerified": false,
-      "previousKilled": true,
+      "externalMs": 506,
+      "cleanWitnessVerified": true,
+      "previousKilled": false,
       "proofsReused": true
     },
     {
-      "run": 9,
-      "processMs": 510,
-      "appMs": 395,
+      "run": 5,
+      "processMs": 490,
+      "appMs": 380,
       "food": {
         "activeContainers": 522,
         "groups": 480,
@@ -1085,7 +987,81 @@
         "readAtFirstList": false,
         "actionsAtFirstList": 710,
         "unreadAtFirstList": 710,
-        "ms": 827,
+        "ms": 832,
+        "operations": 10070,
+        "entries": 8800,
+        "lists": 200
+      },
+      "externalMs": 498,
+      "cleanWitnessVerified": true,
+      "previousKilled": false,
+      "proofsReused": true
+    },
+    {
+      "run": 6,
+      "processMs": 520,
+      "appMs": 386,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 550,
+        "purchases": 34
+      },
+      "media": {
+        "readAtFirstList": false,
+        "actionsAtFirstList": 710,
+        "unreadAtFirstList": 710,
+        "ms": 847,
+        "operations": 10070,
+        "entries": 8800,
+        "lists": 200
+      },
+      "externalMs": 524,
+      "cleanWitnessVerified": true,
+      "previousKilled": false,
+      "proofsReused": true
+    }
+  ],
+  "startsAfterKill": [
+    {
+      "run": 7,
+      "processMs": 500,
+      "appMs": 381,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 550,
+        "purchases": 34
+      },
+      "media": {
+        "readAtFirstList": false,
+        "actionsAtFirstList": 710,
+        "unreadAtFirstList": 710,
+        "ms": 840,
+        "operations": 10070,
+        "entries": 8800,
+        "lists": 200
+      },
+      "externalMs": 499,
+      "cleanWitnessVerified": false,
+      "previousKilled": true,
+      "proofsReused": true
+    },
+    {
+      "run": 8,
+      "processMs": 510,
+      "appMs": 384,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 550,
+        "purchases": 34
+      },
+      "media": {
+        "readAtFirstList": false,
+        "actionsAtFirstList": 710,
+        "unreadAtFirstList": 710,
+        "ms": 824,
         "operations": 10070,
         "entries": 8800,
         "lists": 200
@@ -1094,26 +1070,50 @@
       "cleanWitnessVerified": false,
       "previousKilled": true,
       "proofsReused": true
+    },
+    {
+      "run": 9,
+      "processMs": 510,
+      "appMs": 380,
+      "food": {
+        "activeContainers": 522,
+        "groups": 480,
+        "products": 550,
+        "purchases": 34
+      },
+      "media": {
+        "readAtFirstList": false,
+        "actionsAtFirstList": 710,
+        "unreadAtFirstList": 710,
+        "ms": 822,
+        "operations": 10070,
+        "entries": 8800,
+        "lists": 200
+      },
+      "externalMs": 503,
+      "cleanWitnessVerified": false,
+      "previousKilled": true,
+      "proofsReused": true
     }
   ],
   "decision": {
     "case": "native.coldStart.firstList",
-    "medianMs": 500,
+    "medianMs": 510,
     "budgetMs": 1000,
     "afterKillMedianMs": 510,
     "passed": true,
     "samplesMs": [
-      490,
-      520,
       500,
+      530,
       510,
-      500
+      490,
+      520
     ],
     "afterKillSamplesMs": [
       500,
       510,
       510
     ],
-    "strictFirstLaunchMs": 3250
+    "strictFirstLaunchMs": 3110
   }
 }
