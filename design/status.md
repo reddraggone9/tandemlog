@@ -47,7 +47,7 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-**2026.12.2-rc.2 / build 160**, published 2026-12-26 from `f37c915a`. [Evidence](../evidence/prerelease-2026.12.2-rc.2/README.md).
+**2026.12.2-rc.3 / build 161**, published 2026-12-27 from `24a5777f`. [Evidence](../evidence/prerelease-2026.12.2-rc.3/README.md).
 
 ## Current release line
 
@@ -77,7 +77,7 @@ games and leaves out guest appearances ([media.md](media.md) "Crossovers"); the 
 action on an untouched repeating occurrence no longer checks the whole history
 ([task-latency-repair.md](task-latency-repair.md)).
 
-Prepared as 2026.12.2-rc.3 / build 161: hours and Last played of a game are each
+In the prerelease 2026.12.2-rc.3: hours and Last played of a game are each
 person's own ([media.md](media.md) "Whose play"); Move to Solo moves only what was
 held, and a show only the other had begun stays in their Solo backlog
 ([media.md](media.md) "Move to Solo"). One new optional key, `personMinutes`: once

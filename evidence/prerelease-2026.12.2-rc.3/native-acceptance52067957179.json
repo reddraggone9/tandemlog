@@ -1,0 +1,179 @@
+{
+ "candidateRun": "52067957179",
+ "candidateAttempt": 1,
+ "source": "24a5777f1762fed4af7bb6cffa1bbd548c222957",
+ "apkSha256": "d310544ba111580b24ddec894ead63c4eb4a5e874278e015d4d180ebd90e47c7",
+ "flatpakSha256": "815004fa6dc4d25fce4a983c65e0d5738c7d2b7bf003867b0b7be72635c2c812",
+ "androidUpgradeFromStable129": {
+  "stable": [
+   "129",
+   "2026.12.0"
+  ],
+  "installed": [
+   "161",
+   "2026.12.2-rc.3"
+  ],
+  "conversion": {
+   "sourceEpoch": "c896cee2-7f5e-41e7-ac9b-b50bc4e9787e",
+   "epoch": "8dcfb3f5-b94c-4ab7-9a55-ada653dbe4c2",
+   "writers": {
+    "d0720a2d-1170-4000-8000-000000000117": {
+     "records": 6,
+     "ops": 18,
+     "v5Bytes": 23739,
+     "v6Bytes": 6746,
+     "v5Sha256": "adc7d58438362545561e9443cca1206de76b66e1280eb5b77522fff94e8a66c9",
+     "v6Sha256": "057e4b0a6d23f5ca3f6641bceada4bea37aa17cae8d0168d308d7309b87b8160"
+    },
+    "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f": {
+     "records": 53,
+     "ops": 65,
+     "v5Bytes": 95341,
+     "v6Bytes": 24515,
+     "v5Sha256": "69180e4c8715196a36978ba6089cc239a89615eb90b26ffd3439f55463f19a85",
+     "v6Sha256": "f0654101ecac9cde248d7d3aba5dad88af46b9a0c489eba1181920d90e478cee"
+    }
+   },
+   "anchors": {
+    "predecessor": 58
+   },
+   "totalV5Bytes": 119080,
+   "totalV6Bytes": 31261
+  },
+  "replayEqual": {
+   "records": true,
+   "effects": true,
+   "effectsDigest": true,
+   "published": true,
+   "pendingEffects": true,
+   "incomplete": true,
+   "readyTasks": true,
+   "readyTaskCount": true,
+   "readyFood": true,
+   "readyFoodCount": true,
+   "taskRows": true,
+   "taskRowsDigest": true,
+   "mediaRecords": true
+  },
+  "stableOnV6WroteNothing": true,
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "identitySame": true,
+  "grantSurvives": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "stableOnV6Shows": [
+   "Can\u2019t open your data folder",
+   "Settings",
+   "Tasks",
+   "Try again"
+  ],
+  "adoption": {
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    24,
+    24
+   ]
+  },
+  "appendedLines": {
+   "d9f0bbf5-f72a-4ad4-b703-59280ed6e23f.applog": 1
+  },
+  "afterWriteReplay": {
+   "records": 60,
+   "recordsBefore": 59,
+   "taskRows": 13,
+   "taskRowsBefore": 12
+  }
+ },
+ "androidBigFolderV6": {
+  "largestFileMiB": 34.01,
+  "format": 6,
+  "allTasksPresent": true,
+  "writeSurvivesReopen": true,
+  "result": "PASS",
+  "onboardingReadyMs": 29667,
+  "openCount": "3453",
+  "warmSecondsToFirstList": [
+   14.0,
+   13.6
+  ],
+  "warmStallMs": [
+   1070,
+   1034
+  ],
+  "reopenAfterWriteSeconds": 13.3,
+  "appendedLines": {
+   "e684f414-aa48-4a44-a6f7-e8f1ac7da437.applog": 1
+  }
+ },
+ "gtkUpgradeFromStable129": {
+  "baseline": "exact public 129 Flatpak + RC130 from-stable129/before/gtk",
+  "installed": "2026.12.2-rc.3",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097156",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "openUnchangedCanonical": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS",
+  "conversionWriters": 2,
+  "adoption": {
+   "taskViewRowsEqual": true,
+   "taskViewRows": [
+    40,
+    40
+   ]
+  },
+  "firstList": [
+   [
+    "TANDEMLOG_FIRST_LIST at=2026-12-27T01:00:07.260750 ms=350 process_ms=580 phases={\"settings\":40,\"folderList\":48,\"history\":245,\"tasks\":255,\"food\":258,\"media\":260,\"migration\":271,\"bound\":271} stall_ms=73 stalls=[[191,36],[277,73]]"
+   ],
+   [
+    "TANDEMLOG_FIRST_LIST at=2026-12-27T01:00:19.186623 ms=207 process_ms=370 phases={\"settings\":50,\"folderList\":58,\"history\":110,\"tasks\":113,\"food\":114,\"media\":116,\"migration\":118,\"bound\":118} stall_ms=73 stalls=[[0,34],[134,73]]"
+   ]
+  ]
+ },
+ "mediaCliOnHandoffCopy": {
+  "viewsCompared": 13,
+  "viewsDiffering": [],
+  "handoffUnchanged": true,
+  "copyDeleted": true,
+  "result": "PASS",
+  "verifyPassed": true
+ },
+ "notCovered": [
+  "Windows GUI (hosted install/portable gates passed)",
+  "GTK on an unconverted v5 folder",
+  "Install over the published stable 2026.12.1 on a converted folder (covered for 2026.12.2-rc.2, same history format)"
+ ],
+ "androidOverRc2Build160": {
+  "installed": [
+   "161",
+   "2026.12.2-rc.3"
+  ],
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "sameWriter": true,
+  "writeShown": true,
+  "appendedToOwnFileOnly": true,
+  "newTaskAfterReopen": true,
+  "identitySame": true,
+  "grantSurvives": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "gtkOverRc2Build160": {
+  "case": "2026.12.1 -> 2026.12.2-rc.3",
+  "canonicalUnchanged": true,
+  "taskViewRowsEqual": true,
+  "result": "PASS"
+ }
+}
