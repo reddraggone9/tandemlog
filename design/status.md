@@ -1,15 +1,16 @@
 # Development status
 
-Current state only (checked 2026-12-26 against release receipts and source).
+Current state only (checked 2026-12-27 against release receipts and source).
 The dated log of every earlier build, trial and checkpoint is in
-[archive/status-history.md](archive/status-history.md), the prereleases of 2026.12.1 in
-[archive/status-2026.12.1-prereleases.md](archive/status-2026.12.1-prereleases.md); per-release receipts are in
+[archive/status-history.md](archive/status-history.md), the prereleases of 2026.12.1 and 2026.12.2 in
+[archive/status-2026.12.1-prereleases.md](archive/status-2026.12.1-prereleases.md) and
+[archive/status-2026.12.2-prereleases.md](archive/status-2026.12.2-prereleases.md); per-release receipts are in
 [releases.md](releases.md) and `evidence/`.
 
 ## Released
 
-Stable **2026.12.1 / build 158** is Latest, published 2026-12-26 from `85f483cb`
-(promotion of the accepted 2026.12.1-rc.26/build157). [Receipts](../evidence/stable-2026.12.1/README.md).
+Stable **2026.12.2 / build 163** is Latest, published 2026-12-27 from `49810c2d`
+(promotion of the accepted 2026.12.2-rc.4/build162). [Receipts](../evidence/stable-2026.12.2/README.md).
 It contains, at feature level (first stable release in brackets):
 
 - **Tasks:** quick capture into Inbox, one or several at a time; tags; separate
@@ -29,7 +30,8 @@ It contains, at feature level (first stable release in brackets):
   tags with levels, in the editor, the filter and Search (2026.12.1).
 - **Media** (2026.12.1): games, films, shows and books with playthroughs and viewings
   per person or together, In progress, Backlog and Finished, Slots, Lists, episodes,
-  owned copies, notes, and the IGDB/TMDB catalogue ([media.md](media.md)).
+  owned copies, notes, and the IGDB/TMDB catalogue ([media.md](media.md)); each person's own
+  hours, owned add-ons, Move to Solo and the day of planning (2026.12.2).
 - **Agent interface** (2026.10.10): desktop `tandemlog-cli` and its MCP server for
   Tasks and Food, and Media (2026.12.1); `refresh` and copy-free reads (2026.12.0) ([agent-interface.md](agent-interface.md), install in
   [packaging/README.md](../packaging/README.md#agent-cli-tandemlog-cli)).
@@ -47,53 +49,20 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-**2026.12.2-rc.4 / build 162**, published 2026-12-27 from `5d693281`. [Evidence](../evidence/prerelease-2026.12.2-rc.4/README.md).
-
-2026.12.2 (build 163, in preparation, not published): the rc.4 app with only
-version, metainfo and notes changed.
+None newer than the stable release.
 
 ## Current release line
 
-2026.12.1 promotes accepted rc.26 without application changes; builds 155 and 156 were
-never published. Since 2026.12.0: the Media module, food tags, history format v6, faster
-starts, fewer pauses while saving, and the agent commands for them. It is the first stable that reads
-format v6, and the live workspace was converted on the day of publication. Signed
-candidate, scripted exact Android and Linux upgrades from 2026.12.0 and rc.26 and
-anonymous public checks passed. [Evidence](../evidence/stable-2026.12.1/README.md).
+2026.12.2 promotes accepted rc.4 without application changes. Since 2026.12.1: hours and Last
+played per person, Move to Solo, the day of planning, drops that are gone on with, owned add-ons,
+the crossover rule for series lists, and faster ticks. The history format is unchanged (v6), with one new
+optional key, `personMinutes`: written only when someone types hours by hand, and 2026.12.1 then shows
+its Update screen. Signed candidate, scripted exact Android and Linux upgrades from 2026.12.1 and rc.4
+and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.2/README.md).
 
-## Unreleased since 2026.12.1
+## Unreleased since 2026.12.2
 
-In the prerelease 2026.12.2-rc.1: a show watched on after
-a drop is In progress again; a planned show counts what its people watched from
-the day they planned it ([media.md](media.md) "The day of planning"); when one drops
-a show shared with someone, it waits in the other's Solo backlog too (taken back
-in the next version, below); a save no
-longer copies the large Food indexes or walks this installation's whole chain; the proof
-that stored Task rows are right is written with each change instead of after it, so
-a start without new records writes nothing and a kill right after a change costs no
-rebuild ([history-store.md](history-store.md) "Task projection proof").
-
-In the prerelease 2026.12.2-rc.2: a drop of what is shared leaves nobody a Solo
-row, and Move to Solo is a menu entry ([media.md](media.md) "Move to Solo"); owned
-DLC has entries of its own, shown on the game's page; a followed series keeps its own
-games and leaves out guest appearances ([media.md](media.md) "Crossovers"); the first
-action on an untouched repeating occurrence no longer checks the whole history
-([task-latency-repair.md](task-latency-repair.md)).
-
-In the prerelease 2026.12.2-rc.3: hours and Last played of a game are each
-person's own ([media.md](media.md) "Whose play"); Move to Solo moves only what was
-held, and a show only the other had begun stays in their Solo backlog
-([media.md](media.md) "Move to Solo"). One new optional key, `personMinutes`: once
-somebody sets hours by hand, an older install stops with the update message. No
-conversion.
-
-In the prerelease 2026.12.2-rc.4: the last episode after a drop finishes the
-show for whoever watched it, also when only a source recorded it, and a show gone on
-with after its Solo row was taken out is in the backlog again once it is stopped,
-and a shared list's show is In progress also for the one who sees it for the first time
-([media.md](media.md) "Watched out", "Watching without a run"); a tick of a repeating
-task no longer indexes the task's history once per earlier occurrence
-([task-latency-repair.md](task-latency-repair.md)). The history format is unchanged.
+Nothing yet.
 
 ## Commands
 

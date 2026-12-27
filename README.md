@@ -28,6 +28,6 @@ Download the [latest stable release](https://github.com/reddraggone9/tandemlog/r
 
 **Upgrading from 2026.10.6 or earlier:** existing workspaces need an offline, coordinated conversion before 2026.10.7 or later is opened. Keep the previous version until conversion is complete with every writing installation included, then update all writing devices. These releases cannot convert an older workspace in the app. Updating from 2026.10.7 or 2026.10.8 to a version before 2026.12.1 needs no manual conversion. 2026.10.9 introduces a one-release workspace format change: older installs stop with “Update the app” until updated.
 
-**Upgrading to 2026.12.1:** this version uses a new history format. An existing workspace must be converted once, offline, while every device is closed and fully synced. The app can't convert it, and won't open it until that is done. After that, every device needs 2026.12.1 or later.
+**Upgrading from 2026.12.0 or earlier:** 2026.12.1 introduced a new history format. An existing workspace must be converted once, offline, while every device is closed and fully synced. The app can't convert it, and won't open it until that is done. After that, every device needs 2026.12.1 or later.
 
 [Development documentation](design/README.md).
