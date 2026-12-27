@@ -250,15 +250,66 @@ void main() {
       expect(x.lists(dana), isEmpty);
     });
 
-    test('what the other had seen on her own before doesn\'t bring it to her '
-        'lists', () {
+    test('what the other had seen on her own years ago: hers again when only '
+        'the row was shared, else in none of her lists', () {
+      for (final together in [false, true]) {
+        final x = _Show()..source(_eps(2), '2024-05-01', dana);
+        expect(x.lists(dana), ['Solo Kelp Street']);
+        x.row();
+        if (together) x.watch(['s1e3'], '2026-12-10');
+        expect(x.lists(), hasLength(1));
+        x.move();
+        expect(x.lists(), hasLength(1));
+        final hers = together ? isEmpty : ['Solo Kelp Street'];
+        expect(x.lists(dana), hers);
+        // What Kim watches of it from now on changes nothing for her.
+        x.ops.today = '2026-12-20';
+        x.watch(['s1e1', 's1e2', 's1e3', 's1e4'], '2026-12-20', [kim]);
+        expect(x.lists(), ['In progress solo Kelp Street']);
+        expect(x.lists(dana), hers);
+      }
+    });
+
+    test('begun together, with only hers recorded: no row for her', () {
       final x = _Show()
-        ..source(_eps(2), '2024-05-01', dana)
-        ..row();
-      expect(x.lists(dana), ['Together Kelp Street']);
-      x.move();
-      expect(x.lists(), ['Solo Kelp Street']);
+        ..start('2026-06-01')
+        ..source(['s1e3'], '2026-07-01', dana)
+        ..move();
+      expect(x.lists(), ['In progress solo Kelp Street']);
       expect(x.lists(dana), isEmpty);
+    });
+
+    test('the season that was held is dropped or deleted meanwhile: its show '
+        'stays where it is', () {
+      for (final gone in [
+        {'state': 'dropped'},
+        {'deleted': true},
+      ]) {
+        final x = _Show()
+          ..start()
+          ..watch(_eps(2), '2026-12-10');
+        x.ops.apply(
+          (s) => startChanges(
+            s,
+            x.season,
+            person: kim,
+            who: _both,
+            started: '2026-12-05',
+          ),
+        );
+        final held = x.s.entries[x.season]!.playthroughs.single;
+        expect(
+          sharedToMove(x.s, x.season, kim, held: held)!.going!.id,
+          held.id,
+        );
+        x.ops.apply(
+          (s) => [
+            playthroughChange(s, x.season, {'id': held.id, ...gone}),
+          ],
+        );
+        expect(sharedToMove(x.s, x.season, kim, held: held), isNull);
+        expect(sharedToMove(x.s, x.season, kim)!.entry.id, x.show);
+      }
     });
 
     test('who was watching it on their own keeps it, whoever moves or '
@@ -605,28 +656,35 @@ void main() {
     });
   });
 
-  test('a season moved: what the other left of another season stays', () {
-    final x = _Show()..source(_eps(3), '2024-05-01', dana);
-    final second = x.ops.add(
-      'Kelp Street: Season 2',
-      type: 'Season',
-      auto: {
-        'episodes': 6,
-        'released': '2021-01-01',
-        'ids': {'tmdb': 'tv/41/season/2'},
+  for (final seen in [false, true]) {
+    test(
+      'a season moved: what the other left of another season stays, Kim had seen some of the show: $seen',
+      () {
+        final x = _Show()..source(_eps(3), '2024-05-01', dana);
+        if (seen) x.source(['s1e1'], '2024-06-01', kim);
+        final second = x.ops.add(
+          'Kelp Street: Season 2',
+          type: 'Season',
+          auto: {
+            'episodes': 6,
+            'released': '2021-01-01',
+            'ids': {'tmdb': 'tv/41/season/2'},
+          },
+        );
+        final before = x.lists(dana);
+        expect(before, hasLength(1));
+        x.ops.apply(
+          (s) =>
+              queueEntryChanges(s, kim, 'Together', second, household: _both),
+        );
+        x.ops.clockOn(_today);
+        x.ops.apply(
+          (s) => moveToSoloChanges(s, second, person: kim, household: _both),
+        );
+        expect(x.lists(dana), seen ? ['Solo Kelp Street: Season 1'] : before);
       },
     );
-    final before = x.lists(dana);
-    expect(before, hasLength(1));
-    x.ops.apply(
-      (s) => queueEntryChanges(s, kim, 'Together', second, household: _both),
-    );
-    x.ops.clockOn(_today);
-    x.ops.apply(
-      (s) => moveToSoloChanges(s, second, person: kim, household: _both),
-    );
-    expect(x.lists(dana), ['Solo Kelp Street: Season 1']);
-  });
+  }
 
   for (final day in ['2025-05-02', '2026-11-20']) {
     test(
@@ -658,9 +716,11 @@ void main() {
   group('a game played with someone outside and with Dana', () {
     late MediaOps ops;
     late String game;
-    String going(String? with_) => ops.state.entries[game]!.playthroughs
-        .firstWhere((p) => p.withText == with_)
-        .id;
+    MediaPlaythrough going(String? with_) => ops
+        .state
+        .entries[game]!
+        .playthroughs
+        .firstWhere((p) => p.withText == with_);
     setUp(() {
       ops = MediaOps(today: _today);
       game = ops.add('Copper Isles');
@@ -686,7 +746,7 @@ void main() {
           s,
           game,
           person: kim,
-          playthrough: lou,
+          held: lou,
           household: _both,
         ),
       );
@@ -694,24 +754,53 @@ void main() {
       expect(ops.state.view(kim).inProgress.single.company, MediaCompany.solo);
     });
 
-    test('the one that was held is dropped meanwhile: nothing moves', () {
+    test('its row there moved by name: the row goes, the one with Lou stays '
+        'with Lou', () {
       ops.apply(
-        (s) => startChanges(
+        (s) => queueEntryChanges(s, kim, 'Together', game, household: _both),
+      );
+      ops.apply(
+        (s) => moveToQueueChanges(
           s,
+          kim,
+          'Together',
+          'Solo',
           game,
-          person: kim,
-          who: _both,
-          started: '2026-12-01',
+          household: _both,
         ),
       );
-      final both = going(null);
-      ops.apply(
-        (s) => [
-          playthroughChange(s, game, {'id': both, 'state': 'dropped'}),
-        ],
-      );
-      expect(sharedToMove(ops.state, game, kim), isNotNull);
-      expect(sharedToMove(ops.state, game, kim, playthrough: both), isNull);
+      expect(ops.state.queue(kim, 'Together')!.positionOf(game), isNull);
+      expect(ops.state.queue(kim, 'Solo')!.positionOf(game), isNotNull);
+      expect(going('Lou').state, 'inProgress');
+      expect(ops.state.view(dana).backlog('Solo'), isEmpty);
+    });
+
+    test('the one that was held is dropped or deleted meanwhile: nothing '
+        'moves', () {
+      for (final gone in [
+        {'state': 'dropped'},
+        {'deleted': true},
+      ]) {
+        ops.apply(
+          (s) => startChanges(
+            s,
+            game,
+            person: kim,
+            who: _both,
+            started: '2026-12-01',
+          ),
+        );
+        final both = ops.state.entries[game]!.playthroughs.firstWhere(
+          (p) => p.withText == null && p.active,
+        );
+        ops.apply(
+          (s) => [
+            playthroughChange(s, game, {'id': both.id, ...gone}),
+          ],
+        );
+        expect(sharedToMove(ops.state, game, kim), isNotNull);
+        expect(sharedToMove(ops.state, game, kim, held: both), isNull);
+      }
     });
   });
 

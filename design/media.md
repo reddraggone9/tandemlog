@@ -429,7 +429,8 @@ regenerated once a stable release writes Media).
     the person's who taps; the other can do the same), "for both, separately", a
     button beside Drop (rare, and Drop's neighbour invites a wrong tap), a
     question about the other person. Next action: watch on.
-  - *In progress* (`moveToSoloChanges`): the viewing or playthrough becomes the
+  - *In progress* (`moveToSoloChanges`): the viewing or playthrough of the row
+    that was held, and no other when that one is gone meanwhile, becomes the
     person's own, with its start, goal, slots, platform and notes, so it goes on
     at the episode they are at and marks count for them alone. Evenings a source
     recorded for the other only count in a shared viewing; they are written for
@@ -448,9 +449,10 @@ regenerated once a stable release writes Media).
     the three months before that none of the others has within a day of it (two
     sources can have one evening on two days): In progress, and later, stopped, at
     the end of their Solo backlog, as any show (`MediaState.leftToOther`). What
-    they saw alone years ago is no reason, except for another season than the one
-    that moved: what they ever watched of it on their own stays in their Solo
-    backlog. Who has seen a shared viewing to its
+    they saw alone years ago is no reason, with two exceptions, where it stays in
+    their Solo backlog: another season than the one that moved, and a show none of
+    the others had seen anything of by then (only the row was shared, perhaps by
+    mistake). Who has seen a shared viewing to its
     end keeps that as a finish of their own, as when it is dropped. A game leaves no such trace: its playthrough is the
     person's now.
   - *How it is stored*: ordinary edits, no new field. The Together queue has the

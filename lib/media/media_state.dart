@@ -4039,49 +4039,65 @@ class MediaState {
   /// until one of them went on with it alone (Move to Solo, of it, its show or a
   /// season of it):
   /// that is no viewing of their own. It is theirs by an episode watched on their
-  /// own in the three months before that, or by any after it. Two sources can
-  /// have one evening a day apart, so that is still one evening.
-  bool leftToOther(MediaEntry e, String person) =>
-      _left.putIfAbsent((e.id, person), () {
-        final q = queue(person, 'Together');
-        String? moved(Iterable<MediaEntry> of) => q == null
-            ? null
-            : [for (final x in of) q._movedOut[x.id]].nonNulls.fold<String?>(
-                null,
-                (a, b) => a == null || b.compareTo(a) > 0 ? b : a,
-              );
-        // A season moved leaves nothing of its show either.
-        final itself = moved(
-          e.type == 'Show'
-              ? showEntriesOf(e)
-              : [e, if (e.type == 'Season') ?_showOf(e)],
-        );
-        // Nor of its other seasons, but what they ever watched of one alone.
-        final day =
-            itself ?? (e.type == 'Season' ? moved(showEntriesOf(e)) : null);
-        if (day == null) return false;
-        final from = itself == null ? '' : _threeMonthsBefore(day),
-            next = _nextDay(day);
-        return !e.watches.any((w) {
-          final on = w.day;
-          return w.person == person &&
-              w.episode != null &&
-              !w.episode!.startsWith('s0e') &&
-              on != null &&
-              on.length == 10 &&
-              on.compareTo(from) >= 0 &&
-              (on.compareTo(next) > 0 ||
-                  !e.watches.any(
-                    (o) =>
-                        o.episode == w.episode &&
-                        o.person != person &&
-                        q!.people.contains(o.person) &&
-                        o.day?.length == 10 &&
-                        o.day!.compareTo(_nextDay(on)) <= 0 &&
-                        on.compareTo(_nextDay(o.day!)) <= 0,
-                  ));
-        });
-      });
+  /// own in the three months before that, or by any after it; and by any at all
+  /// when none of the others had begun the show by then: only the row was
+  /// shared. Two sources can have one evening a day apart, so that is
+  /// still one evening.
+  bool leftToOther(
+    MediaEntry e,
+    String person,
+  ) => _left.putIfAbsent((e.id, person), () {
+    final q = queue(person, 'Together');
+    String? moved(Iterable<MediaEntry> of) => q == null
+        ? null
+        : [for (final x in of) q._movedOut[x.id]].nonNulls.fold<String?>(
+            null,
+            (a, b) => a == null || b.compareTo(a) > 0 ? b : a,
+          );
+    // A season moved leaves nothing of its show either.
+    final itself = moved(
+      e.type == 'Show'
+          ? showEntriesOf(e)
+          : [e, if (e.type == 'Season') ?_showOf(e)],
+    );
+    // Nor of its other seasons, but what they ever watched of one alone.
+    final day = itself ?? (e.type == 'Season' ? moved(showEntriesOf(e)) : null);
+    if (day == null) return false;
+    final next = _nextDay(day);
+    // By then, one of the others: an episode seen, or a viewing they were in.
+    bool other(String x) => x != person && q!.people.contains(x);
+    bool byThen(String? on) => on == null || on.compareTo(next) <= 0;
+    final begun = showEntriesOf(e).any(
+      (x) =>
+          x.watches.any((w) => other(w.person) && byThen(w.day)) ||
+          x.playthroughs.any(
+            (p) =>
+                p.state != 'planned' &&
+                p.everyone.any(other) &&
+                byThen(p.started ?? p.finished),
+          ),
+    );
+    final from = itself == null || !begun ? '' : _threeMonthsBefore(day);
+    return !e.watches.any((w) {
+      final on = w.day;
+      return w.person == person &&
+          w.episode != null &&
+          !w.episode!.startsWith('s0e') &&
+          on != null &&
+          on.length == 10 &&
+          on.compareTo(from) >= 0 &&
+          (on.compareTo(next) > 0 ||
+              !e.watches.any(
+                (o) =>
+                    o.episode == w.episode &&
+                    o.person != person &&
+                    q!.people.contains(o.person) &&
+                    o.day?.length == 10 &&
+                    o.day!.compareTo(_nextDay(on)) <= 0 &&
+                    on.compareTo(_nextDay(o.day!)) <= 0,
+              ));
+    });
+  });
   final _left = <(String, String), bool>{};
 
   static String _nextDay(String day) => DateTime.utc(

@@ -1110,13 +1110,7 @@ class MediaPageState extends State<MediaPage> {
     };
     final moves =
         mediaCompany(r.playthrough, person) == MediaCompany.together &&
-        sharedToMove(
-              widget.state,
-              e.id,
-              person,
-              playthrough: r.playthrough.id,
-            ) !=
-            null;
+        sharedToMove(widget.state, e.id, person, held: r.playthrough) != null;
     final others = joinValues([
       for (final p in r.playthrough.everyone)
         if (p != person) _name(p),
@@ -1163,7 +1157,7 @@ class MediaPageState extends State<MediaPage> {
           s,
           e.id,
           person: person,
-          playthrough: r.playthrough.id,
+          held: r.playthrough,
           household: widget.people.keys,
         ),
       );

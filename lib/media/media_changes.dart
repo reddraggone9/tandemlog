@@ -2556,13 +2556,18 @@ List<MediaChange> moveToQueueChanges(
   String target, {
   Iterable<String> household = const [],
 }) {
-  if (to == 'Solo' && sharedToMove(state, target, person) != null) {
-    return moveToSoloChanges(
-      state,
-      target,
-      person: person,
-      household: household,
-    );
+  if (to == 'Solo') {
+    if (sharedToMove(state, target, person) case final shared?) {
+      return _soloChanges(
+        state,
+        // The row was named: one played with someone outside stays theirs.
+        _apartFrom(state, shared.going, person)
+            ? (entry: shared.entry, going: null)
+            : shared,
+        person,
+        household,
+      );
+    }
   }
   final remove = queueRemoveChange(state, person, from, target);
   final row = state
@@ -2591,19 +2596,21 @@ List<MediaChange> moveToQueueChanges(
 /// ([moveToSoloChanges]): the viewing or playthrough they share, going, or the
 /// row it has in the Together backlog. On a season's page that can be its
 /// show's. Null: nothing shared, or they have one of their own going already or
-/// have seen all of it. [playthrough]: the one of the row that was held, when
-/// they share several; null too when that one is no longer shared.
+/// have seen all of it. [held]: the one of the row that was held, of [entry]
+/// itself: only that one, so null too once it was dropped, deleted or is no
+/// longer shared. One nobody started may have been stored since; then it is the
+/// one with the same people.
 ({MediaEntry entry, MediaPlaythrough? going})? sharedToMove(
   MediaState state,
   String entry,
   String person, {
-  String? playthrough,
+  MediaPlaythrough? held,
 }) {
   final e = state.entries[entry];
   if (e == null || e.deleted) return null;
   for (final x in [
     e,
-    if (e.type == 'Season') ?state.watchedAsPartOf(e, person),
+    if (held == null && e.type == 'Season') ?state.watchedAsPartOf(e, person),
   ]) {
     if (x
         .activesOf(person)
@@ -2621,11 +2628,17 @@ List<MediaChange> moveToQueueChanges(
       for (final p in all)
         if (mediaCompany(p, person) == MediaCompany.together) p,
     ];
-    final held = shared.where((p) => p.id == playthrough).firstOrNull;
-    if (held == null && x.playthroughs.any((p) => p.id == playthrough)) {
-      continue;
-    }
-    final going = held ?? shared.firstOrNull;
+    final going = held == null
+        ? shared.firstOrNull
+        : shared.where((p) => p.id == held.id).firstOrNull ??
+              shared
+                  .where(
+                    (p) =>
+                        held.derived &&
+                        p.companyKey(person) == held.companyKey(person),
+                  )
+                  .firstOrNull;
+    if (held != null && going == null) return null;
     // They have seen all of it: nothing of it is left to go on with.
     if (going != null &&
         !going.derived &&
@@ -2659,26 +2672,38 @@ List<MediaChange> moveToSoloChanges(
   MediaState state,
   String entry, {
   required String person,
-  String? playthrough,
+  MediaPlaythrough? held,
   Iterable<String> household = const [],
 }) {
-  final shared = sharedToMove(state, entry, person, playthrough: playthrough);
+  final shared = sharedToMove(state, entry, person, held: held);
   if (shared == null) {
     throw const MediaInputFailure('Nothing shared to move to Solo.');
   }
+  return _soloChanges(state, shared, person, household);
+}
+
+/// Whether [going] is one [person] has with someone outside only: it takes
+/// nothing from those here, the row and the plan are what they share with them.
+bool _apartFrom(MediaState state, MediaPlaythrough? going, String person) {
+  final here = {...?state.queue(person, 'Together')?.people}..remove(person);
+  return going != null &&
+      !going.derived &&
+      here.isNotEmpty &&
+      going.everyone.intersection(here).isEmpty;
+}
+
+List<MediaChange> _soloChanges(
+  MediaState state,
+  ({MediaEntry entry, MediaPlaythrough? going}) shared,
+  String person,
+  Iterable<String> household,
+) {
   final e = shared.entry, going = shared.going;
   // In progress, not one that new episodes brought back and they left there.
   final now =
       going != null && state.goingOf(e, person).any((p) => p.id == going.id);
   final queue = state.queue(person, 'Together');
-  // What they play with someone outside takes nothing from those here: the row
-  // and the plan are what they share with them.
-  final here = {...?queue?.people}..remove(person);
-  final apart =
-      going != null &&
-      !going.derived &&
-      here.isNotEmpty &&
-      going.everyone.intersection(here).isEmpty;
+  final apart = _apartFrom(state, going, person);
   final row = apart
       ? null
       : queue?.rows.where((r) => r.target == e.id).firstOrNull;
