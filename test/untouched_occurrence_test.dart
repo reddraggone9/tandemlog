@@ -408,36 +408,41 @@ void main() {
     );
   }
 
-  test('a tick after many reads its history once, and ends the same', () async {
-    final store = await open('a');
-    try {
-      await store.command(user, 'user.created', {'name': 'Synthetic Kim'});
-      var id = await repeating(store, 'Water the ferns', items: 1);
-      Future<int> indexedBy(Future<void> Function() action) async {
-        final before = RecurringTextInput.indexedRecords;
-        await action();
-        return RecurringTextInput.indexedRecords - before;
-      }
+  test(
+    'a tick after many reads its history once, and ends the same',
+    () async {
+      final store = await open('a');
+      try {
+        await store.command(user, 'user.created', {'name': 'Synthetic Kim'});
+        var id = await repeating(store, 'Water the ferns', items: 1);
+        Future<int> indexedBy(Future<void> Function() action) async {
+          final before = RecurringTextInput.indexedRecords;
+          await action();
+          return RecurringTextInput.indexedRecords - before;
+        }
 
-      final counts = <int>[];
-      for (var i = 0; i < 60; i++) {
-        counts.add(
-          await indexedBy(
-            () => store.complete(
-              id,
-              localZoneId: 'UTC',
-              completionInstant: DateTime.utc(2030, 5, 10 + i),
+        final counts = <int>[];
+        for (var i = 0; i < 60; i++) {
+          counts.add(
+            await indexedBy(
+              () => store.complete(
+                id,
+                localZoneId: 'UTC',
+                completionInstant: DateTime.utc(2030, 5, 10 + i),
+              ),
             ),
-          ),
-        );
-        id = next(id);
-        if (i % 20 == 19) expectRight(store, reason: 'after ${i + 1}');
+          );
+          id = next(id);
+          if (i % 20 == 19) expectRight(store, reason: 'after ${i + 1}');
+        }
+        final records = store.unified!.snapshot.tasks.length;
+        expect(counts.last, lessThan(records * 8), reason: '$counts');
+        expect(store.visibleTaskRow(id)!['title'], 'Water the ferns');
+      } finally {
+        await store.close();
       }
-      final records = store.unified!.snapshot.tasks.length;
-      expect(counts.last, lessThan(records * 8), reason: '$counts');
-      expect(store.visibleTaskRow(id)!['title'], 'Water the ferns');
-    } finally {
-      await store.close();
-    }
-  }, timeout: const Timeout(Duration(minutes: 3)));
+    },
+    skip: library == null,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

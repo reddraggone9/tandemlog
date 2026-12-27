@@ -3684,14 +3684,41 @@ class MediaState {
       if (pass == null || pass.dropped || !pass.people.contains(person)) {
         continue;
       }
-      if (e
-              .episodesWatched(person, since: pass.since)
-              .any(pass.counted.contains) &&
+      if (_watchedWith(e, person, x, pass) &&
           !_aloneNow(e, person, pass.people)) {
         return pass;
       }
     }
     return null;
+  }
+
+  /// Whether [person] watched an episode [pass] counts with [other], whose way
+  /// it is, at most a day apart as sources have it, and has seen nothing on
+  /// their last evening since that [other] hasn't by now.
+  bool _watchedWith(MediaEntry e, String person, String other, MediaPass pass) {
+    final theirs = <String, List<String>>{}, mine = <(String, String)>[];
+    for (final w in e.watches) {
+      final x = w.episode, day = w.day;
+      if (x == null || day == null || day.length != 10) continue;
+      if (day.compareTo(pass.since) < 0) continue;
+      if (w.person == other) (theirs[x] ??= []).add(day);
+      if (w.person == person) mine.add((day, x));
+    }
+    if (mine.isEmpty) return false;
+    final last = mine
+        .map((w) => w.$1)
+        .reduce((a, b) => a.compareTo(b) > 0 ? a : b);
+    return mine.every((w) => w.$1 != last || theirs.containsKey(w.$2)) &&
+        mine.any(
+          (w) =>
+              pass.counted.contains(w.$2) &&
+              (theirs[w.$2]?.any(
+                    (day) =>
+                        day.compareTo(_nextDay(w.$1)) <= 0 &&
+                        w.$1.compareTo(_nextDay(day)) <= 0,
+                  ) ??
+                  false),
+        );
   }
 
   /// Whether a row of one of [people]'s counts part of show or season [e] from

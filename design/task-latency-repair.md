@@ -698,5 +698,8 @@ selected cut still never stands in for another one in the memo; the memo no
 longer keeps the record hashes of a selected cut, which nothing compared. The
 context of a successor, a hash of its parent's and its own ID, is remembered like
 actor allocations are. After 400 ticks it is about 100 ms on the same, busier
-machine. What is left grows by a fixed amount for each earlier occurrence.
+machine. Each level still filters the records before it, so what is left is
+quadratic too, with a small factor: working out the text alone takes 13 ms after
+400 ticks, 43 after 800 and 126 after 1,600. The complete-history path, used where
+no selection can be made and by Activity, is as it was.
 `test/untouched_occurrence_test.dart` counts the records indexed by one tick.

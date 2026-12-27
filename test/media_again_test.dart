@@ -746,6 +746,32 @@ void registerMediaAgainTests() {
       expect(x.inProgress(), [('together Kelp Street', 1, 12)]);
     });
 
+    test('is their own when they follow on other evenings', () {
+      final x = shared()
+        ..watch(['s1e1', 's1e2', 's1e3'], who: [kim], day: '2026-12-05')
+        ..watch(['s1e1', 's1e2'], who: [dana], day: '2026-12-12');
+      expect(x.inProgress(dana), [('solo Kelp Street', 2, 12)]);
+      x.ops.apply((s) => finishChanges(s, x.show, person: kim, date: _today));
+      expect(x.e.playthroughsOf(dana), isEmpty);
+      // One evening a day apart between two sources is one evening.
+      final y = shared()
+        ..watch(['s1e1'], who: [kim], day: '2026-12-05')
+        ..watch(['s1e1'], who: [dana], day: '2026-12-06');
+      expect(y.inProgress(dana), [('together Kelp Street', 1, 12)]);
+    });
+
+    test('stays their own once they stopped', () {
+      final x = shared()
+        ..watch(['s1e1'], who: [kim, dana], day: '2026-12-05')
+        ..watch(['s1e2', 's1e3'], who: [dana], day: '2026-12-07');
+      x.ops.today = '2027-03-20';
+      x.watch(['s1e2'], who: [kim], day: '2027-03-20');
+      x.ops.apply(
+        (s) => finishChanges(s, x.show, person: kim, date: '2027-03-20'),
+      );
+      expect(x.e.playthroughsOf(dana), isEmpty);
+    });
+
     test('Drop, by either, is for both', () {
       for (final p in [kim, dana]) {
         final x = shared()

@@ -686,10 +686,11 @@ regenerated once a stable release writes Media).
   - *A first time beside it* (2026-12-27; until then the show was In progress for
     the one who had seen it and nowhere for the other, evening after evening):
     whoever shares the row, sees the show for the first time and has watched an
-    episode of it since the day with the one who watches it again, has it In
-    progress together with them, with their own count, and either one's Drop or
-    Finish is for both (`MediaState._besideOf`). Not once their last evening was
-    one the other hasn't seen: that is their own way on. Of a list nobody in it
+    episode of it since the day with the one who watches it again (at most a day
+    apart), has it In progress together with them, with their own count, and
+    either one's Drop or Finish is for both (`MediaState._besideOf`). Not once
+    their last evening, however long ago, had an episode the other hasn't seen:
+    that is their own way on, which nobody else ends. Of a list nobody in it
     has seen before nothing is worked out; Start says it.
   - *What follows it*: the show's page (next episode, circles, `This rewatch
     N of M episodes`, with where it starts and since when), its In progress and
