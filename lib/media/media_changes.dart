@@ -114,7 +114,12 @@ MediaChange? editEntryChange(
       final keyed = <String, Object?>{
         for (final i in (x.value as Map).entries)
           if (!(have.containsKey(i.key) && have[i.key] == i.value))
-            i.key as String: i.value,
+            // Hours nobody typed can't be taken back; written, they would stop
+            // an older install for nothing.
+            if (x.key != 'personMinutes' ||
+                i.value != null ||
+                have.containsKey(i.key))
+              i.key as String: i.value,
       };
       if (keyed.isNotEmpty) m[x.key] = keyed;
     } else if (!e.manual.containsKey(x.key) ||
@@ -228,8 +233,8 @@ MediaChange? ownPlayedChange(
 }
 
 /// [person]'s own hours by hand. Null goes back to the sources': it takes
-/// back their own, else hours set for everyone, which the others of
-/// [household] keep as their own.
+/// back their own and hours set for everyone, which the others of [household]
+/// keep as their own.
 MediaChange? ownMinutesChange(
   MediaState state,
   String id,
@@ -239,10 +244,9 @@ MediaChange? ownMinutesChange(
 }) {
   final e = requireEntry(state, id);
   final shared = e.manual['playMinutes'] as int?;
-  final drop = minutes == null && e.ownMinutes(person) == null;
   final own = {
     person: ?minutes,
-    if (drop && shared != null)
+    if (minutes == null && shared != null)
       for (final p in household)
         if (p != person && e.ownMinutes(p) == null) p: shared,
   };
@@ -251,7 +255,7 @@ MediaChange? ownMinutesChange(
     id,
     manual: {if (own.isNotEmpty) 'personMinutes': own},
     useAuto: [
-      if (drop) 'playMinutes' else if (minutes == null) 'personMinutes.$person',
+      if (minutes == null) ...['playMinutes', 'personMinutes.$person'],
     ],
   );
 }
@@ -267,9 +271,13 @@ MediaChange? playedTodayChange(
 }) {
   final e = requireEntry(state, id);
   if (person != null && !mediaWatchType(e.type)) {
-    // An earlier date changes nothing, as the latest one shows.
-    if (e.ownPlayed(person) case final had? when had.compareTo(date) >= 0) {
-      return null;
+    // An earlier date changes nothing, as the latest one shows: their own, or
+    // the one set for everyone, which the others would lose.
+    for (final had in [
+      e.ownPlayed(person),
+      e.manual['lastPlayed'] as String?,
+    ]) {
+      if (had != null && had.compareTo(date) >= 0) return null;
     }
     return ownPlayedChange(state, id, person, date);
   }

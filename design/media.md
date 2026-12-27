@@ -165,8 +165,9 @@ in `matches`), `owned` (copies a source reports, §13). Manual only:
 `version` (a picked version's id), `countsFor` (a remake counts for the game
 it remakes), `personMinutes` (`{person: minutes}`, hours a person set for
 themselves, merged per key; new in 2026.12.2: an older install refuses a
-record that carries it with the update message, so it is written only when
-someone types hours). Import plan: `personHours`, people by name. Every automatic value carries the **source** key that wrote it:
+record that carries it with the update message, so it is written only by hand:
+when someone types hours, or takes back hours set for everyone, which the
+others then keep as theirs). Import plan: `personHours`, people by name. Every automatic value carries the **source** key that wrote it:
 the app's own sources are `igdb`, `tmdb` and `import`; any other key is an
 outside source that describes itself with a source record. Tandemlog code
 names no outside source.

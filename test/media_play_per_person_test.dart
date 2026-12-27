@@ -291,12 +291,43 @@ void main() {
       expect(e.isManual('lastPlayed'), isFalse);
       expect(e.lastPlayedOf(dana)?.date, '2026-06-01');
       expect(e.lastPlayedOf(kim)?.date, '2026-06-02');
-      // Use automatic: one's own first, then the hours for everyone.
-      ops.apply((s) => [ownMinutesChange(s, id, dana, null)!]);
-      expect(ops.state.entries[id]!.playMinutesOf(dana), 900);
+      // Use automatic: one's own and the hours for everyone, in one step.
       ops.apply((s) => [ownMinutesChange(s, id, dana, null, household: both)!]);
       expect(ops.state.entries[id]!.playMinutesOf(dana), isNull);
       expect(ops.state.entries[id]!.playMinutesOf(kim), 900);
+    });
+
+    test('Played on an earlier day takes nothing from anyone', () {
+      final ops = _ops();
+      final id = ops.add('Marsh Lantern');
+      ops.apply(
+        (s) => [
+          editEntryChange(s, id, manual: {'lastPlayed': '2026-06-02'})!,
+        ],
+      );
+      for (final day in ['2026-05-01', '2026-06-02']) {
+        expect(playedTodayChange(ops.state, id, day, person: dana), isNull);
+      }
+      ops.apply((s) => [playedTodayChange(s, id, '2026-06-03', person: dana)!]);
+      final e = ops.state.entries[id]!;
+      expect(e.lastPlayedOf(dana)?.date, '2026-06-03');
+      expect(e.lastPlayedOf(kim)?.date, '2026-06-02');
+    });
+
+    test('taking back hours nobody typed writes nothing', () {
+      final ops = _ops();
+      final id = ops.add('Marsh Lantern');
+      expect(ownMinutesChange(ops.state, id, dana, null), isNull);
+      expect(
+        editEntryChange(
+          ops.state,
+          id,
+          manual: {
+            'personMinutes': {dana: null},
+          },
+        ),
+        isNull,
+      );
     });
 
     test('Undo takes back one person\'s hours', () {
