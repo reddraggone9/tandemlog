@@ -719,6 +719,59 @@ void registerMediaAgainTests() {
     expect(seen(dana), [for (var n = 1; n <= 4; n++) '$_today s2e$n']);
   });
 
+  group('together, a first time for one of them', () {
+    // Kim saw it all years ago; the shared list counts from December.
+    _Show shared() => _Show(
+      watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},
+      together: true,
+      since: '2026-12-01',
+    );
+
+    test('is In progress for both, with their evenings', () {
+      final x = shared()..watch(['s1e1'], who: [kim, dana], day: '2026-12-05');
+      for (final p in [kim, dana]) {
+        expect(x.inProgress(p), [('together Kelp Street', 1, 12)], reason: p);
+        expect(x.s.view(p).backlog('Solo'), isEmpty, reason: p);
+      }
+      x.watch(['s1e2'], who: [kim, dana], day: '2026-12-12');
+      expect(x.inProgress(dana), [('together Kelp Street', 2, 12)]);
+    });
+
+    test('is their own once they go on alone, or were never in it', () {
+      final x = shared()..watch(['s1e1'], who: [kim], day: '2026-12-05');
+      expect(x.inProgress(dana), isEmpty);
+      x.watch(['s1e1'], who: [dana], day: '2026-12-05');
+      x.watch(['s1e2', 's1e3'], who: [dana], day: '2026-12-12');
+      expect(x.inProgress(dana), [('solo Kelp Street', 3, 12)]);
+      expect(x.inProgress(), [('together Kelp Street', 1, 12)]);
+    });
+
+    test('Drop, by either, is for both', () {
+      for (final p in [kim, dana]) {
+        final x = shared()
+          ..watch(['s1e1'], who: [kim, dana], day: '2026-12-05');
+        x.ops.apply(
+          (s) => dropChanges(
+            s,
+            x.show,
+            person: p,
+            date: _today,
+            household: [kim, dana],
+          ),
+        );
+        for (final q in [kim, dana]) {
+          expect(x.inProgress(q), isEmpty, reason: '$p $q');
+          expect(x.s.view(q).backlog('Solo'), isEmpty, reason: '$p $q');
+          expect(
+            x.s.view(q).backlog('Together'),
+            hasLength(1),
+            reason: '$p $q',
+          );
+        }
+      }
+    });
+  });
+
   test('beside a first time only that one is a finish', () {
     final x = _Show(
       watches: {..._twoSeasons(), ..._seen(kim, 3, 1, 4, '2020-03-01')},

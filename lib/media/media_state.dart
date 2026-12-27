@@ -3672,6 +3672,28 @@ class MediaState {
     });
   }
 
+  /// The way through [e] again of somebody [person] shares its row with, when
+  /// it is [person]'s first and they have watched an episode of it with them
+  /// since: they are watching it together, though only the other one watches it
+  /// again. Null: none, or [person] is on their own way through it.
+  MediaPass? _besideOf(MediaEntry e, String person) {
+    if (_countedAgain[_showKey(e)] == null) return null;
+    for (final x in queue(person, 'Together')?.people ?? const <String>[]) {
+      if (x == person) continue;
+      final pass = passOf(e, x);
+      if (pass == null || pass.dropped || !pass.people.contains(person)) {
+        continue;
+      }
+      if (e
+              .episodesWatched(person, since: pass.since)
+              .any(pass.counted.contains) &&
+          !_aloneNow(e, person, pass.people)) {
+        return pass;
+      }
+    }
+    return null;
+  }
+
   /// Whether a row of one of [people]'s counts part of show or season [e] from
   /// a day, also when all of that is watched.
   bool countedAgainFor(MediaEntry e, Iterable<String> people) =>
@@ -4032,10 +4054,12 @@ class MediaState {
   /// [passOf] with an episode watched, also beside an earlier viewing that new
   /// episodes brought back ([MediaPlaythrough.recorded]). Never stored.
   MediaPlaythrough? watchingOf(MediaEntry e, String person) {
-    final pass = passOf(e, person);
+    var pass = passOf(e, person);
     if (pass == null) {
       final p = e.watchingOf(person);
-      return p != null && _showOver(e, person) ? null : p;
+      if (p == null || _showOver(e, person)) return null;
+      pass = _besideOf(e, person);
+      if (pass == null) return p;
     }
     if (pass.watched == 0 ||
         pass.dropped ||
