@@ -1,63 +1,44 @@
-# 2026.12.1
+# 2026.12.2
 
-**Before updating:** this release uses a new history format. An existing synced folder must be converted once, and the app can't do that itself.
+## Films and shows
 
-- Keep 2026.12.0 until the folder has been converted. This version doesn't open an unconverted folder and changes nothing in it.
-- Before the conversion, let every device finish syncing, then close Tandemlog on all of them. Changes made on a device after that aren't carried over.
-- After the conversion, update every device. Older versions can't open the converted folder.
-- A new folder needs no conversion.
+- When you watch a show together from a list in your Together backlog and only one of you has seen it before, it's now In progress for both of you. Before, it was missing for the one watching it for the first time.
+- To go on without the other person, use Move to Solo: hold a show or game under In progress, or open its page and tap ⋮. It continues where you are, for you alone. The episodes you watched stay recorded for both of you.
 
-## Media
+  ![The menu of a show under In progress: before, it had no way to go on alone; now Move to Solo is at the end](media/rc2-20261226/move-to-solo.png)
 
-A new section beside Tasks and Food for games, films and shows. Books can be on your lists too.
+- Shows and games waiting in the Together backlog move to your Solo backlog the same way. The other person no longer has it in their lists until they watch or play more of it, unless they were also watching it on their own or are the only one of you who has watched any of it.
+- Dropping a show you share no longer puts it in your Solo backlog. It's dropped for both of you and waits in your Together backlog. (If you had put it in your own Solo backlog yourself, it waits there instead.)
+- When you watch more of a dropped show on a later day, the whole show is In progress again. Before, only the season you were watching appeared there, and nothing once you had finished that season.
+- A show you dropped but then watched to the end, for example through a media server, is now in Finished. Before, it sat in your Solo backlog with every episode watched.
 
-![Media: what is in progress alone and together, with an empty slot that offers the next game; a backlog in its own order; and a list with a show unfolded to its episodes](media/stable-2026.12.1/media.png)
+  ![The viewings on a show's page: before, only Dropped on Nov 10; now also Watched on Nov 20](media/rc4-20261227/finish-after-drop.png)
 
-- The Filter menu switches between In progress, the backlogs, Finished and your lists, and between games and shows.
-- In progress shows what you're playing or watching: alone, together, or with one of you playing while the other watches.
-- Each of you has a Solo backlog, and you share a Together backlog. Drag the rows into the order you want.
-- Lists keep a series or a watch order together, say how far you are, and offer what comes next.
-- Slots, such as one for a long series, offer the next game when they are empty.
-- Shows keep which episodes each of you has watched. Tap an episode's circle to mark it.
-- When you watch a show together, the next episode is the first one you haven't both seen.
-- Watching a show again has its own episode count.
-- Finishing something again keeps the earlier finish.
-- Finished lists what you've finished by year.
-- Every title has notes, and so does each playthrough or viewing.
-- Record the copies you own, and see what you own but haven't planned.
-- Covers, release dates and other details come from IGDB for games and TMDB for films and shows. Add your IGDB key and TMDB key in Settings.
-- On Android, hold the app's icon to open Media directly.
+- If you go back to a show you had dropped or removed from your Solo backlog and then don't watch it for three months, it returns to your Solo backlog. Before, it could end up in none of your lists.
+- A planned show now starts by itself when you watch it, even if only a source such as Jellyfin records the episodes. Everything since the day you planned it counts. If you planned it together, it starts with the first episode you watch together.
+- You can see and change the day you planned a show: on its page, tap the pencil beside Next viewing and look for Planned. Plans made before this version have no such day. Until you set one, they start with the first episode you mark.
 
-## Food
+## Games
 
-- Foods can have tags, with levels such as Snacks > Candy. Add them to one food, or to several at once.
-- More filters… finds foods by tag, and Search finds tags too.
+- A game shows each of you your own hours and last-played date. Before, its page added up everyone's hours. If you only play it together on one person's account, you both still see that account's hours.
 
-  ![Tags on foods: choosing tags while editing a food, filtering by Snacks and Dairy-free, and the foods that are both](media/rc17-20261223/food-tags.png)
+  ![The page of a game two people play: before, 43½ hours from both launchers; now the viewer's own 22 hours](media/rc3-20261226/own-hours.png)
 
-- Rename tag… in More filters… renames a tag on every food.
-- When a filter leaves no food, the list says that a filter is on.
+- Played today, and hours or a date you type on a game's page, count only for you.
+- A game's page shows the DLC you own and what you own it on.
+
+  ![A game's add-ons: before, only their names and switches; now also what you own one on](media/rc2-20261226/add-ons.png)
+
+- To add DLC you own, open the game's page, tap ⋮ and then Add owned add-on.
+- On a game's page, only the switch beside an add-on decides whether you'll play it. A tap on its name opens its page or a small menu.
+- A game series you follow keeps all of its own games. Before, a game that belongs to several series, such as Persona 3 in Megami Tensei, could go missing from its list.
+- Games where a series only makes a guest appearance no longer join that series' list. Those already on it leave, unless you added them yourself.
+
+## Tasks
+
+- A task you tick is saved sooner. It's less likely to be lost when your phone closes Tandemlog right after the tap.
+- Ticking off a repeating task is about three times as fast, and much faster still for one you've done hundreds of times.
 
 ## Everywhere
 
-- Dragging a task lifts its whole row, and the list opens a gap where it will land.
-- A dropped task no longer jumps back to its old place for a moment.
-- A new search or filter in Tasks and Food shows its results from the top.
-- The buttons at the top sit in the same places in Tasks, Food and Media.
-- With enlarged text, those buttons turn into icons instead of running off the edge of the window.
-- Saving rarely pauses any more.
-- Tandemlog starts fast after your phone has closed it while it was open. With a long history, that start could take many seconds.
-- Opening a folder on a device for the first time is faster with a long history.
-- After the conversion, the history in your synced folder takes about a third of the space.
-- On Windows, a click sometimes selected a row instead of opening it after the Windows key had been used. It now opens the row.
-
-## Agents
-
-- `tandemlog-cli media` reads and edits Media, and imports a whole collection in one undoable step.
-- `products set`, `products tag` and `products rename-tag` change food tags.
-- `tasks edit` and `tasks bulk-edit` set the Sort-date bounds with `--due-min-days` and `--due-max-days`.
-- `tasks bulk-edit` also takes `--repeat`, `--zone`, `--occurrence` and `--occurrence-time`.
-- `purchases plan` treats hyphenated sizes such as "2-Liter" as sizes.
-- `purchases plan` lists foods that share only a size or a joining word last, instead of leaving them out.
-- Commands start faster on a large history.
-- MCP tools answer faster on a large history.
+- Tandemlog no longer takes several seconds longer to open after your phone has closed it within about a second of a change.
