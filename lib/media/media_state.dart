@@ -4600,8 +4600,12 @@ class MediaPersonView {
         q?.hasRow(show.id) == true &&
         q!.positionOf(show.id) == null &&
         show.playthroughsOf(person).any((p) => p.state == 'dropped');
+    // Nor one that isn't in their lists because another went on with a season of
+    // it alone: what they left of another season is still theirs.
     bool standsForSeasons(MediaEntry show, MediaEntry season) =>
-        state.watchingOf(show, person) != null && !rowDropped(show) ||
+        state.watchingOf(show, person) != null &&
+            !rowDropped(show) &&
+            !state.leftToOther(show, person) ||
         state.passOf(show, person) != null ||
         show.activesOf(person).isNotEmpty ||
         state._showOver(season, person);

@@ -1651,7 +1651,8 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     final newId = newMediaId();
     await _apply(
       'Owned copy of $name',
-      (st) => ownedAddonChanges(st, e.id, name, r, newId: newId),
+      // By its id: a game can offer two of one name.
+      (st) => ownedAddonChanges(st, e.id, typed ?? offer!.id, r, newId: newId),
     );
   }
 

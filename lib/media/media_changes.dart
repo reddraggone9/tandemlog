@@ -2510,12 +2510,14 @@ List<MediaChange> moveToQueueChanges(
 /// ([moveToSoloChanges]): the viewing or playthrough they share, going, or the
 /// row it has in the Together backlog. On a season's page that can be its
 /// show's. Null: nothing shared, or they have one of their own going already or
-/// have seen all of it.
+/// have seen all of it. [playthrough]: the one of the row that was held, when
+/// they share several.
 ({MediaEntry entry, MediaPlaythrough? going})? sharedToMove(
   MediaState state,
   String entry,
-  String person,
-) {
+  String person, {
+  String? playthrough,
+}) {
   final e = state.entries[entry];
   if (e == null || e.deleted) return null;
   for (final x in [
@@ -2534,9 +2536,13 @@ List<MediaChange> moveToQueueChanges(
       for (final p in state.goingOf(x, person))
         if (p.derived) p,
     ];
-    final going = all
-        .where((p) => mediaCompany(p, person) == MediaCompany.together)
-        .firstOrNull;
+    final shared = [
+      for (final p in all)
+        if (mediaCompany(p, person) == MediaCompany.together) p,
+    ];
+    final going =
+        shared.where((p) => p.id == playthrough).firstOrNull ??
+        shared.firstOrNull;
     // They have seen all of it: nothing of it is left to go on with.
     if (going != null &&
         !going.derived &&
@@ -2570,9 +2576,10 @@ List<MediaChange> moveToSoloChanges(
   MediaState state,
   String entry, {
   required String person,
+  String? playthrough,
   Iterable<String> household = const [],
 }) {
-  final shared = sharedToMove(state, entry, person);
+  final shared = sharedToMove(state, entry, person, playthrough: playthrough);
   if (shared == null) {
     throw const MediaInputFailure('Nothing shared to move to Solo.');
   }

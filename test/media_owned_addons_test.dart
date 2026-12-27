@@ -344,6 +344,60 @@ void registerMediaOwnedAddonsUiTests() {
       expect(lib.state.entries[lib.fourth]!.addonDecisions['5201'], 'included');
     });
 
+    testWidgets('two offered with one name: the copy goes to the one tapped', (
+      tester,
+    ) async {
+      final ops = MediaOps();
+      final game = ops.add(
+        'Tidecaller',
+        auto: {
+          'addons': [
+            for (final (id, name) in [
+              ('901', 'Tidecaller: Season Pass'),
+              ('902', 'Tidecaller - Season Pass'),
+            ])
+              {'id': id, 'name': name, 'released': '2021-01-01', 'ratings': 50},
+          ],
+        },
+      );
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) => MediaEntryPage(
+              state: ops.state,
+              entryId: game,
+              person: kim,
+              people: people,
+              onApply: (label, plan) async {
+                ops.apply(plan);
+                setState(() {});
+              },
+              onOpenList: (_, {runId}) {},
+              onOpenEntry: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'media-addon-902');
+      await tap(tester, 'media-addon-owned');
+      await pickPlatform(
+        tester,
+        'media-owned-platform',
+        search: 'Nintendo Switch',
+        row: 'Nintendo Switch',
+      );
+      await tap(tester, 'media-owned-save');
+      final e = ops.state.entries[game]!;
+      expect(
+        [for (final a in e.addons) ops.state.addonEntry(e, a)?.owns ?? false],
+        [false, true],
+      );
+    });
+
     testWidgets('⋮ suggests what the catalogue lists', (tester) async {
       final lib = Library();
       await page(tester, lib, lib.fourth);

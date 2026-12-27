@@ -605,6 +605,52 @@ void main() {
     });
   });
 
+  test('a season moved: what the other left of another season stays', () {
+    final x = _Show()..source(_eps(3), '2024-05-01', dana);
+    final second = x.ops.add(
+      'Kelp Street: Season 2',
+      type: 'Season',
+      auto: {
+        'episodes': 6,
+        'released': '2021-01-01',
+        'ids': {'tmdb': 'tv/41/season/2'},
+      },
+    );
+    final before = x.lists(dana);
+    expect(before, hasLength(1));
+    x.ops.apply(
+      (s) => queueEntryChanges(s, kim, 'Together', second, household: _both),
+    );
+    x.ops.clockOn(_today);
+    x.ops.apply(
+      (s) => moveToSoloChanges(s, second, person: kim, household: _both),
+    );
+    expect(x.lists(dana), ['Solo Kelp Street: Season 1']);
+  });
+
+  test('a season moved while they watch the show together: no second row', () {
+    final x = _Show()
+      ..start('2025-05-01')
+      ..watch(_eps(2), '2025-05-02');
+    final second = x.ops.add(
+      'Kelp Street: Season 2',
+      type: 'Season',
+      auto: {
+        'episodes': 6,
+        'released': '2021-01-01',
+        'ids': {'tmdb': 'tv/41/season/2'},
+      },
+    );
+    x.ops.apply(
+      (s) => queueEntryChanges(s, kim, 'Together', second, household: _both),
+    );
+    x.ops.clockOn(_today);
+    x.ops.apply(
+      (s) => moveToSoloChanges(s, second, person: kim, household: _both),
+    );
+    expect(x.lists(dana), ['In progress together Kelp Street']);
+  });
+
   registerMediaMoveToSoloUiTests();
 }
 
@@ -704,6 +750,74 @@ void registerMediaMoveToSoloUiTests() {
       expect(x.lists(dana), isEmpty);
       expect(find.text('Kelp Street'), findsNothing);
       await captureUx(tester, 'move-4-dana');
+    });
+
+    testWidgets('one game with two people: the row held is what moves', (
+      tester,
+    ) async {
+      final ops = MediaOps(today: _today);
+      final game = ops.add('Copper Isles');
+      ops
+        ..apply(
+          (s) => startChanges(
+            s,
+            game,
+            person: kim,
+            who: _both,
+            started: '2026-12-01',
+          ),
+        )
+        ..apply(
+          (s) => startChanges(
+            s,
+            game,
+            person: kim,
+            who: [kim],
+            withText: 'Lou',
+            started: '2026-12-02',
+          ),
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: MediaPage(
+                state: ops.state,
+                today: () => ops.today,
+                person: kim,
+                people: const {kim: 'Kim', dana: 'Dana'},
+                userName: 'Kim',
+                onApply: (label, plan) async {
+                  ops.apply(plan);
+                  setState(() {});
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rows = find.text('Copper Isles');
+      expect(rows, findsNWidgets(2));
+      var moved = false;
+      for (var i = 0; i < 2 && !moved; i++) {
+        await tester.longPress(rows.at(i));
+        await tester.pumpAndSettle();
+        moved = find.text('You go on without Dana').evaluate().isNotEmpty;
+        if (moved) {
+          await tester.tap(find.text('Move to Solo'));
+        } else {
+          await tester.tapAt(const Offset(790, 590));
+        }
+        await tester.pumpAndSettle();
+      }
+      expect(moved, isTrue);
+      expect(ops.state.view(dana).inProgress, isEmpty);
+      final left = [
+        for (final g in ops.state.view(kim).inProgress)
+          for (final r in g.rows) (g.company.name, r.playthrough.withText),
+      ];
+      expect(left, unorderedEquals([('solo', null), ('together', 'Lou')]));
     });
 
     testWidgets('Backlog: the row menu moves it to the Solo backlog', (
