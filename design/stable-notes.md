@@ -3,13 +3,13 @@
 ## Films and shows
 
 - When you watch a show together from a list in your Together backlog and only one of you has seen it before, it's now In progress for both of you. Before, it was missing for the one watching it for the first time.
-- To go on without the other person, use Move to Solo: hold a show or game under In progress, or open its page and tap ⋮. It continues where you are, for you alone. The episodes you watched stay recorded for both of you.
+- To go on without the other person, use Move to Solo: hold a show or game under In progress, or open its page and tap ⋮. It continues where you are, for you alone.
 
-  ![The menu of a show under In progress: before, it had no way to go on alone; now Move to Solo is at the end](media/rc2-20261226/move-to-solo.png)
+  ![The menu of a show under In progress, with Move to Solo at the end: You go on without Dana](media/rc2-20261226/move-to-solo.png)
 
-- Shows and games waiting in the Together backlog move to your Solo backlog the same way. The other person no longer has it in their lists until they watch or play more of it, unless they were also watching it on their own or are the only one of you who has watched any of it.
-- Dropping a show you share no longer puts it in your Solo backlog. It's dropped for both of you and waits in your Together backlog. (If you had put it in your own Solo backlog yourself, it waits there instead.)
-- When you watch more of a dropped show on a later day, the whole show is In progress again. Before, only the season you were watching appeared there, and nothing once you had finished that season.
+- What you move to Solo, from In progress or from the Together backlog, leaves the other person's lists. A show comes back there when they watch more of it. It stays if they were also watching it on their own, or if only they had watched any of it. Before, a show moved out of the Together backlog could end up In progress for each of you alone.
+- Dropping a show you share now always drops it for both of you, and it waits in your Together backlog. Before, it could end up in your Solo backlog instead. (If you had put it in your own Solo backlog yourself, it still waits there.)
+- When you watch more of a dropped show on a later day, the whole show is In progress again. Before, only the season you were watching appeared there, and nothing once you had finished that season. (A show in your Together backlog that you watch together stays there until one of you marks an episode in the app.)
 - A show you dropped but then watched to the end, for example through a media server, is now in Finished. Before, it sat in your Solo backlog with every episode watched.
 
   ![The viewings on a show's page: before, only Dropped on Nov 10; now also Watched on Nov 20](media/rc4-20261227/finish-after-drop.png)
@@ -27,17 +27,16 @@
 - Played today, and hours or a date you type on a game's page, count only for you.
 - A game's page shows the DLC you own and what you own it on.
 
-  ![A game's add-ons: before, only their names and switches; now also what you own one on](media/rc2-20261226/add-ons.png)
+  ![A game's add-ons: The Glass Trials says Owned on Switch](media/rc2-20261226/add-ons.png)
 
 - To add DLC you own, open the game's page, tap ⋮ and then Add owned add-on.
-- On a game's page, only the switch beside an add-on decides whether you'll play it. A tap on its name opens its page or a small menu.
+- On a game's page, a tap on an add-on's name now opens its page or a small menu. Only the switch beside it decides whether you'll play it. Before, a tap anywhere on the row flipped the switch.
 - A game series you follow keeps all of its own games. Before, a game that belongs to several series, such as Persona 3 in Megami Tensei, could go missing from its list.
 - Games where a series only makes a guest appearance no longer join that series' list. Those already on it leave, unless you added them yourself.
 
 ## Tasks
 
-- A task you tick is saved sooner. It's less likely to be lost when your phone closes Tandemlog right after the tap.
-- Ticking off a repeating task is about three times as fast, and much faster still for one you've done hundreds of times.
+- Ticking off a repeating task is saved about three times as fast, and much faster still for one you've done hundreds of times. It's less likely to be lost when your phone closes Tandemlog right after the tap.
 
 ## Everywhere
 
