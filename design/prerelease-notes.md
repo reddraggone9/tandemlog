@@ -1,9 +1,8 @@
-# 2026.12.2-rc.3
+# 2026.12.2-rc.4
 
-- A game shows each of you your own hours and last-played date. Before, its page added up everyone's hours. If you only play it together on one person's account, you both still see that account's hours.
+- A show you dropped but then watched to the end, for example through a media server, is now in Finished. Before, it sat in your Solo backlog with every episode watched.
 
-  ![The page of a game two people play: before, 43½ hours from both launchers; now the viewer's own 22 hours](media/rc3-20261226/own-hours.png)
+  ![The viewings on a show's page: before, only Dropped on Nov 10; now also Watched on Nov 20](media/rc4-20261227/finish-after-drop.png)
 
-- Played today, and hours or a date you type on a game's page, count only for you.
-- When you move a show from Together to Solo, it stays in the other person's Solo backlog if only they had watched any of it.
-- If a show or game you share is dropped on another device while you have its menu open, Move to Solo no longer moves a different one.
+- A show you dropped or removed from your Solo backlog, went back to and then left for three months is in your Solo backlog again. Before, it could be in none of your lists.
+- Ticking off a repeating task stays quick however many times you've done it. Before, it took a little longer each time.

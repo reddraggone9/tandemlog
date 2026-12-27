@@ -84,6 +84,13 @@ held, and a show only the other had begun stays in their Solo backlog
 somebody sets hours by hand, an older install stops with the update message. No
 conversion.
 
+Prepared as 2026.12.2-rc.4 / build 162: the last episode after a drop finishes the
+show for whoever watched it, also when only a source recorded it, and a show gone on
+with after its Solo row was taken out is in the backlog again once it is stopped
+([media.md](media.md) "Watched out", "Watching without a run"); a tick of a repeating
+task no longer indexes the task's history once per earlier occurrence
+([task-latency-repair.md](task-latency-repair.md)). The history format is unchanged.
+
 ## Commands
 
 The build needs Flutter 3.47.5 (pinned in `.github/actions/setup-flutter`) and the
