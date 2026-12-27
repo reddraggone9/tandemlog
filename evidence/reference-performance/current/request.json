@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "0554a1b9ba6ddb0ef6f29a1e560365c1",
-  "issuedAtUTC": "2026-12-26T20:14:25.060327+00:00",
-  "sourceRevision": "4d0283152756539eabfb29bd49aa61ae477d09e9",
+  "requestId": "73b74f057c31bba2b7696f21fbd87224",
+  "issuedAtUTC": "2026-12-27T01:00:14.795746+00:00",
+  "sourceRevision": "cbff204de1782257b5926c18b681d40f7a8a21e9",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "513760d14b6d75591b11e1b8f1999e0a04175287b6cbba6e425b3f6b8c2597ac",
+    "sha256": "731b6299cb3a3c9535f681c6629e5caa7f0061da00a9bb5cd62e1d49ba918246",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -25,7 +25,7 @@
         "mode": "100644"
       },
       "lib/agent/commands_media.dart": {
-        "sha256": "c0ee1945bc248da3e2c6a31c502baccdc2571ae341e633a27cf03111e0d24888",
+        "sha256": "5a5052229cabeff2b1ea7c40c6f427d44b66cbf2af267b93bc17055b4ee86a41",
         "mode": "100644"
       },
       "lib/agent/commands_media_fetch.dart": {
@@ -73,7 +73,7 @@
         "mode": "100644"
       },
       "lib/application/checklist_completion_command.dart": {
-        "sha256": "40073f8e55ceea3de51bdd40eadc1584c525b9ba7d533996bb174094ccb500d7",
+        "sha256": "e15e3f99b3e74c8150de2cf17617858685d654aead1ac8de823b2fc7b91f3a51",
         "mode": "100644"
       },
       "lib/application/food_undo_history.dart": {
@@ -141,7 +141,7 @@
         "mode": "100644"
       },
       "lib/domain/projection.dart": {
-        "sha256": "f8d8da09ca08e518355ab8c331f443553b1a1d921b0b02f6a0a26ca2e2642122",
+        "sha256": "eaee605a4d3a7f8aa82e19d04175a60b6df793be6d62a920a02397cc304d7193",
         "mode": "100644"
       },
       "lib/domain/schedule.dart": {
@@ -257,15 +257,15 @@
         "mode": "100644"
       },
       "lib/media/catalog/catalog_refresh.dart": {
-        "sha256": "ebb11db49776b264850b78d52bbde95aa2abd040092e95b3e96c962302751fe6",
+        "sha256": "03b3d9866c7b6cb5dafaeb2ecb28a3001a2d94f920aad63bb6ea738f9f42a261",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_rules.dart": {
-        "sha256": "60fe899e598c8a936355f6e0e0d2477b82b9b445be2385809d09226832ac1fc7",
+        "sha256": "c22c8e4a5846866f6e1767e2a354835795ee0b7473a2842af23bb38aa70b20f5",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_service.dart": {
-        "sha256": "c2df7bce5118c6099084b6e457b445d0b2dee2415a53ca4169dd1a2de387f82f",
+        "sha256": "143720c1f49f8114dafb99e47b4fb230ae9379f82825cdc5db3f469c7d2df0ee",
         "mode": "100644"
       },
       "lib/media/catalog/catalog_slices.dart": {
@@ -273,7 +273,7 @@
         "mode": "100644"
       },
       "lib/media/catalog/catalog_store.dart": {
-        "sha256": "66b14ef9f8da20c447199db9e8c6002a56ec46c0bf83c3be736c34f2200688a9",
+        "sha256": "0df8d3fc0b0ed6f6baa6027bd9c1042fd80a57edec3a781457105063d4b82610",
         "mode": "100644"
       },
       "lib/media/catalog/cover_cache.dart": {
@@ -293,7 +293,7 @@
         "mode": "100644"
       },
       "lib/media/media_changes.dart": {
-        "sha256": "4091b9501a3339a36518580df3e0dc2cc8e6787b1a4abb3c418347b9d0832fde",
+        "sha256": "1491ee392d6fd0e5721d49ffa64a44232e54561c3a2b62d8ad83e802ec0164f3",
         "mode": "100644"
       },
       "lib/media/media_import.dart": {
@@ -317,7 +317,7 @@
         "mode": "100644"
       },
       "lib/media/media_state.dart": {
-        "sha256": "b371d429e84cc213d66c238a75014afa93512055a445e02c87f642b66661338b",
+        "sha256": "482aaa36a2ed72c19cee41ad5c1291a15f6c5bd542bccfa9f9a9ab55c0fc1cce",
         "mode": "100644"
       },
       "lib/media/media_store.dart": {
@@ -325,7 +325,7 @@
         "mode": "100644"
       },
       "lib/media/member_titles.dart": {
-        "sha256": "c5b3dfcd96997e0439e66db1f3e68980323625a1fd175e21c190ad8d4ea88402",
+        "sha256": "87fefc643e1e377c8124cc00cec909b0ff1a3176b652b9cf35a91f9ebcd4174c",
         "mode": "100644"
       },
       "lib/media/search_text.dart": {
@@ -385,7 +385,7 @@
         "mode": "100644"
       },
       "lib/storage/task_store.dart": {
-        "sha256": "76597e69349886b0a3af406280747f07ac44616921edd7a7ccb6d1227db54fb3",
+        "sha256": "e36a56f74f197ac122005afa78be808afdcba8ac93ba29b38e19d87e910f09bf",
         "mode": "100644"
       },
       "lib/storage/task_tables.dart": {
