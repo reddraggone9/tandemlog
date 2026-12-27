@@ -270,6 +270,44 @@ void main() {
       }
     });
 
+    test('only the row was shared: hers stays when he starts it that evening, '
+        'and with episodes of an unknown day', () {
+      for (final day in ['2024-05-01', null]) {
+        for (final start in [false, true]) {
+          final x = _Show()..source(_eps(3), day ?? '2024-05-01', dana);
+          if (day == null) {
+            x.ops.apply(
+              (s) => [
+                ?editEntryChange(
+                  s,
+                  x.show,
+                  useAuto: [
+                    for (final e in _eps(3))
+                      'watches.${mediaWatchKey(dana, '2024-05-01', e)}',
+                  ],
+                ),
+              ],
+            );
+            x.ops.apply(
+              (s) => watchChanges(s, x.show, person: dana, episodes: _eps(3)),
+            );
+          }
+          x
+            ..row()
+            ..move();
+          expect(x.lists(dana), ['Solo Kelp Street'], reason: '$day');
+          if (start) {
+            x.ops.apply(
+              (s) => startChanges(s, x.show, person: kim, started: _today),
+            );
+          }
+          x.watch(['s1e1'], _today, [kim]);
+          expect(x.lists(), ['In progress solo Kelp Street']);
+          expect(x.lists(dana), ['Solo Kelp Street'], reason: '$day $start');
+        }
+      }
+    });
+
     test('begun together, with only hers recorded: no row for her', () {
       final x = _Show()
         ..start('2026-06-01')
@@ -774,6 +812,26 @@ void main() {
       expect(going('Lou').state, 'inProgress');
       expect(ops.state.view(dana).backlog('Solo'), isEmpty);
     });
+
+    test(
+      'one with each going: without a held row, the one with Dana moves',
+      () {
+        ops.apply(
+          (s) => startChanges(
+            s,
+            game,
+            person: kim,
+            who: _both,
+            started: '2026-12-01',
+          ),
+        );
+        ops.apply(
+          (s) => moveToSoloChanges(s, game, person: kim, household: _both),
+        );
+        expect(ops.state.view(dana).inProgress, isEmpty);
+        expect(going('Lou').state, 'inProgress');
+      },
+    );
 
     test('the one that was held is dropped or deleted meanwhile: nothing '
         'moves', () {

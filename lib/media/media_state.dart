@@ -4066,10 +4066,25 @@ class MediaState {
     final next = _nextDay(day);
     // By then, one of the others: an episode seen, or a viewing they were in.
     bool other(String x) => x != person && q!.people.contains(x);
-    bool byThen(String? on) => on == null || on.compareTo(next) <= 0;
+    bool byThen(String? on) => on == null || on.compareTo(day) < 0;
+    // On the day of the move itself only what they saw together: the one who
+    // moved it may have begun it alone that evening.
+    bool tonight(MediaEntry x, MediaWatch w) =>
+        w.day != null &&
+        w.day!.compareTo(next) <= 0 &&
+        x.watches.any(
+          (o) =>
+              o.person == person &&
+              o.episode == w.episode &&
+              o.day?.length == 10 &&
+              o.day!.compareTo(_nextDay(w.day!)) <= 0 &&
+              w.day!.compareTo(_nextDay(o.day!)) <= 0,
+        );
     final begun = showEntriesOf(e).any(
       (x) =>
-          x.watches.any((w) => other(w.person) && byThen(w.day)) ||
+          x.watches.any(
+            (w) => other(w.person) && (byThen(w.day) || tonight(x, w)),
+          ) ||
           x.playthroughs.any(
             (p) =>
                 p.state != 'planned' &&
@@ -4083,19 +4098,20 @@ class MediaState {
       return w.person == person &&
           w.episode != null &&
           !w.episode!.startsWith('s0e') &&
-          on != null &&
-          on.length == 10 &&
-          on.compareTo(from) >= 0 &&
-          (on.compareTo(next) > 0 ||
-              !e.watches.any(
-                (o) =>
-                    o.episode == w.episode &&
-                    o.person != person &&
-                    q!.people.contains(o.person) &&
-                    o.day?.length == 10 &&
-                    o.day!.compareTo(_nextDay(on)) <= 0 &&
-                    on.compareTo(_nextDay(o.day!)) <= 0,
-              ));
+          (on == null
+              ? itself != null && !begun
+              : on.length == 10 &&
+                    on.compareTo(from) >= 0 &&
+                    (on.compareTo(next) > 0 ||
+                        !e.watches.any(
+                          (o) =>
+                              o.episode == w.episode &&
+                              o.person != person &&
+                              q!.people.contains(o.person) &&
+                              o.day?.length == 10 &&
+                              o.day!.compareTo(_nextDay(on)) <= 0 &&
+                              on.compareTo(_nextDay(o.day!)) <= 0,
+                        )));
     });
   });
   final _left = <(String, String), bool>{};

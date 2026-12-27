@@ -2636,8 +2636,10 @@ List<MediaChange> moveToQueueChanges(
       for (final p in all)
         if (mediaCompany(p, person) == MediaCompany.together) p,
     ];
+    // Of several, what those here share comes before one with someone outside.
     final going = held == null
-        ? shared.firstOrNull
+        ? shared.where((p) => p.everyone.length > 1).firstOrNull ??
+              shared.firstOrNull
         : shared.where((p) => p.id == held.id).firstOrNull ??
               shared
                   .where(
