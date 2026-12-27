@@ -271,7 +271,8 @@ Map<String, Object?> entryJson(
     if (e.lastPlayedOf(person) case final l?
         when l.from == MediaPlayedFrom.source)
       'lastPlayedSources': l.sources,
-    'playHours': _hours(e.playMinutes),
+    // The person's own hours (everyone's together without one).
+    'playHours': _hours(e.playMinutesOf(person)),
     'objectives': objectives == null
         ? null
         : {'open': objectives.open, 'label': objectives.label},
@@ -367,7 +368,8 @@ Map<String, Object?> entryJson(
         for (final key in {
           for (final f in mediaAutoFields) ...e.sourcesOf(f),
         }.toList()..sort())
-          if (state.sources[key] case final s?) s.toJson(),
+          if (state.sources[key] case final s? when e.concerns(key, person))
+            s.toJson(),
       ],
       'playthroughs': [
         for (final p in e.playthroughs) playthroughJson(p, names),
@@ -427,7 +429,7 @@ String entryLine(
     for (final c in e.ownedCopies) c.platformLabel,
     if (o != null && o.open > 0) '${o.label}: ${o.open} objectives open',
     if (e.lastPlayedOf(person, run: run) case final l?) 'played ${l.date}',
-    if (e.playMinutes != null) '${_hoursText(e.playMinutes)} h',
+    if (e.playMinutesOf(person) case final m?) '${_hoursText(m)} h',
     if (e.hltbMainMinutes != null || e.hltb100Minutes != null)
       'HLTB ${_hoursText(e.hltbMainMinutes)} h / ${_hoursText(e.hltb100Minutes)} h',
     if (e.metacritic != null) 'MC ${e.metacritic}',
@@ -622,6 +624,10 @@ Map<String, Object?> _layerSets(AgentCall call, {required bool manual}) {
     };
     if (hours.containsKey(field)) {
       field = hours[field]!;
+      value = value is num ? (value * 60).round() : value;
+    }
+    if (manual && field.startsWith('playHours.')) {
+      field = 'personMinutes${field.substring(9)}';
       value = value is num ? (value * 60).round() : value;
     }
     final dot = field.indexOf('.');
@@ -822,7 +828,9 @@ const _setArg = AgentArg(
       'hltb100Hours, metacritic, lastPlayed, playHours, objectives '
       '({"open":N,"label":"…"}), episodes, cover ({"provider","id"}), '
       'gameType, ids.<catalogue>, watches.<person>/<YYYY-MM-DD or undated>'
-      '[/s1e3]=true (one watch; from a person also false: not that watch).',
+      '[/s1e3]=true (one watch; from a person also false: not that watch). '
+      'Of a game, a source that sets a watch says whose play its lastPlayed '
+      'and playHours are; by hand, playHours.<person> sets one person\'s.',
   repeated: true,
 );
 const _whoArgs = [
@@ -1578,7 +1586,7 @@ List<AgentCommand> _entryCommands() => [
       const AgentArg(
         'use-auto',
         'string',
-        'Remove the manual value of this field (ids.<key> / watches.<person>/<day>[/s1e3] for one key).',
+        'Remove the manual value of this field (ids.<key> / watches.<person>/<day>[/s1e3] / playHours.<person> for one key).',
         repeated: true,
       ),
       const AgentArg(
@@ -1612,6 +1620,8 @@ List<AgentCommand> _entryCommands() => [
         for (final f in call.strings('use-auto'))
           f.startsWith('watches.')
               ? 'watches.${_personKey(call, 'watches', f.substring(8))}'
+              : f.startsWith('playHours.')
+              ? 'personMinutes.${resolvePerson(call, f.substring(10))}'
               : f,
       ];
       // Clearing a choice-only field (version, countsFor) is a use-auto.
@@ -1735,14 +1745,24 @@ List<AgentCommand> _entryCommands() => [
   ),
   AgentCommand(
     'media played',
-    'Played today (or --date): a manual last-played date.',
+    'Played today (or --date): a manual last-played date; of a game, the person\'s own.',
     CommandKind.write,
-    [_entryArg, const AgentArg('date', 'string', 'Date (default today).')],
+    [
+      _entryArg,
+      _forArg,
+      const AgentArg('date', 'string', 'Date (default today).'),
+    ],
     (call) async {
       final e = resolveEntry(call, call.require('entry'));
       final date = _date(call, 'date', todayDefault: true)!;
       final before = ownHead(call);
-      await _apply(call, (state) => [?playedTodayChange(state, e.id, date)]);
+      final person = call.string('for') != null || call.ws.settings.user != null
+          ? mediaPerson(call)
+          : null;
+      await _apply(
+        call,
+        (state) => [?playedTodayChange(state, e.id, date, person: person)],
+      );
       return mediaWriteResult(call, before, '${e.title} played $date.', [e.id]);
     },
   ),

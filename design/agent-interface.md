@@ -721,7 +721,9 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   [--added] [--set …]
   [--use-auto field …] [--version <id>|none] [--counts-for true|false]
   [--delete] [--if-rev]`: manual layer; `--use-auto` removes a manual value
-  (`ids.<key>`, `watches.<person>/<day>[/s1e3]` for one key).
+  (`ids.<key>`, `watches.<person>/<day>[/s1e3]`, `playHours.<person>` for one
+  key). `--set playHours.<person>=3.5` is one person's hours, `--set
+  playHours=3.5` everyone's (design/media.md §3 "Whose play").
 - `media start <entry> [--for] [--who …] [--watcher …] [--with] [--goal]
   [--date] [--platform] [--slot …] [--ongoing] [--if-rev]`: one run per
   company can be going at once (a solo and a together run of one game,
@@ -745,7 +747,8 @@ Writes (dry run, one action, result with `actions`, `affected` revs and
   game gets a finish line). Finish, drop and goal refuse without
   `--playthrough` while the person has several runs going (`media show`
   lists them under `runsInProgress`; `media inprogress` has a row per
-  run); `media played <entry> [--date]` (manual last played). Dates take
+  run); `media played <entry> [--for] [--date]` (manual last played; of a game that
+  person's own). Dates take
   YYYY, YYYY-MM or YYYY-MM-DD.
 - `media playthrough edit <entry> <id|new> [--state] [--who …] [--watcher …]
   [--with] [--goal] [--started] [--finished] [--level] [--verdict] [--hours]

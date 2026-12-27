@@ -122,7 +122,7 @@ String? mediaProgressLine(
     if (e.lastPlayedOf(person, run: p) case final played?)
       '${mediaWatchType(e.type) ? 'watched' : 'played'} '
           '${mediaShortDate(played.date, today)}',
-    if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
+    if (e.playMinutesOf(person) case final m? when m > 0) mediaHours(m),
     ?_objectives(e),
     ...slotNames,
     ..._facts(e),
@@ -204,7 +204,7 @@ String? mediaOwnedLine(
     if (e.lastPlayedOf(person) case final played?)
       '${mediaWatchType(e.type) ? 'watched' : 'played'} '
           '${mediaShortDate(played.date, today)}',
-    if (e.playMinutes != null && e.playMinutes! > 0) mediaHours(e.playMinutes!),
+    if (e.playMinutesOf(person) case final m? when m > 0) mediaHours(m),
     ..._facts(e),
   ];
   return parts.isEmpty ? null : parts.join(' · ');

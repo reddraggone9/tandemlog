@@ -916,7 +916,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('media-entry-played-today')));
       await tester.pumpAndSettle();
-      expect(lib.state.entries[lib.fifth]!.manual['lastPlayed'], '2026-12-10');
+      expect(lib.state.entries[lib.fifth]!.ownPlayed(kim), '2026-12-10');
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('media-entry-body')),
@@ -994,7 +994,10 @@ void main() {
       expect(saveEnabled(), isTrue);
       await tester.tap(find.byKey(const ValueKey('media-field-save')));
       await tester.pumpAndSettle();
-      expect(lib.state.entries[lib.fifth]!.lastPlayed, '2026-11-20');
+      expect(
+        lib.state.entries[lib.fifth]!.lastPlayedOf(kim)?.date,
+        '2026-11-20',
+      );
       expect(find.text('Nov 20'), findsOneWidget);
     });
 

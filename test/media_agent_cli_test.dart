@@ -244,7 +244,12 @@ void main() {
       ], contains('Solo'));
       final shown = await json(['media', 'show', meadow, '--for', 'Kim']);
       expect(shown['objectives'], {'open': 4, 'label': 'Plan'});
-      expect(shown['playHours'], 2.5);
+      // The source names Dana, so the hours are hers.
+      expect(shown['playHours'], isNull);
+      expect(
+        (await json(['media', 'show', meadow, '--for', 'Dana']))['playHours'],
+        2.5,
+      );
       expect((shown['syncedFrom'] as List).single['name'], 'Example tracker');
 
       // Finish, Drop (row comes back), replay plan.
@@ -410,6 +415,45 @@ void main() {
     expect(deep['exit'], isNot(0));
     await json(['media', 'edit', old, '--addon-of', '']);
     expect((await json(['media', 'show', old]))['addonOf'], isNull);
+  });
+
+  test('hours and last played per person', () async {
+    await people();
+    final road = await add('Lantern Road', ['--for', 'Kim']);
+    Future<void> auto(String source, List<String> set) async {
+      final r = await json([
+        'media', 'auto', road, '--source', source, //
+        for (final s in set) ...['--set', s],
+      ]);
+      expect(r['exit'], isNot(1));
+      expect(r['error'], isNull);
+    }
+
+    await auto('desk', [
+      'playHours=31',
+      'lastPlayed=2026-03-14',
+      'watches.Kim/2026-03-14=true',
+    ]);
+    await auto('deck', [
+      'playHours=2',
+      'lastPlayed=2026-09-08',
+      'watches.Dana/2026-09-08=true',
+    ]);
+    Future<(Object?, Object?)> of(String who) async {
+      final s = await json(['media', 'show', road, '--for', who]);
+      return (s['playHours'], s['lastPlayed']);
+    }
+
+    expect(await of('Kim'), (31, '2026-03-14'));
+    expect(await of('Dana'), (2, '2026-09-08'));
+    await json([
+      'media', 'played', road, '--for', 'Dana', '--date', '2026-11-02', //
+    ]);
+    await json(['media', 'edit', road, '--set', 'playHours.Dana=3.5']);
+    expect(await of('Kim'), (31, '2026-03-14'));
+    expect(await of('Dana'), (3.5, '2026-11-02'));
+    await json(['media', 'edit', road, '--use-auto', 'playHours.Dana']);
+    expect(await of('Dana'), (2, '2026-11-02'));
   });
 
   test('playthrough edit: --hours sets hours, unknown clears them', () async {

@@ -73,7 +73,7 @@ setting ID; the space for Undo):
 | Family | Value |
 |---|---|
 | `entry.import` | one complete entry: `values` (type, title, partOf, added, addonOf), `manual`, `auto` (by source), `addons` (decisions), `owned[]`, `playthroughs[]` |
-| `entry.edit` | base fields and manual layer, fieldwise: `values` (incl. `deleted`), `manual`, `useAuto` (fields, or `ids.<key>` / `watches.<key>`, whose manual value is removed), `addons` (catalogue id → included / skipped / null); an edit that sets the title creates the entry |
+| `entry.edit` | base fields and manual layer, fieldwise: `values` (incl. `deleted`), `manual`, `useAuto` (fields, or `ids.<key>` / `watches.<key>` / `personMinutes.<person>`, whose manual value is removed), `addons` (catalogue id → included / skipped / null); an edit that sets the title creates the entry |
 | `entry.auto` | automatic layer of one `source`: `auto` (fields; keyed fields merge per key, null removes), optional `replace: true` (the source's earlier values not named are removed: a relink) |
 | `playthrough.edit` | one playthrough `{id, …fields, deleted?}` |
 | `owned.edit` | one item `{id, …fields, deleted?}` |
@@ -157,12 +157,16 @@ choice it explains.
 (0–100), `ids` (per catalogue key), `cover` `{provider igdb/tmdb/bulbagarden, id}`,
 `gameType`, `remakeOf`, `lastPlayed`, `playMinutes`, `objectives`
 `{open, label}`, `episodes` (how many a show has), `watches` (each watch, §3
-"Watches"; the only record of what was watched). Automatic only:
+"Watches"; the only record of what was watched; of a game, whose play it is,
+§3 "Whose play"). Automatic only:
 `igdbRatings`, `versions`, `addons`, `matches` (catalogue items `{id, name,
 label?, released?, ratings?, gameType?, platforms?, cover?}`; `cover` only
 in `matches`), `owned` (copies a source reports, §13). Manual only:
 `version` (a picked version's id), `countsFor` (a remake counts for the game
-it remakes). Every automatic value carries the **source** key that wrote it:
+it remakes), `personMinutes` (`{person: minutes}`, hours a person set for
+themselves, merged per key; new in 2026.12.2: an older install refuses a
+record that carries it with the update message, so it is written only when
+someone types hours). Import plan: `personHours`, people by name. Every automatic value carries the **source** key that wrote it:
 the app's own sources are `igdb`, `tmdb` and `import`; any other key is an
 outside source that describes itself with a source record. Tandemlog code
 names no outside source.
@@ -211,7 +215,9 @@ regenerated once a stable release writes Media).
 - **Layers.** Display = manual value if present, else the newest automatic
   value among sources, except: `lastPlayed` shows the latest date across
   sources and the manual value; `playMinutes` sums the sources unless a
-  person set one; keyed fields (`ids`, `watches`) merge per key; `owned` is the union
+  person set one, and pages, rows and the CLI show each person's own part of
+  both ("Whose play", below); keyed fields (`ids`, `watches`,
+  `personMinutes`) merge per key; `owned` is the union
   of every source's copies (never newest-wins; no manual value, no Use
   automatic; §13). Nothing automatic
   changes a manual value; "Use automatic" removes the manual one. The entry
@@ -236,6 +242,49 @@ regenerated once a stable release writes Media).
   stands for one run: there the starts of P's *other* running runs don't
   count, so a solo and a together run of one game each keep their own date
   (each is in its own group).
+- **Whose play** (2026-12-26, when a second account began to report: her page
+  showed her date beside his hours, and adding hers would have doubled his).
+  Goal: each person sees their own hours and Last played of a game, and a
+  game only one of them played doesn't look played by the other.
+  - *A source says whose.* On anything but a film, show, season or episode,
+    the people in a source's `watches` are whose play its `lastPlayed` and
+    `playMinutes` are: `watches.<person>/<day>` with the day it reports (the
+    last one only; the earlier key is taken back), or
+    `watches.<person>/undated` when it knows hours and no day. It names them
+    per game, so one source can carry a shared account. A source that names
+    nobody counts for everyone, as all did before
+    (`MediaEntry.playIsOf`). One source reports one sum: two people named by
+    one source both see it.
+  - *Played together on one account.* When every playthrough the named person
+    has of the game (planned ones aside) has P in it too, playing or
+    watching, the source is P's as well, unless a source of P's own reports
+    the game: the sofa game on one console keeps its hours and date for
+    both. One solo playthrough of the named person ends that, since a
+    source's sum can't be split.
+  - *Hours of P* (`playMinutesOf`): what P typed (`personMinutes`), else hours
+    typed for everyone (`playMinutes` by hand, from before this rule or from
+    `media edit --set playHours`), else the sum of the sources whose play is
+    P's. *Last played* takes the same sources.
+  - *By hand it is one's own.* Played today and a date typed on a game's page
+    write `watches.<me>/<day>` by hand, one day at a time (`ownPlayedChange`);
+    typed hours write `personMinutes`. A date for everyone that would hide
+    the typed one goes, as do hours for everyone at "Use automatic"; the
+    others of the household keep the value as their own. Films and shows keep
+    their `lastPlayed` by hand: there a watch means "seen".
+  - "Synced from", on the page and as the CLI's `syncedFrom`, leaves out a
+    source that only says something of someone else's play.
+  - *Nothing else reads a game's `watches`*: a game is done by a finish, never
+    by a watch.
+  - *Why this form:* sources already wrote these keys for dates, so history
+    needs no conversion and an older install opens it (it shows everyone the
+    sum of all sources). Rejected: a person on the source record, which stops
+    every older install at once and can't describe a shared account. Hours by
+    hand had no older form to use: `watches` holds no number.
+  - CLI: `media auto <game> --source K --set playHours=24 --set
+    lastPlayed=<day> --set watches.<person>/<day>=true`; `media edit --set
+    playHours.<person>=3.5`, `--use-auto playHours.<person>`; `media played
+    <game> --for <person>`; `playHours` and `lastPlayed` in `media show` and
+    the views are those of `--for`.
 - **Company** of a playthrough for viewing person P: Solo (who = [P], no
   watchers), Watched (P plays, household people watch: "I play, Dana
   watches"), Watching (P watches someone else's: "Kim plays, I watch"),

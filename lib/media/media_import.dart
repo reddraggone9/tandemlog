@@ -711,6 +711,14 @@ class MediaImportAction {
           out['hltb100Minutes'] = _minutes(e.value, '$what.$key');
         case 'playHours':
           out['playMinutes'] = _minutes(e.value, '$what.$key');
+        case 'personHours':
+          if (e.value is! Map) {
+            throw MediaInputFailure('$what.personHours maps names to hours.');
+          }
+          out['personMinutes'] = {
+            for (final h in (e.value as Map).entries)
+              people(h.key as String): _minutes(h.value, '$what.$key'),
+          };
         case 'ids':
           if (e.value is! Map) {
             throw MediaInputFailure('$what.ids is an object.');

@@ -400,12 +400,13 @@ void main() {
         '20',
       );
       await _tap(tester, 'media-field-save');
-      expect(_e(lib, lib.fifth).playMinutes, 1200);
+      expect(_e(lib, lib.fifth).playMinutesOf(kim), 1200);
+      expect(_e(lib, lib.fifth).playMinutesOf(dana), 948);
       expect(find.text('20 h'), findsOneWidget);
       // Use automatic goes back to the source's.
       await _tap(tester, 'media-entry-field-playMinutes');
       await _tap(tester, 'media-field-use-auto');
-      expect(_e(lib, lib.fifth).isManual('playMinutes'), isFalse);
+      expect(_e(lib, lib.fifth).isManual('personMinutes'), isFalse);
       expect(find.text('16 h'), findsOneWidget);
       await _tap(tester, 'media-entry-field-hltbMainMinutes');
       await tester.enterText(

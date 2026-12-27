@@ -666,6 +666,90 @@ class MediaEntry {
     return best;
   }
 
+  /// Whether what [source] says of play here (`lastPlayed`, `playMinutes`)
+  /// is [person]'s (design/media.md §3 "Whose play"): the people its
+  /// `watches` name, or everyone when it names nobody. Of a game someone
+  /// plays only with [person] (every run of theirs has both), it is
+  /// [person]'s too, unless a source of [person]'s own reports the game.
+  bool playIsOf(String source, String? person) {
+    if (person == null || mediaWatchType(type)) return true;
+    final named = _playersOf(source);
+    if (named.isEmpty || named.contains(person)) return true;
+    if ((autoBySource['watches'] ?? const {}).keys.any(
+      (s) => _playersOf(s).contains(person),
+    )) {
+      return false;
+    }
+    return named.any((other) {
+      final runs = playthroughs.where(
+        (p) => p.state != 'planned' && p.involves(other),
+      );
+      return runs.isNotEmpty && runs.every((p) => p.involves(person));
+    });
+  }
+
+  Set<String> _playersOf(String source) => {
+    for (final k in _sourceWatches(source)) k.substring(0, k.indexOf('/')),
+  };
+
+  /// Whether [source] says something of this entry that isn't only someone
+  /// else's play.
+  bool concerns(String source, String? person) =>
+      playIsOf(source, person) ||
+      autoBySource.entries.any(
+        (f) =>
+            !const {'lastPlayed', 'playMinutes', 'watches'}.contains(f.key) &&
+            f.value.containsKey(source),
+      );
+
+  /// Hours as [person] sees them: what they set for themselves, else what
+  /// was set for everyone, else the sum of the sources whose play is theirs
+  /// ([playIsOf]). Null [person]: [playMinutes], everyone's together.
+  int? playMinutesOf(String? person) {
+    if (person == null) return playMinutes;
+    if (ownMinutes(person) case final own?) return own;
+    if (manual.containsKey('playMinutes')) return manual['playMinutes'] as int?;
+    int? sum;
+    for (final v in (autoBySource['playMinutes'] ?? const {}).values) {
+      if (playIsOf(v.source, person)) sum = (sum ?? 0) + (v.value as int);
+    }
+    return sum;
+  }
+
+  /// The sources that add up to [playMinutesOf] (none for hours set by hand).
+  List<String> playMinutesSources(String? person) =>
+      (person != null && ownMinutes(person) != null) || isManual('playMinutes')
+      ? const []
+      : ([
+          for (final s in (autoBySource['playMinutes'] ?? const {}).keys)
+            if (playIsOf(s, person)) s,
+        ]..sort());
+
+  /// The hours [person] set for themselves.
+  int? ownMinutes(String person) =>
+      (manual['personMinutes'] as Map?)?[person] as int?;
+
+  /// The day [person] set by hand as their own last played (the latest, when
+  /// two devices each set one). Of a film or show a day by hand is a watch.
+  String? ownPlayed(String person) {
+    if (mediaWatchType(type)) return null;
+    String? best;
+    for (final k in ownPlayedKeys(person)) {
+      final day = k.substring(person.length + 1);
+      if (best == null || day.compareTo(best) > 0) best = day;
+    }
+    return best;
+  }
+
+  /// The `watches` keys behind [ownPlayed].
+  Iterable<String> ownPlayedKeys(String person) => [
+    for (final e in ((manual['watches'] as Map?) ?? const {}).entries)
+      if (e.value == true &&
+          (e.key as String).startsWith('$person/') &&
+          e.key != mediaWatchKey(person, null))
+        e.key as String,
+  ];
+
   Iterable<String> _sourceWatches(String source) =>
       ((autoBySource['watches']?[source]?.value as Map?) ?? const {}).keys
           .cast<String>();
@@ -719,19 +803,29 @@ class MediaEntry {
 
     for (final MapEntry(:key, :value)
         in (autoBySource['lastPlayed'] ?? const {}).entries) {
+      if (!playIsOf(key, person)) continue;
       // A source that records each watch says who it was: only [person]'s
       // own count for them.
       // (one that knows no day for any of them has only its date to give).
+      // Of a game one shares with the person it names, theirs is the date.
       final own =
           person != null &&
-          _sourceWatches(key).any((k) => k.split('/')[1] != mediaUndated);
+          (mediaWatchType(type) || _playersOf(key).contains(person)) &&
+          _sourceWatches(key).any(
+            (k) =>
+                k.split('/')[1] != mediaUndated &&
+                (mediaWatchType(type) || k.startsWith('$person/')),
+          );
       offer(
         own ? lastWatch(person, source: key) : value.value as String?,
         MediaPlayedFrom.source,
         key,
       );
     }
-    final watched = person == null ? null : lastWatch(person);
+    // By hand on a game: the person's own date, as `lastPlayed` was.
+    final watched = person == null || (!withManual && !mediaWatchType(type))
+        ? null
+        : lastWatch(person);
     if (watched case final day?) {
       // Recorded by hand, or on another entry of the show.
       if (best == null || compareMediaDates(day, best!.date) > 0) {

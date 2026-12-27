@@ -182,13 +182,15 @@ const mediaManualFields = [
   'objectives',
   'episodes',
   'watches',
+  // Hours a person set for themselves: person -> minutes.
+  'personMinutes',
   'version',
   'countsFor',
 ];
 
 /// Fields whose layer value is a map merged per key (ids per catalogue,
-/// watches per [mediaWatchKey]).
-const mediaKeyedFields = {'ids', 'watches'};
+/// watches per [mediaWatchKey], own hours per person).
+const mediaKeyedFields = {'ids', 'watches', 'personMinutes'};
 
 /// One watch in the `watches` field: [person] watched the title on [day]
 /// (YYYY-MM-DD; null: the day isn't known, [mediaUndated]); [episode]
@@ -821,6 +823,16 @@ void validateMediaLayerField(
           _invalid('a watch is true, or null to remove it.');
         }
       }
+    case 'personMinutes':
+      if (value is! Map || value.isEmpty || value.length > 100) {
+        _invalid('personMinutes must be an object with 1-100 keys.');
+      }
+      for (final e in value.entries) {
+        _id(e.key, 'personMinutes person');
+        if (e.value != null) {
+          _int(e.value, 'personMinutes.${e.key}', 0, 100000000);
+        }
+      }
     case 'cover':
       _ref(value, 'cover', providers: mediaImageProviders);
     case 'remakeOf':
@@ -1178,6 +1190,9 @@ void validateMediaValue(
             _invalid('useAuto names layer field $f.');
           }
           if (parts.length == 2 && parts[0] == 'watches') _watchKey(parts[1]);
+          if (parts.length == 2 && parts[0] == 'personMinutes') {
+            _id(parts[1], 'personMinutes person');
+          }
         }
         if (sorted.toSet().length != sorted.length ||
             canonicalDataJson(sorted) != canonicalDataJson(fields)) {

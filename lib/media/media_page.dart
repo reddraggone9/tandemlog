@@ -1096,7 +1096,7 @@ class MediaPageState extends State<MediaPage> {
 
   Future<void> _playedToday(MediaEntry e) => _apply(
     'Played ${e.title}',
-    (s) => [?playedTodayChange(s, e.id, widget.today())],
+    (s) => [?playedTodayChange(s, e.id, widget.today(), person: widget.person)],
   );
 
   Future<void> _progressMenu(MediaProgressRow r) async {

@@ -194,10 +194,85 @@ MediaChange? autoEntryChange(
   return _change('entry.auto', id, {'source': source, 'auto': a});
 }
 
-/// "Played today": a manual last-played date (the latest of all sources
-/// shows, so an older manual date never hides a newer automatic one).
-MediaChange? playedTodayChange(MediaState state, String id, String date) {
+/// [person]'s own last-played [date] by hand: one day of theirs in `watches`,
+/// so nobody else's Last played moves (design/media.md §3 "Whose play").
+/// Null takes it back. A date set for everyone that would hide the new one
+/// goes, and stays as the own date of the others of [household].
+MediaChange? ownPlayedChange(
+  MediaState state,
+  String id,
+  String person,
+  String? date, {
+  Iterable<String> household = const [],
+}) {
   final e = requireEntry(state, id);
+  final key = date == null ? null : mediaWatchKey(person, date);
+  final shared = e.manual['lastPlayed'] as String?;
+  final drop = shared != null && (date == null || shared.compareTo(date) > 0);
+  final marks = {
+    ?key: true,
+    if (drop)
+      for (final p in household)
+        if (p != person) mediaWatchKey(p, shared): true,
+  };
+  return editEntryChange(
+    state,
+    id,
+    manual: {if (marks.isNotEmpty) 'watches': marks},
+    useAuto: [
+      for (final k in e.ownPlayedKeys(person))
+        if (k != key) 'watches.$k',
+      if (drop) 'lastPlayed',
+    ],
+  );
+}
+
+/// [person]'s own hours by hand. Null goes back to the sources': it takes
+/// back their own, else hours set for everyone, which the others of
+/// [household] keep as their own.
+MediaChange? ownMinutesChange(
+  MediaState state,
+  String id,
+  String person,
+  int? minutes, {
+  Iterable<String> household = const [],
+}) {
+  final e = requireEntry(state, id);
+  final shared = e.manual['playMinutes'] as int?;
+  final drop = minutes == null && e.ownMinutes(person) == null;
+  final own = {
+    person: ?minutes,
+    if (drop && shared != null)
+      for (final p in household)
+        if (p != person && e.ownMinutes(p) == null) p: shared,
+  };
+  return editEntryChange(
+    state,
+    id,
+    manual: {if (own.isNotEmpty) 'personMinutes': own},
+    useAuto: [
+      if (drop) 'playMinutes' else if (minutes == null) 'personMinutes.$person',
+    ],
+  );
+}
+
+/// "Played today": a manual last-played date (the latest of all sources
+/// shows, so an older manual date never hides a newer automatic one). Of a
+/// game it is [person]'s own.
+MediaChange? playedTodayChange(
+  MediaState state,
+  String id,
+  String date, {
+  String? person,
+}) {
+  final e = requireEntry(state, id);
+  if (person != null && !mediaWatchType(e.type)) {
+    // An earlier date changes nothing, as the latest one shows.
+    if (e.ownPlayed(person) case final had? when had.compareTo(date) >= 0) {
+      return null;
+    }
+    return ownPlayedChange(state, id, person, date);
+  }
   if (e.manual['lastPlayed'] == date) return null;
   return _change('entry.edit', id, {
     'manual': {'lastPlayed': date},

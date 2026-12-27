@@ -5,6 +5,8 @@ import 'food_shelf_life_workflow_test.dart'
 import 'food_tags_workflow_test.dart' show registerFoodTagsWorkflowTests;
 import 'media_move_to_solo_workflow_test.dart'
     show registerMediaMoveToSoloWorkflowTests;
+import 'media_play_per_person_workflow_test.dart'
+    show registerMediaPlayPerPersonWorkflowTests;
 import 'media_playthrough_notes_workflow_test.dart'
     show registerMediaPlaythroughNotesWorkflowTests;
 import 'media_owned_addons_workflow_test.dart'
@@ -351,6 +353,7 @@ void main() {
   registerFoodTagsWorkflowTests();
   registerMediaPlaythroughNotesWorkflowTests();
   registerMediaOwnedAddonsWorkflowTests();
+  registerMediaPlayPerPersonWorkflowTests();
   registerMediaMoveToSoloWorkflowTests();
   registerMediaSlotFilterWorkflowTests();
   // Integration bindings otherwise default to no timeout, overriding CLI bounds.

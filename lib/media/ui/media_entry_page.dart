@@ -203,10 +203,14 @@ class _MediaEntryPageState extends State<MediaEntryPage>
         if ((p.state == 'finished' || p.state == 'dropped') && p.involves(me))
           p,
     ];
+    // What a source says of someone else's play isn't on this page.
     final outside = <String>{
       for (final bySource in e.autoBySource.values)
         for (final k in bySource.keys)
-          if (!mediaOwnSources.contains(k) && s.sources.containsKey(k)) k,
+          if (!mediaOwnSources.contains(k) &&
+              s.sources.containsKey(k) &&
+              e.concerns(k, me))
+            k,
     }.toList()..sort();
 
     return Scaffold(
@@ -418,8 +422,10 @@ class _MediaEntryPageState extends State<MediaEntryPage>
 
   /// "<source> · automatic" under an automatic value (null when manual or
   /// absent).
-  String? _sourceLine(MediaEntry e, String field) {
-    final sources = e.sourcesOf(field);
+  String? _sourceLine(MediaEntry e, String field) =>
+      _sourcesLine(e.sourcesOf(field));
+
+  String? _sourcesLine(List<String> sources) {
     if (sources.isEmpty) return null;
     return '${sources.map((k) => mediaSourceName(s, k)).join(' + ')} · automatic';
   }
@@ -650,12 +656,12 @@ class _MediaEntryPageState extends State<MediaEntryPage>
           },
           onTap: () => _editField(e, 'Last played', 'lastPlayed'),
         ),
-      if (e.playMinutes != null)
+      if (e.playMinutesOf(me) case final minutes?)
         _Line(
           key: const ValueKey('media-entry-field-playMinutes'),
           label: 'Hours',
-          value: mediaHours(e.playMinutes!),
-          source: _sourceLine(e, 'playMinutes'),
+          value: mediaHours(minutes),
+          source: _sourcesLine(e.playMinutesSources(me)),
           onTap: () => _editField(e, 'Hours', 'playMinutes'),
         ),
       // A rewatch counts its own episodes (rc.8): the lifetime counts stay
@@ -1325,7 +1331,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             key: ValueKey('media-entry-played-today$suffix'),
             onPressed: () => _apply(
               '${mediaWatchType(e.type) ? 'Watched' : 'Played'} ${e.title} today',
-              (st) => [?playedTodayChange(st, e.id, today)],
+              (st) => [?playedTodayChange(st, e.id, today, person: me)],
               offer: true,
             ),
             child: Text(
@@ -2115,18 +2121,28 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   };
 
   /// A person's value of [field] over what sources report; "Use automatic"
-  /// goes back to theirs.
+  /// goes back to theirs. Of a game, Last played and Hours are [me]'s own
+  /// (design/media.md §3 "Whose play").
   Future<void> _editField(MediaEntry e, String label, String field) async {
     final kind = _fieldKind(field);
     if (kind == null) return;
-    final manual = e.isManual(field);
+    final own = switch (field) {
+      // A later date set for everyone is the one the page shows.
+      'lastPlayed' => switch ((e.ownPlayed(me), e.manual[field] as String?)) {
+        (final a?, final b?) => a.compareTo(b) < 0 ? b : a,
+        (final a, _) => a,
+      },
+      'playMinutes' => e.ownMinutes(me),
+      _ => null,
+    };
+    final manual = own != null || e.isManual(field);
     final r = await showDialog<MediaFieldEdit>(
       context: context,
       builder: (c) => MediaFieldDialog(
         title: e.title,
         label: label,
         kind: kind,
-        initial: manual ? e.manual[field] : _shown(e, field),
+        initial: own ?? (manual ? e.manual[field] : _shown(e, field)),
         today: today,
         suggestions: kind == MediaFieldKind.names
             ? _nameSuggestions(field)
@@ -2135,6 +2151,9 @@ class _MediaEntryPageState extends State<MediaEntryPage>
             manual &&
             (field == 'lastPlayed'
                 ? e.lastPlayedFloor(me) != null
+                : field == 'playMinutes'
+                ? e.autoBySource[field]?.keys.any((s) => e.playIsOf(s, me)) ==
+                      true
                 : e.autoBySource[field] != null),
         floor: switch (e.lastPlayedFloor(me)) {
           final f? when field == 'lastPlayed' => (
@@ -2161,9 +2180,24 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     await _apply(
       useAuto ? 'Use automatic $label' : '$label of ${e.title}',
       (st) => [
-        ?(useAuto
-            ? editEntryChange(st, e.id, useAuto: [field])
-            : editEntryChange(st, e.id, manual: {field: r.value})),
+        ?switch (field) {
+          'lastPlayed' when !mediaWatchType(e.type) => ownPlayedChange(
+            st,
+            e.id,
+            me,
+            useAuto ? null : r.value as String,
+            household: _household,
+          ),
+          'playMinutes' => ownMinutesChange(
+            st,
+            e.id,
+            me,
+            useAuto ? null : r.value as int,
+            household: _household,
+          ),
+          _ when useAuto => editEntryChange(st, e.id, useAuto: [field]),
+          _ => editEntryChange(st, e.id, manual: {field: r.value}),
+        },
       ],
     );
   }
@@ -2193,7 +2227,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
   Object? _shown(MediaEntry e, String field) => switch (field) {
     'lastPlayed' => e.lastPlayedOf(me)?.date,
     'released' => e.released,
-    'playMinutes' => e.playMinutes,
+    'playMinutes' => e.playMinutesOf(me),
     'hltbMainMinutes' => e.hltbMainMinutes,
     'hltb100Minutes' => e.hltb100Minutes,
     'metacritic' => e.metacritic,

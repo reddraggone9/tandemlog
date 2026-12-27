@@ -1550,7 +1550,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('media-menu-played')));
     await tester.pumpAndSettle();
-    expect(f.state.entries[f.ids['Harvest Hollow']]!.lastPlayed, f.ops.today);
+    final played = f.state.entries[f.ids['Harvest Hollow']]!;
+    expect(played.lastPlayedOf(kim)?.date, f.ops.today);
+    expect(played.lastPlayedOf(dana)?.date, isNot(f.ops.today));
   });
 
   testWidgets('Together shows the one shared queue to whoever views it', (
