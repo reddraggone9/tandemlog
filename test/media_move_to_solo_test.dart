@@ -689,6 +689,7 @@ void registerMediaMoveToSoloUiTests() {
       expect(find.text('Move to Solo'), findsOneWidget);
       expect(find.text('You go on without Dana'), findsOneWidget);
       await captureUx(tester, 'move-2-menu');
+      x.ops.clockOn(_today);
       await tester.tap(find.text('Move to Solo'));
       await tester.pumpAndSettle();
       expect(x.lists(), ['In progress solo Kelp Street']);
@@ -700,6 +701,8 @@ void registerMediaMoveToSoloUiTests() {
       await tester.tapAt(const Offset(380, 690));
       await tester.pumpAndSettle();
       await open(tester, progress: true, person: dana, of: x);
+      expect(x.lists(dana), isEmpty);
+      expect(find.text('Kelp Street'), findsNothing);
       await captureUx(tester, 'move-4-dana');
     });
 
