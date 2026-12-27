@@ -23,13 +23,13 @@ String _names(List<String> who) => [
 ].join(', ');
 
 class _Shelf {
-  _Shelf({this.episodes = 12, Map<String, Object?> seen = const {}})
+  _Shelf({Map<String, Object?> seen = const {}})
     : ops = MediaOps(today: _today) {
     id = ops.add(
       'Tin Lantern',
       type: 'Show',
       auto: {
-        'episodes': episodes,
+        'episodes': 12,
         'ids': {'tmdb': 'tv:7'},
         if (seen.isNotEmpty) 'watches': seen,
       },
@@ -38,7 +38,6 @@ class _Shelf {
     all.addAll(seen);
   }
   final MediaOps ops;
-  final int episodes;
   final all = <String, Object?>{};
   late final String id;
 
@@ -210,6 +209,82 @@ void main() {
       x = done()..start([kim], '2026-12-01');
       expect(x.plays().map((p) => p.$1), ['dropped', 'finished', 'inProgress']);
     });
+  });
+
+  test('a finish somebody entered after a drop is not worked out again', () {
+    final x = _Shelf(seen: _eps(kim, '2026-11-01', 1, 10));
+    x.drop('2026-11-10');
+    x.ops.apply(
+      (s) => [
+        playthroughChange(s, x.id, {
+          'id': newMediaId(),
+          'state': 'finished',
+          'who': [kim],
+          'started': '2026-10-30',
+          'finished': '2026-11-20',
+          'level': 'Watched',
+        }),
+      ],
+    );
+    x.source(_eps(kim, '2026-11-20', 11, 12));
+    expect(x.lists(), ['finished 2026-11-20']);
+  });
+
+  test('a correction of the finish leaves one', () {
+    for (final fields in <Map<String, Object?>>[
+      {'finished': null},
+      {'finished': '2026'},
+      {'finished': '2026-11-05'},
+      {'started': '2026-10-01'},
+      {
+        'who': [dana],
+      },
+    ]) {
+      final x = _Shelf(seen: _eps(kim, '2026-11-01', 1, 10));
+      x.drop('2026-11-10');
+      x.source(_eps(kim, '2026-11-20', 11, 12));
+      final id = x.e.playthroughs.last.id;
+      x.ops.apply(
+        (s) => editPlaythroughChanges(s, x.id, {'id': id, ...fields}),
+      );
+      final plays = x.e.playthroughs;
+      expect(plays, hasLength(2), reason: '$fields');
+      expect(plays.where((p) => p.id == id), hasLength(1), reason: '$fields');
+    }
+  });
+
+  test('deleted, or with notes, before the other person catches up', () {
+    for (final deleted in [true, false]) {
+      final x = _Shelf(
+        seen: {
+          ..._eps(kim, '2026-11-01', 1, 10),
+          ..._eps(dana, '2026-11-01', 1, 10),
+        },
+      )..start(_both, '2026-11-01');
+      x.drop('2026-11-10');
+      x.source(_eps(kim, '2026-11-20', 11, 12));
+      final id = x.e.playthroughs.last.id;
+      x.ops.apply(
+        (s) => deleted
+            ? [
+                playthroughChange(s, x.id, {'id': id, 'deleted': true}),
+              ]
+            : MediaOps.runNotes(s, x.id, id, 'What an ending'),
+      );
+      x.source(_eps(dana, '2026-11-20', 11, 12));
+      expect(
+        x.lists().contains('finished 2026-11-20'),
+        !deleted,
+        reason: '$deleted',
+      );
+      expect(x.lists(dana), ['finished 2026-11-20']);
+      if (!deleted) {
+        expect(
+          x.e.playthroughs.map((p) => p.notes),
+          contains('What an ending'),
+        );
+      }
+    }
   });
 
   group('taken out of the backlog', () {

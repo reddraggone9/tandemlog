@@ -1165,6 +1165,7 @@ class MediaEntry {
         !plays.any((p) => p.state == 'dropped' && p.finished != null)) {
       return plays;
     }
+    plays = _finishedSince(plays);
     final out = <MediaPlaythrough>[];
     for (final p in plays) {
       final dropped = p.finished;
@@ -1175,6 +1176,16 @@ class MediaEntry {
             .where((q) => q.state != 'planned' && q.involves(x))
             .lastOrNull;
         if (last?.id != p.id || !watchedAllBy(x)) continue;
+        // Theirs already, stored or deleted, whatever its dates say now.
+        final all = _afterDropId(id, p.id, p.everyone),
+            own = _afterDropId(id, p.id, [x]);
+        if ([all, own].any(
+          (i) =>
+              plays.any((q) => q.id == i) ||
+              _afterDropSaid.containsKey(i) && _afterDropSaid[i] == null,
+        )) {
+          continue;
+        }
         // From where they were in it; a rewatch counts from its start.
         final again = _viewing(p, plays, watches).rewatch.contains(x);
         final going = _afterDrop(p, [x], started: again ? p.started : null);
@@ -1192,6 +1203,10 @@ class MediaEntry {
       final together =
           ends.length > 1 &&
           ends.length == p.everyone.length &&
+          // Notes on one's own stay with it.
+          !ends.keys.any(
+            (x) => _afterDropSaid[_afterDropId(id, p.id, [x])] != null,
+          ) &&
           {for (final (going, _) in ends.values) going.started}.length == 1 &&
           mediaDaysSince(days.first, days.last).abs() <= 1;
       for (final (going, day) in [
@@ -1203,10 +1218,6 @@ class MediaEntry {
         else
           ...ends.values,
       ]) {
-        if (_afterDropSaid.containsKey(going.id) &&
-            _afterDropSaid[going.id] == null) {
-          continue;
-        }
         _begun[going.id] = going;
         out.add(going._finishedOn(day));
       }
@@ -1214,8 +1225,39 @@ class MediaEntry {
     return out.isEmpty
         ? plays
         : List.unmodifiable(
-            <MediaPlaythrough>[...plays, ...out]..sort(_byPlaythroughDate),
+            _finishedSince([...plays, ...out]..sort(_byPlaythroughDate)),
           );
+  }
+
+  /// [plays] with each finish that came after a drop behind it, though it began
+  /// before (a day somebody gave it): the last one says how it ended.
+  List<MediaPlaythrough> _finishedSince(List<MediaPlaythrough> plays) {
+    var out = plays;
+    for (final p in plays) {
+      final dropped = p.finished;
+      if (p.state != 'dropped' || dropped == null) continue;
+      final ids = {
+        for (final people in _afterDropGroups(p.everyone))
+          _afterDropId(id, p.id, people),
+      };
+      final since = [
+        for (final q in out.take(out.indexOf(p)))
+          if (q.state == 'finished' &&
+              q.everyone.any(p.involves) &&
+              (ids.contains(q.id) ||
+                  (dropped.length == 10 &&
+                      q.finished?.length == 10 &&
+                      q.finished!.compareTo(dropped) > 0)))
+            q,
+      ];
+      if (since.isEmpty) continue;
+      out = [
+        for (final q in out)
+          if (!since.contains(q)) q,
+      ];
+      out.insertAll(out.indexOf(p) + 1, since);
+    }
+    return out;
   }
 
   /// The viewing [people] went on with after they dropped [p].
