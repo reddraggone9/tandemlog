@@ -6,4 +6,4 @@
   ![The viewings on a show's page: before, only Dropped on Nov 10; now also Watched on Nov 20](media/rc4-20261227/finish-after-drop.png)
 
 - If you go back to a show you had dropped or removed from your Solo backlog and then don't watch it for three months, it returns to your Solo backlog. Before, it could end up in none of your lists.
-- Ticking off a repeating task you've done many times is much faster.
+- Ticking off a repeating task you've done hundreds of times is much faster.
