@@ -1,7 +1,7 @@
 # 2026.12.2-rc.2
 
 - Dropping a show you share no longer puts it in anyone's Solo backlog. It's dropped for both of you and waits in your Together backlog. (If you had put it in your own Solo backlog yourself, it waits there instead.)
-- To go on without the other person, use Move to Solo: hold a show or game under In progress, or open its page and tap ⋮. It continues where you are, for you alone. Shows and games waiting in the Together backlog move to your Solo backlog the same way. The other person no longer has it in their lists until they watch more of it, unless they were also watching it on their own. The episodes you watched stay recorded for both of you.
+- To go on without the other person, use Move to Solo: hold a show or game under In progress, or open its page and tap ⋮. It continues where you are, for you alone. Shows and games waiting in the Together backlog move to your Solo backlog the same way. The other person no longer has it in their lists until they watch or play more of it, unless they were also watching it on their own. The episodes you watched stay recorded for both of you.
 
   ![The menu of a show under In progress: before, it had no way to go on alone; now Move to Solo is at the end](media/rc2-20261226/move-to-solo.png)
 
