@@ -2,16 +2,17 @@
 
 Current state only (checked 2026-12-28 against release receipts and source).
 The dated log of every earlier build, trial and checkpoint is in
-[archive/status-history.md](archive/status-history.md), the prereleases of 2026.12.1, 2026.12.2 and 2026.12.3 in
+[archive/status-history.md](archive/status-history.md), the prereleases of 2026.12.1 to 2026.12.4 in
 [archive/status-2026.12.1-prereleases.md](archive/status-2026.12.1-prereleases.md),
-[archive/status-2026.12.2-prereleases.md](archive/status-2026.12.2-prereleases.md) and
-[archive/status-2026.12.3-prereleases.md](archive/status-2026.12.3-prereleases.md); per-release receipts are in
+[archive/status-2026.12.2-prereleases.md](archive/status-2026.12.2-prereleases.md),
+[archive/status-2026.12.3-prereleases.md](archive/status-2026.12.3-prereleases.md) and
+[archive/status-2026.12.4-prereleases.md](archive/status-2026.12.4-prereleases.md); per-release receipts are in
 [releases.md](releases.md) and `evidence/`.
 
 ## Released
 
-Stable **2026.12.3 / build 165** is Latest, published 2026-12-28 from `5908fd8c`
-(promotion of the accepted 2026.12.3-rc.1/build164). [Receipts](../evidence/stable-2026.12.3/README.md).
+Stable **2026.12.4 / build 167** is Latest, published 2026-12-28 from `cd527897`
+(promotion of the accepted 2026.12.4-rc.1/build166). [Receipts](../evidence/stable-2026.12.4/README.md).
 It contains, at feature level (first stable release in brackets):
 
 - **Tasks:** quick capture into Inbox, one or several at a time; tags; separate
@@ -50,23 +51,19 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-**2026.12.4-rc.1 / build 166**, published 2026-12-28 from `030b3cbc`. [Evidence](../evidence/prerelease-2026.12.4-rc.1/README.md).
-
-2026.12.4 (build 167, in preparation, not published): the rc.1 app with only
-version, metainfo and notes changed.
+None newer than the stable release.
 
 ## Current release line
 
-2026.12.3 promotes accepted rc.1 without application changes. Since 2026.12.2: the findings of the
-2026-12-28 quality review, most of them in Media. The history format is unchanged (v6), with no new record or
-key. Signed candidate, scripted exact Android and Linux upgrades from 2026.12.2 and rc.1
-and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.3/README.md).
+2026.12.4 promotes accepted rc.1 without application changes. Since 2026.12.3: dependency updates only, no
+change to the app's own code: Flutter 3.47.9 / Dart 3.13.7 (GHSA-frr6-h895-5pxp), Gradle 9.9.4, sqlite3 3.9.4
+(SQLite 3.55.0) and path_provider 2.1.7 ([dependencies.md](dependencies.md)). The history format is unchanged (v6).
+Signed candidate, scripted exact Android and Linux upgrades from 2026.12.3 and rc.1
+and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.4/README.md).
 
-## Unreleased since 2026.12.3
+## Unreleased since 2026.12.4
 
-In the prerelease 2026.12.4-rc.1: dependency updates only, no change to the app's own code. Flutter 3.47.9 /
-Dart 3.13.7 (GHSA-frr6-h895-5pxp), Gradle 9.9.4, sqlite3 3.9.4 (SQLite 3.55.0) and path_provider 2.1.7;
-reasons and checks in [dependencies.md](dependencies.md). The history format is unchanged (v6).
+Nothing yet.
 
 ## Commands
 
