@@ -14,6 +14,7 @@ import 'media_ui_common.dart';
 /// Read in this visit for an unfolded show: not [done] while reading, then
 /// [value], null when it couldn't be read.
 class _Read<T> {
+  final ended = Completer<T?>();
   T? value;
   bool done = false;
 }
@@ -80,8 +81,9 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
   ) async {
     final source = episodeSource;
     if (source == null) return null;
+    // One under way is waited for (12-28: it passed for one that failed).
     final known = into[key];
-    if (known != null) return known.value;
+    if (known != null) return known.ended.future;
     final read = into[key] = _Read<V>();
     try {
       read.value = await from(source);
@@ -89,6 +91,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       // Shown as "couldn't load".
     }
     read.done = true;
+    read.ended.complete(read.value);
     if (mounted) setState(() {});
     return read.value;
   }

@@ -1743,10 +1743,26 @@ class MediaEntry {
   /// episode takes it out of the backlog; a drop still brings the row
   /// back).
   bool doneLast(String person) {
-    final last = playthroughsOf(
-      person,
-    ).where((p) => p.state != 'planned').lastOrNull;
+    final last = lastPlay(person);
     return last == null ? watchedAllBy(person) : last.state == 'finished';
+  }
+
+  /// The last playthrough of [person], not counting a plan. Of two that ended,
+  /// one with only a year, a month or no date at all that the other falls into
+  /// says nothing about which was later: then the one written later was.
+  MediaPlaythrough? lastPlay(String person) {
+    final all = playthroughsOf(person).where((p) => p.state != 'planned');
+    var last = all.lastOrNull;
+    if (last == null || last.active) return last;
+    for (final p in all) {
+      final day = p.finished;
+      if (p.order > last!.order &&
+          (day == null ||
+              day.length < 10 && (last.finished?.startsWith(day) ?? false))) {
+        last = p;
+      }
+    }
+    return last;
   }
 
   /// The episodes a watched count covers: a show's or season's episode
@@ -3128,26 +3144,56 @@ class MediaState {
       : people.every((p) => doneSince(e, p, since, company: company));
 
   /// Whether the row of [e] in the queue [people] share is done: [doneBy],
-  /// unless it is a show one of them dropped after that with episodes left. A
-  /// drop brings the row back, as a Solo one ([MediaEntry.doneLast]).
-  bool rowDone(MediaEntry e, List<String> people, {String? since}) =>
-      doneBy(e, people, since: since) &&
-      !(since == null &&
-          (e.type == 'Show' || e.type == 'Season') &&
-          people.any(
-            (x) =>
-                !e.watchedAllBy(x) &&
-                switch (e
-                    .playthroughsOf(x)
-                    .where((p) => p.state != 'planned')
-                    .lastOrNull) {
-                  // A rewatch of one alone says nothing of the shared row.
-                  final last? =>
-                    last.state == 'dropped' &&
-                        (last.started == null || people.every(last.involves)),
-                  null => false,
-                },
-          ));
+  /// unless one of them dropped it after that: a show with episodes left, or a
+  /// game or book they played together. A drop brings the row back, as a Solo
+  /// one ([MediaEntry.doneLast]).
+  bool rowDone(MediaEntry e, List<String> people, {String? since}) {
+    if (!doneBy(e, people, since: since)) return false;
+    final show = e.type == 'Show' || e.type == 'Season';
+    if (since != null || !show && mediaWatchType(e.type)) return true;
+    return !people.any((x) {
+      if (show && e.watchedAllBy(x)) return false;
+      final last = e.lastPlay(x);
+      // A replay of one alone says nothing of the shared row.
+      return last?.state == 'dropped' &&
+          (show && last!.started == null || people.every(last!.involves));
+    });
+  }
+
+  /// Who film or episode [e] waits for with [person]: the people of the Together
+  /// backlog it stands in, by a row of its own or a list's run, as the circle in
+  /// that list marks it. Null: it waits for none, or one of them has it as
+  /// their own, planned or in their Solo backlog.
+  List<String>? waitsWith(MediaEntry e, String person) {
+    if (e.type != 'Movie' && e.type != 'Episode') return null;
+    final q = queue(person, 'Together');
+    if (q == null || q.people.length < 2) return null;
+    if (q.people.any(
+      (p) =>
+          e.plannedOf(p)?.everyone.length == 1 ||
+          (queue(p, 'Solo')?.rows.any((r) => r.target == e.id) ?? false) &&
+              !e.doneLast(p),
+    )) {
+      return null;
+    }
+    // Who has seen it since the day it counts from isn't waited for.
+    bool waits(String? since, bool done) =>
+        !done &&
+        (since == null || !q.people.any((p) => doneSince(e, p, since)));
+    final targets = {for (final r in q.rows) r.target};
+    return q.rows.any(
+              (r) =>
+                  r.target == e.id &&
+                  waits(r.since, rowDone(e, q.people, since: r.since)),
+            ) ||
+            (_runsWith[e.id] ?? const <MediaRun>[]).any(
+              (r) =>
+                  targets.contains(r.id) &&
+                  waits(r.sinceOf(e.id), runDone(r, e)),
+            )
+        ? q.people
+        : null;
+  }
 
   /// Whether [run] counts member [e] done: by the run's people, from the
   /// day the member counts from there ([MediaRun.sinceOf]), in the run's
@@ -5374,7 +5420,9 @@ class MediaProjection {
       if (parent != null) dirtyLists.addAll(_memberOf[parent] ?? const {});
     }
     _link(dirtyEntries, dirtyLists);
-    for (final id in dayChanged ? _lists.keys.toSet() : dirtyLists) {
+    // On a new day every list; one whose creation was undone is only in
+    // [dirtyLists].
+    for (final id in {...dirtyLists, if (dayChanged) ..._lists.keys}) {
       final b = _lists[id];
       if (b == null || b.deleted) {
         _builtLists.remove(id);
@@ -5881,7 +5929,9 @@ class MediaProjection {
     // Included add-ons follow their game, in release order. One that is a
     // member of its own (an entry older than its game's add-ons) keeps that
     // place and isn't listed twice.
-    final placedIds = {for (final k in shown) k.member.entry.id};
+    final placedIds = {
+      for (final k in [...shown, ...excluded]) k.member.entry.id,
+    };
     final withAddons = <MediaMember>[];
     for (final m in ordered) {
       withAddons.add(m);
@@ -5958,6 +6008,9 @@ class MediaProjection {
                     (m.addon &&
                         r.chosen[m.entry.addonOf] == true &&
                         r.chosen[m.entry.id] != false)
+              : m.addon && r.chosen[m.entry.addonOf] == false
+              // Left out with its game, unless it was asked for by itself.
+              ? r.chosen[m.entry.id] == true
               : r.chosen[m.entry.id] != false)
             m,
       ];

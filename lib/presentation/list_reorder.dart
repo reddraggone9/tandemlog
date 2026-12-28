@@ -106,6 +106,31 @@ class ReorderGap extends StatelessWidget {
   );
 }
 
+/// The lifted copy in a reorderable list (its `proxyDecorator`): [onGone] runs
+/// when it goes, however the drag ended. The list says so itself only of a
+/// drop: a drag that the system cancels, or that ends because a row came or
+/// went meanwhile, just stops (12-28: rows folded for it stayed hidden).
+class ReorderLifetime extends StatefulWidget {
+  const ReorderLifetime({super.key, required this.onGone, required this.child});
+  final VoidCallback onGone;
+  final Widget child;
+  @override
+  State<ReorderLifetime> createState() => _ReorderLifetimeState();
+}
+
+class _ReorderLifetimeState extends State<ReorderLifetime> {
+  @override
+  void dispose() {
+    // Not while the tree is being taken down.
+    final gone = widget.onGone;
+    WidgetsBinding.instance.addPostFrameCallback((_) => gone());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// A carried row folds away while the selection is dragged (still mounted,
 /// so its drag and focus state survive).
 class ReorderFold extends StatelessWidget {

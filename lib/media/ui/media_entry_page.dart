@@ -783,7 +783,11 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     final planned = e.plannedOf(me);
     final c = planned != null
         ? null
-        : await _chooseWatchCompany('Watched', e.title);
+        : await _chooseWatchCompany(
+            'Watched',
+            e.title,
+            who: s.waitsWith(e, me),
+          );
     if (planned == null && c == null) return;
     if (!mounted) return;
     await _apply(

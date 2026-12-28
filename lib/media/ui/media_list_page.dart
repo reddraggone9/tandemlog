@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../presentation/list_reorder.dart';
 import '../../presentation/pending_order.dart';
 import '../../presentation/row_menu_keys.dart';
 import '../../presentation/section_chrome.dart';
@@ -212,6 +213,10 @@ class _MediaListPageState extends State<MediaListPage>
   Offset? _down;
   bool _moved = false;
   int? _dragFrom;
+
+  /// The item picked up last: by its place alone, another device's move
+  /// meanwhile would make the drop move a neighbour.
+  String? _dragKey;
   final _headerKeys = <String, GlobalKey>{};
 
   /// One per item of the list: a row whose place changes keeps its focus,
@@ -340,6 +345,21 @@ class _MediaListPageState extends State<MediaListPage>
     });
   }
 
+  void _dragStarted(int index) {
+    _dragFrom = index;
+    _dragKey = _items[index].key;
+  }
+
+  /// The lifted copy went without a drop ([ReorderLifetime]): nothing moved,
+  /// and what was folded for the drag shows again.
+  void _dragGone() {
+    _dragKey = null;
+    if (!mounted || _dragFrom == null) return;
+    _dragFrom = null;
+    _pick?.cancel();
+    if (_picked != null) setState(() => _picked = null);
+  }
+
   void _dragEnded(MediaList list, int index) {
     final item = _dragFrom == null || _dragFrom! >= _items.length
         ? null
@@ -355,7 +375,7 @@ class _MediaListPageState extends State<MediaListPage>
     }
     // A long press let go in place asks for the group's menu, or an
     // episode's.
-    if (still && item != null) {
+    if (still && item != null && item.key == _dragKey) {
       if (_down != null) MediaMenuAnchor.set(_down!);
       if (item.header) {
         unawaited(_groupMenu(list, item.group!));
@@ -414,11 +434,14 @@ class _MediaListPageState extends State<MediaListPage>
     final members = run?.members ?? list.members;
     final inRun = {for (final m in members) m.entry.id};
     // Two different things, two groups: games the run shown leaves out
-    // (still counted in the list), and games the list doesn't count.
+    // (still counted in the list), and games the list doesn't count. An add-on
+    // left out with its game comes back with it, so only the game shows.
     final leftOut = [
       if (run != null)
         for (final m in list.members)
-          if (!inRun.contains(m.entry.id) && !m.addon) m,
+          if (!inRun.contains(m.entry.id) &&
+              (!m.addon || inRun.contains(m.entry.addonOf)))
+            m,
     ];
     final excluded = [...leftOut, ...list.excluded];
     final blocks = <_Block>[];
@@ -851,8 +874,11 @@ class _MediaListPageState extends State<MediaListPage>
                       )
                     : KeyedSubtree(key: key, child: child);
               },
-              proxyDecorator: _lifted,
-              onReorderStart: (i) => _dragFrom = i,
+              proxyDecorator: (child, i, animation) => ReorderLifetime(
+                onGone: _dragGone,
+                child: _lifted(child, i, animation),
+              ),
+              onReorderStart: _dragStarted,
               onReorderEnd: (i) => _dragEnded(list, i),
               onReorderItem: (from, to) =>
                   _drop(list, shown, items, from, to, first),
@@ -1028,8 +1054,14 @@ class _MediaListPageState extends State<MediaListPage>
     int first,
   ) async {
     final moved = items[from];
-    // A screen reader offers the moves on every line; the others stay.
-    if (from == to || !moved.drags) return;
+    // A screen reader offers the moves on every line; the others stay. (It
+    // picks nothing up.) Nor does a drop move the row that has come to stand
+    // where the one picked up was.
+    final picked = _dragKey;
+    _dragKey = null;
+    if (from == to || !moved.drags || picked != null && picked != moved.key) {
+      return;
+    }
     final above = to == 0 ? null : items[to > from ? to : to - 1];
     final down = to > from;
     final g = moved.group;
@@ -1162,6 +1194,11 @@ class _MediaListPageState extends State<MediaListPage>
     int endOf(int row) =>
         _groups.where((h) => h.start <= row && row < h.end).firstOrNull?.end ??
         row + 1;
+    // Rows went while the menu was open, and it is where it was to go.
+    if (choice == 'up' && now.start == 0 ||
+        choice == 'down' && now.end >= _groupsRows.length) {
+      return;
+    }
     final at = switch (choice) {
       'up' => startOf(now.start - 1),
       'down' => endOf(now.end),
@@ -1248,8 +1285,12 @@ class _MediaListPageState extends State<MediaListPage>
   /// A game left out of the run shown: include it again. A game the list
   /// doesn't count: count it again. A counted game: leave it out of the run
   /// shown or stop counting it in the list. Always: remove from the list. An
-  /// episode's has what it has in its show's rows first.
+  /// episode's has what it has in its show's rows first. An add-on that is here
+  /// with its game isn't the list's to count or remove: that is said of the game.
   Future<void> _memberMenu(MediaList list, MediaRun? run, MediaEntry e) async {
+    final game = list.members.any((m) => m.addon && m.entry.id == e.id)
+        ? widget.state.gameOfAddon(e)
+        : null;
     final inList = list.members.any((m) => m.entry.id == e.id);
     final listExcluded = list.excluded.any((m) => m.entry.id == e.id);
     final inRun = run?.members.any((m) => m.entry.id == e.id) ?? false;
@@ -1267,7 +1308,15 @@ class _MediaListPageState extends State<MediaListPage>
           icon: inRun ? Icons.remove_circle_outline : Icons.add_circle_outline,
           key: const ValueKey('media-member-run'),
         ),
-      if (!leftOut)
+      if (game != null)
+        MediaMenuItem(
+          'addon',
+          'Leave off ${game.title}',
+          icon: Icons.playlist_remove,
+          subtitle: 'In no list; its switch is on the game\'s page',
+          key: const ValueKey('media-member-addon'),
+        ),
+      if (!leftOut && game == null)
         MediaMenuItem(
           'exclude',
           listExcluded
@@ -1277,12 +1326,13 @@ class _MediaListPageState extends State<MediaListPage>
           subtitle: listExcluded ? null : 'Stays listed; no run includes it',
           key: const ValueKey('media-member-exclude'),
         ),
-      MediaMenuItem(
-        'remove',
-        'Remove from ${list.name}',
-        icon: Icons.delete_outline,
-        key: const ValueKey('media-member-remove'),
-      ),
+      if (game == null)
+        MediaMenuItem(
+          'remove',
+          'Remove from ${list.name}',
+          icon: Icons.delete_outline,
+          key: const ValueKey('media-member-remove'),
+        ),
     ];
     Future<void> act(String? choice) =>
         _memberAction(list, run, e, choice, inRun, listExcluded);
@@ -1324,6 +1374,15 @@ class _MediaListPageState extends State<MediaListPage>
               ],
             ),
           ],
+        );
+      case 'addon':
+        final game = widget.state.gameOfAddon(e);
+        if (game == null) return;
+        await widget.onApply(
+          'Leave off ${e.title}',
+          (s) => addonDecisionChanges(s, game.id, {
+            e.ids['igdb'] ?? e.id: 'skipped',
+          }),
         );
       case 'exclude':
         await widget.onApply(

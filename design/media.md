@@ -1309,7 +1309,8 @@ Ongoing. List pages show no goals. Left out: who (the group says it), genres, th
 **Add.** Question: *is it already here, and if not, which exact game or
 show?* Add turns the Search field into the Add field (focused) and the rows
 into results: **In your media** (own matches with year and state, tap opens
-the entry), then **Add to <queue> from IGDB** (or TMDB in Shows & movies):
+the entry; the very title typed first, then titles that start with it; eight,
+then `12 more in your media`), then **Add to <queue> from IGDB** (or TMDB in Shows & movies):
 cover, title, line 2 `year · type (Remake, Remaster…) · platforms`, an Add
 button; then `Add "<typed>" as typed`. Offline or without a key only own
 matches and Add as typed show. The new row lands at the top of the queue the

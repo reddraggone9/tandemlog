@@ -498,7 +498,8 @@ String _defaultLevel(MediaEntry e, String? goal) => switch (goal ?? e.target) {
 /// person's planned playthrough starts (whatever its company) unless a run
 /// with that company is already going; otherwise a solo run starts or is
 /// reused. With a company given, the planned one starts only when its company
-/// matches. With no [platform] given or planned, the only one the game came
+/// matches; it keeps the slots it was planned for and fills [slots] too. With no
+/// [platform] given or planned, the only one the game came
 /// out on is recorded ([MediaState.onlyPlatform]).
 List<MediaChange> startChanges(
   MediaState state,
@@ -572,7 +573,8 @@ List<MediaChange> startChanges(
         'goal': ?goal,
         'platform': ?platform,
         'platformIgdb': ?igdb,
-        if (slots.isNotEmpty) 'slots': [...slots.toSet()]..sort(),
+        if (slots.isNotEmpty)
+          'slots': {...starts.slots, ...slots}.toList()..sort(),
       }),
     ];
   }
@@ -1241,8 +1243,9 @@ List<MediaChange> editPlaythroughChanges(
 }
 
 /// A film or episode watched on [date] by [who] (rc.8: "Watched" replaces
-/// Start for films and shows): [person]'s planned viewing is finished, else
-/// a finished one is recorded (level Watched).
+/// Start for films and shows): [person]'s planned viewing is finished, by all of
+/// [who], else a finished one is recorded (level Watched). A plan with someone
+/// who isn't in [who] stays: they haven't seen it together yet.
 List<MediaChange> watchedChanges(
   MediaState state,
   String entry, {
@@ -1252,15 +1255,25 @@ List<MediaChange> watchedChanges(
 }) {
   final e = requireEntry(state, entry);
   final planned = e.plannedOf(person);
-  if (planned != null) {
-    return finishChanges(
-      state,
-      entry,
-      person: person,
-      date: date,
-      level: 'Watched',
-      playthroughId: planned.id,
-    );
+  if (planned != null &&
+      (who == null || planned.everyone.every(who.contains))) {
+    final all = who == null ? null : sortedPeople(who);
+    return [
+      if (all != null && planned.everyone.length < all.toSet().length)
+        playthroughChange(state, entry, {
+          'id': planned.id,
+          'who': all,
+          'watchers': <String>[],
+        }),
+      ...finishChanges(
+        state,
+        entry,
+        person: person,
+        date: date,
+        level: 'Watched',
+        playthroughId: planned.id,
+      ),
+    ];
   }
   return [
     playthroughChange(state, entry, {
@@ -2572,7 +2585,8 @@ MediaChange queueAddChange(
 
 /// Move a row from [person]'s [from] queue to the top of their [to] queue
 /// as one action; a run also moves (its queue and owner change with it). A row
-/// that counts from a day still does there. Out of Together a title takes along
+/// that counts from a day still does there, and one of a title that is done
+/// there waits for it to be played again ([_movedSince]). Out of Together a title takes along
 /// what they share of it ([moveToSoloChanges]).
 List<MediaChange> moveToQueueChanges(
   MediaState state,
@@ -2607,7 +2621,16 @@ List<MediaChange> moveToQueueChanges(
       to,
       target,
       kind: row.kind,
-      since: row.since,
+      since: row.kind == 'run'
+          ? row.since
+          : _movedSince(
+              state,
+              requireEntry(state, target),
+              queuePeople(state, person, to, household: household),
+              person,
+              to,
+              row.since,
+            ),
       household: household,
     ),
     if (row.kind == 'run' && state.run(target) != null)
@@ -2802,7 +2825,14 @@ List<MediaChange> _soloChanges(
     // Finished by them already, it waits for them to do it again.
     if (!now)
       if (row?.since case final since?)
-        queueAddChange(state, person, 'Solo', e.id, kind: 'entry', since: since)
+        queueAddChange(
+          state,
+          person,
+          'Solo',
+          e.id,
+          kind: 'entry',
+          since: _movedSince(state, e, [person], person, 'Solo', since),
+        )
       else
         ...queueEntryChanges(state, person, 'Solo', e.id),
   ];
@@ -3011,6 +3041,27 @@ String _rowReplayDay(
       ? [for (final p in people) state.lastDone(e, p)]
       : [state.lastDone(e, person, company: true)],
 );
+
+/// The day a row of [e] that is moved to [queue] counts from there: the
+/// one it has ([since]), or, done there by that, the day of a replay, or it
+/// would be hidden.
+String? _movedSince(
+  MediaState state,
+  MediaEntry e,
+  List<String> people,
+  String person,
+  String queue,
+  String? since,
+) {
+  final done = queue == 'Together'
+      ? state.rowDone(e, people, since: since)
+      : since == null
+      ? e.doneLast(person)
+      : state.doneSince(e, person, since, company: true);
+  return done
+      ? _rowReplayDay(state, e, people, person, queue, state.today)
+      : since;
+}
 
 /// Put [entry] in [person]'s [queue] (the entry page's "Add to Solo" /
 /// "Add to Together", `media queue add`). A row of a game already done

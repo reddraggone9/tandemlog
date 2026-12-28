@@ -891,16 +891,38 @@ class MediaPageState extends State<MediaPage> {
     _searchFocus.unfocus();
   }
 
+  /// How many own matches Add shows for a search, once asked for more.
+  (String, int) _ownShown = ('', 0);
+
+  /// [found] for [q]: the title typed first, then titles that start with it,
+  /// then the rest, each as they come. `Up` was the tenth title with "up" in it
+  /// and not to be found.
+  static List<MediaEntry> _closestFirst(String q, List<MediaEntry> found) {
+    final by = <int, List<MediaEntry>>{};
+    for (final e in found) {
+      final title = searchText(e.title);
+      (by[title == q
+                  ? 0
+                  : title.startsWith(q)
+                  ? 1
+                  : 2] ??=
+              [])
+          .add(e);
+    }
+    return [for (var i = 0; i < 3; i++) ...?by[i]];
+  }
+
   List<Widget> _addRows(String person) {
     final theme = Theme.of(context);
     final text = _search.text.trim();
     final q = searchText(text);
     final own = q.isEmpty
         ? const <MediaEntry>[]
-        : [
+        : _closestFirst(q, [
             for (final e in widget.state.search(text, person: person))
               if (_kind(e)) e,
-          ];
+          ]);
+    final shown = own.take(_ownShown.$1 == q ? _ownShown.$2 : 8).toList();
     final ownTitles = {for (final e in own) searchText(e.title)};
     final results = [
       for (final r in _results ?? const <MediaAddCandidate>[])
@@ -913,11 +935,11 @@ class MediaPageState extends State<MediaPage> {
       if (own.isNotEmpty) ...[
         // Says where Add puts a game, like the catalogue heading below.
         MediaHeading(
-          own.take(8).any((e) => !_queuedFor(e, person))
+          shown.any((e) => !_queuedFor(e, person))
               ? 'In your media · add to $_targetQueue'
               : 'In your media',
         ),
-        for (final e in own.take(8))
+        for (final e in shown)
           MediaRow(
             key: ValueKey('media-own-${e.id}'),
             title: e.title,
@@ -934,6 +956,14 @@ class MediaPageState extends State<MediaPage> {
                     child: const Text('Add'),
                   ),
             onTap: () => _open(e),
+          ),
+        if (own.length > shown.length)
+          MediaRow(
+            key: const ValueKey('media-own-more'),
+            title: '${own.length - shown.length} more in your media',
+            leading: const SizedBox(width: 40, child: Icon(Icons.expand_more)),
+            quietTitle: true,
+            onTap: () => setState(() => _ownShown = (q, shown.length + 50)),
           ),
       ],
       if (results.isNotEmpty) ...[
@@ -1440,7 +1470,8 @@ class MediaPageState extends State<MediaPage> {
   /// row carries the selection: the block lands where it was dropped.
   Future<void> _onReorder(List<MediaBacklogRow> rows, int from, int to) {
     final carried = _carried;
-    final moving = rows[from];
+    final moving = rows[from], picked = _picked;
+    _picked = null;
     final order = [for (final r in rows) r.row.target];
     final next = reorderBlock(order, moving.row.target, to, carried);
     void unfold() {
@@ -1448,7 +1479,10 @@ class MediaPageState extends State<MediaPage> {
       _dragging = null;
     }
 
-    if (listEquals(next, order)) {
+    // Nor when another row has come to stand where the one picked up was
+    // (another device moved rows meanwhile): nothing says where to put it.
+    if (listEquals(next, order) ||
+        picked != null && picked != moving.row.target) {
       _refresh(unfold);
       return Future.value();
     }
@@ -1492,6 +1526,10 @@ class MediaPageState extends State<MediaPage> {
   /// Rows folded away while a selected row is dragged, and that row.
   Set<String> _carried = const {};
   String? _dragging;
+
+  /// The row picked up last, and whether it is still in the air.
+  String? _picked;
+  bool _inAir = false;
 
   /// The selection among [rows] (the rest are filtered out or gone).
   Set<String> _selectedIn(List<MediaBacklogRow> rows) => {
@@ -1537,6 +1575,8 @@ class MediaPageState extends State<MediaPage> {
 
   void _reorderStart(List<MediaBacklogRow> rows, int i) {
     final t = rows[i].row.target, selected = _selectedIn(rows);
+    _picked = t;
+    _inAir = true;
     if (!_selecting || !selected.contains(t) || selected.length < 2) return;
     setState(() {
       _dragging = t;
@@ -1547,6 +1587,7 @@ class MediaPageState extends State<MediaPage> {
   /// The drop lands after onReorderEnd: the carried rows stay folded until
   /// the held order shows them in place, or unfold when nothing moved.
   void _reorderEnd() {
+    _inAir = false;
     final carried = _carried;
     if (carried.isEmpty) return;
     Future.delayed(reorderDuration + const Duration(milliseconds: 50), () {
@@ -1556,6 +1597,19 @@ class MediaPageState extends State<MediaPage> {
           _dragging = null;
         });
       }
+    });
+  }
+
+  /// The lifted row went without a drop ([ReorderLifetime]): nothing moved, and
+  /// the rows it carried show again.
+  void _reorderGone() {
+    _picked = null;
+    if (!mounted || !_inAir) return;
+    _inAir = false;
+    if (_carried.isEmpty) return;
+    setState(() {
+      _carried = const {};
+      _dragging = null;
     });
   }
 
@@ -2035,11 +2089,14 @@ class MediaPageState extends State<MediaPage> {
       onReorderStart: (i) => _reorderStart(rows, i),
       onReorderEnd: (_) => _reorderEnd(),
       onReorderItem: (from, to) => _onReorder(rows, from, to),
-      proxyDecorator: (child, i, animation) => reorderLift(
-        context,
-        child,
-        animation: animation,
-        count: _carried.length > 1 ? _carried.length : 1,
+      proxyDecorator: (child, i, animation) => ReorderLifetime(
+        onGone: _reorderGone,
+        child: reorderLift(
+          context,
+          child,
+          animation: animation,
+          count: _carried.length > 1 ? _carried.length : 1,
+        ),
       ),
       itemBuilder: (context, i) {
         final t = rows[i].row.target;
