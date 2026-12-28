@@ -90,7 +90,7 @@ One record per release: `evidence/<prerelease|stable>-<version>/README.md` plus 
 
 ## CI
 
-Standard GitHub-hosted Ubuntu 24.04 and Windows 2022 runners, pinned official actions, Flutter 3.47.5 at a verified source revision. No larger or paid runners. Intermediate artifacts expire after five days. CI artifacts and releases are public.
+Standard GitHub-hosted Ubuntu 24.04 and Windows 2022 runners, pinned official actions, Flutter 3.47.9 at a verified source revision. No larger or paid runners. Intermediate artifacts expire after five days. CI artifacts and releases are public.
 
 Every executable-change push to `main`, every pull request and every manual run does formatting, analysis, the complete domain/storage integrity/convergence/recovery suite, native Linux integration and release-startup smoke checks (fresh and warm SQLite), and Linux release, Windows release and Android debug builds. Windows also runs the domain/storage tests. No integrity test is removed for previews.
 

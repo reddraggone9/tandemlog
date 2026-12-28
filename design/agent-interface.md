@@ -47,7 +47,7 @@ for whole-action text Undo across process restarts (sections 6 and 9).
    `food_purchase_import.dart` import no Flutter. Flutter is limited to widgets and
    `lib/platform` (Android SAF and view-time plumbing). A Dart CLI build (`dart
    build cli` with native-asset hooks, or `dart compile exe` plus bundled
-   libraries; verify in a spike against the pinned Dart 3.13.4) can ship sqlite3
+   libraries; verify in a spike against the pinned Dart 3.13.7) can ship sqlite3
    and `libtandemlog_text`. `_defaultLibrary()` currently resolves the
    library relative to the Flutter executable; the CLI injects its own path.
 2. **A refactor is required first.** Workspace opening and command sequencing live

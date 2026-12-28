@@ -65,7 +65,7 @@ Nothing yet.
 
 ## Commands
 
-The build needs Flutter 3.47.5 (pinned in `.github/actions/setup-flutter`) and the
+The build needs Flutter 3.47.9 (pinned in `.github/actions/setup-flutter`) and the
 Rust text engine (`.github/actions/setup-text-engine`, `tool/bootstrap_text_engine.py`).
 These are the commands CI runs (`.github/workflows/validate.yml`), from the repo root:
 

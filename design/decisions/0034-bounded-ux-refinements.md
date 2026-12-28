@@ -16,7 +16,7 @@ The confirmed next24h Today rule includes timed tomorrow values, not untimed one
   Long-press is selection-only; deleted editing never emits Restore/Delete.
   A Restore arriving while a draft is open invalidates its observed deletion context.
 - Use a small app-owned dialog. Amended2026-10-27 (the household approved a fork): the
-  dialog now hosts `CivilCalendarDatePicker`, a fork of Flutter3.47.5's
+  dialog now hosts `CivilCalendarDatePicker`, a fork of Flutter 3.47.9's
   CalendarDatePicker whose only changes are the "October ▾ 2026 ▾ ‹ ›" header
   and day/month/year flow; the redundant input-mode toggle and the separate
   "Month / year" row are removed and the dialog sizes to its content. Upstream

@@ -31,12 +31,12 @@
     "pids.max": "128"
   },
   "limitsSHA256": "7aca6d0442f2bf8fd464bb3b649231f628f917d0f9be2022846f2b79dd8e86ce",
-  "pubspecLockSHA256": "99f78b3b38ebe2e58b0f843b02654cfc001b0456378ef3fffc407ec0d04c3feb",
+  "pubspecLockSHA256": "262406b3ee69f3578cd82377bad5c8ce03eeeb41b9e447c99a653c6527551236",
   "compiledDependencies": {
-    "count": 5387,
-    "sha256": "fdeedd44fd64d1a9ad08db28970001b88e33d5de64d4417cffc5d0458d374707"
+    "count": 5389,
+    "sha256": "1b8fee42f1be482b29ed655b5fa7655d98f07224337a5d5c64355310b2bce49e"
   },
-  "packageContractSHA256": "31d7a3c788c8a543abc711fc312e594ebc778705a1fbac95aaf94f3822c3a26f",
+  "packageContractSHA256": "1ae8b163e5bf49003bdada5dd723a42d5499c8898fdcde182e510558b4945d8e",
   "packageNames": [
     "args",
     "async",
@@ -126,18 +126,18 @@
     "yaml"
   ],
   "toolHashes": {
-    "/bin/dart": "327991241585ee23f10d8b239a3f8484cb55e5060c665700d19d7e01e62ec94a",
-    "/bin/utils/gen_snapshot": "85d0beecbf834cc6e617dd5adb1b28008292ddd1198d7c476bf751c1460fcb7c",
+    "/bin/dart": "01e869e4af277734b02ab8898b870c6b00c9bec61bbcf9c923cd14de7ed85fbb",
+    "/bin/utils/gen_snapshot": "f1f382c42df99bc451cc652218bb534df46774890b2571e2ea6b4e40b9995ddf",
     "/libtandemlog_text.so": "073419af815d980947d5be9e9cc21ee48ee6425c78e055d3a246e49e76d32201",
-    "/libsqlite3.so": "0a65852703763619a7a34633b4959b3b86c4103804a4dfe4e8b27b5de1c0647b",
+    "/libsqlite3.so": "502460c7ae190eb70d4603687df32ebc007dc3dfacdc1c251aa52500e311ee95",
     "/tool/performance/limits-v1.json": "7aca6d0442f2bf8fd464bb3b649231f628f917d0f9be2022846f2b79dd8e86ce"
   },
   "libraryReregistration": {
     "reason": "Reviewed serde_json 1.0.157 (RUSTSEC-2026-0649/0650) in the production text engine; SQLite library, lockfile and compiled Dart inventory unchanged",
     "collectedUTC": "2026-12-07T16:35:00Z",
     "libtandemlog_text.so": "Built by tool/build_text_engine.py --platform linux with Rust 1.99.0 and cargo --locked from native/ at 3249b042 (Cargo.lock sha256 5c98bc38...; only serde_json 1.0.154->1.0.157 changed); /home/nibbler/rc128-reference-libraries/libtandemlog_text.so",
-    "libsqlite3.so": "Unchanged since 2026-11-15: the sqlite3 3.9.1 and 3.9.3 Linux x64 release asset (one file), SQLite 3.54.1",
-    "inventory": "Re-registered 2026-12-22 for the reviewed sqlite3 3.9.3 and uuid 4.7.0 (pubspec.lock, 5387 files); package names, contract and libraries unchanged",
+    "libsqlite3.so": "The sqlite3 3.9.4 Linux x64 release asset, SQLite 3.55.0 (registered 2026-12-28)",
+    "inventory": "Re-registered 2026-12-28 for Flutter 3.47.9 / Dart 3.13.7, sqlite3 3.9.4 and path_provider 2.1.7 (pubspec.lock, 5389 files, dart, gen_snapshot, libsqlite3.so); package names and text engine unchanged; the package contract changes only in path_provider's language version, 3.10 to 3.13",
     "evidence": "design/performance-reference-qualification.md#text-engine-and-arc-accounting-refresh-2026-12-07"
   }
 }
