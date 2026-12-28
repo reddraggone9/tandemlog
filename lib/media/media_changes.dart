@@ -355,11 +355,9 @@ Map<String, Object?>? _plannedFields(
     }
     // Said to be planned after all: what they watched today was before that.
     return {
-      'started': mediaReplayDay(
-        state.today,
-        (day) =>
-            p.everyone.any((x) => (e.lastWatch(x) ?? '').compareTo(day) >= 0),
-      ),
+      'started': mediaReplayDay(state.today, [
+        for (final x in p.everyone) e.lastWatch(x),
+      ]),
     };
   }
   if (p == null) return null;
@@ -3009,9 +3007,9 @@ String _rowReplayDay(
   String today,
 ) => mediaReplayDay(
   today,
-  (day) => queue == 'Together'
-      ? people.any((p) => state.doneSince(e, p, day))
-      : state.doneSince(e, person, day, company: true),
+  queue == 'Together'
+      ? [for (final p in people) state.lastDone(e, p)]
+      : [state.lastDone(e, person, company: true)],
 );
 
 /// Put [entry] in [person]'s [queue] (the entry page's "Add to Solo" /

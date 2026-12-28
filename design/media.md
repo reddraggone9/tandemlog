@@ -343,8 +343,8 @@ regenerated once a stable release writes Media).
   while it is done by each of them, together or separately (Done, below).
   A row with a date (`since`) counts only finishes on or after it, as a
   run does (Counting from a date, below): adding a game that is already
-  done there writes the row with today's date (tomorrow's when it was
-  finished today), so it waits for a new
+  done there writes the row with today's date (or the day after they were last
+  done with it, when that is later), so it waits for a new
   playthrough; a planned playthrough decides nothing. Drop makes a row reappear where it
   was; a dropped game with no row goes to the top of the queue that fits its
   company. "Saved for watching" is a flag on a Solo row.
@@ -637,8 +637,9 @@ regenerated once a stable release writes Media).
   - Only a `started` written with the state `planned` or after it is a day of
     planning. An app from before that says of a viewing going that it is planned
     after all leaves the day it had started. In this one that is planning it
-    today, from tomorrow when one of them watched some of it today. Plan too is
-    from tomorrow when one of them saw the last of it today, and from the first
+    today, or the day after one of them last watched some of it when that is
+    later. Plan too is from the day after one of them saw the last of it (that
+    day being today or later), and from the first
     evening their dated row already counts, when there is one.
   - *Begun without a mark*: once its people have watched an episode of it
     together since that day, the plan is shown as going since the first such
@@ -851,8 +852,16 @@ regenerated once a stable release writes Media).
     day counts; a finish with no full date (a year, a month, unknown) never
     counts, since nobody can say it was after. The day can be in the past
     (a pass that started last year counts the finishes since). A replay
-    chosen the day the game was finished counts from the next day
-    (`mediaReplayDay`), or that finish would tick it at once.
+    chosen on or before the day of the last finish counts from the day after
+    it (`mediaReplayDay`, `MediaState.lastDone`), or that finish would tick it
+    at once. On or before: a source in another time zone can date a late
+    evening tomorrow (2026-12-28; until then it counted from tomorrow at the
+    latest, and a film put back that evening never showed). Of a show the last
+    finish is a finished viewing, the day it had first been seen whole, or the
+    last time its last episode was watched, whoever recorded that; an earlier
+    episode watched after that is the beginning of the next time. Since days
+    are all there is, a next watch dated the same day as that finish doesn't
+    count yet.
   - **Company** (decided 2026-12-21). A Solo run that counts from a day
     counts only games its person played without another household player
     (solo, or with someone watching): a co-op finish doesn't tick a solo

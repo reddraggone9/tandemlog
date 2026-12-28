@@ -1929,13 +1929,18 @@ class MediaList {
   };
 }
 
-/// The day a replay chosen on [today] counts from: today, or tomorrow when a
-/// finish of today by any of the people it waits for is there already
-/// ([doneFrom] today). Finishes are stored as days, so counting from today
-/// would count that finish.
-String mediaReplayDay(String today, bool Function(String day) doneFrom) {
-  if (!doneFrom(today)) return today;
-  final d = DateTime.parse(today);
+/// The day a replay chosen on [today] counts from: today, or the day after the
+/// last day in [done] (when each of the people it waits for was last done with
+/// it, [MediaState.lastDone]) if that isn't over yet. Finishes are stored as
+/// days, so counting from that day would count that finish; a source in another
+/// time zone may have it on tomorrow.
+String mediaReplayDay(String today, Iterable<String?> done) {
+  var last = '';
+  for (final day in done) {
+    if (day != null && day.length == 10 && day.compareTo(last) > 0) last = day;
+  }
+  if (last.compareTo(today) < 0) return today;
+  final d = DateTime.parse(last);
   return DateTime.utc(
     d.year,
     d.month,
@@ -2902,6 +2907,51 @@ class MediaState {
     return false;
   }
 
+  /// The last day [person] was done with [entry] as [doneSince] counts it, or,
+  /// of a show or season, had seen the last of it: the day they had first
+  /// watched all of it, or last watched its last episode. An earlier episode
+  /// watched after that is the beginning of the next time. Null: never, or
+  /// nobody knows the day.
+  String? lastDone(MediaEntry entry, String person, {bool company = false}) {
+    String? last;
+    void at(String? day) {
+      if (day == null || day.length != 10) return;
+      if (last == null || day.compareTo(last!) > 0) last = day;
+    }
+
+    void of(MediaEntry e) {
+      final watch = mediaWatchType(e.type);
+      for (final p in e.playthroughs) {
+        if (p.state != 'finished' || !p.involves(person)) continue;
+        if (company && !watch) {
+          final c = mediaCompany(p, person);
+          if (c != MediaCompany.solo && c != MediaCompany.watched) continue;
+        }
+        at(p.finished);
+      }
+      if (e.type == 'Movie' || e.type == 'Episode') at(e.lastWatch(person));
+      if ((e.type == 'Show' || e.type == 'Season') && e.watchedAllBy(person)) {
+        at(e.endsByItself(who: [person], recorded: true)?.day);
+        final end = e
+            .episodesWatched(person)
+            .where((x) => !x.startsWith('s0e'))
+            .reduce((a, b) => MediaPass._before(a, MediaPass._at(b)) ? b : a);
+        for (final w in e.watches) {
+          if (w.person == person && w.episode == end) at(w.day);
+        }
+      }
+    }
+
+    of(entry);
+    final key = entry.ids['igdb'];
+    if (key != null) {
+      for (final r in _remakesOf[key] ?? const <MediaEntry>[]) {
+        if (r.countsFor) of(r);
+      }
+    }
+    return last;
+  }
+
   late final Map<String, List<MediaEntry>> _remakesOf = () {
     final out = <String, List<MediaEntry>>{};
     for (final e in visible) {
@@ -3511,22 +3561,14 @@ class MediaState {
   }
 
   /// The day a viewing of show or season [e] that [person] plans now for
-  /// [people] is planned on: today, or tomorrow when one of them has seen the
-  /// last of it today, by what a source recorded. Evenings that a row of theirs
+  /// [people] is planned on: today, or the day after one of them has seen the
+  /// last of it when that is today or later ([mediaReplayDay]). Evenings that a row of theirs
   /// counts already stay counted: then the first of those.
   String plannedDay(MediaEntry e, Set<String> people, String person) {
     final by = _plannedRow(e, people, person, today);
     return by.compareTo(today) < 0
         ? by
-        : mediaReplayDay(
-            today,
-            (day) => people.any(
-              (x) =>
-                  (e.endsByItself(who: [x], recorded: true)?.day ?? '')
-                      .compareTo(day) >=
-                  0,
-            ),
-          );
+        : mediaReplayDay(today, [for (final x in people) lastDone(e, x)]);
   }
 
   /// [plannedSince] by the backlog row of [people].
@@ -4526,12 +4568,10 @@ class MediaState {
 
   /// The day a replay of member [e] in [run] chosen today counts from
   /// ([mediaReplayDay]).
-  String runReplayDay(MediaRun run, MediaEntry e) => mediaReplayDay(
-    today,
-    (day) => run.people.any(
-      (p) => doneSince(e, p, day, company: run.queue != 'Together'),
-    ),
-  );
+  String runReplayDay(MediaRun run, MediaEntry e) => mediaReplayDay(today, [
+    for (final p in run.people)
+      lastDone(e, p, company: run.queue != 'Together'),
+  ]);
 
   /// Whether member [e] is to be played again in [run] (↻): its people
   /// have done it before, and the run counts from a day it hasn't been
