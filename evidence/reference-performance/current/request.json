@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "ede55ab9b28c3a96ccc99e57e966d623",
-  "issuedAtUTC": "2026-12-28T09:24:51.806348+00:00",
-  "sourceRevision": "1d6fa0e11461174f039f856f20e630e6bca440f3",
+  "requestId": "6f52fe1e62fe8f671c02154826cdfedf",
+  "issuedAtUTC": "2026-12-28T17:13:49.802504+00:00",
+  "sourceRevision": "e1d90746bf47a11c2219e1f9588d661b3118acfe",
   "relevantSource": {
     "scheme": "relevant-source-v3",
-    "sha256": "c062420d807989a7b5f9bf9f198489fbd89ff102df6f2d272a32aa697356caa8",
+    "sha256": "8e5c5983118d5c79d51841d63b79d40e51e537751a6e310a45eb16b003afde71",
     "files": {
       "lib/agent/agent_profile.dart": {
         "sha256": "b38967d181a3188ec702193ac21707f15f7b406722cb13ace3552bd02f5be1dc",
@@ -729,7 +729,7 @@
         "mode": "100644"
       },
       "pubspec.lock": {
-        "sha256": "99f78b3b38ebe2e58b0f843b02654cfc001b0456378ef3fffc407ec0d04c3feb",
+        "sha256": "262406b3ee69f3578cd82377bad5c8ce03eeeb41b9e447c99a653c6527551236",
         "mode": "100644"
       },
       "tool/performance/benchmark.dart": {
@@ -741,7 +741,7 @@
         "mode": "100644"
       },
       "tool/performance/coverage-v1.json": {
-        "sha256": "78da84ee8b7a4f05c6338cecd4eccaa323844b4fa646f4f37b352f38f8539ab1",
+        "sha256": "1d0f84962495d1c209d0199cc550bdeec4a520e1a70a54094dc4fbd64be5102d",
         "mode": "100644"
       },
       "tool/performance/food_tail_diagnostic.dart": {
@@ -777,7 +777,7 @@
         "mode": "100644"
       },
       "tool/performance/reference-host-v1.json": {
-        "sha256": "1f23e70a38629fba0a19c4ab6d55404f4a90c146af979735cdc68e9087c999e0",
+        "sha256": "51e97b610cb082217c323eac044b875312d34972d40118b7dabbf90960a25ba9",
         "mode": "100644"
       },
       "tool/performance/reference_receipt.py": {
@@ -802,7 +802,7 @@
       }
     }
   },
-  "hostProfileSHA256": "1f23e70a38629fba0a19c4ab6d55404f4a90c146af979735cdc68e9087c999e0",
+  "hostProfileSHA256": "51e97b610cb082217c323eac044b875312d34972d40118b7dabbf90960a25ba9",
   "controllerSHA256": "b51d87b2a24bed62fc6abc8acd92d12919eaea58bde56fa92fb25d40902703ae",
   "controllerPath": "/home/nibbler/tandemlog-perf-20261022-evidence/vex-rc146-20261223/controller-runtime-accounting/controller_r8.py"
 }
