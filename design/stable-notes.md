@@ -1,43 +1,28 @@
-# 2026.12.2
+# 2026.12.3
 
-## Films and shows
+## Films, shows, games and books
 
-- When you watch a show together from a list in your Together backlog and only one of you has seen it before, it's now In progress for both of you. Before, it was missing for the one watching it for the first time.
-- To go on without the other person, use Move to Solo: hold a show or game under In progress, or open its page and tap ⋮. It continues where you are, for you alone.
+- A film or show you put back in your backlog or a list on the evening you watched it now stays there, even if that viewing was recorded with tomorrow's date. Before, it could disappear, or a show's last episode could count toward the rewatch.
+- A game or book you've both finished, then played or read together again and dropped, is back in the Together backlog. Before, it was in nobody's backlog.
+- Adding to a backlog lists the title you typed first, then titles that start with it.
 
-  ![The menu of a show under In progress, with Move to Solo at the end: You go on without Dana](media/rc2-20261226/move-to-solo.png)
+  ![Typing "up" in Add to Solo: before, eight titles from A to H and no Up; now Up comes first, with "3 more in your media" at the end](media/rc1-20261228/add-exact-title.png)
 
-- What you move to Solo, from In progress or from the Together backlog, leaves the other person's lists. A show comes back there when they watch more of it. It stays if they were also watching it on their own, or if only they had watched any of it. Before, a show moved out of the Together backlog could end up In progress for each of you alone.
-- Dropping a show you share now always drops it for both of you, and it waits in your Together backlog. Before, it could end up in your Solo backlog instead. (If you had put it in your own Solo backlog yourself, it still waits there.)
-- When you watch more of a dropped show on a later day, the whole show is In progress again. Before, only the season you were watching appeared there, and nothing once you had finished that season. (A show in your Together backlog that you watch together stays there until one of you marks an episode in the app.)
-- A show you dropped but then watched to the end, for example through a media server, is now in Finished. Before, it sat in your Solo backlog with every episode watched.
+- When more than eight of your own titles match, a row at the end says how many more there are and shows them when you tap it.
+- Tapping Watched on a film from your Together backlog now starts with the other person selected instead of "Just me".
 
-  ![The viewings on a show's page: before, only Dropped on Nov 10; now also Watched on Nov 20](media/rc4-20261227/finish-after-drop.png)
+  ![The Watched dialog of a film in the Together backlog: before, Just me chosen; now With Dana](media/rc1-20261228/film-together.png)
 
-- If you go back to a show you had dropped or removed from your Solo backlog and then don't watch it for three months, it returns to your Solo backlog. Before, it could end up in none of your lists.
-- A planned show now starts by itself when you watch it, even if only a source such as Jellyfin records the episodes. Everything since the day you planned it counts. If you planned it together, it starts with the first episode you watch together.
-- You can see and change the day you planned a show: on its page, tap the pencil beside Next viewing and look for Planned. Plans made before this version have no such day. Until you set one, they start with the first episode you mark.
-
-## Games
-
-- A game shows each of you your own hours and last-played date. Before, its page added up everyone's hours. If you only play it together on one person's account, you both still see that account's hours.
-
-  ![The page of a game two people play: before, 43½ hours from both launchers; now the viewer's own 22 hours](media/rc3-20261226/own-hours.png)
-
-- Played today, and hours or a date you type on a game's page, count only for you.
-- A game's page shows the DLC you own and what you own it on.
-
-  ![A game's add-ons: The Glass Trials says Owned on Switch](media/rc2-20261226/add-ons.png)
-
-- To add DLC you own, open the game's page, tap ⋮ and then Add owned add-on.
-- On a game's page, a tap on an add-on's name now opens its page or a small menu. Only the switch beside it decides whether you'll play it. Before, a tap anywhere on the row flipped the switch.
-- A game series you follow keeps all of its own games. Before, a game that belongs to several series, such as Persona 3 in Megami Tensei, could go missing from its list.
-- Games where a series only makes a guest appearance no longer join that series' list. Those already on it leave, unless you added them yourself.
+- Starting a planned game from an empty slot also puts it in the other slots you planned it for.
+- Leaving a game out of a run leaves out its add-ons too.
+- An add-on's menu in a list now has "Don't include with" its game, which leaves it out of every list. The two actions it replaces did nothing.
+- If one of you undoes starting a game after the other has finished or dropped it, the finish or drop still counts for everyone who played.
+- If a drag in a backlog or list is interrupted, all rows show again and nothing moves.
+- Dragging several selected titles in a backlog no longer sometimes moves only one of them.
+- "Watched all of it" waits for episodes that are still loading instead of saying it couldn't load them.
+- "Group by series" recognizes titles like "Saga Part II", "Saga Vol. 2" and "Saga 2 - Subtitle".
+- A game with the series' name in the possessive, like "Kelpo's Woods", is no longer left out of the Kelpo series as a crossover.
 
 ## Tasks
 
-- Ticking off a repeating task is saved about three times as fast, and much faster still for one you've done hundreds of times. It's less likely to be lost when your phone closes Tandemlog right after the tap.
-
-## Everywhere
-
-- Tandemlog no longer takes several seconds longer to open after your phone has closed it within about a second of a change.
+- When a repeating task with a checklist is completed on two devices, a third device no longer stops showing other changes while it waits for the rest to sync.
