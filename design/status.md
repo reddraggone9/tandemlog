@@ -49,7 +49,7 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-None newer than the stable release.
+**2026.12.3-rc.1 / build 164**, published 2026-12-28 from `ff916f84`. [Evidence](../evidence/prerelease-2026.12.3-rc.1/README.md).
 
 ## Current release line
 
@@ -62,7 +62,7 @@ and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.2/READ
 
 ## Unreleased since 2026.12.2
 
-Prepared as 2026.12.3-rc.1 / build 164: the findings of the 2026-12-28 quality review. A replay counts
+In the prerelease 2026.12.3-rc.1: the findings of the 2026-12-28 quality review. A replay counts
 from the day after the last time there is, also one a source dates tomorrow; a game or book dropped
 together is back in the Together backlog; a playthrough somebody went on with stays theirs when its
 beginning is undone; add-ons leave a run with their game; a drag that ends without a drop changes
