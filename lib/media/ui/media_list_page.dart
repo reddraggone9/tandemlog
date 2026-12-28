@@ -1311,9 +1311,9 @@ class _MediaListPageState extends State<MediaListPage>
       if (game != null)
         MediaMenuItem(
           'addon',
-          'Leave off ${game.title}',
+          "Don't include with ${game.title}",
           icon: Icons.playlist_remove,
-          subtitle: 'In no list; its switch is on the game\'s page',
+          subtitle: 'The switch on that page brings it back',
           key: const ValueKey('media-member-addon'),
         ),
       if (!leftOut && game == null)

@@ -314,6 +314,118 @@ void main() {
     });
   });
 
+  group('a playthrough whose beginning is undone after', () {
+    late String game;
+    late MediaRecord begun;
+    setUp(() => game = ops.add('Kelp Street'));
+
+    /// The state folded whole, and as each write arrives in [order].
+    void ends(void Function(MediaState) check, List<MediaRecord> order) {
+      check(ops.state);
+      final p = MediaProjection();
+      final first = [
+        for (final r in ops.all)
+          if (!order.contains(r)) r,
+      ];
+      p.update(first, today: ops.today);
+      for (var n = 1; n < order.length; n++) {
+        p.update([...first, ...order.take(n)], today: ops.today);
+      }
+      check(p.update([...first, ...order], today: ops.today));
+    }
+
+    MediaRecord undo(MediaRecord r) =>
+        ops.op(writerA, 9000, 'media.undo', mediaSpace, {'retracts': r.id});
+
+    for (final to in ['finished', 'dropped', 'inProgress']) {
+      test('the other device went on with it ($to) stays theirs', () {
+        begun = ops
+            .apply(
+              (s) => to == 'inProgress'
+                  ? [planChange(s, game, person: kim, who: people)]
+                  : startChanges(
+                      s,
+                      game,
+                      person: kim,
+                      who: people,
+                      started: '2026-12-01',
+                    ),
+            )
+            .single;
+        final on = ops
+            .apply(
+              (s) => switch (to) {
+                'finished' => finishChanges(
+                  s,
+                  game,
+                  person: dana,
+                  date: ops.today,
+                ),
+                'dropped' => [
+                  dropChanges(s, game, person: dana, date: ops.today).first,
+                ],
+                _ => startChanges(
+                  s,
+                  game,
+                  person: dana,
+                  who: people,
+                  started: ops.today,
+                ),
+              },
+              writer: writerB,
+            )
+            .single;
+        final back = undo(begun);
+        for (final order in [
+          [begun, on, back],
+          [begun, back, on],
+          [on, back, begun],
+          [back, on, begun],
+        ]) {
+          ends((s) {
+            final p = s.entries[game]!.playthroughs.single;
+            expect(p.state, to);
+            expect(p.who, people);
+            expect(p.started, to == 'inProgress' ? ops.today : null);
+          }, order);
+        }
+        // That taken back too, nothing is left of it.
+        ops.op(writerB, 9001, 'media.undo', mediaSpace, {'retracts': on.id});
+        expect(ops.state.entries[game]!.playthroughs, isEmpty);
+      });
+    }
+
+    test('nobody went on with goes', () {
+      begun = ops
+          .apply(
+            (s) => startChanges(s, game, person: kim, started: '2026-12-01'),
+          )
+          .single;
+      final back = undo(begun);
+      ends((s) => expect(s.entries[game]!.playthroughs, isEmpty), [
+        begun,
+        back,
+      ]);
+    });
+
+    test('was only given other people keeps the first ones', () {
+      ops.apply(
+        (s) => startChanges(s, game, person: kim, started: '2026-12-01'),
+      );
+      final id = ops.state.entries[game]!.playthroughs.single.id;
+      final shared = ops
+          .apply(
+            (s) => [
+              playthroughChange(s, game, {'id': id, 'who': people}),
+            ],
+          )
+          .single;
+      ops.apply((s) => finishChanges(s, game, person: kim, date: ops.today));
+      undo(shared);
+      expect(ops.state.entries[game]!.playthroughs.single.who, [kim]);
+    });
+  });
+
   test('a list whose creation was undone goes on a new day too', () {
     final p = MediaProjection();
     final made = ops.op(

@@ -329,7 +329,8 @@ bool isBulbagardenFileName(String id) =>
 /// A `cover` value given by the agent or an import plan (review 12-21): a
 /// Bulbagarden file name is written in the URL form the cover cache
 /// fetches (the wiki title with spaces, a `File:` prefix, the address-bar
-/// percent form or a file page link are read too); one that can't name an
+/// percent form, a file page link or a thumbnail's address are read too: a
+/// thumbnail is named after its file); one that can't name an
 /// archived image is refused rather than stored and never shown. Other
 /// providers pass through.
 Object? mediaCoverInput(Object? value) {
@@ -338,8 +339,16 @@ Object? mediaCoverInput(Object? value) {
   if (given is! String) return value;
   var id = given.trim();
   if (RegExp(r'^https?://', caseSensitive: false).hasMatch(id)) {
-    final segments = Uri.tryParse(id)?.pathSegments ?? const <String>[];
-    id = segments.isEmpty ? '' : segments.last;
+    final url = Uri.tryParse(id);
+    final segments = url?.pathSegments ?? const <String>[];
+    // thumb.php?f=Name.png, or …/thumb/0/0d/Name.png/300px-Name.png
+    id = segments.isEmpty
+        ? ''
+        : segments.last == 'thumb.php'
+        ? url!.queryParameters['f'] ?? ''
+        : segments.length > 1 && segments.contains('thumb')
+        ? segments[segments.length - 2]
+        : segments.last;
   } else if (id.contains('%')) {
     try {
       id = Uri.decodeComponent(id);
@@ -350,7 +359,8 @@ Object? mediaCoverInput(Object? value) {
   id = id
       .replaceFirst(RegExp(r'^(file|image):', caseSensitive: false), '')
       .trim()
-      .replaceAll(RegExp(r'\s+'), '_');
+      .replaceAll(RegExp(r'\s+'), '_')
+      .replaceFirst(RegExp(r'^\d+px-'), '');
   if (!isBulbagardenFileName(id)) {
     throw FormatException(
       'cover.id for bulbagarden is an archive image file name '

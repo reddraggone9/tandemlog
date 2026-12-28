@@ -212,7 +212,14 @@ regenerated once a stable release writes Media).
 - **Undo** retracts every write of its operation; each field falls back to its
   previous write. An entry exists while a non-retracted `entry.import`, or an
   `entry.edit` that sets the title, is among its writes: Undo of its creation
-  removes it even when someone wrote to it since.
+  removes it even when someone wrote to it since. **A playthrough somebody
+  has gone on with stays theirs** (2026-12-28; chosen here, no request): one
+  started or planned on one device, then started, finished or dropped on
+  another before the first one's Undo, keeps whose it was
+  (`who`, `watchers`, `with`) from the undone write, and loses the rest of it,
+  its start day too. Until then the finish belonged to nobody. The reason is
+  the rule for finishes (Watched out, below): a tap loses nothing somebody
+  finished. Undoing what they did as well takes it away whole.
 - **Layers.** Display = manual value if present, else the newest automatic
   value among sources, except: `lastPlayed` shows the latest date across
   sources and the manual value; `playMinutes` sums the sources unless a
@@ -335,7 +342,9 @@ regenerated once a stable release writes Media).
   renumbers. A Solo row is hidden (not removed) while that person plays the
   entry solo or watched (a Together run, or watching someone else play it,
   leaves the row there, so the solo run can start beside the together one),
-  and while it is finished by them (their last playthrough). A Together row
+  and while it is finished by them (their last playthrough, `MediaEntry.lastPlay`:
+  of a drop and a finish with only a year, a month or no day, which the drop
+  falls into, the one written later). A Together row
   is hidden while any of the queue's people has an active playthrough of
   the entry (whatever its company: "a Together row hides while either of
   you is playing that game"; the together run can still start beside a solo
@@ -345,8 +354,11 @@ regenerated once a stable release writes Media).
   run does (Counting from a date, below): adding a game that is already
   done there writes the row with today's date (or the day after they were last
   done with it, when that is later), so it waits for a new
-  playthrough; a planned playthrough decides nothing. Drop makes a row reappear where it
-  was; a dropped game with no row goes to the top of the queue that fits its
+  playthrough; a planned playthrough decides nothing. A row moved to a queue
+  where its title is done counts from such a day too, or it would vanish. Drop makes a row reappear where it
+  was, also a Together one when they dropped a game or book they played
+  together again (`MediaState.rowDone`; 2026-12-28, until then it stood in
+  nobody's backlog); a dropped game with no row goes to the top of the queue that fits its
   company. "Saved for watching" is a flag on a Solo row.
 - **Done** for P: a finished playthrough involving P, all episodes watched by
   P (a film or an episode: any watch of it, so a source's watch
@@ -817,7 +829,8 @@ regenerated once a stable release writes Media).
   group at the end. Series and Developer lists sort by displayed release
   date (a year before its months; unknown last), then manual placement
   (`after`) and `manualPosition`, then first appearance; Other lists by
-  placement. Included add-ons follow their game. **Hidden by filter**: a
+  placement. Included add-ons follow their game: into the list, and out of a run
+  that leaves it out, unless a run was told to take one by itself. **Hidden by filter**: a
   catalogue-filled member nobody added or touched (no playthrough, note,
   owned copy, manual value or queue row), released over two years ago with
   fewer than 20 ratings; bundles, packs, mods, updates and forks are
@@ -958,7 +971,8 @@ regenerated once a stable release writes Media).
   NAME`, `media add --addon-of GAME`, `media edit --addon-of GAME` (empty takes
   it out); import plan: `addonOf` on an entry.
 - **Slots** belong to a person. A slot is open when none of the person's
-  active playthroughs carries it. An open `tags` slot suggests the first
+  active playthroughs carries it. A planned game started in one slot keeps the
+  others it was planned for: it fills them all. An open `tags` slot suggests the first
   Solo row (an entry, or a run's Next) whose planned playthrough carries the
   slot; an open `series` slot the Next game of the person's Solo run of the
   series it follows, or nothing when they have none (rc.11: a slot holds a
@@ -1494,7 +1508,8 @@ every series that makes an appearance in it, so counting tags (three or more,
 until 2026.12.2) also threw out a series' own games. `catalogIsCrossover` goes
 by what IGDB's franchises have in common:
 
-- A game whose title carries the followed name is the series' own, however many
+- A game whose title carries the followed name, in the possessive too
+  (`Kelpo's Woods`), is the series' own, however many
   tags it has (LEGO Dimensions).
 - Another franchise is *family* when a third or more of its other games, and at
   least three, carry the followed franchise too, or the other way round. If it
@@ -1682,13 +1697,18 @@ Question: *what's in this list, in order, where am I and what's next?*
   stays flat; its order, Next, counts and runs mean what they did, and
   groups are found when it is shown (`lib/media/list_groups.dart`), never
   stored.
+  - *A drag that ends without a drop* (the system takes the touch, or a row
+    comes or goes meanwhile) leaves everything as it was, and a drop never moves
+    another row that has come to stand where the one picked up was
+    (`ReorderLifetime`; the backlog too).
   - *What groups.* Neighbours only, three or more (a header over two rows
     makes a list longer); a series that comes back later is a second group;
     none when one group would hold every row. By `partOf`; else, except in
     a Series list, by a Series list that holds the title (of several, the
     one covering the most neighbours, on a tie the smaller); else by the
-    name the titles share (`Gloamhold 2`, `Gloamhold: Mercenary`), unless the
-    list has that name.
+    name the titles share (`Gloamhold 2`, `Gloamhold: Mercenary`, `Gloamhold
+    Part II`, `Gloamhold Vol. 2`, `Gloamhold 2 - Dusk`; case and accents
+    aside), unless the list has that name, alone or as its first words.
   - *Episodes* group by show and season: `Harbor S1`, or with the episodes
     when the list splits the season (`Harbor S2E1–E7`). Where shows
     alternate episode by episode, the stretch is one group in watch order,
@@ -1877,7 +1897,9 @@ would either queue something up in the backlog to start watching later or
 mark it as watched (or however many episodes of a show I just watched and
 queue the rest for watching)"). Movie, Show, Season and Episode entries
 (`mediaWatchType`) have no Start. A film or an Episode entry has
-**Watched** (asks Just me / With X, records a finished viewing today, level
+**Watched** (asks Just me / With X, beginning at With X for a film that waits in
+the Together backlog or a Together list, as its circle there records it,
+`MediaState.waitsWith`; records a finished viewing today, level
 Watched; with a viewing planned it finishes that one). A show or season has
 **Watched S1E4**, its next episode (once its list is read; today, for the
 people of the viewing going, else the viewer), and **Watched all of it** (a
@@ -2046,6 +2068,10 @@ where do its facts come from?*
   sheet closes, the list page shows `Last` on the row and Next moves on;
   Undo "Save <game> for last in <queue> run" / "Put <game> back in order
   in <queue> run".
+  An included add-on isn't a member of the list, so its row has neither Don't
+  count in … nor Remove from …, but `Don't include with <game>`, the switch on
+  the game's page. Left out of the run by itself it stands under `Left out of …
+  run`; left out with its game, only the game does.
 - **Owned**: platform · format · store; tap edits or deletes the copy.
 - **Earlier playthroughs**: finished/dropped, newest first: date · level
   · goal · verdict · hours · company; tap opens the playthrough editor. The

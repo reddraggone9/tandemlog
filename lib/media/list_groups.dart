@@ -1,4 +1,5 @@
 import 'media_state.dart';
+import 'search_text.dart';
 
 /// Groups inside a list (design/media.md §11 "Groups in a list"; request
 /// 2026-12-22): neighbouring rows of one series, or one stretch of a show's
@@ -163,21 +164,30 @@ Map<String, _Name> _names(MediaState state, MediaList list, MediaEntry e) {
   }
   if (out.isNotEmpty) return out;
   final base = mediaTitleBase(e.title);
+  final name = searchText(base);
+  // The list is that series; one whose name only begins with the same letters
+  // isn't.
   if (base.length < 3 ||
-      list.name.toLowerCase().startsWith(base.toLowerCase())) {
+      RegExp(
+        '^${RegExp.escape(name)}(?![\\p{L}\\p{N}])',
+        unicode: true,
+      ).hasMatch(searchText(list.name))) {
     return const {};
   }
-  final key = 'title:${base.toLowerCase()}';
+  final key = 'title:$name';
   return {key: _Name(key, base, 0)};
 }
 
 final _marks = RegExp('[™®©]');
 final _tail = RegExp(
-  r'^(.+?)(?:\s*:\s+.+|\s+[-–—]\s+.+|\s+(?:\d{1,2}|[IVX]+)(?:\s*:\s+.+)?)$',
+  r'^(.+?)(?:\s*:\s+.+|\s+[-–—]\s+.+|'
+  r'\s+(?:(?:Part|Vol\.?|Volume|Chapter|Episode)\s+)?(?:\d{1,2}|[IVX]+)'
+  r'(?:\s*:\s+.+|\s+[-–—]\s+.+)?)$',
 );
 
 /// The name a numbered or subtitled title starts with: `Gloamhold` of
-/// `Gloamhold 2` and `Gloamhold: Mercenary`; any other title whole.
+/// `Gloamhold 2`, `Gloamhold Part II`, `Gloamhold 2 - Dusk` and `Gloamhold:
+/// Mercenary`; any other title whole.
 String mediaTitleBase(String title) {
   final t = title.replaceAll(_marks, '').trim();
   return _tail.firstMatch(t)?.group(1)?.trim() ?? t;

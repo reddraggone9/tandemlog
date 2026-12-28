@@ -418,6 +418,8 @@ extension ChecklistStore on TaskStore {
           pending: pending == null ? [] : [pending],
           entities: roots,
         );
+    var held = false;
+    TextInheritancePending? waits;
     for (final completion in completions) {
       final descriptor = completion.data['checklist'] as Map;
       final declared = (descriptor['items'] as List)
@@ -449,6 +451,7 @@ extension ChecklistStore on TaskStore {
             'Checklist completion requires its observed history.',
           );
         }
+        held = true;
         continue;
       }
       final baselineScope =
@@ -501,15 +504,25 @@ extension ChecklistStore on TaskStore {
       }
       // Reuse only the proved immutable predicates. Never rebuild an existing
       // cut entry on a hit; current global native lineage/collision checks remain.
-      if (hasNativeTaskSuccessor(completion)) {
-        resolution.resolve(
-          (completion.data['successor'] as Map)['id'] as String,
-        );
-      }
-      for (final item in declared) {
-        resolution.resolve(item['id'] as String);
+      try {
+        if (hasNativeTaskSuccessor(completion)) {
+          resolution.resolve(
+            (completion.data['successor'] as Map)['id'] as String,
+          );
+        }
+        for (final item in declared) {
+          resolution.resolve(item['id'] as String);
+        }
+      } on TextInheritancePending catch (e) {
+        // Completed twice (on two devices, or Undo and again), both give the
+        // same next task: its text needs the history the other one waits for.
+        // That one is held back; this check runs again when it arrives.
+        if (identical(completion, pending)) rethrow;
+        waits ??= e;
       }
     }
+    // Nothing here is held back that it could wait for.
+    if (waits != null && !held) throw waits;
   }
 
   Map<String, dynamic> _checklistCopy(

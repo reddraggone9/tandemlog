@@ -21,6 +21,10 @@ void main() {
       ' File:Pokémon Adventures volume 1.png ',
       'Pok%C3%A9mon_Adventures_volume_1.png',
       'https://archives.bulbagarden.net/wiki/File:Pok%C3%A9mon_Adventures_volume_1.png',
+      // A thumbnail's address names its file.
+      'https://archives.bulbagarden.net/media/upload/thumb/0/0d/Pok%C3%A9mon_Adventures_volume_1.png/300px-Pok%C3%A9mon_Adventures_volume_1.png',
+      'https://archives.bulbagarden.net/media/upload/thumb.php?f=Pok%C3%A9mon_Adventures_volume_1.png&width=300',
+      '300px-Pokémon_Adventures_volume_1.png',
     ]) {
       expect(mediaCoverInput(bulba(given)), bulba(url), reason: given);
     }

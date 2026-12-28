@@ -5337,8 +5337,12 @@ class MediaProjection {
         final at = ops.indexWhere((o) => compareMediaRecords(o, op) > 0);
         ops.insert(at, op);
       }
-      if (_retracted.contains(op.id)) continue;
-      if (newest && !replay.contains(op.subject)) {
+      if (_retracted.contains(op.id)) {
+        // It can still say whose a playthrough is that others went on with.
+        if (_wentOn(op) != null) replay.add(op.subject);
+        continue;
+      }
+      if (newest && !replay.contains(op.subject) && !_wantsCompany(op)) {
         _apply(op);
       } else {
         replay.add(op.subject);
@@ -5373,7 +5377,16 @@ class MediaProjection {
         }
       }
       for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
-        if (!_retracted.contains(op.id)) _apply(op, replaying: true);
+        if (!_retracted.contains(op.id)) {
+          _apply(op, replaying: true);
+        } else if (_wentOn(op) case final company?) {
+          _play(
+            _entry(op.subject),
+            company,
+            _orderOf(op, replaying: true),
+            op.id,
+          );
+        }
       }
       for (final op in _bySubject[subject] ?? const <MediaRecord>[]) {
         _mark(op, dirtyEntries, dirtyLists);
@@ -5381,6 +5394,46 @@ class MediaProjection {
     }
     _rebuild(dirtyEntries, dirtyLists, today);
     return _state;
+  }
+
+  /// Whose playthrough it was that [op], undone, had begun, when somebody has
+  /// gone on with it since (started a plan, finished or dropped it): only the
+  /// beginning is taken back, not what they did with it (design/media.md §3
+  /// "Undo"). Null: nobody has, or an earlier write says whose it is.
+  Map<String, Object?>? _wentOn(MediaRecord op) {
+    if (op.family != 'playthrough.edit') return null;
+    final made = op.value['playthrough'] as Map;
+    if (!made.containsKey('who') || _whoseIs(op.subject, made['id']) != null) {
+      return null;
+    }
+    final ops = _bySubject[op.subject]!;
+    for (final later in ops.skip(ops.indexOf(op) + 1)) {
+      if (later.family != 'playthrough.edit' || _retracted.contains(later.id)) {
+        continue;
+      }
+      final p = later.value['playthrough'] as Map;
+      if (p['id'] != made['id']) continue;
+      // It says itself whose it is from there on.
+      if (p.containsKey('who')) return null;
+      if (p['state'] != null) {
+        return {
+          for (final k in ['id', 'who', 'watchers', 'with'])
+            if (made.containsKey(k)) k: made[k],
+        };
+      }
+    }
+    return null;
+  }
+
+  Object? _whoseIs(String entry, Object? playthrough) =>
+      _entries[entry]?.playthroughs[playthrough]?['who'];
+
+  /// Whether [op] goes on with a playthrough nothing says whose it is: its
+  /// beginning was undone before this arrived ([_wentOn]).
+  bool _wantsCompany(MediaRecord op) {
+    if (op.family != 'playthrough.edit') return false;
+    final p = op.value['playthrough'] as Map;
+    return !p.containsKey('who') && _whoseIs(op.subject, p['id']) == null;
   }
 
   /// Builds the marked entries and lists anew, then what derives from them.

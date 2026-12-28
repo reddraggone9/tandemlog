@@ -60,8 +60,18 @@ String catalogNorm(String s, {bool roman = false}) {
 }
 
 bool catalogSameTitle(String a, String b) =>
-    catalogNorm(a) == catalogNorm(b) ||
-    catalogNorm(a, roman: true) == catalogNorm(b, roman: true);
+    _sameName(a, b) ||
+    catalogNorm(a, roman: true) == catalogNorm(b, roman: true) &&
+        catalogNorm(a).isNotEmpty;
+
+/// [catalogSameTitle] without taking `X` for `10`. A title in another script
+/// has no comparable form: only itself is the same.
+bool _sameName(String a, String b) {
+  final x = catalogNorm(a);
+  return x.isEmpty
+      ? a.trim().toLowerCase() == b.trim().toLowerCase()
+      : x == catalogNorm(b);
+}
 
 bool _named(CatalogGame g, String title) =>
     catalogSameTitle(g.name, title) ||
@@ -103,10 +113,18 @@ CatalogMatch catalogMatch(
   int? year,
 }) {
   final byId = {for (final g in candidates) g.id: g};
-  final exact = [
+  var exact = [
     for (final g in byId.values)
       if (_named(g, title) && !g.cancelled) g,
   ];
+  // A main game of this very name: `X` is not `10` then, though each is the
+  // other's numeral.
+  if (exact.any((g) => _primary(g) && _sameName(g.name, title))) {
+    exact = [
+      for (final g in exact)
+        if ([g.name, ...g.alternativeNames].any((n) => _sameName(n, title))) g,
+    ];
+  }
   final primary = [
     for (final g in exact)
       if (_primary(g)) g,
@@ -221,6 +239,8 @@ const catalogFamilyGames = 3;
 /// share of its other games carry the followed franchise.
 const catalogGuestShare = 1 / 20;
 
+final _possessive = RegExp(r"['’`]s\b", caseSensitive: false);
+
 /// Whether [g], a game of franchise [followed], is a crossover there: a guest
 /// appearance, not a game of the series. IGDB tags a game with every name of
 /// its family (Megami Tensei, Shin Megami Tensei, Persona) and equally with
@@ -238,10 +258,14 @@ bool catalogIsCrossover(
   Map<int, CatalogFranchise> franchises,
 ) {
   if (g.franchises.length < 2) return false;
-  final title = ' ${catalogNorm(g.name)} ';
+  // In the possessive too: `Kelpo's Woods` is Kelpo's own.
+  final titles = [
+    for (final t in [g.name, g.name.replaceAll(_possessive, '')])
+      ' ${catalogNorm(t)} ',
+  ];
   bool names(int id) {
     final n = catalogNorm(franchises[id]?.name ?? '');
-    return n.isNotEmpty && title.contains(' $n ');
+    return n.isNotEmpty && titles.any((t) => t.contains(' $n '));
   }
 
   if (names(followed)) return false;
