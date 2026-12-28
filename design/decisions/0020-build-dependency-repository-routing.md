@@ -19,7 +19,7 @@ closed. Complement exclusions prevent later content inclusions from widening
 the routing. The policy covers settings plugins, included builds, buildscript
 classpath, normal and detached configurations, and dynamically added repositories.
 It uses no external init-script dependencies and is explicitly pinned to the
-reviewed Gradle internal plugin-wrapper ABI (9.4.1; moved to 9.8.1 on 2026-12-07,
+reviewed Gradle internal plugin-wrapper ABI (9.4.1; moved to 9.8.1 on 2026-12-07 and 9.9.4 on 2026-12-28,
 `PluginArtifactRepository.delegate` unchanged; see design/dependencies.md).
 
 CI installs the policy into a fresh job-temporary Gradle home before any Android
