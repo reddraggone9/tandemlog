@@ -167,7 +167,7 @@ SDK constraints differ: manifest Dart `>=3.9.0 <4.0.0`; resolved graph Dart `>=3
 | Flutter | 3.47.9 stable | `.github/actions/setup-flutter/action.yml` clones official `flutter/flutter` tag and checks exact commit `c197ca5199e9ee5661e865596c9c07294dfab51c` |
 | Flutter engine | `af7e796e161ae0bb1ff0758c71a7105418bd9ded` | `bin/internal/engine.version` in pinned SDK; observed engine artifact hash `ab598368592da0064197e2bc15c7f5b0a2c6bb1f` |
 | Dart / DevTools | 3.13.7 / 2.60.0 | Bundled with pinned Flutter; SDK packages' 0.0.0 lock values are placeholders |
-| Gradle wrapper | 9.8.1 `all.zip` | `android/gradle/wrapper/gradle-wrapper.properties` with official `distributionSha256Sum` `5ceda8d2…` |
+| Gradle wrapper | 9.9.4 `all.zip` | `android/gradle/wrapper/gradle-wrapper.properties` with official `distributionSha256Sum` `69da9326…` |
 | Android Gradle Plugin | 9.4.1 | `android/settings.gradle.kts`; Google/MavenCentral/Gradle plugin repositories, no committed Gradle dependency lock or verification metadata found |
 | Kotlin Android plugin | 2.5.0 | Same settings file; explicit declaration (application uses Flutter Gradle plugin rather than applying Kotlin plugin directly) |
 | Flutter Gradle loader/plugin | loader 1.0.0; implementation from SDK | Included build at pinned SDK `packages/flutter_tools/gradle` |
@@ -527,3 +527,21 @@ lock also moved `test_api`, `vector_math` and added `listen` for a newer SDK).
   the lock's SDK floor (Dart 3.13, Flutter 3.47) change. Dependabot's own lock
   came from another Flutter and fails `pub get --enforce-lockfile`.
 - No schema or history-format change.
+
+## Gradle 9.9.4 — 2026-12-28
+
+Gradle wrapper 9.8.1 → 9.9.4 with the official checksum (`69da9326…`), because of
+GHSA-586q-8676-p43g (code injection through Kotlin DSL plugin accessors; the
+Flutter included build applies `kotlin-dsl` with a precompiled script plugin) and
+GHSA-882j-w269-vr32.
+
+- **Outside Kotlin's documented range:** Kotlin 2.5.0 lists Gradle up to 9.8.1.
+  Accepted because the builds pass, not because the tuple is supported. If a
+  later Android build fails in the Kotlin plugin, look here first; going back
+  means the wrapper, its checksum and the policy's version check together.
+- The [repository policy](decisions/0020-build-dependency-repository-routing.md)
+  now requires 9.9.4. Its reflection target,
+  `PluginArtifactRepository.delegate`, still works there: with the policy
+  installed in a fresh Gradle home the build resolves and completes, and the
+  policy fails closed when that field is missing.
+- AGP 9.4.1 and Kotlin 2.5.0 are unchanged.
