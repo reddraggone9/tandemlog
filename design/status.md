@@ -1,16 +1,17 @@
 # Development status
 
-Current state only (checked 2026-12-27 against release receipts and source).
+Current state only (checked 2026-12-28 against release receipts and source).
 The dated log of every earlier build, trial and checkpoint is in
-[archive/status-history.md](archive/status-history.md), the prereleases of 2026.12.1 and 2026.12.2 in
-[archive/status-2026.12.1-prereleases.md](archive/status-2026.12.1-prereleases.md) and
-[archive/status-2026.12.2-prereleases.md](archive/status-2026.12.2-prereleases.md); per-release receipts are in
+[archive/status-history.md](archive/status-history.md), the prereleases of 2026.12.1, 2026.12.2 and 2026.12.3 in
+[archive/status-2026.12.1-prereleases.md](archive/status-2026.12.1-prereleases.md),
+[archive/status-2026.12.2-prereleases.md](archive/status-2026.12.2-prereleases.md) and
+[archive/status-2026.12.3-prereleases.md](archive/status-2026.12.3-prereleases.md); per-release receipts are in
 [releases.md](releases.md) and `evidence/`.
 
 ## Released
 
-Stable **2026.12.2 / build 163** is Latest, published 2026-12-27 from `49810c2d`
-(promotion of the accepted 2026.12.2-rc.4/build162). [Receipts](../evidence/stable-2026.12.2/README.md).
+Stable **2026.12.3 / build 165** is Latest, published 2026-12-28 from `5908fd8c`
+(promotion of the accepted 2026.12.3-rc.1/build164). [Receipts](../evidence/stable-2026.12.3/README.md).
 It contains, at feature level (first stable release in brackets):
 
 - **Tasks:** quick capture into Inbox, one or several at a time; tags; separate
@@ -49,28 +50,18 @@ It contains, at feature level (first stable release in brackets):
 
 ## Current prerelease
 
-**2026.12.3-rc.1 / build 164**, published 2026-12-28 from `ff916f84`. [Evidence](../evidence/prerelease-2026.12.3-rc.1/README.md).
-
-2026.12.3 (build 165, in preparation, not published): the rc.1 app with only
-version, metainfo and notes changed.
+None newer than the stable release.
 
 ## Current release line
 
-2026.12.2 promotes accepted rc.4 without application changes. Since 2026.12.1: hours and Last
-played per person, Move to Solo, the day of planning, drops that are gone on with, owned add-ons,
-the crossover rule for series lists, and faster ticks. The history format is unchanged (v6), with one new
-optional key, `personMinutes`: written only when someone types hours by hand, and 2026.12.1 then shows
-its Update screen. Signed candidate, scripted exact Android and Linux upgrades from 2026.12.1 and rc.4
-and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.2/README.md).
+2026.12.3 promotes accepted rc.1 without application changes. Since 2026.12.2: the findings of the
+2026-12-28 quality review, most of them in Media. The history format is unchanged (v6), with no new record or
+key. Signed candidate, scripted exact Android and Linux upgrades from 2026.12.2 and rc.1
+and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.3/README.md).
 
-## Unreleased since 2026.12.2
+## Unreleased since 2026.12.3
 
-In the prerelease 2026.12.3-rc.1: the findings of the 2026-12-28 quality review. A replay counts
-from the day after the last time there is, also one a source dates tomorrow; a game or book dropped
-together is back in the Together backlog; a playthrough somebody went on with stays theirs when its
-beginning is undone; add-ons leave a run with their game; a drag that ends without a drop changes
-nothing; Add shows the title typed first ([media.md](media.md)). A repeating task's checklist completed
-twice no longer stops a refresh while the history of the second waits. The history format is unchanged.
+Nothing yet.
 
 ## Commands
 

@@ -1,0 +1,110 @@
+{
+ "schema": 1,
+ "source": "5908fd8c28b5c5b8259daf96a5cf967de1a71127",
+ "candidateRun": "52335607117",
+ "apkSha256": "571252309fb1bc20e8f6c8b1ab0eb34a4e364e58f7304208eb142deb93b4d73f",
+ "flatpakSha256": "937552b0e86db99375e220ca5f1bb9deaeb491f5ac96d5bed5eedda1d54b1264",
+ "data": "synthetic only",
+ "androidOverRc1": {
+  "baseline": [
+   "164",
+   "2026.12.3-rc.1"
+  ],
+  "installed": [
+   "165",
+   "2026.12.3"
+  ],
+  "taskRows": [
+   27,
+   27
+  ],
+  "taskRowsEqual": true,
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "sameWriter": true,
+  "writeShown": true,
+  "appendedToOwnFileOnly": true,
+  "newTaskAfterReopen": true,
+  "identitySame": true,
+  "grantSurvives": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "androidFrom2026_12_2": {
+  "baseline": [
+   "163",
+   "2026.12.2"
+  ],
+  "installed": [
+   "165",
+   "2026.12.3"
+  ],
+  "taskRows": [
+   26,
+   26
+  ],
+  "taskRowsEqual": true,
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "sameWriter": true,
+  "writeShown": true,
+  "appendedToOwnFileOnly": true,
+  "newTaskAfterReopen": true,
+  "identitySame": true,
+  "grantSurvives": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "linuxOverRc1": {
+  "case": "2026.12.3-rc.1 -> 2026.12.3",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097157",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "canonicalUnchanged": true,
+  "taskRows": [
+   40,
+   40
+  ],
+  "taskViewRowsEqual": true,
+  "firstList": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "linuxFrom2026_12_2": {
+  "case": "2026.12.2 -> 2026.12.3",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097156",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "canonicalUnchanged": true,
+  "taskRows": [
+   40,
+   40
+  ],
+  "taskViewRowsEqual": true,
+  "firstList": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "notCovered": [
+  "Windows GUI (hosted install, replace and portable checks only)",
+  "Media CLI and the changed screens again, and the 34 MiB history (rc.1, same app code)"
+ ]
+}
