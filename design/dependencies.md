@@ -165,7 +165,7 @@ SDK constraints differ: manifest Dart `>=3.9.0 <4.0.0`; resolved graph Dart `>=3
 | Component | Current source selection | Pin/provenance and limits |
 |---|---|---|
 | Flutter | 3.47.9 stable | `.github/actions/setup-flutter/action.yml` clones official `flutter/flutter` tag and checks exact commit `c197ca5199e9ee5661e865596c9c07294dfab51c` |
-| Flutter engine | `af7e796e161ae0bb1ff0758c71a7105418bd9ded` | `bin/internal/engine.version` in pinned SDK; observed engine artifact hash `ab598368592da0064197e2bc15c7f5b0a2c6bb1f` |
+| Flutter engine | `89c39edfdfae2949f6806e4a315c0c08522238b7` | `bin/internal/engine.version` in pinned SDK; observed engine artifact hash `9e025265bef30b838c0c1b68cad19decf97048f2` |
 | Dart / DevTools | 3.13.7 / 2.60.0 | Bundled with pinned Flutter; SDK packages' 0.0.0 lock values are placeholders |
 | Gradle wrapper | 9.9.4 `all.zip` | `android/gradle/wrapper/gradle-wrapper.properties` with official `distributionSha256Sum` `69da9326…` |
 | Android Gradle Plugin | 9.4.1 | `android/settings.gradle.kts`; Google/MavenCentral/Gradle plugin repositories, no committed Gradle dependency lock or verification metadata found |
