@@ -52,6 +52,9 @@ It contains, at feature level (first stable release in brackets):
 
 **2026.12.4-rc.1 / build 166**, published 2026-12-28 from `030b3cbc`. [Evidence](../evidence/prerelease-2026.12.4-rc.1/README.md).
 
+2026.12.4 (build 167, in preparation, not published): the rc.1 app with only
+version, metainfo and notes changed.
+
 ## Current release line
 
 2026.12.3 promotes accepted rc.1 without application changes. Since 2026.12.2: the findings of the
