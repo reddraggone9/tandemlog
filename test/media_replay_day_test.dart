@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandemlog/media/media_changes.dart';
 import 'package:tandemlog/media/media_record.dart';
-import 'package:tandemlog/media/media_state.dart';
 
 import 'support/media_ops.dart';
 

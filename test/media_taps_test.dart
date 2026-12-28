@@ -28,6 +28,7 @@ class _Host extends StatefulWidget {
 
 class _HostState extends State<_Host> {
   final labels = <String>[];
+  void refresh() => setState(() {});
   @override
   Widget build(BuildContext context) => widget.page(
     widget.ops.state,
@@ -288,7 +289,7 @@ void main() {
         ),
       ],
     );
-    host.setState(() {});
+    host.refresh();
     await tester.pumpAndSettle();
     expect(find.text('Left out of Solo run'), findsOneWidget);
     expect(find.text('The Glass Trials'), findsOneWidget);
