@@ -61,7 +61,7 @@ def main():
     sdk=Path(os.environ["RUNNER_TEMP"])/"flutter"
     sdk_revision=subprocess.check_output(["git","-C",str(sdk),"rev-parse","HEAD"],
                                          text=True).strip()
-    if sdk_revision!="6a19cca56475dbfba1478ee68d7bd0c2ef891da1":
+    if sdk_revision!="c197ca5199e9ee5661e865596c9c07294dfab51c":
         raise RuntimeError("SDK differs from existing reviewed action.")
     pins={}
     for root in ("lib","windows/runner","native/text_engine"):
