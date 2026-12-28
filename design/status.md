@@ -61,7 +61,9 @@ and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.3/READ
 
 ## Unreleased since 2026.12.3
 
-Nothing yet.
+Prepared as 2026.12.4-rc.1 / build 166: dependency updates only, no change to the app's own code. Flutter 3.47.9 /
+Dart 3.13.7 (GHSA-frr6-h895-5pxp), Gradle 9.9.4, sqlite3 3.9.4 (SQLite 3.55.0) and path_provider 2.1.7;
+reasons and checks in [dependencies.md](dependencies.md). The history format is unchanged (v6).
 
 ## Commands
 
