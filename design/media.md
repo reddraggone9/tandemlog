@@ -344,7 +344,7 @@ regenerated once a stable release writes Media).
   leaves the row there, so the solo run can start beside the together one),
   and while it is finished by them (their last playthrough, `MediaEntry.lastPlay`:
   of a drop and a finish with only a year, a month or no day, which the drop
-  falls into, the one written later). A Together row
+  falls into, the one said later). A Together row
   is hidden while any of the queue's people has an active playthrough of
   the entry (whatever its company: "a Together row hides while either of
   you is playing that game"; the together run can still start beside a solo
@@ -1391,7 +1391,8 @@ again meanwhile: a partly read list must not count as the whole one.
 
 **Linking.** Always by IGDB id (`ids.igdb`), never by title. An unlinked game
 is matched once (exact name, year as a hint): one confident match links
-itself (automatic `ids.igdb`); several write `matches` ("Choose match");
+itself (automatic `ids.igdb`; `X` and `10` are one numeral, but a main game of
+the very name comes first); several write `matches` ("Choose match");
 none is retried weekly. A person's pick (Add, Choose match, "Wrong game?")
 is a manual `ids.igdb`. A port, remaster or edition picked in Add links its
 original and records the pick as `version`. An add-on's title is compared only

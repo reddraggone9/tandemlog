@@ -153,6 +153,31 @@ void main() {
       expect(host.labels, isEmpty);
     });
 
+    for (final late in [0, 120]) {
+      testWidgets('dropped, a frame of the landing late by $late ms: all of it '
+          'moves', (tester) async {
+        final (g, host) = await dragging(tester);
+        await _move(tester, g, 80);
+        await g.up();
+        for (var t = 0; t < 14; t++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(Duration(milliseconds: 16 + late));
+        await tester.pumpAndSettle();
+        unfolded(tester);
+        expect(host.labels, ['Move 2 rows']);
+      });
+    }
+
+    testWidgets('dropped where it was', (tester) async {
+      final (g, host) = await dragging(tester);
+      await _move(tester, g, -113); // and up by the row folded above it
+      await g.up();
+      await tester.pumpAndSettle();
+      unfolded(tester);
+      expect(host.labels, isEmpty);
+    });
+
     testWidgets('a row arrives', (tester) async {
       final (g, host) = await dragging(tester);
       host.arrives(() {

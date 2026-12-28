@@ -113,18 +113,10 @@ CatalogMatch catalogMatch(
   int? year,
 }) {
   final byId = {for (final g in candidates) g.id: g};
-  var exact = [
+  final exact = [
     for (final g in byId.values)
       if (_named(g, title) && !g.cancelled) g,
   ];
-  // A main game of this very name: `X` is not `10` then, though each is the
-  // other's numeral.
-  if (exact.any((g) => _primary(g) && _sameName(g.name, title))) {
-    exact = [
-      for (final g in exact)
-        if ([g.name, ...g.alternativeNames].any((n) => _sameName(n, title))) g,
-    ];
-  }
   final primary = [
     for (final g in exact)
       if (_primary(g)) g,
@@ -164,6 +156,19 @@ CatalogMatch catalogMatch(
         return CatalogMatch.confident(same.single, 'year picks one');
       }
       if (same.isNotEmpty) pool = same;
+    }
+    // A main game of this very name: `X` is not `10` then, though each is the
+    // other's numeral. A known year says more than that, and one that hardly
+    // anybody has rated doesn't take the place of a known game.
+    if (pool.any((g) => g.ratingCount >= 3 && _sameName(g.name, title))) {
+      pool = [
+        for (final g in pool)
+          if ([g.name, ...g.alternativeNames].any((n) => _sameName(n, title)))
+            g,
+      ];
+      if (pool.length == 1) {
+        return CatalogMatch.confident(pool.single, 'of this very name');
+      }
     }
     final sorted = [...pool]
       ..sort((a, b) => b.ratingCount.compareTo(a.ratingCount));

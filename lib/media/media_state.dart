@@ -455,6 +455,9 @@ class MediaEntry {
   /// The playthroughs as written, oldest first.
   List<MediaPlaythrough> written = const [];
 
+  /// When each playthrough's state was last written, in canonical order.
+  Map<String, int> _saidOrder = const {};
+
   /// The playthroughs, a planned viewing they have watched of since shown as
   /// going ([_begunPlans]) and one whose last episode was watched as finished
   /// ([_watchedOut]).
@@ -1747,22 +1750,26 @@ class MediaEntry {
     return last == null ? watchedAllBy(person) : last.state == 'finished';
   }
 
-  /// The last playthrough of [person], not counting a plan. Of two that ended,
-  /// one with only a year, a month or no date at all that the other falls into
-  /// says nothing about which was later: then the one written later was.
+  /// The last playthrough of [person], not counting a plan: the one begun last
+  /// (its end, when nobody knows the start). A finish with only a year, a month
+  /// or no date at all says nothing about whether it was before a drop that falls
+  /// into it: then the one said later was later. When it was begun does say.
   MediaPlaythrough? lastPlay(String person) {
     final all = playthroughsOf(person).where((p) => p.state != 'planned');
-    var last = all.lastOrNull;
-    if (last == null || last.active) return last;
-    for (final p in all) {
-      final day = p.finished;
-      if (p.order > last!.order &&
-          (day == null ||
-              day.length < 10 && (last.finished?.startsWith(day) ?? false))) {
-        last = p;
-      }
-    }
-    return last;
+    final last = all.lastOrNull;
+    if (last == null || last.state != 'dropped') return last;
+    bool holds(String? day) =>
+        day == null ||
+        day.length < 10 && (last.finished?.startsWith(day) ?? false);
+    int said(MediaPlaythrough p) => _saidOrder[p.id] ?? p.order;
+    return all.lastWhere(
+      (p) =>
+          p.state == 'finished' &&
+          holds(p.started) &&
+          holds(p.finished) &&
+          said(p) > said(last),
+      orElse: () => last,
+    );
   }
 
   /// The episodes a watched count covers: a show's or season's episode
@@ -2575,6 +2582,9 @@ class _EntryBuilder {
   final addons = <String, String>{};
   final playthroughs = <String, Map<String, Object?>>{};
   final playOrder = <String, int>{};
+
+  /// The last write of each playthrough's state.
+  final saidOrder = <String, int>{};
   final owned = <String, Map<String, Object?>>{};
 
   /// Written by an import or an edit that sets the title. Without one the
@@ -2656,6 +2666,7 @@ class _EntryBuilder {
 void _play(_EntryBuilder e, Object? item, int order, String op) {
   final id = (item as Map)['id'] as String;
   e.playOrder.putIfAbsent(id, () => order);
+  if (item.containsKey('state')) e.saidOrder[id] = order;
   _merge(e.playthroughs, item, op);
   final fields = e.playthroughs[id]!;
   if (item.containsKey('state')) {
@@ -3156,9 +3167,26 @@ class MediaState {
       final last = e.lastPlay(x);
       // A replay of one alone says nothing of the shared row.
       return last?.state == 'dropped' &&
-          (show && last!.started == null || people.every(last!.involves));
+          (show && last!.started == null || people.every(last!.involves)) &&
+          !_remakeDoneAfter(e, x, last.finished);
     });
   }
+
+  /// Whether [person] finished a remake that counts for [e] after dropping [e]
+  /// on [day], or nobody can say that it was before.
+  bool _remakeDoneAfter(MediaEntry e, String person, String? day) =>
+      (_remakesOf[e.ids['igdb']] ?? const <MediaEntry>[]).any(
+        (r) =>
+            r.countsFor &&
+            r.playthroughs.any(
+              (p) =>
+                  p.state == 'finished' &&
+                  p.involves(person) &&
+                  (day == null ||
+                      p.finished == null ||
+                      compareMediaDates(p.finished!, day) >= 0),
+            ),
+      );
 
   /// Who film or episode [e] waits for with [person]: the people of the Together
   /// backlog it stands in, by a row of its own or a list's run, as the circle in
@@ -5339,7 +5367,9 @@ class MediaProjection {
       }
       if (_retracted.contains(op.id)) {
         // It can still say whose a playthrough is that others went on with.
-        if (_wentOn(op) != null) replay.add(op.subject);
+        // Also when a later write has said whose since: replayed, each says its
+        // part in order.
+        if (!newest && op.family == 'playthrough.edit') replay.add(op.subject);
         continue;
       }
       if (newest && !replay.contains(op.subject) && !_wantsCompany(op)) {
@@ -5406,21 +5436,26 @@ class MediaProjection {
     if (!made.containsKey('who') || _whoseIs(op.subject, made['id']) != null) {
       return null;
     }
+    const company = ['who', 'watchers', 'with'];
+    final whose = {
+      for (final k in ['id', ...company])
+        if (made.containsKey(k)) k: made[k],
+    };
     final ops = _bySubject[op.subject]!;
     for (final later in ops.skip(ops.indexOf(op) + 1)) {
-      if (later.family != 'playthrough.edit' || _retracted.contains(later.id)) {
-        continue;
-      }
+      if (later.family != 'playthrough.edit') continue;
       final p = later.value['playthrough'] as Map;
       if (p['id'] != made['id']) continue;
+      if (_retracted.contains(later.id)) {
+        // Undone too, but whose it was when they went on with it.
+        for (final k in company) {
+          if (p.containsKey(k)) whose[k] = p[k];
+        }
+        continue;
+      }
       // It says itself whose it is from there on.
       if (p.containsKey('who')) return null;
-      if (p['state'] != null) {
-        return {
-          for (final k in ['id', 'who', 'watchers', 'with'])
-            if (made.containsKey(k)) k: made[k],
-        };
-      }
+      if (p['state'] != null) return whose;
     }
     return null;
   }
@@ -5888,6 +5923,7 @@ class MediaProjection {
     if (plays.isNotEmpty) {
       plays.sort(_byPlaythroughDate);
       e.written = List.unmodifiable(plays);
+      e._saidOrder = Map.unmodifiable(b.saidOrder);
       if (e.type == 'Show' || e.type == 'Season') {
         e._afterDropSaid = {
           for (final p in plays)

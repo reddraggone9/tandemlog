@@ -221,6 +221,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text("Couldn't load the episodes"), findsNothing);
     expect(host.labels, isEmpty);
+    // Tapped again meanwhile: still once.
+    await tester.tap(find.text('Watched all of it'));
+    await tester.pump(const Duration(milliseconds: 300));
     guide.gate.complete();
     await tester.pumpAndSettle();
     expect(host.labels, ['Watched all of Kelp Street']);

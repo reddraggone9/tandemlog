@@ -1313,7 +1313,8 @@ class _MediaListPageState extends State<MediaListPage>
           'addon',
           "Don't include with ${game.title}",
           icon: Icons.playlist_remove,
-          subtitle: 'The switch on that page brings it back',
+          subtitle:
+              "In every list. Its switch is under Add-ons on the game's page.",
           key: const ValueKey('media-member-addon'),
         ),
       if (!leftOut && game == null)

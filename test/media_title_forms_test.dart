@@ -38,6 +38,30 @@ void main() {
         expect(catalogMatch('Boltman 10', [both.first]).game?.id, 1);
       });
 
+      test('a known year says more than the numeral', () {
+        final seven = [
+          CatalogGame(
+            id: 1,
+            name: 'Boltman VII',
+            ratingCount: 1500,
+            released: const CatalogDate(1997),
+          ),
+          CatalogGame(
+            id: 2,
+            name: 'Boltman 7',
+            ratingCount: 1,
+            released: const CatalogDate(2005),
+          ),
+        ];
+        expect(catalogMatch('Boltman 7', seven, year: 1997).game?.id, 1);
+        expect(catalogMatch('Boltman 7', seven, year: 2005).game?.id, 2);
+        expect(
+          catalogMatch('Boltman 7', seven).game?.id,
+          1,
+          reason: 'hardly anybody knows the other',
+        );
+      });
+
       test('titles in another script are the same only when they are', () {
         expect(catalogSameTitle('ペルソナ', 'ゼルダ'), isFalse);
         expect(catalogSameTitle('ペルソナ', 'ペルソナ'), isTrue);
@@ -86,6 +110,7 @@ void main() {
     for (final titles in [
       ['Kiln', 'Kiln Part II', 'Kiln Part III'],
       ['Kiln', 'Kiln Vol. 2', 'Kiln Vol. 3'],
+      ['Kiln', 'Kiln, Part 2', 'Kiln, Part 3'],
       ['Kiln', 'Kiln 2 - Ember', 'Kiln 3 – Ash'],
       ['Kiln', 'Kiln Chapter 2', 'Kiln: Chapter 3'],
       ['Kilñ', 'Kiln 2', 'Kiln 3'],
@@ -96,6 +121,18 @@ void main() {
         ]);
       });
     }
+
+    test('a part of nothing in particular doesn\'t', () {
+      expect(
+        groups('Shelf', [
+          'Episode 1 - Dawn',
+          'Episode 2 - Noon',
+          'Episode 3',
+          'Paper Orchard',
+        ]),
+        isEmpty,
+      );
+    });
 
     test('unless the list has that name', () {
       const titles = ['Kiln', 'Kiln 2', 'Kiln 3', 'Paper Orchard'];

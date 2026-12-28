@@ -801,13 +801,26 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     context,
   ).showSnackBar(const SnackBar(content: Text("Couldn't load the episodes")));
 
+  /// Whether Watched all of it waits for episodes still loading: a second tap
+  /// would record it twice.
+  bool _readingAll = false;
+
+  Future<List<String>?> _allAired(MediaEntry e) async {
+    setState(() => _readingAll = true);
+    try {
+      return await airedEpisodes(s, e);
+    } finally {
+      if (mounted) setState(() => _readingAll = false);
+    }
+  }
+
   /// All of a show or season: a finished viewing today, and every aired
   /// episode it can read, their days not known.
   Future<void> _watchedAll(MediaEntry e) async {
     // A season watched as part of its show: what is left of it in that, today.
     if (s.showViewingOf(e, me) case final part?) {
       final who = part.run.everyone.toList();
-      final aired = await airedEpisodes(s, e);
+      final aired = await _allAired(e);
       if (!mounted) return;
       if (aired == null) return _noEpisodes();
       return _apply(
@@ -843,7 +856,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
     if (c == null || !mounted) return;
     // Episodes are what is recorded: none can be marked when they can't be
     // read, so nothing is (as "Watched up to here…").
-    final aired = await airedEpisodes(s, e);
+    final aired = await _allAired(e);
     if (!mounted) return;
     if (aired == null) return _noEpisodes();
     if (pass != null) {
@@ -905,7 +918,7 @@ class _MediaEntryPageState extends State<MediaEntryPage>
       return const [];
     }
     final all = ValueKey('media-entry-watched-all$suffix');
-    void watchedAll() => _watchedAll(e);
+    final watchedAll = _readingAll ? null : () => _watchedAll(e);
     const label = Text('Watched all of it');
     return next == null
         ? [

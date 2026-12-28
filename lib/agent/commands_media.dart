@@ -2078,7 +2078,7 @@ List<AgentCommand> _playCommands() => [
   ),
   AgentCommand(
     'media watched',
-    'A film or episode watched (a finished viewing; finishes a planned one), '
+    'A film or episode watched (a finished viewing; finishes a planned one when everyone in that plan is in --who), '
         'or, with --episode, episodes of a show or season. Totals are worked '
         'out from the episodes; the last one also finishes the viewing. '
         'Films and shows have no Start (rc.8). Default: everyone in --who, '
@@ -2483,7 +2483,7 @@ List<AgentCommand> _playCommands() => [
 List<AgentCommand> _queueCommands() => [
   AgentCommand(
     'media queue add',
-    'Put an entry or run in a person\'s queue (top by default); a game already done there waits for a new playthrough: its row counts from today.',
+    'Put an entry or run in a person\'s queue (top by default); a game already done there waits for a new playthrough: its row counts from today, or from the day after the last time when that is today or later.',
     CommandKind.write,
     [
       const AgentArg(

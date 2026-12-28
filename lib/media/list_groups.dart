@@ -179,9 +179,15 @@ Map<String, _Name> _names(MediaState state, MediaList list, MediaEntry e) {
 }
 
 final _marks = RegExp('[™®©]');
+
+/// `Episode 1 - Dawn` is not of a series called Episode.
+final _partWord = RegExp(
+  r'^(?:Part|Vol\.?|Volume|Chapter|Episode)$',
+  caseSensitive: false,
+);
 final _tail = RegExp(
   r'^(.+?)(?:\s*:\s+.+|\s+[-–—]\s+.+|'
-  r'\s+(?:(?:Part|Vol\.?|Volume|Chapter|Episode)\s+)?(?:\d{1,2}|[IVX]+)'
+  r',?\s+(?:(?:Part|Vol\.?|Volume|Chapter|Episode)\s+)?(?:\d{1,2}|[IVX]+)'
   r'(?:\s*:\s+.+|\s+[-–—]\s+.+)?)$',
 );
 
@@ -190,7 +196,8 @@ final _tail = RegExp(
 /// Mercenary`; any other title whole.
 String mediaTitleBase(String title) {
   final t = title.replaceAll(_marks, '').trim();
-  return _tail.firstMatch(t)?.group(1)?.trim() ?? t;
+  final base = _tail.firstMatch(t)?.group(1)?.trim();
+  return base == null || _partWord.hasMatch(base) ? t : base;
 }
 
 /// The show and season an episode row belongs to, for grouping.

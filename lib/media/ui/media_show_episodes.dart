@@ -514,7 +514,11 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
     int? upToEpisode,
   }) async {
     final show = _showOf(e);
+    // What couldn't be read before is asked for again.
+    bool failed(_Read<Object>? read) =>
+        read != null && read.done && read.value == null;
     if (show != null) {
+      if (failed(_seasons[show])) _seasons.remove(show);
       await _read(_seasons, show, (s) => s.seasons(show));
       if (_seasons[show]?.value == null) {
         _seasons.remove(show);
@@ -528,6 +532,7 @@ mixin MediaShowEpisodes<T extends StatefulWidget> on State<T> {
       if (upToSeason != null && s.number > upToSeason) continue;
       if (show != null) {
         final key = (show, s.number);
+        if (failed(_episodes[key])) _episodes.remove(key);
         final read = await _read(
           _episodes,
           key,

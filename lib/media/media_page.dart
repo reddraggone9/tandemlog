@@ -1474,7 +1474,9 @@ class MediaPageState extends State<MediaPage> {
     _picked = null;
     final order = [for (final r in rows) r.row.target];
     final next = reorderBlock(order, moving.row.target, to, carried);
+    // Not those of a next drag, when this one's write ends during it.
     void unfold() {
+      if (!identical(_carried, carried)) return;
       _carried = const {};
       _dragging = null;
     }
@@ -1527,9 +1529,9 @@ class MediaPageState extends State<MediaPage> {
   Set<String> _carried = const {};
   String? _dragging;
 
-  /// The row picked up last, and whether it is still in the air.
+  /// The row picked up last, and which drag that is.
   String? _picked;
-  bool _inAir = false;
+  int _drag = 0;
 
   /// The selection among [rows] (the rest are filtered out or gone).
   Set<String> _selectedIn(List<MediaBacklogRow> rows) => {
@@ -1576,7 +1578,7 @@ class MediaPageState extends State<MediaPage> {
   void _reorderStart(List<MediaBacklogRow> rows, int i) {
     final t = rows[i].row.target, selected = _selectedIn(rows);
     _picked = t;
-    _inAir = true;
+    _drag++;
     if (!_selecting || !selected.contains(t) || selected.length < 2) return;
     setState(() {
       _dragging = t;
@@ -1584,28 +1586,13 @@ class MediaPageState extends State<MediaPage> {
     });
   }
 
-  /// The drop lands after onReorderEnd: the carried rows stay folded until
-  /// the held order shows them in place, or unfold when nothing moved.
-  void _reorderEnd() {
-    _inAir = false;
-    final carried = _carried;
-    if (carried.isEmpty) return;
-    Future.delayed(reorderDuration + const Duration(milliseconds: 50), () {
-      if (mounted && identical(_carried, carried)) {
-        setState(() {
-          _carried = const {};
-          _dragging = null;
-        });
-      }
-    });
-  }
-
-  /// The lifted row went without a drop ([ReorderLifetime]): nothing moved, and
-  /// the rows it carried show again.
-  void _reorderGone() {
+  /// The lifted row of [drag] went ([ReorderLifetime]). After a drop that moved
+  /// something the held order already shows the rows it carried; else nothing
+  /// moved, and they show again. By no clock: a late frame would unfold them
+  /// before the drop lands, which then moves the one row.
+  void _reorderGone(int drag) {
+    if (!mounted || drag != _drag) return;
     _picked = null;
-    if (!mounted || !_inAir) return;
-    _inAir = false;
     if (_carried.isEmpty) return;
     setState(() {
       _carried = const {};
@@ -2087,17 +2074,19 @@ class MediaPageState extends State<MediaPage> {
       buildDefaultDragHandles: false,
       itemCount: rows.length,
       onReorderStart: (i) => _reorderStart(rows, i),
-      onReorderEnd: (_) => _reorderEnd(),
       onReorderItem: (from, to) => _onReorder(rows, from, to),
-      proxyDecorator: (child, i, animation) => ReorderLifetime(
-        onGone: _reorderGone,
-        child: reorderLift(
-          context,
-          child,
-          animation: animation,
-          count: _carried.length > 1 ? _carried.length : 1,
-        ),
-      ),
+      proxyDecorator: (child, i, animation) {
+        final drag = _drag;
+        return ReorderLifetime(
+          onGone: () => _reorderGone(drag),
+          child: reorderLift(
+            context,
+            child,
+            animation: animation,
+            count: _carried.length > 1 ? _carried.length : 1,
+          ),
+        );
+      },
       itemBuilder: (context, i) {
         final t = rows[i].row.target;
         return KeyedSubtree(

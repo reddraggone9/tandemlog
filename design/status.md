@@ -62,7 +62,12 @@ and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.2/READ
 
 ## Unreleased since 2026.12.2
 
-Nothing yet.
+Prepared as 2026.12.3-rc.1 / build 164: the findings of the 2026-12-28 quality review. A replay counts
+from the day after the last time there is, also one a source dates tomorrow; a game or book dropped
+together is back in the Together backlog; a playthrough somebody went on with stays theirs when its
+beginning is undone; add-ons leave a run with their game; a drag that ends without a drop changes
+nothing; Add shows the title typed first ([media.md](media.md)). A repeating task's checklist completed
+twice no longer stops a refresh while the history of the second waits. The history format is unchanged.
 
 ## Commands
 
