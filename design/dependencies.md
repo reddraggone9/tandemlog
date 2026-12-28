@@ -43,7 +43,7 @@ payload, no platform plugin.
 The household approved forking one Flutter framework file for the date-picker redesign
 (2026-10-27). `lib/presentation/calendar_date_picker_fork.dart` carries
 `packages/flutter/lib/src/material/calendar_date_picker.dart` from **Flutter
-3.47.5**, framework revision `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`, git blob
+3.47.9**, framework revision `c197ca5199e9ee5661e865596c9c07294dfab51c`, git blob
 `bce7bedec61a98a840e1aa7638db3e4219230b3c`. It is BSD-3 (Copyright 2014 The
 Flutter Authors); the file header reproduces the full notice, and the app's
 licence page already includes Flutter's framework licence. No package, native
@@ -130,10 +130,10 @@ Audited PR8/PR9 are merged: download-artifact8.0.2, upload-artifact7.0.2, url_la
 
 | Dependency | Declared | Resolved | Purpose |
 |---|---|---|---|
-| flutter | `sdk: flutter` | Flutter SDK 3.47.5 (lock placeholder 0.0.0) | UI, services and platform integration |
-| sqlite3 | `3.9.3` | 3.9.3 | Local profile database (history store, projections); native asset hook bundling SQLite 3.54.1 |
+| flutter | `sdk: flutter` | Flutter SDK 3.47.9 (lock placeholder 0.0.0) | UI, services and platform integration |
+| sqlite3 | `3.9.4` | 3.9.4 | Local profile database (history store, projections); native asset hook bundling SQLite 3.55.0 |
 | ffi | `^2.2.0` | 2.2.0 | Native POSIX/Windows durability calls |
-| path_provider | `^2.1.5` | 2.1.6 | Per-user settings/cache directories |
+| path_provider | `^2.1.5` | 2.1.7 | Per-user settings/cache directories |
 | file_selector | `^1.0.4` | 1.1.0 | Desktop folder selection |
 | crypto | `^3.0.8` | 3.0.8 | Canonical SHA-256 event chains and cache/settings identifiers |
 | uuid | `^4.7.0` | 4.7.0 | Task/event/device identities |
@@ -145,16 +145,16 @@ Audited PR8/PR9 are merged: download-artifact8.0.2, upload-artifact7.0.2, url_la
 
 | Dependency | Declared | Resolved | Purpose |
 |---|---|---|---|
-| flutter_test | `sdk: flutter` | Flutter SDK 3.47.5 (lock placeholder 0.0.0) | Widget and unit test harness |
-| integration_test | `sdk: flutter` | Flutter SDK 3.47.5 (lock placeholder 0.0.0) | Native workflow tests |
+| flutter_test | `sdk: flutter` | Flutter SDK 3.47.9 (lock placeholder 0.0.0) | Widget and unit test harness |
+| integration_test | `sdk: flutter` | Flutter SDK 3.47.9 (lock placeholder 0.0.0) | Native workflow tests |
 | flutter_lints | `^6.0.0` | 6.0.0 | Static analysis rules |
 | fake_async | `^1.3.3` | 1.3.3 | Controlled time in tests |
 
-SDK constraints differ: manifest Dart `>=3.9.0 <4.0.0`; resolved graph Dart `>=3.12.0 <4.0.0`, Flutter `>=3.44.0`. Actual pinned toolchain is Flutter 3.47.5 / Dart 3.13.4. Manifest minimum alone does not describe this resolved build.
+SDK constraints differ: manifest Dart `>=3.9.0 <4.0.0`; resolved graph Dart `>=3.13.0 <4.0.0`, Flutter `>=3.47.0`. Actual pinned toolchain is Flutter 3.47.9 / Dart 3.13.7. Manifest minimum alone does not describe this resolved build.
 
 ## Native dependencies and provenance
 
-- SQLite is **3.54.1**, from the default `sqlite3` 3.9.3 precompiled hook. Hook release tag `sqlite3-3.9.3`; the five-target asset reviews are recorded below (2026-11-15 and 2026-12-22; the Linux x64 library is the same file in both). The reference host registers the Linux library by hash (`tool/performance/reference-host-v1.json`).
+- SQLite is **3.55.0**, from the default `sqlite3` 3.9.4 precompiled hook. Hook release tag `sqlite3-3.9.4`; the five-target asset reviews are recorded below (latest 2026-12-28). The reference host registers the Linux library by hash (`tool/performance/reference-host-v1.json`).
 - Default download: `https://github.com/simolus3/sqlite3.dart/releases/download/$RELEASE_TAG/$FILENAME`. Package `hook/build.dart` and `lib/src/hook/compile/description.dart` choose/download assets and validate hashes, including cached bytes. No app `hooks.user_defines` override exists. The source-compilation fallback's amalgamation is **not** evidence of the default bundled version.
 - SQLCipher/OpenSSL/SQLite3 Multiple Ciphers entries exist upstream but the app does not select them; do not inventory those as shipped app dependencies.
 - Native/platform transitive Dart packages are fully listed below. Of particular interest: `hooks` 2.2.0, `code_assets` 1.2.1, `native_toolchain_c` 0.19.3, `jni`/`jni_flutter` 1.0.3, `jni_util` 1.0.0, `objective_c` 9.5.0, and federated file/path/URL implementations. These can introduce executable build hooks or platform build behavior despite not being direct app entries.
@@ -164,9 +164,9 @@ SDK constraints differ: manifest Dart `>=3.9.0 <4.0.0`; resolved graph Dart `>=3
 
 | Component | Current source selection | Pin/provenance and limits |
 |---|---|---|
-| Flutter | 3.47.5 stable | `.github/actions/setup-flutter/action.yml` clones official `flutter/flutter` tag and checks exact commit `6a19cca56475dbfba1478ee68d7bd0c2ef891da1` |
+| Flutter | 3.47.9 stable | `.github/actions/setup-flutter/action.yml` clones official `flutter/flutter` tag and checks exact commit `c197ca5199e9ee5661e865596c9c07294dfab51c` |
 | Flutter engine | `af7e796e161ae0bb1ff0758c71a7105418bd9ded` | `bin/internal/engine.version` in pinned SDK; observed engine artifact hash `ab598368592da0064197e2bc15c7f5b0a2c6bb1f` |
-| Dart / DevTools | 3.13.4 / 2.60.0 | Bundled with pinned Flutter; SDK packages' 0.0.0 lock values are placeholders |
+| Dart / DevTools | 3.13.7 / 2.60.0 | Bundled with pinned Flutter; SDK packages' 0.0.0 lock values are placeholders |
 | Gradle wrapper | 9.8.1 `all.zip` | `android/gradle/wrapper/gradle-wrapper.properties` with official `distributionSha256Sum` `5ceda8d2…` |
 | Android Gradle Plugin | 9.4.1 | `android/settings.gradle.kts`; Google/MavenCentral/Gradle plugin repositories, no committed Gradle dependency lock or verification metadata found |
 | Kotlin Android plugin | 2.5.0 | Same settings file; explicit declaration (application uses Flutter Gradle plugin rather than applying Kotlin plugin directly) |
@@ -316,17 +316,17 @@ All hosted entries below are `https://pub.dev` package archives with their commi
 | file_selector_web | 0.9.5 | transitive | `73181fbc5257776d8ecaa6a94ab3c8e920ad143b9132a6d984a9271dfc6928d3` |
 | file_selector_windows | 0.9.3+6 | transitive | `fbefc5fb92c6d3cbe8d284a2cd971b593bb07d2cd6da8557b81a862250b4acec` |
 | fixnum | 1.1.1 | transitive | `b6dc7065e46c974bc7c5f143080a6764ec7a4be6da1285ececdc37be96de53be` |
-| flutter | 0.0.0 | direct main | `Flutter SDK 3.47.5` |
-| flutter_driver | 0.0.0 | transitive | `Flutter SDK 3.47.5` |
+| flutter | 0.0.0 | direct main | `Flutter SDK 3.47.9` |
+| flutter_driver | 0.0.0 | transitive | `Flutter SDK 3.47.9` |
 | flutter_lints | 6.0.0 | direct dev | `3105dc8492f6183fb076ccf1f351ac3d60564bff92e20bfc4af9cc1651f4e7e1` |
-| flutter_test | 0.0.0 | direct dev | `Flutter SDK 3.47.5` |
-| flutter_web_plugins | 0.0.0 | transitive | `Flutter SDK 3.47.5` |
-| fuchsia_remote_debug_protocol | 0.0.0 | transitive | `Flutter SDK 3.47.5` |
+| flutter_test | 0.0.0 | direct dev | `Flutter SDK 3.47.9` |
+| flutter_web_plugins | 0.0.0 | transitive | `Flutter SDK 3.47.9` |
+| fuchsia_remote_debug_protocol | 0.0.0 | transitive | `Flutter SDK 3.47.9` |
 | glob | 2.2.0 | transitive | `218aeb56050c714f62a3182775320dfa04602b55074873e24e31bbd39bda96fb` |
 | hooks | 2.2.0 | transitive | `eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f` |
 | http | 1.6.0 | transitive | `87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412` |
 | http_parser | 4.1.2 | transitive | `178d74305e7866013777bab2c3d8726205dc5a4dd935297175b19a23a2e66571` |
-| integration_test | 0.0.0 | direct dev | `Flutter SDK 3.47.5` |
+| integration_test | 0.0.0 | direct dev | `Flutter SDK 3.47.9` |
 | jni | 1.0.3 | transitive | `f038e58b4dc2c9037f50e233175086337e0b305e356d28211bf55f21c504cbd3` |
 | jni_flutter | 1.0.3 | transitive | `b2310cdd4c18c65c081ab141a41efa94aa26c65431803703ece51996f174f351` |
 | jni_util | 1.0.0 | transitive | `1ba86da04a5f2bf18fde2edb235587e70c5b0fc5bd4ba955f46b00942c3fc35f` |
@@ -342,7 +342,7 @@ All hosted entries below are `https://pub.dev` package archives with their commi
 | objective_c | 9.5.0 | transitive | `b7fb95a6d9a4f009edd63dc5ac69f07420b23a16161c6dd8660290b59c602e8e` |
 | package_config | 3.0.0 | transitive | `ffcf4cf3d6c0b74ac43708d9f56625506e8a68aa935abe9d267a7330f320eb5d` |
 | path | 1.9.1 | transitive | `75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5` |
-| path_provider | 2.1.6 | direct main | `a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825` |
+| path_provider | 2.1.7 | direct main | `0c96a414722bb63f2aa059adef62ff675bb019630b02d45813aedd09669fd413` |
 | path_provider_android | 2.3.1 | transitive | `69cbd515a62b94d32a7944f086b2f82b4ac40a1d45bebfc00813a430ab2dabcd` |
 | path_provider_foundation | 2.6.0 | transitive | `2a376b7d6392d80cd3705782d2caa734ca4727776db0b6ec36ef3f1855197699` |
 | path_provider_linux | 2.2.2 | transitive | `58c2005f147315b11e9b4a7bc889cd5203e250cba8e3f012dae259b4972b5c16` |
@@ -353,10 +353,10 @@ All hosted entries below are `https://pub.dev` package archives with their commi
 | process | 5.0.6 | transitive | `4242ba3508d37e01808bdf71ad1d5bb93a8d671bf2e7450e6b1b353fb0808891` |
 | pub_semver | 2.2.1 | transitive | `261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24` |
 | record_use | 1.1.1 | transitive | `1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2` |
-| sky_engine | 0.0.0 | transitive | `Flutter SDK 3.47.5` |
+| sky_engine | 0.0.0 | transitive | `Flutter SDK 3.47.9` |
 | source_span | 1.10.2 | transitive | `56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab` |
 | markdown | 7.4.0 | direct main | `da4d5fb01371422ff394014df98687f37f6c1378ee7bbee858050bd3edb222f5` |
-| sqlite3 | 3.9.3 | direct main | `8efa54b108f59226dbbadde218c7949e87ebccbe29eb9fa69d3dede486cb1e7d` |
+| sqlite3 | 3.9.4 | direct main | `6739b101e64a0e7c882e64aae4bbba985a655a59cbb0fac7d67765e29ae35e24` |
 | stack_trace | 1.12.2 | transitive | `277654b3034d17ac6f9f1cb5595db011b1d5d41e8806866db28e0abaa101c490` |
 | stream_channel | 2.1.4 | transitive | `969e04c80b8bcdf826f8f16579c7b14d780458bd97f56d107d3950fdbeef059d` |
 | string_scanner | 1.4.1 | transitive | `921cd31725b72fe181906c6a94d987c78e3b98c2e205b397ea399d4054872b43` |
@@ -500,3 +500,30 @@ lock also moved `test_api`, `vector_math` and added `listen` for a newer SDK).
 - uuid: hex parsing and formatting without regular expressions, stricter
   `parseHexToBytes`; the v7 generator is not used.
 - No schema or format change.
+
+## Flutter 3.47.9, sqlite3 3.9.4 and path_provider 2.1.7 — 2026-12-28
+
+- **Flutter 3.47.5 → 3.47.9 (Dart 3.13.4 → 3.13.7)**, revision
+  `c197ca5199e9ee5661e865596c9c07294dfab51c`. Reason: GHSA-frr6-h895-5pxp. Dart's
+  TLS on Android and Windows accepted certificates from compromised eMudhra
+  intermediates (Linux only with a stale CA bundle); the catalogue's HTTPS
+  requests (`lib/media/catalog/catalog_http.dart`) use it. Fixed from 3.47.8.
+  In the framework only text-selection and context-menu widgets change, plus a
+  Windows message-loop fix in the engine.
+- The forked date picker's upstream file is byte-identical in 3.47.5 and 3.47.9,
+  so there is nothing to port; the baseline names the new revision.
+- **sqlite3 3.9.3 → 3.9.4 (PR26):** SQLite 3.54.1 → 3.55.0 (source id
+  `c63252be…`), download retries in the hook, and options for source builds and
+  SQLCipher that are not used here. All five shipped assets, downloaded and
+  hashed, equal both the package pins and GitHub's digests: Linux x64
+  `502460c7…`, arm Android `1be2ea5d…`, arm64 Android `f57d0fe6…`, x64 Android
+  `283bbab5…`, x64 Windows `40ac671f…`. The Linux build exports the same 98
+  symbols; its only changed compile option is `MAX_MMAP_SIZE`, and the app does
+  not use mmap. The Android libraries keep 98 exports, the SONAME and 16 KiB
+  segment alignment.
+- **path_provider 2.1.6 → 2.1.7 (PR25):** `lib/` is identical; only SDK
+  constraints and the example change.
+- Both were resolved with the pinned Flutter, so only these two lock entries and
+  the lock's SDK floor (Dart 3.13, Flutter 3.47) change. Dependabot's own lock
+  came from another Flutter and fails `pub get --enforce-lockfile`.
+- No schema or history-format change.

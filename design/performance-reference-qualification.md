@@ -37,7 +37,7 @@ The current schema-v2 registration is in `tool/performance/reference-host-v1.jso
   `.undo` (rc.7, 15ms/20ms like Start/Undo), `media.view.listGroups` (8ms/12ms) and
   `media.list.moveGroup` with `.undo` (15ms/20ms) (rc.13), and `food.filter.tag`
   (10ms/15ms) and `food.product.renameTag` with `.undo` (50ms/75ms) (rc.17).
-- **Toolchain and libraries:** Dart 3.13.4 `dart`/`gen_snapshot`, `libtandemlog_text.so`
+- **Toolchain and libraries:** Dart 3.13.7 `dart`/`gen_snapshot`, `libtandemlog_text.so`
   and `libsqlite3.so` by hash (`toolHashes`; libraries/dependencies re-registered 2026-11-15, see
   `libraryReregistration`), plus the lockfile, package contract and compiled-dependency
   inventory. A native or dependency change needs new provenance review and
@@ -870,6 +870,18 @@ Linux SQLite library is the same file as before. Package names, contract,
 Dart, gen_snapshot, text engine, controller, caps, limits and budgets are
 unchanged. Not a qualification; the release source is qualified afresh.
 
+
+### Toolchain and dependency registration refresh (2026-12-28)
+
+Flutter 3.47.9 / Dart 3.13.7, sqlite3 3.9.4 and path_provider 2.1.7
+([dependencies.md](dependencies.md)) change the registered `dart` (`01e869e4…`),
+`gen_snapshot` (`f1f382c4…`), `libsqlite3.so` (`502460c7…`, SQLite 3.55.0), the
+lockfile (`262406b3…`), the compiled dependency/SDK inventory (5,389 files,
+`1b8fee42…`) and the package contract (`1ae8b163…`; only path_provider's language
+version, 3.10 to 3.13). Derived as on 2026-12-12; the same derivation on the
+2026.12.3-rc.1 checkout and its toolchain reproduced the previous registration
+exactly. Package names, text engine, controller, caps, limits and budgets are
+unchanged. Not a qualification; the release source is qualified afresh.
 
 ### Prepared package cache metadata
 

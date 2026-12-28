@@ -4,7 +4,7 @@ See [ADR 0001](decisions/0001-client-and-storage.md). Flutter/Dart, SQLite, cano
 
 The headless agent CLI (`tandemlog-cli`, [agent interface](agent-interface.md)) is plain Dart built with `dart build cli` (native assets for SQLite) and loads the app's own text library by explicit path; it ships inside the Flatpak and the Windows installer/ZIP, not separately.
 
-Current toolchain: Flutter 3.47.5 / Dart 3.13.4, pinned dependencies in `pubspec.lock`. SQLite uses the maintained `sqlite3` native-assets package rather than its retired companion library package. Android uses a Kotlin MethodChannel for document-tree permissions and file operations; desktop uses Dart files plus the Flutter team's file selector.
+Current toolchain: Flutter 3.47.9 / Dart 3.13.7, pinned dependencies in `pubspec.lock`. SQLite uses the maintained `sqlite3` native-assets package rather than its retired companion library package. Android uses a Kotlin MethodChannel for document-tree permissions and file operations; desktop uses Dart files plus the Flutter team's file selector.
 
 ## Storage and runtime constraints
 
