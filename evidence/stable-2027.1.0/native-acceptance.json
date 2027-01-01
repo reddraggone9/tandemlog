@@ -1,0 +1,86 @@
+{
+ "schema": 1,
+ "candidateRun": "53179203514",
+ "source": "f945f7bc2d365a81d8745b89490cf15cb531774a",
+ "apkSha256": "ec454dbce50ecee5d9fad7db196ef0ee0e3619d6a6e1d3cd501c97582aa7f4b0",
+ "flatpakSha256": "c1b1d5629526f610593a6d55ecb349e0c42f6e0bb5096808491b8ccf6b9f9125",
+ "data": "synthetic only, but for the Media CLI on a private copy",
+ "androidFrom2026_12_4": {
+  "baseline": [
+   "167",
+   "2026.12.4"
+  ],
+  "installed": [
+   "168",
+   "2027.1.0"
+  ],
+  "taskRows": [
+   28,
+   28
+  ],
+  "taskRowsEqual": true,
+  "openCountEqual": true,
+  "openUnchangedCanonical": true,
+  "sameWriter": true,
+  "writeShown": true,
+  "appendedToOwnFileOnly": true,
+  "newTaskAfterReopen": true,
+  "identitySame": true,
+  "grantSurvives": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "androidBigFolderV6": {
+  "largestFileMiB": 34.01,
+  "format": 6,
+  "allTasksPresent": true,
+  "writeSurvivesReopen": true,
+  "result": "PASS",
+  "onboardingReadyMs": 30526,
+  "openCount": "3453",
+  "warmSecondsToFirstList": [
+   13.6,
+   13.3
+  ],
+  "reopenAfterWriteSeconds": 13.9,
+  "appendedLines": {
+   "1c5b2bac-a51b-4298-b2a8-da6ecdcc6ace.applog": 1
+  }
+ },
+ "linuxFrom2026_12_4": {
+  "case": "2026.12.4 -> 2027.1.0",
+  "reopen": [
+   {
+    "coldReopen": 1,
+    "window": "2097157",
+    "normalExitStatus": 0
+   },
+   {
+    "coldReopen": 2,
+    "window": "2097156",
+    "normalExitStatus": 0
+   }
+  ],
+  "canonicalUnchanged": true,
+  "taskRows": [
+   40,
+   40
+  ],
+  "taskViewRowsEqual": true,
+  "firstList": true,
+  "sqliteIntegrity": "ok",
+  "result": "PASS"
+ },
+ "mediaCliOnPrivateCopy": {
+  "viewsCompared": 13,
+  "viewsDiffering": [],
+  "handoffUnchanged": true,
+  "copyDeleted": true,
+  "result": "PASS",
+  "verifyPassed": true
+ },
+ "notCovered": [
+  "Windows GUI (hosted install, replace and portable checks only)",
+  "Install over 2026.12.3 and older"
+ ]
+}

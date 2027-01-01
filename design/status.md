@@ -1,6 +1,6 @@
 # Development status
 
-Current state only (checked 2026-12-28 against release receipts and source).
+Current state only (checked 2027-01-01 against release receipts and source).
 The dated log of every earlier build, trial and checkpoint is in
 [archive/status-history.md](archive/status-history.md), the prereleases of 2026.12.1 to 2026.12.4 in
 [archive/status-2026.12.1-prereleases.md](archive/status-2026.12.1-prereleases.md),
@@ -11,8 +11,8 @@ The dated log of every earlier build, trial and checkpoint is in
 
 ## Released
 
-Stable **2026.12.4 / build 167** is Latest, published 2026-12-28 from `cd527897`
-(promotion of the accepted 2026.12.4-rc.1/build166). [Receipts](../evidence/stable-2026.12.4/README.md).
+Stable **2027.1.0 / build 168** is Latest, published 2027-01-01 from `f945f7bc`
+(no prerelease: the owner confirmed stable for this one fix). [Receipts](../evidence/stable-2027.1.0/README.md).
 It contains, at feature level (first stable release in brackets):
 
 - **Tasks:** quick capture into Inbox, one or several at a time; tags; separate
@@ -55,15 +55,14 @@ None newer than the stable release.
 
 ## Current release line
 
-2026.12.4 promotes accepted rc.1 without application changes. Since 2026.12.3: dependency updates only, no
-change to the app's own code: Flutter 3.47.9 / Dart 3.13.7 (GHSA-frr6-h895-5pxp), Gradle 9.9.4, sqlite3 3.9.4
-(SQLite 3.55.0) and path_provider 2.1.7 ([dependencies.md](dependencies.md)). The history format is unchanged (v6).
-Signed candidate, scripted exact Android and Linux upgrades from 2026.12.3 and rc.1
-and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.4/README.md).
+2027.1.0 changes one thing since 2026.12.4: dates in Media rows keep their day across New Year
+([media.md](media.md) §8 "Entry row"). No dependency change; the history format is unchanged (v6).
+Own reference qualification and cold start, signed candidate, scripted exact Android and Linux upgrades
+from 2026.12.4 and anonymous public checks passed. [Evidence](../evidence/stable-2027.1.0/README.md).
 
-## Unreleased since 2026.12.4
+## Unreleased since 2027.1.0
 
-Prepared as 2027.1.0 / build 168: dates in Media rows keep their day across New Year ([media.md](media.md) §8 "Entry row").
+Nothing yet.
 
 ## Commands
 
