@@ -30,16 +30,21 @@ const _months = [
   'Dec',
 ];
 
-/// `Jun 13` within [today]'s year, `Mar 2025` before; a month alone is
-/// `Mar 2025` (`Mar` this year), a year alone is the year.
+/// `Jun 13` while the day and month alone say which one is meant: within
+/// [today]'s year, and for a day of last year whose month is still to come
+/// this year (`Dec 31` seen in January, `Mar 5` seen in February, but
+/// `Jan 2026` seen in January 2027). Else `Mar 2025`. A month alone is `Mar`
+/// this year, `Mar 2025` in any other; a year alone is the year.
 String mediaShortDate(String date, String today) {
   final parts = date.split('-');
   if (parts.length == 1) return date;
   final month = _months[int.parse(parts[1]) - 1];
-  final thisYear = parts[0] == today.substring(0, 4);
-  if (parts.length == 2) return thisYear ? month : '$month ${parts[0]}';
-  final day = int.parse(parts[2]);
-  return thisYear ? '$month $day' : '$month ${parts[0]}';
+  final yearsAgo = int.parse(today.substring(0, 4)) - int.parse(parts[0]);
+  if (parts.length == 2) return yearsAgo == 0 ? month : '$month ${parts[0]}';
+  final showDay =
+      yearsAgo == 0 ||
+      (yearsAgo == 1 && parts[1].compareTo(today.substring(5, 7)) > 0);
+  return showDay ? '$month ${int.parse(parts[2])}' : '$month ${parts[0]}';
 }
 
 /// Hours to the half: `9½ h`, `25 h`, `½ h`.

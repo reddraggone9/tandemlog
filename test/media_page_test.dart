@@ -108,6 +108,32 @@ void main() {
     await loadSdkRoboto();
     await loadUxIcons();
   });
+  test('a recent day keeps its day across New Year', () {
+    // Yesterday, three weeks ago and last spring, seen on New Year's Day.
+    expect(mediaShortDate('2026-12-31', '2027-01-01'), 'Dec 31');
+    expect(mediaShortDate('2026-12-11', '2027-01-01'), 'Dec 11');
+    expect(mediaShortDate('2026-03-05', '2027-01-01'), 'Mar 5');
+    expect(mediaShortDate('2027-01-01', '2027-01-01'), 'Jan 1');
+    // The evening before reads the same.
+    expect(mediaShortDate('2026-12-31', '2026-12-31'), 'Dec 31');
+    expect(mediaShortDate('2026-12-11', '2026-12-31'), 'Dec 11');
+    // In February too, for the weeks before New Year.
+    expect(mediaShortDate('2026-12-20', '2027-02-10'), 'Dec 20');
+    expect(mediaShortDate('2027-01-20', '2027-02-10'), 'Jan 20');
+    // Last year's day in a month that has come round again could be taken for
+    // this year's, so the year stands there.
+    expect(mediaShortDate('2026-01-20', '2027-01-01'), 'Jan 2026');
+    expect(mediaShortDate('2026-02-28', '2027-02-10'), 'Feb 2026');
+    expect(mediaShortDate('2026-03-01', '2027-02-10'), 'Mar 1');
+    // Twelve months and more.
+    expect(mediaShortDate('2026-01-01', '2027-01-01'), 'Jan 2026');
+    expect(mediaShortDate('2025-12-31', '2027-01-01'), 'Dec 2025');
+    // No day to show: the month of another year keeps its year.
+    expect(mediaShortDate('2026-12', '2027-01-01'), 'Dec 2026');
+    expect(mediaShortDate('2026', '2027-01-01'), '2026');
+    // A release ahead, next year: the year, as before.
+    expect(mediaShortDate('2027-01-15', '2026-12-31'), 'Jan 2027');
+  });
   test('row text: dates, hours, lines with only existing values', () {
     expect(mediaShortDate('2026-06-13', '2026-12-10'), 'Jun 13');
     expect(mediaShortDate('2025-03-02', '2026-12-10'), 'Mar 2025');

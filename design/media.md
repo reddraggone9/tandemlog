@@ -1280,7 +1280,9 @@ thumbnail (40×56; the title's initial while no cover is cached), line 1 the
 title (↻ when a replay is planned). Line 2, only values that exist, in this
 order: `5 of 12` (a show in In progress: episodes watched, of a rewatch its
 own; request 2026-12-22; first, as a run's row counts in Backlog, so a phone
-never cuts it) · `played Jun 13` (Last played, §3) · `9½ h` · objectives
+never cuts it) · `played Jun 13` (Last played, §3; the day shows within this year and for last
+year's months still to come this year, so in January `Dec 31` but `Jan 2026`; older ones are
+`Mar 2025`, request 2027-01-01) · `9½ h` · objectives
 (`<label>: N objectives open`) · slot tags · `HLTB 28 h · MC 87`. The
 played date leads: In progress is ordered by it, and a phone cuts the line
 at the end, so long slot tags (`Series: The Long Saga Collection`) must not push it
