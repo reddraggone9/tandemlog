@@ -1,4 +1,5 @@
-# 2026.12.4
+# 2027.1.0
 
-- Security: on Android and Windows, someone on the same network could have posed as the sites Tandemlog gets film, show and game information and covers from, and read or changed what was sent. That took a forged security certificate, which the app now rejects.
-- On Windows, fixed a fault that could make the app freeze until you moved the mouse.
+- In Media, recent dates show their day again. Since New Year, a game you played yesterday said only "played Dec 2026"; now it says "played Dec 31".
+
+  ![Four games under In progress on January 1: before, every one played in December says "played Dec 2026"; now "played Dec 31", "Dec 28" and "Dec 11"](media/2027.1.0/played-across-new-year.png)

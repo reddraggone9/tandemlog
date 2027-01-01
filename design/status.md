@@ -63,7 +63,7 @@ and anonymous public checks passed. [Evidence](../evidence/stable-2026.12.4/READ
 
 ## Unreleased since 2026.12.4
 
-Nothing yet.
+Prepared as 2027.1.0 / build 168: dates in Media rows keep their day across New Year ([media.md](media.md) §8 "Entry row").
 
 ## Commands
 
