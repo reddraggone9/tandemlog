@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "requestId": "6f52fe1e62fe8f671c02154826cdfedf",
+  "binarySHA256VerifiedAtExport": "f01877a37e5e4796dc393f9821fc0e8ce14fd481d574c4590a8203f029d64e07",
+  "fixtureBytesVerifiedAtExport": true,
+  "files": {
+    "dense-2-attempt-0.log": "41bf7e4163a5206d7a71dbb8945a3f7404b12560bc21ad0c3c8cec8214d898a8",
+    "dense-2-generate.log": "27f415335a8afeb7033bf841f5a4a97443809fbec66f739b871ef24fbcee1393",
+    "gate-result.json": "00394eb0d408b357c83703329a8a16408cd7a650bf418a391cadb556ab82fa83",
+    "request.json": "1a3216b28609bd4fc2e4872ed288ebad0e1ebd3b82d7f95083b361af5fc4f98c",
+    "dense-food-attempt-0.log": "6cbd90c5e75a845218d93f76f0efd09fcb5398a93e1b0c022f9cc07697a00811",
+    "dense-food-generate.log": "6eb2838829ae8f62867dcba3c7cf4215953c51448b46938ab660f63be2cb5cb7",
+    "compile.log": "5ff94bc9dfe9fb3b6a99c3158fea827140b09f4408ada45ef6265c60557e04eb",
+    "rerun-dense-2-derived-recurring.log": "6248df4d79c7ffe24ef27b190b91350f7a0ad55222533238b12e5a45bd339426",
+    "rerun-dense-1-derived-recurring.log": "4678979ba5516120a2d7a9e9ebd4a60b54d2fac322c3824c5110ea47d4f47221",
+    "dense-1-attempt-0.log": "93b412639be9bba357dfb9221aa8468a0d483265f2bad7aac3aaf3bd53d8716a",
+    "dense-1-generate.log": "e64ae5e87abc825e1f6571f3a5ab682ad19116a0b48498a81e5ad00552a6ad83",
+    "cleanup.json": "17232288f7376b714b9405aca5e8ae25de09e33f4990211f1abf98e05a76df90",
+    "fixture-dense-2/fixture.json": "ad5bf50543e3ef3a34991398e749f1795186a406a354e20e66bc0e137b891598",
+    "fixture-dense-1/fixture.json": "192f66493e79180d1d125571f6ec589c81ec47c1c37ead0e6c2b296a73a270c4",
+    "fixture-dense-food/fixture.json": "47461f390d8fc9ff83c87c49b0265df8609ef80e4601ed86e466d8d9670e7c5b"
+  }
+}

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "purpose": "controlled-reference-performance-v1",
-  "requestId": "6f52fe1e62fe8f671c02154826cdfedf",
-  "issuedAtUTC": "2026-12-28T17:13:49.802504+00:00",
-  "sourceRevision": "e1d90746bf47a11c2219e1f9588d661b3118acfe",
+  "requestId": "978b4c9a2bd291c89ec2da5291fc0c39",
+  "issuedAtUTC": "2027-01-01T17:50:07.312557+00:00",
+  "sourceRevision": "11585271d15e09c698b8c4dd7330b50dffda7a12",
   "relevantSource": {
     "scheme": "relevant-source-v3",
     "sha256": "8e5c5983118d5c79d51841d63b79d40e51e537751a6e310a45eb16b003afde71",
